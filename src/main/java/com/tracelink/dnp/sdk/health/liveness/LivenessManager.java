@@ -12,6 +12,7 @@ public class LivenessManager {
 
     /**
      * Gets the Liveness Manager instance.
+     *
      * @return liveness manager.
      */
     public static LivenessManager getInstance() {
@@ -20,6 +21,7 @@ public class LivenessManager {
 
     /**
      * Sets the liveness status to false with a reason code.
+     *
      * @param reasonCode the reason code.
      */
     public void setAliveStatusFalse(String reasonCode) {
@@ -29,6 +31,7 @@ public class LivenessManager {
 
     /**
      * Gets the liveness status.
+     *
      * @return - the liveness status.
      */
     public LivenessStatus getLivenessStatus() {

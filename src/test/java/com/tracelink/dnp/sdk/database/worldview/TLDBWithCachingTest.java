@@ -2,12 +2,13 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.configuration.LoggingConfiguration;
-import com.tracelink.dnp.api.configuration.LoggingLevel;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.SortField;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -55,6 +56,8 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -87,39 +90,23 @@ import static org.mockito.Mockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
+
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
     private static final String ENV = "local";
-
+    private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
 
     private final Vertx vertx = Vertx.vertx();
-
-    static LoggingConfiguration loggingConfiguration = new LoggingConfiguration();
-    static {
-        LoggingLevel lvl = new LoggingLevel();
-        lvl.setLoggingLevels(new String[] {
-                "root:INFO",
-                "com.tracelink.dnp.sdk.database.worldview.TLDBWithCachingTest:DEBUG"
-        });
-        loggingConfiguration.setLoggingLevel(lvl);
-    }
-    private final ContextLogger logger = DnpLoggerFactory.builder()
-            .withDataspace(DATASPACE)
-            .withApplication(APP)
-            .withEventName("test-event")
-            .withLicensePlate("End2EndTest-LP")
-            .createLoggerWithLevelOnStartup(TLDBWithCachingTest.class,
-                    loggingConfiguration);
+    private final ModuleContext moduleContext = ModuleContext.builder().build();
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLDBWithCachingTest.class);
     {
         logger.addContextParam("TestParam", "TestParamVal");
     }
 
-    private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
     private TLDatabaseRx tlDatabaseRx1;
     private TLDBDelegator tldbDelegator;
     private TLDBCacheMetricRegistry metricRegistry;
     private final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
-
 
     @Before
     public void before() throws Exception {
@@ -148,10 +135,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         //make sure the MeterRegistry inside DefaultMetricRegistry instance is reset before each test.
         //otherwise, counts will be cumulative for all tests.
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(), "registry", simpleMeterRegistry);
+        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext), "registry", simpleMeterRegistry);
 
         //now create the metricRegistry
-        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, APP);
+        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
         System.out.println("Creating new metric registry " + metricRegistry);
 
         //the tldb cache config...
@@ -202,9 +189,11 @@ public class TLDBWithCachingTest implements QueryBuilder {
      */
     private MemcachedClientRxImpl buildMemcachedClient(WVCacheConfigurationSettings cacheSettings) throws Exception {
         MemcachedClientDelegate memcachedClientDelegate
-                = MemcachedClientDelegate.builder().withVertx(vertx)
-                                                    .withWvCacheConfigurationSettings(cacheSettings)
-                                                    .build();
+                = MemcachedClientDelegate.builder()
+                .withVertx(vertx)
+                .withWvCacheConfigurationSettings(cacheSettings)
+                .withMetricClient(DefaultMetricRegistry.instance(moduleContext))
+                .build();
 
         DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
         when(dnpHeaderData.getAppName()).thenReturn(APP);
@@ -217,7 +206,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 any(Boolean.class),
                 any(SchemaValidator.class))).thenReturn(true);
 
-        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,
+        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
+                logger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 dnpHeaderData,
                 schemaValidator,
@@ -241,6 +232,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
         schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner.v1.json");
+        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }
@@ -260,6 +252,82 @@ public class TLDBWithCachingTest implements QueryBuilder {
     @Test
     public void writeOneTest() {
         writeDnpUserRecords(tlDatabaseRx1, 15, null);
+    }
+
+    @Test
+    public void testLuceneQuery_DataCache() {
+//        for(int i=19; i>0; i--) {
+//            DnpUserContent userContent = new DnpUserContent("frank-" + String.valueOf(i), "umass");
+//            writeDnpUserRecords(tlDatabaseRx1, 1, userContent);
+//        }
+        ReadContext readContext = mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+                .setLinking(false)
+                .setLinkingOff(new HashSet<>())
+                .setOwnerId("pfizer")
+                .setRequesterMemberships(new HashSet<>())
+                .setReadContext(readContext);
+
+        String schemaId = "wv:dnp-user-schema";
+        String condition = "index-fts-username:frank";
+
+        LinkedHashMap sortFields = new LinkedHashMap();
+        SortField.SortFieldOrder sortDirection = SortField.SortFieldOrder.DESCENDING;
+        sortFields.put("index-fts-username", sortDirection);
+
+        Term term = Filters.fts(schemaId, condition, new SortField(sortFields), 0);
+        Query queryLuceneFts = Filters.query(term);
+
+        String pagingInfo = null;
+        List<String> names = new ArrayList<>();
+        do {
+            queryLuceneFts.setPagingInfo(pagingInfo);
+
+            Single<ReadResult> readResult = tldbDelegator.query(queryLuceneFts, pack.setReadContext(readContext));
+            ReadResult queryResult = readResult.blockingGet();
+            for(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry entry: queryResult.documents()) {
+                WorldviewReadResultEntryImpl wventry = (WorldviewReadResultEntryImpl) entry;
+                String jsonDoc = wventry.payload().get();
+                JsonObject jsonObject = JsonObject.fromJson(jsonDoc).get();
+                String name = jsonObject.at("data.username", String.class);
+                names.add(name);
+                System.out.println(name);
+            }
+            pagingInfo = queryResult.pagingInfo();
+            System.out.println("paging info: " + pagingInfo);
+        } while (pagingInfo != null);
+
+        boolean isSortedCorrectly = isSorted(names, sortDirection == SortField.SortFieldOrder.DESCENDING);
+
+        if (! isSortedCorrectly) {
+            System.out.println("*** Names are NOT sorted correctly! ***");
+        } else {
+            System.out.println("*** Names ARE sorted correctly! ***");
+        }
+        Assert.assertTrue("Sort order is wrong", isSortedCorrectly);
+    }
+
+    public static boolean isSorted(List<String> listOfStrings, boolean isDescending) {
+        if (listOfStrings.isEmpty() || listOfStrings.size() == 1) {
+            return true;
+        }
+
+        String previous = listOfStrings.get(0);
+        for(String current: listOfStrings) {
+            if (isDescending) {
+                if (current.compareTo(previous) > 0) {
+                    return false;
+                }
+            } else {
+                if (current.compareTo(previous) < 0) {
+                    return false;
+                }
+            }
+            previous = current;
+        }
+        return true;
     }
 
     @Test
@@ -346,6 +414,78 @@ public class TLDBWithCachingTest implements QueryBuilder {
             pagingInfo = queryResult.pagingInfo();
         } while (pagingInfo != null);
 
+    }
+
+    public void testConcurrency() throws InterruptedException {
+        System.out.println("Running testConcurrency");
+        String hike = ResourceUtils.loadResource("data/cache/tldbHike.json");
+
+        JsonObject userJsonObject = JsonObject.fromJson(hike).get();
+
+        int numThreads = 1;
+        int numIterations = 1;
+
+        Integer startingAge = userJsonObject.getInteger("qeDoubleAttribute");
+        System.out.println("starting age " + startingAge);
+        Queue<String> readCallResults = new ConcurrentLinkedQueue<String>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        String NULL_RESULT_MARKER = "*** NULL  document returned ***";
+
+        for(int i=0; i<numThreads; i++){
+            executor.execute(() -> {
+                for(int j=0; j<numIterations; j++) {
+                    String pk;
+                    ReadResultEntry rre = readRecord("tlqe-tldbtestapp:tldbHike#c11");
+
+                    if (rre == null) {
+                        readCallResults.add("*** NULL  document returned ***");
+                        System.out.println(Thread.currentThread().getName() + " *** NULL  document returned ***");
+                    } else {
+                        JsonObject userObj = JsonObject.fromJson(rre.payload().get()).get();
+                        Integer age = userObj.at("data.qeDoubleAttribute", Integer.class);
+                        readCallResults.add(Thread.currentThread().getName() + " got " + age.toString());
+                        System.out.println(Thread.currentThread().getName() + " read dblAttrib " + age);
+                        Integer newAge = Integer.valueOf(age.intValue()+1);
+                        userObj.getJsonObject("data").put("qeDoubleAttribute", newAge);
+                        pk = userObj.getString("primaryKey");
+                        try {
+                            pk = updateRecord(userObj.toString());
+                        } catch (OptimisticLockingException e) {
+                            System.out.println("*** caught ole ***");
+                            System.out.println(userObj.toString());
+                            System.out.println("*** end payload ***");
+                            rre = readRecord("tlqe-tldbtestapp:tldbHike#c11");
+                            try {
+                                userObj = JsonObject.fromJson(rre.payload().get()).get();
+                                pk = updateRecord(userObj.toString());
+                                System.out.println("*** successful on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            } catch (OptimisticLockingException e2) {
+                                System.out.println("*** caught ole on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            }
+                        }
+                        readCallResults.add(Thread.currentThread().getName() + " SET " + newAge);
+                        System.out.println(Thread.currentThread().getName() + " updated pk " + pk);
+                    }
+                }
+            });
+        }
+        executor.shutdown();
+        executor.awaitTermination(2, TimeUnit.MINUTES);
+
+        System.out.println("*** Collection of read responses ***");
+        readCallResults.stream().forEachOrdered(System.out::println);
+
+        long readCounts = readCallResults.stream().filter(s -> s.contains(" got ")).count();
+        Assert.assertEquals(numThreads * numIterations, readCounts);
+
+        System.out.println(String.format("expected %d read responses, got %d", numThreads*numIterations, readCounts));
+
+        Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
     }
 
     @Test

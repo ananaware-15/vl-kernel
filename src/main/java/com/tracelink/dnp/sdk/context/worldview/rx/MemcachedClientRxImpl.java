@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -17,8 +18,8 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class MemcachedClientRxImpl extends BaseMemcachedClient implements MemcachedClientRx {
 
@@ -37,6 +38,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * get an instance of MemcachedClientRxImpl for reading/writing to the Worldview Memcached cluster.
      *
      * @param logger the opus logger
+     * @param moduleContext module context
      * @param delegate the wvcache delegate
      * @param dnpHeaderData request header data
      * @param schemaValidator schema validator to use
@@ -44,12 +46,13 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @return the Memcached client object
      */
     public static MemcachedClientRxImpl getMemcacheClientRx(ContextLogger logger,
+                                                            ModuleContext moduleContext,
                                                             MemcachedClientDelegate delegate,
                                                             DnpHeaderData dnpHeaderData,
                                                             SchemaValidator schemaValidator,
                                                             WvAccessControls wvAccessControls) {
         WorldviewMetricRegistry metricRegistry =
-                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, dnpHeaderData.getAppName());
+                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, moduleContext);
         return new MemcachedClientRxImpl(logger,
                 delegate,
                 dnpHeaderData,
@@ -75,15 +78,27 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
         );
     }
 
-    // verify each key->value to ensure each passes ac rules, if any don't, return the error.
+    private boolean hasAccess(String primaryKey, Map<String, Try<Boolean>> acResult) {
+        return acResult.containsKey(primaryKey)
+                && acResult.get(primaryKey).isSuccess()
+                && acResult.get(primaryKey).get();
+    }
+
+    // verify each key->value to ensure each passes ac rules, filtering those that don't
+    // TODO: change validateAccessControls to not use Exception to indicate access validation failure.
     private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet) {
         var acResult = validateAccessControls(resultSet);
-        Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
-                .filter(e -> e.getValue().isFailure()).findFirst();
-        if (failure.isEmpty()) {
-            return Single.just(resultSet);
-        }
-        return Single.error(failure.get().getValue().getCause());
+        var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
+            if (! hasAccess(es.getKey(), acResult)) {
+                contextLogger.info("doc filtered due to access control: {}", es.getKey());
+                return false;
+            }
+            return true;
+        }).collect(Collectors.toMap(
+                Map.Entry::getKey,
+                Map.Entry::getValue
+        ));
+        return Single.just(resultAfterAc);
     }
 
     /**

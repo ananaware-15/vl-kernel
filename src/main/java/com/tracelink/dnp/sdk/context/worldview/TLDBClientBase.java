@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
@@ -25,7 +26,9 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.map.HashedMap;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -134,7 +137,6 @@ public abstract class TLDBClientBase {
     protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
                                                                        TLDBDelegator.WriteContextPack packContext,
                                                                        TLDBDelegator dbRx) {
-
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
@@ -165,9 +167,7 @@ public abstract class TLDBClientBase {
 
         PipelineRequestContextPack pipelineRequestContextPack =
                 ProcessChainUtils.createPipelineRequestContextPack(contextLogger);
-        System.out.println("TLDBDelegator prepareToGetCustomization: contextLogger: " + contextLogger + " "
-                + "pipelineRequestContextPack: " + pipelineRequestContextPack);
-        contextLogger.debug("TLDBDelegator prepareToGetCustomization: there are {} typeof  requests to process.",
+        contextLogger.debug("TLDBDelegator prepareToGetCustomization: there are {} type of requests to process.",
                 map.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PREPARE_TO_GET_CUSTOMIZATION_TIME)
                 .get()
@@ -187,9 +187,7 @@ public abstract class TLDBClientBase {
                                             "ProcessorChain: unsupported operation.");
                                 }
                             }
-                            contextLogger.debug("ProcessorChain: there are {} schemaIds in contextMap"
-                                            + ", and {} primaryKeys in primaryKeyMap.", contextMap.size(),
-                                    primaryKeyMap.size());
+                            contextLogger.debug("ProcessorChain: contextMap size: {}", contextMap.size());
                             return Single.just(pipelineRequestContextPack);
                         })
                 );
@@ -201,21 +199,44 @@ public abstract class TLDBClientBase {
 
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
+            contextLogger.debug("ProcessorChain-createRequest: processing jsonNode: {}", jsonNode);
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_REQUEST).get().increment();
             // get payload node for delta calculation
             JsonNode payloadNode = ProcessChainUtils.getDataNode(jsonNode);
+            contextLogger.debug("ProcessorChain-createRequest: processing payloadNode: {}", payloadNode);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
+            // the whole object
+            pipelineRequestContext.setObjectFromRequest(jsonNode);
+            pipelineRequestContext.setObjectFromStore(ProcessChainUtils.createEmptyNode());
+
+            // data node only
             pipelineRequestContext.setPayloadFromRequest(payloadNode);
             // no data from store since it is a create request
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
+
             pipelineRequestContext.setAction(FactGenerator.Action.CREATE);
-            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
             }
-            contextLogger.debug("ProcessorChain InsertProcessor: extracted schemaId: {} from "
-                    + "payload.", schemaId);
+            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+            if (schemaVersion == -1) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: schema version is invalid from data.");
+            }
+            pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+            pipelineRequestContext.setObjectSchemaName(schemaId);
+            setReasonForChange(pipelineRequestContext);
+            setOnBehalfOfApplication(pipelineRequestContext);
+            contextLogger.debug("ProcessorChain InsertProcessor: extracted schemaId: {}, schemaVersion: {}",
+                    schemaId, schemaVersion);
+            String id = ProcessChainUtils.extractId(jsonNode);
+            if (id == null) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: id is invalid from data.");
+            }
+            pipelineRequestContext.setObjectId(id);
             contextMap.computeIfAbsent(schemaId, k -> new ArrayList<>());
             contextMap.get(schemaId).add(pipelineRequestContext);
         }
@@ -228,30 +249,48 @@ public abstract class TLDBClientBase {
 
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
+            contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_UPDATE_REQUEST).get().increment();
             JsonNode payloadNode = ProcessChainUtils.getDataNode(jsonNode);
+            contextLogger.debug("ProcessorChain-updateRequest: processing payloadNode: {}", payloadNode);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
+            // the whole object
+            pipelineRequestContext.setObjectFromRequest(jsonNode);
+            pipelineRequestContext.setObjectFromStore(ProcessChainUtils.createEmptyNode());
+
+            // data node only
             // setup empty node for now
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setPayloadFromRequest(payloadNode);
             pipelineRequestContext.setAction(FactGenerator.Action.UPDATE);
-            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode));
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
             }
-            contextLogger.debug("ProcessorChain UpdateProcessor: extracted schemaId: {} from payload.",
-                    schemaId);
+            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+            if (schemaVersion == -1) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: schema version is invalid from data.");
+            }
+            pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+            pipelineRequestContext.setObjectSchemaName(schemaId);
+            setReasonForChange(pipelineRequestContext);
+            setOnBehalfOfApplication(pipelineRequestContext);
+            contextLogger.debug("ProcessorChain UpdateProcessor: extracted schemaId: {}, schemaVersion: {}",
+                    schemaId, schemaVersion);
             contextMap.computeIfAbsent(schemaId, k -> new ArrayList<>());
             contextMap.get(schemaId).add(pipelineRequestContext);
-            Try<String> idTry = ProcessChainUtils.extractId(jsonNode);
-            // if id present, then we get primaryKey, and put it into map
-            if (idTry.isSuccess()) {
-                String primaryKey = DbUtils.generatePrimaryKey(schemaId, idTry.get());
-                contextLogger.debug("ProcessorChain UpdateProcessor: generated primaryKey: {} "
-                        + "for payload.", primaryKey);
-                primaryKeyMap.put(primaryKey, pipelineRequestContext);
+            String id = ProcessChainUtils.extractId(jsonNode);
+            if (id == null) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: id is invalid from data.");
             }
+            String primaryKey = DbUtils.generatePrimaryKey(schemaId, id);
+            pipelineRequestContext.setObjectId(id);
+            contextLogger.debug("ProcessorChain UpdateProcessor: generated primaryKey: {} "
+                    + "for payload.", primaryKey);
+            primaryKeyMap.put(primaryKey, pipelineRequestContext);
         }
     }
 
@@ -263,14 +302,27 @@ public abstract class TLDBClientBase {
         for (String key : keys) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).get().increment();
             // get schemaId from primaryKey
-            String schemaId = toEffectiveSchemaId(key.split("#")[0]);
-            contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {} from payload.",
-                    schemaId);
+            String[] split = key.split("#");
+            String schemaId = toEffectiveSchemaId(split[0]);
+            contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {}.", schemaId);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
+            // the whole object
+            pipelineRequestContext.setObjectFromRequest(ProcessChainUtils.createEmptyNode());
+            pipelineRequestContext.setObjectFromStore(ProcessChainUtils.createEmptyNode());
+
+            // data node only
             // set empty node for now
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setPayloadFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.DELETE);
+            pipelineRequestContext.setObjectSchemaName(schemaId);
+            setReasonForChange(pipelineRequestContext);
+            setOnBehalfOfApplication(pipelineRequestContext);
+            if (split.length > 1) {
+                pipelineRequestContext.setObjectId(toEffectiveSchemaId(split[1]));
+            } else {
+                contextLogger.warn("TLDBDelegator DeleteProcessor: key is invalid {}.", key);
+            }
             // setup map for relationship primaryKey -> context
             primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
             // setup map for relationship schemaId -> list of context
@@ -312,7 +364,24 @@ public abstract class TLDBClientBase {
                                             // get data section
                                             JsonNode dataNode = ProcessChainUtils.getDataNode(jsonNode);
                                             // put json node to context
-                                            primaryKeyMap.get(primaryKey).setPayloadFromStore(dataNode);
+                                            PipelineRequestContext pipelineRequestContext = primaryKeyMap
+                                                    .get(primaryKey);
+                                            // this is data node only
+                                            pipelineRequestContext.setPayloadFromStore(dataNode);
+                                            // this is the whole object
+                                            pipelineRequestContext.setObjectFromStore(jsonNode);
+                                            if (pipelineRequestContext.getAction()
+                                                    .equals(FactGenerator.Action.DELETE)) {
+                                                int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+                                                if (schemaVersion == -1) {
+                                                    throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                                                            "ProcessorChain: schema version is invalid from "
+                                                                    + "stored data.");
+                                                }
+                                                contextLogger.debug("TLDBDelegator DeleteProcessor: "
+                                                        + "extracted schemaVersion: {}.", schemaVersion);
+                                                pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+                                            }
                                         }
                                     }
                                     return Single.just(pipelineRequestContextPack);
@@ -330,12 +399,14 @@ public abstract class TLDBClientBase {
             TLDBDelegator dbRx) {
 
         ContextLogger contextLogger = packContext.getContextLogger();
+        String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
-                        getCustomization(solutionId, contextMap.keySet(), contextLogger)
-                                .flatMap(customizationPair -> processCustomization(customizationPair, solutionId,
-                                        contextMap, packContext, pipelineRequestContextPack, dbRx)));
+                        getCustomization(effectiveSolutionId, contextMap.keySet(), contextLogger)
+                                .flatMap(customizationPair -> processCustomization(customizationPair,
+                                        effectiveSolutionId, contextMap, packContext,
+                                        pipelineRequestContextPack, dbRx)));
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
@@ -366,10 +437,16 @@ public abstract class TLDBClientBase {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));
                         if (customization == null) {
+                            contextLogger.info("TLDBDelegator CustomizationProcessor: no customization found for "
+                                    + "base schemaId: {}", schemaId);
                             continue;
                         }
                         SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
                         if (schemaRegistryInfo != null) {
+                            contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
+                                    + "for schemaId: {}, and schemaVersion: {}, content: {}",
+                                    schemaRegistryInfo.schemaId, schemaRegistryInfo.schemaVersion,
+                                    schemaRegistryInfo.schemaContent);
                             packContext.getExtendedSchemaMap()
                                     .put(schemaId, new MutablePair<>(schemaRegistryInfo.schemaId,
                                             schemaRegistryInfo.schemaVersion));
@@ -490,5 +567,20 @@ public abstract class TLDBClientBase {
                 break;
         }
         return dnpException;
+    }
+
+    protected void setReasonForChange(PipelineRequestContext pipelineRequestContext) {
+        //TODO: for now it is empty string, will need to change it later on, talk to Vivek
+        pipelineRequestContext.setReasonForChange("");
+    }
+
+    protected void setOnBehalfOfApplication(PipelineRequestContext pipelineRequestContext) {
+        String contextualOwnerId = getContextualOwnerId();
+        String ownerId = getOwnerId();
+        if (contextualOwnerId != null && ownerId != null && !contextualOwnerId.equals(ownerId)) {
+            pipelineRequestContext.setOnBehalfOfApplication(getAppName());
+        } else {
+            pipelineRequestContext.setOnBehalfOfApplication("");
+        }
     }
 }

@@ -7,21 +7,21 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -58,12 +58,11 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
      */
     @BeforeClass
     public static void createS3ClientsUnderTest() throws Exception {
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -125,6 +124,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 solutionClientRxMock,
                 eventClientRxMock,
                 Mockito.mock(MessageClient.class),
+                Mockito.mock(RedisClient.class),
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,

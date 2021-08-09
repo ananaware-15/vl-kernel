@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.LocalFileSystem;
-import io.vertx.core.file.FileSystem;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -26,7 +24,6 @@ import static org.junit.Assert.assertTrue;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 public class ESModuleIOTest {
 
-    private final FileSystem fileSystem = new LocalFileSystem();
     private final Path rootDirectory = Path.of(JsUtils.getJarResourceFullPath("js/module-qe/"));
     private final Path validFile = rootDirectory.resolve("handlers/activityMessageHandler.js");
     private final Path invalidFile = rootDirectory.resolve("handlers/no-such-file.js");
@@ -34,7 +31,7 @@ public class ESModuleIOTest {
 
     @Before
     public void beforeEach() {
-        moduleIO = new ESModuleIO(fileSystem, rootDirectory.toString());
+        moduleIO = new ESModuleIO(rootDirectory.toString());
     }
 
     @Test

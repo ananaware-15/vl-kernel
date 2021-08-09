@@ -9,7 +9,8 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.tracelink.dnp.adminutils.MessageClient;
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
+import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -97,20 +98,11 @@ public class MessageClientBase {
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
-        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
-                                                                       licensePlate, localizationCode) ->
-                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
-                        authzToken, licensePlate, localizationCode);
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
+                ((MessageClientRxImpl)(timerFactHolder).getMessageClient())
+                        .timerPublishFact(timerFactHolder);
 
-        MessageClient.publishDataMeshFactUnsafe = (header,
-                                                   onBehalfOfApplication,
-                                                   businessObjectName,
-                                                   businessObjectVersion,
-                                                   action,
-                                                   reasonForChange,
-                                                   messageType,
-                                                   originalPayload,
-                                                   updatedPayload) -> {
+        FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
                     header.getEventName(),
@@ -120,17 +112,18 @@ public class MessageClientBase {
                     moduleContext
             );
             JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
-                    Json.IMPL.getMapper().readTree(originalPayload),
-                    Json.IMPL.getMapper().readTree(updatedPayload)
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getOriginalPayload()),
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getUpdatedPayload())
             );
             FactGenerator factGenerator = FactGenerator.builder(logger)
-                    .withOnBehalfOfApplication(onBehalfOfApplication)
-                    .withObjectSchemaName(businessObjectName)
-                    .withObjectSchemaVersion(businessObjectVersion)
-                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withOnBehalfOfApplication(factGeneratorObject.getOnBehalfOfApplication())
+                    .withObjectId(factGeneratorObject.getObjectId())
+                    .withObjectSchemaName(factGeneratorObject.getBusinessObjectName())
+                    .withObjectSchemaVersion(factGeneratorObject.getBusinessObjectVersion())
+                    .withAction(FactGenerator.Action.valueOf(factGeneratorObject.getFactGeneratorAction()))
                     .withModifiedData(deltaCalculator.toString())
-                    .withUpdatedData(updatedPayload)
-                    .withReasonForChange(reasonForChange)
+                    .withUpdatedData(factGeneratorObject.getUpdatedPayload())
+                    .withReasonForChange(factGeneratorObject.getReasonForChange())
                     .build();
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
@@ -177,21 +170,16 @@ public class MessageClientBase {
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
-     * @param messageType      Message type
-     * @param payload          Payload
-     * @param authzToken       AuthzToken for a message timer
-     * @param licensePlate     LicensePlate for a message timer
-     * @param localizationCode LocalizationCode for a message timer
+     * @param factHolder timerFactHolder with all params
      * @return - Completable
      */
-    protected Completable timerPublishFactBase(String messageType, TLObject payload,
-                                               String authzToken, String licensePlate, String localizationCode) {
-        if (StringUtils.isEmpty(messageType) || payload == null) {
+    protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
+        if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
-                messageType, payload)
+                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                factHolder.getMessageType(), factHolder.getPayload())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 

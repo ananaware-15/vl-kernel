@@ -15,6 +15,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -99,12 +101,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             SolutionClient solutionClient,
             EventClient eventClient,
             MessageClient messageClient,
+            RedisClient redisClient,
             WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, wvFactGenerationConfig, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClient, redisClient, wvFactGenerationConfig, wvAccessControls,
+                moduleContext);
         this.policyClient = policyClient;
         this.solutionClient = solutionClient;
         this.eventClient = eventClient;
@@ -142,6 +146,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getSolutionClient(),
                 builder.getEventClient(),
                 builder.getMessageClient(),
+                builder.getRedisClient(),
                 builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
@@ -169,31 +174,29 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked listObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_OBJECTS).get()
-                .increment();
-        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_OBJECTS).get()
-                .record(() -> Try.of(() -> {
-                    int maxKeysToList = 1000; // default value
-                    if (s3Options != null) {
-                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
-                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
-                            maxKeysToList = maxKeysToListFromS3Options;
-                        }
-                    }
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_OBJECTS).get().increment();
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_OBJECTS).get().record(() -> {
+            int maxKeysToList = 1000; // default value
+            if (s3Options != null) {
+                int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                    maxKeysToList = maxKeysToListFromS3Options;
+                }
+            }
 
-                    // handle empty relativeKey
-                    String finalKeyRelative = "";
-                    if (!isEmpty(keyRelative)) {
-                        finalKeyRelative = keyRelative;
-                    }
+            // handle empty relativeKey
+            String finalKeyRelative = "";
+            if (!isEmpty(keyRelative)) {
+                finalKeyRelative = keyRelative;
+            }
 
-                    int finalMaxKeysToList = maxKeysToList;
-                    return listObjectsInternal(
-                            s3TypeEnum,
-                            finalKeyRelative,
-                            finalMaxKeysToList,
-                            null).blockingGet();
-                }));
+            int finalMaxKeysToList = maxKeysToList;
+            return ScheduledRxUtils.tryFromSingle(listObjectsInternal(
+                    s3TypeEnum,
+                    finalKeyRelative,
+                    finalMaxKeysToList,
+                    null));
+        });
     }
 
     /**
@@ -207,31 +210,29 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .increment();
-        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .record(() -> Try.of(() -> {
-                    int maxKeysToList = 1000; // default value
-                    if (s3Options != null) {
-                        int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
-                        if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
-                            maxKeysToList = maxKeysToListFromS3Options;
-                        }
-                    }
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get().increment();
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get().record(() -> {
+            int maxKeysToList = 1000; // default value
+            if (s3Options != null) {
+                int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+                if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                    maxKeysToList = maxKeysToListFromS3Options;
+                }
+            }
 
-                    // handle empty relativeKey
-                    String finalKeyRelative = "";
-                    if (!isEmpty(keyRelative)) {
-                        finalKeyRelative = keyRelative;
-                    }
+            // handle empty relativeKey
+            String finalKeyRelative = "";
+            if (!isEmpty(keyRelative)) {
+                finalKeyRelative = keyRelative;
+            }
 
-                    int finalMaxKeysToList = maxKeysToList;
-                    return listObjectsInternal(
-                            s3TypeEnum,
-                            finalKeyRelative,
-                            finalMaxKeysToList,
-                            continuationToken).blockingGet();
-                }));
+            int finalMaxKeysToList = maxKeysToList;
+            return ScheduledRxUtils.tryFromSingle(listObjectsInternal(
+                    s3TypeEnum,
+                    finalKeyRelative,
+                    finalMaxKeysToList,
+                    continuationToken));
+        });
     }
 
     /**
@@ -722,12 +723,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
         contextLogger.debug("Invoked getPresignedUrl on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_PRE_SIGNED_URL).get()
-                .increment();
-        return Try.of(() ->
-                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes, null)
-                        .blockingGet())
-                .mapException(Throwable::getCause);
+
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_PRE_SIGNED_URL).get().increment();
+        return ScheduledRxUtils.tryFromSingle(getPresignedUrlInternal(
+                s3TypeEnum, keyRelative, signatureDurationInMinutes, null));
     }
 
     /**

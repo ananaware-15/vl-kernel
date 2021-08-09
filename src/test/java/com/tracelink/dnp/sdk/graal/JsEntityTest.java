@@ -4,13 +4,12 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.apache.commons.compress.utils.Lists;
-import org.graalvm.polyglot.TypeLiteral;
-import org.graalvm.polyglot.Value;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -20,6 +19,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -29,7 +31,6 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -40,17 +41,39 @@ public class JsEntityTest extends JsTestBase {
     private static final String scriptLocationBase = "src/test/resources/js/entity/";
     private static final String funcName = "handleEvent";
 
+    private ScheduledExecutorService executorService;
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
+        executorService = Executors.newSingleThreadScheduledExecutor();
+        setupVertxTimerMocks(executorService);
+    }
+
+    @After
+    public void afterEach() {
+        executorService.shutdown();
+        boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
+                .onFailure(Throwable::printStackTrace)
+                .orElse(false);
+
+        assertThat(term, is(true));
+
+        super.afterEach();
+    }
+
     @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteSuccess(jsEntity, "asyncExec-");
     }
 
     private void asyncExecuteSuccess(JsEntity jsEntity, String prefix) {
         String msg = uuid();
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
                     assertThat(str, is(not(emptyOrNullString())));
                     Map<String, Object> map =
@@ -58,52 +81,55 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.get("message"), is(prefix + msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertNoErrors();
     }
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteFail() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteFail(jsEntity);
     }
 
     private void asyncExecuteFail(JsEntity jsEntity) {
         String msg = "fail";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
-                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: fail'"));
+                    assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(BadRequestException.class);
     }
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteReject() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteReject(jsEntity);
     }
 
     private void asyncExecuteReject(JsEntity jsEntity) {
         String msg = "reject";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
-                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: reject'"));
+                    assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(BadRequestException.class);
     }
 
     @Test(timeout = TIMEOUT)
     public void loadTest() {
         // This test runs the above tests repeatedly, reusing the same Context over and over
-        JsEntity jsEntity = createJsEntity("execute.js", funcName);
-        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("execute.js");
+        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js");
 
         AtomicInteger numExec = new AtomicInteger();
         AtomicInteger numAsyncExec = new AtomicInteger();
@@ -141,18 +167,14 @@ public class JsEntityTest extends JsTestBase {
         assertThat(numExec.get() + numAsyncExec.get(), is(count));
     }
 
-    private JsEntity createJsEntity(String scriptName, String funcName) {
-        return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
+    private JsEntity createJsEntity(String scriptName) {
+        return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName));
     }
 
-    private Value createEvent(String message) {
+    private String createEvent(String message) {
         return Try.success(message)
                 .map((Function<String, HelloRequest>) HelloRequest::new)
                 .flatMap(Json::encode)
-                .map(JsUtils::wrapObjectForJavaScript)
-                .getOrElseGet(ex -> Value.asValue(message));
-    }
-
-    public static class MapType extends TypeLiteral<Map<String, Object>> {
+                .getOrElseGet(ex -> message);
     }
 }

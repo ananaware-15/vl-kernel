@@ -3,10 +3,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.rx.BaseMemcachedClient;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -20,28 +22,31 @@ import java.util.Set;
 public class MemcachedClientImpl extends BaseMemcachedClient implements MemcachedClient {
     MemcachedClientRx memcachedClientRx;
 
-    /*
+    /**
      * private constructor
      */
     private MemcachedClientImpl(ContextLogger logger,
+                                ModuleContext moduleContext,
                                   MemcachedClientDelegate delegate,
                                   DnpHeaderData dnpHeaderData,
                                   SchemaValidator schemaValidator,
                                   WvAccessControls wvAccessControls) {
         super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, null);
-        MemcachedClientRxImpl rx = MemcachedClientRxImpl.getMemcacheClientRx(logger,
+        this.memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
+                logger,
+                moduleContext,
                 delegate,
                 dnpHeaderData,
                 schemaValidator,
                 wvAccessControls);
-        this.memcachedClientRx = rx;
     }
 
-    /*
+    /**
      * creates a new MemcachedClientImpl that delegates all calls
      * to a MemcachedClientRxImpl with blockingGet() to un-async them.
      *
      * @param logger the logger
+     * @param moduleContext module context
      * @param delegate the memcachedClientDelegate
      * @param dnpHeaderData dnpHeaderData to use for access control
      * @param schemaValidator the schemaValidator to use
@@ -49,11 +54,18 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
      * @return the MemcachedClientImpl
      */
     public static MemcachedClientImpl getMemcacheClient(ContextLogger logger,
-                                                            MemcachedClientDelegate delegate,
-                                                            DnpHeaderData dnpHeaderData,
-                                                            SchemaValidator schemaValidator,
-                                                            WvAccessControls wvAccessControls) {
-        return new MemcachedClientImpl(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls);
+                                                        ModuleContext moduleContext,
+                                                        MemcachedClientDelegate delegate,
+                                                        DnpHeaderData dnpHeaderData,
+                                                        SchemaValidator schemaValidator,
+                                                        WvAccessControls wvAccessControls) {
+        return new MemcachedClientImpl(
+                logger,
+                moduleContext,
+                delegate,
+                dnpHeaderData,
+                schemaValidator,
+                wvAccessControls);
     }
 
     /**
@@ -67,26 +79,26 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
 
     @Override
     public Try<String> get(String key) {
-        return Try.of(() -> memcachedClientRx.get(key).blockingGet());
+        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.get(key));
     }
 
     @Override
     public Try<Map<String, String>> get(Set<String> keys) {
-        return Try.of(() -> memcachedClientRx.get(keys).blockingGet());
+        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.get(keys));
     }
 
     @Override
     public Try<Boolean> set(String key, String val) {
-        return Try.of(() -> memcachedClientRx.set(key, val).blockingGet());
+        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.set(key, val));
     }
 
     @Override
     public Try<Void> delete(String key) {
-        return Try.run(() -> memcachedClientRx.delete(key).blockingAwait());
+        return ScheduledRxUtils.tryFromCompletable(memcachedClientRx.delete(key));
     }
 
     @Override
     public Try<Void> delete(Set<String> keys) {
-        return Try.run(() -> memcachedClientRx.delete(keys).blockingAwait());
+        return ScheduledRxUtils.tryFromCompletable(memcachedClientRx.delete(keys));
     }
 }

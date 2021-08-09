@@ -1,5 +1,10 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
@@ -8,6 +13,7 @@ import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.Test;
 
@@ -18,13 +24,14 @@ import static org.junit.Assert.assertTrue;
 public class ApplicationHealthCheckTest {
     private final Long updateFrequency = 100L;
     private final String failureReason = "Because I want it to fail";
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
 
     @Test
     public void isHealthy() {
-        MicrometerMetricsOptions micrometerMetricsOptions =
-                new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
-                        .setEnabled(true);
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         VertxOptions options = new VertxOptions().setMetricsOptions(micrometerMetricsOptions);
 
@@ -41,7 +48,7 @@ public class ApplicationHealthCheckTest {
         String actualBeforeInitHealthStatus = ApplicationHealthCheck.getHealthCheckStatus();
         assertEquals(expectedBeforeInitHealthStatus.toString(), actualBeforeInitHealthStatus);
 
-        ApplicationHealthCheck.init(vertx, updateFrequency + 1);
+        ApplicationHealthCheck.init(vertx, logger, updateFrequency + 1);
         //the ApplicationHealthCheck is initialized and no health checks are registered therefore it should be healthy
         assertTrue(ApplicationHealthCheck.isHealthy());
 
@@ -53,7 +60,7 @@ public class ApplicationHealthCheckTest {
         HealthCheck<?> badHealthCheck = createHealthCheck(vertx, false, "badHealthCheck");
         ApplicationHealthCheck.register(badHealthCheck);
 
-        Try.run(() -> Thread.sleep(updateFrequency + 1000));
+        TestUtils.sleep(updateFrequency + 1000);
         //the ApplicationHealthCheck should not be healthy because of the badHealthCheck
         assertFalse(ApplicationHealthCheck.isHealthy());
         assertFalse(ApplicationHealthCheck.isHealthy(badHealthCheck.id));
@@ -69,13 +76,17 @@ public class ApplicationHealthCheckTest {
         String actualBadHealthCheckHealthStatusSingle = ApplicationHealthCheck.getHealthCheckStatus(badHealthCheck.id);
         assertEquals(expectedBadHealthCheckHealthStatus.toString(), actualBadHealthCheckHealthStatusSingle);
 
+        LivenessStatus livenessStatus = LivenessManager.getInstance().getLivenessStatus();
+        assertFalse(livenessStatus.getIsAlive());
+        assertEquals(badHealthCheck.getFailureReason(), livenessStatus.getReasonCode());
+
         HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, TldbHealthCheck.NAME);
         ApplicationHealthCheck.register(goodHealthCheck);
 
         // Add good health check status to application statuses
         addHealthCheckStatus(expectedBadHealthCheckHealthStatus, goodHealthCheck);
 
-        Try.run(() -> Thread.sleep(updateFrequency + 100));
+        TestUtils.sleep(updateFrequency + 100);
         //the ApplicationHealthCheck should still not be healthy
         //because the aggregation results of the badHealthCheck and goodHealthCheck still bad.
         assertFalse(ApplicationHealthCheck.isHealthy());
@@ -97,7 +108,7 @@ public class ApplicationHealthCheckTest {
         JsonObject expectedApplicationHealthyStatus = getHealthStatusesDefault(true);
         addHealthCheckStatus(expectedApplicationHealthyStatus, goodHealthCheck);
 
-        Try.run(() -> Thread.sleep(updateFrequency + 100));
+        TestUtils.sleep(updateFrequency + 100);
         //the ApplicationHealthCheck should be healthy because the badHealthCheck has been unregistered
         assertTrue(ApplicationHealthCheck.isHealthy());
 
@@ -138,7 +149,9 @@ public class ApplicationHealthCheckTest {
         HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
                 .withName(name)
                 .withVertx(vertx)
-                .withMillisecondsFrequency(updateFrequency);
+                .withLogger(logger)
+                .withMillisecondsFrequency(updateFrequency)
+                .withLivenessNotificationFailCount(10);
         return new HealthCheck<Boolean>(configs) {
             private final boolean isGood = goodOne;
 

@@ -1,16 +1,20 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
-import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "ProcessNetworkMembership")
 public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
 
     private String id;
@@ -39,13 +43,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Membership ID"))
     @HostAccess.Export
     public String id() {
         return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
     }
 
     public ProcessNetworkMembershipImpl withId(String id) {
@@ -54,13 +57,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership process network ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network ID"))
     @HostAccess.Export
     public String processNetworkId() {
         return processNetworkId;
-    }
-
-    public void setProcessNetworkId(String processNetworkId) {
-        this.processNetworkId = processNetworkId;
     }
 
     public ProcessNetworkMembershipImpl withProcessNetworkId(String processNetworkId) {
@@ -69,13 +71,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership process network name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network name"))
     @HostAccess.Export
     public String processNetworkName() {
         return processNetworkName;
-    }
-
-    public void setProcessNetworkName(String processNetworkName) {
-        this.processNetworkName = processNetworkName;
     }
 
     public ProcessNetworkMembershipImpl withProcessNetworkName(String processNetworkName) {
@@ -84,13 +85,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the Network Node ID associated with the membership",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Network node ID"))
     @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
-    }
-
-    public void setNetworkNodeId(String networkNodeId) {
-        this.networkNodeId = networkNodeId;
     }
 
     public ProcessNetworkMembershipImpl withNetworkNodeId(String networkNodeId) {
@@ -99,13 +99,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the process network owner network node ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network owner network node ID"))
     @HostAccess.Export
     public String processNetworkOwnerNetworkNodeId() {
         return processNetworkOwnerNetworkNodeId;
-    }
-
-    public void setProcessNetworkOwnerNetworkNodeId(String processNetworkOwnerNetworkNodeId) {
-        this.processNetworkOwnerNetworkNodeId = processNetworkOwnerNetworkNodeId;
     }
 
     public ProcessNetworkMembershipImpl withProcessNetworkOwnerNetworkNodeId(String processNetworkOwnerNetworkNodeId) {
@@ -114,17 +113,23 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership roles",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = AccessRoleImpl.class,
+                    description = "Membership roles"))
     @HostAccess.Export
     public TLCollection<AccessRole> roles() {
         return roles;
     }
 
-    public void setRoles(List<AccessRole> roles) {
-        this.roles = new TLCollectionImpl<>(roles);
-    }
-
     public ProcessNetworkMembershipImpl withRoles(List<AccessRole> roles) {
         this.roles = new TLCollectionImpl<>(roles);
+        return this;
+    }
+
+    public ProcessNetworkMembershipImpl withRoles(TLCollection<AccessRole> roles) {
+        this.roles = roles;
         return this;
     }
 }

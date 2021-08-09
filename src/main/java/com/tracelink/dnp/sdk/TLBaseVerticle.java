@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
@@ -10,7 +9,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -54,11 +54,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
+    private final VerticleMessenger verticleMessenger = new VerticleMessenger();
+    private PrefixLookupManagerVertex prefixLookupManager;
 
     protected abstract String getVerticleName();
 
     protected String getFQNVerticle() {
         return format("%s:%s", namespace, getVerticleName());
+    }
+
+    protected VerticleMessenger getMessenger() {
+        return verticleMessenger;
     }
 
     /**
@@ -106,6 +112,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
+        // Register messenger
+        VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
+
         // Create logger
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
 
@@ -118,17 +127,20 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             TitleBanner.logAlert(baseLogger, alertMsg);
             return registerAndInitModule();
         } else {
-            return registerPrefixLookupManager()
-                    .doOnSuccess(ign -> {
+            return createPrefixLookupManager()
+                    .doOnSuccess(prefixLookupManager -> {
                         var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
                                 disableRouting ? "DISABLED" : "ENABLED",
                                 moduleContext.getPrefix(),
                                 isLocal,
                                 disableRouting);
                         TitleBanner.logAlert(baseLogger, alertMsg);
+                        this.prefixLookupManager = prefixLookupManager;
                     })
-                    .flatMapCompletable(lookupManager -> registerAndInitModule());
+                    .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
+                    .flatMapCompletable(ign -> registerAndInitModule());
         }
+
     }
 
     protected Completable onConfigChange(Map<String, Object> configMap) {
@@ -160,8 +172,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         CoreHeadersImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
 
-        // NOTE: the use of defer here, since we want to chain completables
-        // but wait for the previous one to complete
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
@@ -245,9 +255,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromAction(() -> VerticleMessengerRegistry.unregister(moduleContext)))
                 // close hazelcast instance cleanly
-                .andThen(Completable.defer(this::shutdownInstance)
-                        .timeout(10, TimeUnit.SECONDS))
+                .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
@@ -268,6 +278,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
+                    .timeout(10, TimeUnit.SECONDS)
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                     }));
@@ -275,26 +286,21 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.complete();
     }
 
-    protected synchronized Single<PrefixLookupManager> registerPrefixLookupManager() {
-
-        if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
-            return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
-        }
-
+    protected Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return createPrefixLookupManager(redisAddr, redisPort)
-                .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
-    }
-
-    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, int redisPort) {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, redisPort, vertx, baseLogger)
                 .build())
-                .flatMap(manager -> manager.initializeRedisClient()
+                .flatMap(manager -> manager.initializeRedisClient(baseLogger)
                         .subscribeOn(Schedulers.io()));
+    }
+
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManager;
     }
 
     /**

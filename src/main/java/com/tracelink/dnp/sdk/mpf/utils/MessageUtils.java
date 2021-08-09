@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -46,12 +47,15 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -65,6 +69,9 @@ public class MessageUtils {
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
+
+    private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
+    private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
@@ -122,14 +129,16 @@ public class MessageUtils {
      *
      * @param messageInternal - Internal message
      * @param moduleContext   - Module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
+                                                                       ModuleContext moduleContext,
+                                                                       String messageServiceAndType) {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, messageServiceAndType);
     }
 
     /**
@@ -144,7 +153,7 @@ public class MessageUtils {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, StringUtils.EMPTY);
     }
 
     /**
@@ -153,12 +162,14 @@ public class MessageUtils {
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
             MPFHeaderInternal mpfHeaderInternal,
-            ModuleContext moduleContext) {
+            ModuleContext moduleContext,
+            String messageServiceAndType) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -172,7 +183,7 @@ public class MessageUtils {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(StringUtils.EMPTY)
+                .withEventName(messageServiceAndType)
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
@@ -204,7 +215,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setNetworkNodeId(StringUtils.EMPTY);
-        dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
+        dnpMessageHeaderInternal.setPublishingAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
         dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
@@ -222,19 +233,22 @@ public class MessageUtils {
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
      *
      * @param headerV2         HeadersInternalRequestHeaderV2
-     * @param authzToken       AuthzToken for a message timer
-     * @param licensePlate     LicensePlate for a message timer
-     * @param localizationCode LocalizationCode for a message timer
+     * @param factHolder       timerFactHolder with header values
      * @return DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
-                                                                       String authzToken, String licensePlate,
-                                                                       String localizationCode) {
+                                                                       TimerFactHolder factHolder) {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
 
-        dnpMessageHeaderInternal.setAuthzToken(authzToken);
-        dnpMessageHeaderInternal.setLicensePlate(licensePlate);
-        dnpMessageHeaderInternal.setLocalizationCode(localizationCode);
+        dnpMessageHeaderInternal.setAuthzToken(factHolder.getAuthzToken());
+        dnpMessageHeaderInternal.setLicensePlate(factHolder.getLicensePlate());
+        dnpMessageHeaderInternal.setLocalizationCode(factHolder.getLocalizationCode());
+        dnpMessageHeaderInternal.setProcessNetworkId(factHolder.getProcessNetworkId());
+        dnpMessageHeaderInternal.setContextualOwner(factHolder.getContextualOwner());
+        dnpMessageHeaderInternal.setOwnerId(factHolder.getOwnerId());
+        Map<String, Object> stackMap = Json.decodeValue(
+                factHolder.getStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+        dnpMessageHeaderInternal.setStack(stackMap);
         return dnpMessageHeaderInternal;
     }
 
@@ -248,6 +262,7 @@ public class MessageUtils {
         return MPFContextImpl.builder()
                 .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
                 .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
+                .withPublishingAppName(messageInternal.getDnpMessageHeaderInternal().getPublishingAppName())
                 .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
                         .getMpfHistoryInternal()))
                 .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))
@@ -435,5 +450,15 @@ public class MessageUtils {
                         Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
                 );
 
+    }
+
+    /**
+     * Censors the AuthZ token in a JSON string before we log it.
+     *
+     * @param s3Message Message from S3 to censor
+     * @return S3 message with AuthZ Token censored
+     */
+    public static String censorAuthZToken(String s3Message) {
+        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
     }
 }

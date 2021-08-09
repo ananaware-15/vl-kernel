@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
@@ -17,7 +18,7 @@ import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImp
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -25,8 +26,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.mockito.Spy;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -35,7 +36,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -53,6 +56,9 @@ public class EventHeadersImplJsTest extends JsTestBase {
     private static final String PERM_NAME = "permission";
     private static final String STACK_APP_NAME = "pie";
     private static final String STACK_EVENT_TOPIC = "pie:verify:v1";
+    private static final String USER_ID = uuid();
+    private static final String USER_EMAIL = "user@company.co";
+    private static final String NETWORK_NODE_ID = uuid();
 
     private static final CallStackEntry.CallStackEntryType STACK_ENTRY_TYPE = CallStackEntry.CallStackEntryType.EVENT;
 
@@ -114,19 +120,54 @@ public class EventHeadersImplJsTest extends JsTestBase {
         TLCollection<CallStackEntry> callStackCollection = new TLCollectionImpl<>(callStack);
 
         // Mock headers
-        var eventHeaders = Mockito.mock(EventHeadersImpl.class);
-        Mockito.when(eventHeaders.companyMemberships()).thenReturn(companyMembershipCollection);
-        Mockito.when(eventHeaders.applicationMemberships()).thenReturn(applicationMembershipCollection);
-        Mockito.when(eventHeaders.processNetworkMemberships()).thenReturn(processNetworkMembershipCollection);
-        Mockito.when(eventHeaders.stack()).thenReturn(callStackCollection);
+        TLAuthzTokenClient tokenClient = PowerMockito.mock(TLAuthzTokenClient.class);
+        PowerMockito.when(tokenClient.getUserId()).thenReturn(USER_ID);
+        PowerMockito.when(tokenClient.getUserEmail()).thenReturn(USER_EMAIL);
+        PowerMockito.when(tokenClient.getNetworkNodeId()).thenReturn(NETWORK_NODE_ID);
 
-        var headers = Mockito.mock(HeadersImpl.class);
-        Mockito.when(headers.event()).thenReturn(eventHeaders);
+        EventHeadersImpl eventHeaders = new EventHeadersImpl(moduleContext,
+                createRequestHeader(), tokenClient, contextLogger);
 
-        contextSpy = Mockito.spy(dnpContext);
-        Mockito.when(contextSpy.headers()).thenReturn(headers);
+        var eventHeadersSpy = PowerMockito.spy(eventHeaders);
+        PowerMockito.doReturn(companyMembershipCollection).when(eventHeadersSpy).companyMemberships();
+        PowerMockito.doReturn(applicationMembershipCollection).when(eventHeadersSpy).applicationMemberships();
+        PowerMockito.doReturn(processNetworkMembershipCollection).when(eventHeadersSpy).processNetworkMemberships();
+        PowerMockito.doReturn(callStackCollection).when(eventHeadersSpy).stack();
+
+        var headers = PowerMockito.mock(HeadersImpl.class);
+        PowerMockito.when(headers.event()).thenReturn(eventHeadersSpy);
+
+        contextSpy = PowerMockito.spy(dnpContext);
+        PowerMockito.doReturn(headers).when(contextSpy).headers();
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
+    }
+
+    @Test
+    public void testEventHeader() {
+        String message = "getEventHeader";
+        HelloRequest request = new HelloRequest(message);
+
+        asyncExecute(request)
+                .doOnSuccess(resp -> JsonObject.fromJson(resp)
+                        .onSuccess(json -> {
+                            assertThat(json.getString("eventTopic"), is("foo:foo-bar:v1"));
+                            assertThat(json.getString("publisher"), is(not(emptyString())));
+                            assertThat(json.getString("licensePlate"), is("XXYY"));
+                            assertThat(json.getString("localizationCode"), is("en-US"));
+                            assertThat(json.getString("ownerId"), is(not(emptyString())));
+                            assertThat(json.getString("userId"), is(USER_ID));
+                            assertThat(json.getString("userEmail"), is(USER_EMAIL));
+                            assertThat(json.getString("networkNodeId"), is(NETWORK_NODE_ID));
+                            assertThat(json.getString("appName"), is("foo"));
+                            assertThat(json.getString("dataSpace"), is("default"));
+                            assertThat(json.getString("processNetworkId"), is("xyz"));
+                            assertThat(json.getString("partnerNetworkNodeId"), is(not(emptyString())));
+                            assertThat(json.getString("businessObjectTypeId"), is(not(emptyString())));
+                            assertThat(json.getString("contextualOwner"), is("contextOwner"));
+                        }))
+                .test()
+                .assertNoErrors();
     }
 
     @Test

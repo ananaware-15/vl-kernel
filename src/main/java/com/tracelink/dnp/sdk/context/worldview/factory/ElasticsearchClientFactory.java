@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -43,7 +42,7 @@ public class ElasticsearchClientFactory extends ClientFactory {
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, dnpHeaderData.getAppName());
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, moduleContext);
 
         return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
@@ -76,9 +75,8 @@ public class ElasticsearchClientFactory extends ClientFactory {
                 if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
                     createIndices(restHighLevelClient);
                 } else {
-                    createIndex(restHighLevelClient, BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
-                    createIndex(restHighLevelClient,
-                            BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+                    createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+                    createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
                 }
                 ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                         contextLogger);

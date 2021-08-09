@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -77,7 +79,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
         initMocks();
 
         // init s3 metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+        WorldviewMetricRegistry worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = List.of(
@@ -102,6 +104,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
+                Mockito.mock(RedisClient.class),
                 eventClientRxMock,
                 Mockito.mock(MessageClientRx.class),
                 WvFactGenerationConfig.create(true, false),
@@ -129,7 +132,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);

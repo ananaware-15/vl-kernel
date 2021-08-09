@@ -32,7 +32,9 @@ async function handleEvent(context, event) {
             'hasFailures': result.hasFailures,
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
-            'opType': result.jsBulkItemResponses[0].opType
+            'opType': result.jsBulkItemResponses[0].opType,
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 
@@ -45,7 +47,8 @@ async function handleEvent(context, event) {
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
             'hasFailures': result.hasFailures,
-            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 
@@ -58,7 +61,8 @@ async function handleEvent(context, event) {
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
             'hasFailures': result.hasFailures,
-            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 
@@ -94,7 +98,9 @@ async function handleEvent(context, event) {
             'totalHits': result.jsSearchHits.jsTotalHits.value,
             'firstDocId': result.jsSearchHits.hits[0].id,
             'firstDnpPlayerAge': "dnpPlayer" in result.jsSearchHits.hits[0].sourceAsMap ? result.jsSearchHits.hits[0].sourceAsMap.dnpPlayer.age: 'N/A',
-            'avgAge': "jsAggregations" in result ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A'
+            'firstDnpPlayerSortValues': "sortValues" in result.jsSearchHits.hits[0] ? result.jsSearchHits.hits[0].sortValues: 'N/A',
+            'avgAge': "jsAggregations" in result && "avg_age" in result.jsAggregations.asMap ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A',
+            'country': "jsAggregations" in result && "country" in result.jsAggregations.asMap ? result.jsAggregations.asMap.country.buckets[0].keyAsString : 'N/A'
         };
     }
 }

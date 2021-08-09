@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,23 +19,23 @@ public class TLDBCacheMetricRegistry {
         CACHE_PUT_ERROR,
         CACHE_DELETE_MISS,
         CACHE_DELETE_HIT,
-        CACHE_DELETE_ERROR;
+        CACHE_DELETE_ERROR
     }
 
-    private Class cls;
-    private String appName;
-    private Map<TLDBCacheMetricsEnum, Counter> counters;
-    private Map<TLDBCacheMetricsEnum, Timer> timers;
+    private final Class<?> cls;
+    private final ModuleContext moduleContext;
+    private final Map<TLDBCacheMetricsEnum, Counter> counters;
+    private final Map<TLDBCacheMetricsEnum, Timer> timers;
 
     /**
      * Constructor
      *
-     * @param cls     class needed for registering the metric
-     * @param appName application name
+     * @param cls           - Class needed for registering the metric
+     * @param moduleContext - Module context
      */
-    public TLDBCacheMetricRegistry(Class cls, String appName) {
+    public TLDBCacheMetricRegistry(Class<?> cls, ModuleContext moduleContext) {
         this.cls = cls;
-        this.appName = appName;
+        this.moduleContext = moduleContext;
         this.counters = new HashMap<>();
         this.timers = new HashMap<>();
     }
@@ -49,8 +49,8 @@ public class TLDBCacheMetricRegistry {
     public Try<Counter> getCounter(TLDBCacheMetricsEnum metricEnum) {
         return Try.of(() -> {
             if (!this.counters.containsKey(metricEnum)) {
-                counters.put(metricEnum, DefaultMetricRegistry.instance()
-                        .counter(cls, metricEnum + "_COUNTER", Pair.of("app", appName)));
+                counters.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
+                        .counter(cls, metricEnum + "_COUNTER"));
             }
             return this.counters.get(metricEnum);
         });
@@ -65,8 +65,8 @@ public class TLDBCacheMetricRegistry {
     public Try<Timer> getTimer(TLDBCacheMetricsEnum metricEnum) {
         return Try.of(() -> {
             if (!this.timers.containsKey(metricEnum)) {
-                timers.put(metricEnum, DefaultMetricRegistry.instance()
-                        .timer(cls, metricEnum + "_TIMER", Pair.of("app", appName)));
+                timers.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
+                        .timer(cls, metricEnum + "_TIMER"));
             }
             return this.timers.get(metricEnum);
         });

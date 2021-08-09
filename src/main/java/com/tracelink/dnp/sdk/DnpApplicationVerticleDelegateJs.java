@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
@@ -13,95 +13,102 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
-import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandler;
+import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
+import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
+import com.tracelink.dnp.sdk.graal.JsConfigOptions;
+import com.tracelink.dnp.sdk.graal.JsContextOptions;
+import com.tracelink.dnp.sdk.graal.JsEntitySet;
+import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandler;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpMesssageProcessorJs;
+import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
-    private GraalContextPoolBuilder.PoolType poolType;
-    private boolean logPoolCreate = true;
-    private Map<String, Object> configMapWithoutDebugOptions;
+    private final JsEntitySet jsEntities = new JsEntitySet();
+    private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
+    }
 
-        FileMonitor.builder()
-                .withVertx(parent.getVertx())
-                .withRootDirectory(parent.moduleContext.getDeployedAt())
-                .withLogger(defaultLogger)
-                .build()
-                .onSuccess(fm -> fileMonitor = fm)
-                .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
-                        + parent.moduleContext.getDeployedAt(), ex));
+    @Override
+    protected Completable onInitialize() {
+        return super.onInitialize()
+                .andThen(Completable.defer(this::initHotReload))
+                .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
+    }
 
-        defaultLogger.info("Load JS Delegate Config Settings");
-        processConfigChange(parent.moduleContext.getConfigMap());
+    private Completable initHotReload() {
+        ModuleContext moduleContext = parent.moduleContext;
+        ContextLogger logger = defaultLogger;
+
+        return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
+                .map(DnpContextJs.class::cast)
+                .flatMap(contextJs ->
+                        HotReloadControllerImpl.builder()
+                                .withContext(contextJs)
+                                .withJsEntities(jsEntities)
+                                .withMessenger(parent.getMessenger())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .build()
+                                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
+                                .toMaybe())
+                .doOnSuccess(hrc -> hotReloadController = hrc)
+                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
+                .flatMap(hrc ->
+                        FileMonitor.builder()
+                                .withVertx(parent.getVertx())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withLogger(logger)
+                                .withMessenger(parent.getMessenger())
+                                .build()
+                                .onSuccess(fm -> fileMonitor = fm)
+                                .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
+                                .onFailure(ex -> logger.error("Failed to create FileMonitor for "
+                                        + moduleContext.getDeployedAt(), ex))
+                                .toMaybe())
+                .ignoreElement();
     }
 
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
-        // Local config update needs to be done first
-        return Completable.fromAction(() -> processConfigChange(configMap))
-                // Base config update will also call onConfigChange for all delegates
-                .andThen(super.onConfigChange(configMap));
+        return super.onConfigChange(configMap)
+                .andThen(Completable.fromAction(() -> processConfigChange(configMap)));
     }
 
     private void processConfigChange(Map<String, Object> configMap) {
-        boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
-        if (hotReload) {
-            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-        } else {
-            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+        JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
+        Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
+
+        JsContextOptions contextOptions = jsConfigOptions.getContextOptions();
+        if (!contextOptions.getHandlers().isEmpty()) {
+            TitleBanner.logAlert(defaultLogger, "JAVASCRIPT DEBUGGING ENABLED");
+            defaultLogger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
+                    contextOptions.getInspect(), contextOptions.getInspectPath(), contextOptions.getHandlers());
         }
-
-        TitleBanner.logAlert(defaultLogger, String.format("GRAAL POOL TYPE [%s]", poolType.toString()));
-
-        Optional.ofNullable(fileMonitor).ifPresent(mon -> mon.enable(hotReload));
-        TitleBanner.logAlert(defaultLogger, String.format("HOT RELOAD [%s]", hotReload ? "ENABLED" : "DISABLED"));
-
-        var poolOverrides = configMap.entrySet().stream()
-                .filter(es -> es.getKey().startsWith("jsContext"))
-                .map(es -> String.format("%s=[%s]", es.getKey(), es.getValue()))
-                .collect(Collectors.toList());
-
-        if (!poolOverrides.isEmpty()) {
-            TitleBanner.logAlert(defaultLogger, "JS POOL OVERRIDES: " + String.join(", ", poolOverrides));
-        }
-
-        this.configMapWithoutDebugOptions = createConfigMapWithoutDebugOptions(configMap);
-        logPoolCreate = true;
     }
 
     @Override
@@ -117,19 +124,19 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnSuccess(schemasForApp ->
                         defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
                                 schemasForApp.size(), moduleContext.getAppName(),
-                                getType(), moduleContext.getModuleName()
-                        )
-                ).ignoreElement();
+                                getType(), moduleContext.getModuleName()))
+                .ignoreElement()
+                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
     }
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
         return Single.just(scanRecord)
                 .map(JsModuleScanRecord.class::cast)
-                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext,
-                        createGraalContextPool(
-                                StringUtils.remove(record.getModuleAnnotation().getModuleFileName(), ".js")),
-                        record));
+                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
+                .map(TLApplicationModuleHolder.class::cast);
     }
 
     @Override
@@ -142,6 +149,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildJs();
     }
 
@@ -152,15 +162,18 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(JsEventScanRecord::getEventHandlerInfo)
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
-                        .withJsContextPoolSupplier(this::createGraalContextPool)
-                        .withFileMonitor(fileMonitor)
+                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
-                        .buildJs(parent.moduleContext.getPrefix()));
+                        .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                        .withPolicyVerifier(parent.getPolicyVerifier())
+                        .buildJs(parent.moduleContext.getPrefix()))
+                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                .map(TLEventProcessor.class::cast);
     }
 
     @Override
@@ -170,13 +183,13 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(JsMessageScanRecord::getMessageHandlerInfo)
                 .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
                         .withJsHandlerInfo(messageHandlerInfo)
-                        .withJsContextPoolSupplier(this::createGraalContextPool)
-                        .withFileMonitor(fileMonitor)
+                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
-                        .buildJs());
+                        .buildJs())
+                .doOnSuccess(proc -> jsEntities.add(((DnpMesssageProcessorJs) proc).getEntity()));
     }
 
     @Override
@@ -187,103 +200,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .onErrorComplete();
     }
 
-    private GraalContextPool createGraalContextPool(String name) {
-        //if the debuggingSource option is present then enable the debugger
-        var jsOptions = MapUtils.getMap(parent.moduleContext.getConfigMap(), "jsContextOptions");
-        boolean enableDebugging = Objects.nonNull(jsOptions)
-                && jsOptions.containsKey("debuggingSource")
-                && name.equals(jsOptions.get("debuggingSource"));
-
-        GraalContextPoolBuilder.PoolType poolTypeToUse = poolType;
-        Map<String, Object> configMapToUse = this.configMapWithoutDebugOptions;
-        Map<String, String> inspectOptions = null;
-        if (enableDebugging) {
-            poolTypeToUse = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-            configMapToUse = createConfigMapWithDebugOptions(parent.moduleContext.getConfigMap());
-            Map<String, String> jsContextOptionsToUse = GraalContextPool.getJsContextOptions(configMapToUse);
-
-            String keyword = "inspect";
-            String prefix = keyword + ".";
-            inspectOptions = Maps.filterKeys(Maps.newHashMap(jsContextOptionsToUse),
-                    key -> Objects.nonNull(key) && (key.equals(keyword) || key.startsWith(prefix)));
-            inspectOptions.keySet().forEach(jsContextOptionsToUse::remove);
-            configMapToUse.put("jsContextOptions", jsContextOptionsToUse);
-        }
-
-        var pool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(getVertex(), defaultLogger, inspectOptions))
-                .withModuleContext(parent.moduleContext)
-                .withConfig(configMapToUse)
-                .withName(name)
-                .withLogger(defaultLogger)
-                .build(poolTypeToUse);
-
-        if (logPoolCreate && !enableDebugging) {
-            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
-            logPoolCreate = false;
-        }
-
-        return pool;
-    }
-
-    private Map<String, Object> createConfigMapWithoutDebugOptions(Map<String, Object> configMap) {
-        Map<String, Object> filteredConfigMap = Maps.newHashMap(configMap);
-        if (filteredConfigMap.containsKey("jsContextOptions")) {
-            Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(filteredConfigMap);
-            Map<String, String> filteredContextOptions = Maps.filterEntries(
-                    contextOptions, entry -> Objects.nonNull(entry)
-                            && !StringUtils.contains(entry.getKey(), "debuggingSource")
-                            && !StringUtils.startsWith(entry.getKey(), "inspect.")
-                            && !StringUtils.contains(entry.getKey(), "inspect"));
-            filteredConfigMap.put("jsContextOptions", filteredContextOptions);
-        }
-        return filteredConfigMap;
-    }
-
-    private Map<String, Object> createConfigMapWithDebugOptions(Map<String, Object> configMap) {
-        var configMapWithDebugOptions = Maps.newHashMap(configMap);
-        Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(configMapWithDebugOptions);
-        //Removing the debuggingSource since it is not an engine option.
-        String debuggingSource = contextOptions.remove("debuggingSource");
-        //if the user sets the debuggingSource but forgets to set the inspect option then
-        //this logic will auto add the default inspect option.
-        contextOptions.putIfAbsent("inspect", "");
-
-        String inspectValue = contextOptions.get("inspect");
-        String hostAndPort = "localhost:9229";//this is the default value
-        if (StringUtils.isNotEmpty(inspectValue)) {
-            String host = "localhost";
-            String port;
-            if (inspectValue.contains(":")) {
-                host = StringUtils.defaultIfEmpty(StringUtils.substringBefore(inspectValue, ":"),
-                        "localhost").trim();
-                port = StringUtils.defaultIfEmpty(StringUtils.substringAfter(inspectValue, ":"),
-                        "9229").trim();
-            } else {
-                //if only the port is specified
-                //jsOptions.getInteger("inspect")
-                port = Try.of(() -> Integer.valueOf(inspectValue))
-                        .onFailure(error ->
-                                defaultLogger.error("Bad configuration value for inspect option {}. "
-                                                + "The correct format for it is [host:port] or just [port]",
-                                        inspectValue))
-                        .orElse(9229).toString();
-            }
-            hostAndPort = host + ":" + port;
-        }
-        String path = contextOptions.getOrDefault("inspect.Path", uuid());
-        String url = String.format("devtools://devtools/bundled/js_app.html?ws=%s/%s", hostAndPort, path);
-        defaultLogger.info("Started JS debugging session on {} for source {}. "
-                        + "Please open the following URL in Chrome {}",
-                hostAndPort,
-                debuggingSource,
-                url);
-        contextOptions.put("inspect", hostAndPort);
-
-        configMapWithDebugOptions.put("jsContextOptions", contextOptions);
-        return configMapWithDebugOptions;
-    }
-
     @Override
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
                                                                    List<ScanRecord> conditionHandlers) {
@@ -292,6 +208,14 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
                                 conditionInfo.getConditionEventHandlerInfo()))
                         .toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    @Override
+    Completable onStop() {
+        return super.onStop()
+                .andThen(Completable.fromAction(() ->
+                        Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
+                .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
     }
 
     /**
@@ -306,8 +230,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandler(moduleContext, location, conditionInfo,
-                        this::createGraalContextPool, fileMonitor))
+                .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
                         conditionInfo.getObjectType()), handler));
     }
@@ -334,8 +259,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandler(moduleContext, location, transitionInfo,
-                        this::createGraalContextPool, fileMonitor))
+                .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
                         transitionInfo.getObjectType()), handler));
     }

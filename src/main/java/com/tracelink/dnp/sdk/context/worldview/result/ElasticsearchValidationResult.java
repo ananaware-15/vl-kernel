@@ -5,20 +5,38 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 
 public class ElasticsearchValidationResult {
     private String inputToValidate;
+    private String schemaId;
+    private int schemaVersion;
+    private String partnerNetworkNodeId;
     private Boolean processNetworkIdExists;
     private Try<JsonObject> result;
+    private String docId;
 
     /**
      * Constructor to create schema validation result
      *
      * @param toValidate    Document input/string to validate
-     * @param result        Validaton result
+     * @param result        Validation result
+     * @param schemaId      Schema Id
+     * @param schemaVersion Schema Version
+     * @param partnerNetworkNodeId   partnerNetworkNodeId
      * @param processNetworkIdExists flag to show if processNetworkId field exists or not
+     * @param docId         Elasticsearch docId extracted from the input
      */
-    public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result, Boolean processNetworkIdExists) {
+    public ElasticsearchValidationResult(String toValidate,
+                                         Try<JsonObject> result,
+                                         String schemaId,
+                                         int schemaVersion,
+                                         String partnerNetworkNodeId,
+                                         Boolean processNetworkIdExists,
+                                         String docId) {
         this.inputToValidate = toValidate;
         this.result = result;
+        this.schemaId = schemaId;
+        this.schemaVersion = schemaVersion;
+        this.partnerNetworkNodeId = partnerNetworkNodeId;
         this.processNetworkIdExists = processNetworkIdExists;
+        this.docId = docId;
     }
 
     public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result) {
@@ -52,8 +70,23 @@ public class ElasticsearchValidationResult {
         return result;
     }
 
+    public String getSchemaId() {
+        return schemaId;
+    }
+
+    public int getSchemaVersion() {
+        return schemaVersion;
+    }
+
+    public String getPartnerNetworkNodeId() {
+        return partnerNetworkNodeId;
+    }
+
     public Boolean processNetworkIdExists() {
         return processNetworkIdExists;
     }
-
+    
+    public String getDocId() {
+        return docId;
+    }
 }

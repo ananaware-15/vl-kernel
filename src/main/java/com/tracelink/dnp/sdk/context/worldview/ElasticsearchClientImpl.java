@@ -84,9 +84,9 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
     public Try<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             MultiGetRequest request = new MultiGetRequest();
-            String indexName = getIndexByType(indexType);
+            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key))
+                    .map(key -> new MultiGetRequest.Item(indexAliasName, key))
                     .forEach(request::add);
             return restHighLevelClient.mget(request, RequestOptions.DEFAULT);
         });
@@ -99,9 +99,9 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
     public Try<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
-            String indexName = getIndexByType(indexType);
+            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, key))
+                    .map(key -> new DeleteRequest(indexAliasName, key))
                     .forEach(request::add);
             return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });
@@ -123,7 +123,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             searchSourceBuilder.query(queryStringBuilder);
 
             SearchRequest searchRequest = new SearchRequest()
-                    .indices(getIndexByType(indexType))
+                    .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
                     .source(searchSourceBuilder);
             return restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT);
         });
@@ -150,8 +150,12 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                     .map(mitem -> {
                         DocWriteRequest<?> req =
                                 opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
-                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
+                                        ? toUpdateRequest(
+                                                getIndexAliasByTypeAndAction(indexType,
+                                                        ElasticsearchActionType.WRITE), mitem) :
+                                        toIndexRequest(
+                                                getIndexAliasByTypeAndAction(indexType,
+                                                        ElasticsearchActionType.WRITE), mitem, opType);
                         return req;
                     })
                     .forEachOrdered(request::add);

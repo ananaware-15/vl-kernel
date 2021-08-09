@@ -1,34 +1,39 @@
 {
   "properties": {
     "appName": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "dataspace": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "ownerId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "contextualOwnerId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "schemaId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "id": {
-      "type": "text",
+      "type": "keyword",
       "index": false,
       "store": false
+    },
+    "tiebreakerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
     },
     "schemaVersion": {
       "type": "integer",
@@ -36,7 +41,7 @@
       "store": false
     },
     "objectType": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
@@ -50,14 +55,14 @@
       "index": false,
       "store": false
     },
-    "dnpHike": {
+    "tlqe:dnpHike": {
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "type": "text",
           "index": true,
           "store": true
         },
-        "processNetworkId": {
+        "fkProcessNetworkId": {
           "type": "text",
           "index": true,
           "store": true

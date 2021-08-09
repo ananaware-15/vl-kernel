@@ -1,18 +1,26 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 
+import java.util.Arrays;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
+@JsClass(displayName = "Error")
 public class JsError {
     private String id;
     private String name;
     private String message;
+    private String stack;
 
     private JsError() {
     }
@@ -24,8 +32,15 @@ public class JsError {
      */
     public JsError(Throwable ex) {
         this.id = JsPromiseBase.SIG;
-        this.name = ex.getClass().getName();
+        this.name = (ex instanceof DnpException) ? ex.getClass().getSimpleName() : ex.getClass().getName();
         this.message = ex.getMessage();
+        this.stack = name + ": " + message + "\n" + Arrays.stream(ex.getStackTrace())
+                .filter(element -> !"java.base".equals(element.getModuleName()))
+                .filter(element -> !element.getClassName().startsWith("io.reactivex"))
+                .limit(10)
+                .map(element -> String.format("    at %s (%s:%d:0)",
+                        element.getMethodName(), element.getClassName(), element.getLineNumber()))
+                .collect(Collectors.joining("\n"));
     }
 
     /**
@@ -38,7 +53,8 @@ public class JsError {
         return new JsError()
                 .withId(MapUtils.getString(map, "id", EMPTY))
                 .withName(MapUtils.getString(map, "name", EMPTY))
-                .withMessage(MapUtils.getString(map, "message", EMPTY));
+                .withMessage(MapUtils.getString(map, "message", EMPTY))
+                .withStack(MapUtils.getString(map, "stack", EMPTY));
     }
 
     public String getId() {
@@ -80,6 +96,19 @@ public class JsError {
         return this;
     }
 
+    public String getStack() {
+        return stack;
+    }
+
+    public void setStack(String stack) {
+        this.stack = stack;
+    }
+
+    public JsError withStack(String stack) {
+        this.stack = stack;
+        return this;
+    }
+
     @Override
     public String toString() {
         return Json.encode(this);
@@ -91,10 +120,14 @@ public class JsError {
      * @return Throwable
      */
     public Throwable toThrowable() {
-        return Try.of(() -> Class.forName(name))
-                .mapTry(cls -> cls.getConstructor(String.class))
-                .mapTry(con -> con.newInstance(message))
-                .mapTry(Throwable.class::cast)
-                .getOrElseGet(ex -> new InternalServerErrorException("Failed to convert JS error", ex));
+        return ErrorHandlingUtils.mapException(name, message)
+                .map(Throwable.class::cast)
+                .onSuccess(ex -> JsUtils.addJsStackToThrowable(stack, ex))
+                .getOrElseGet(err -> Try.of(() -> Class.forName(name))
+                        .mapTry(cls -> cls.getConstructor(String.class))
+                        .mapTry(con -> con.newInstance(message))
+                        .mapTry(Throwable.class::cast)
+                        .onSuccess(ex -> JsUtils.addJsStackToThrowable(stack, ex))
+                        .getOrElseGet(ex -> new InternalServerErrorException("Failed to convert JS error", ex)));
     }
 }

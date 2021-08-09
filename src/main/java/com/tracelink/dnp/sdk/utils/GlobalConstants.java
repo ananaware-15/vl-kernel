@@ -25,4 +25,6 @@ public class GlobalConstants {
     public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
     public static final String LOGGER_OWNER_ID = "prometheus";
     public static final String COLON_DELIMITER = ":";
+    public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
+    public static final String SOLUTION_ID_KEY = "solutionId";
 }

@@ -4,6 +4,7 @@
   "javaType": "com.tracelink.dnp.user",
   "id": "dnpPlayer",
   "schemaId": "masterSchema",
+  "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 2,
   "dataVersion": 1,
@@ -14,20 +15,29 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
     "ownerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "contextualOwnerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
-    "id": {
-      "es_type": "text"
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
     },
     "schemaId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "objectType": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaVersion": {
       "es_type": "integer"
@@ -53,7 +63,7 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "es_type": "text"
         },
         "firstName": {
@@ -189,11 +199,11 @@
       ]
     },
     {
-      "indexName": "index-normal-partnerNetworkNodeId",
+      "indexName": "index-normal-fkPartnerNetworkNodeId",
       "category": "NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpPlayer/partnerNetworkNodeId"
+        "/dnpPlayer/fkPartnerNetworkNodeId"
       ]
     }
   ]

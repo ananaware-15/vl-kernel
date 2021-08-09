@@ -50,9 +50,7 @@ public class MPFConfigRetrieverRegistry {
      */
     public synchronized void init(Vertx vertx) {
         if (!initialized) {
-            String redisAddr = RedisEnvironment.getRedisAddr();
-            int redisPort = RedisEnvironment.getRedisPort();
-            tlMpfConfigRetriever = new MPFConfigRetrieverImpl(redisAddr, redisPort, vertx);
+            tlMpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
             initialized = true;
         }
     }

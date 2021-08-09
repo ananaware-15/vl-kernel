@@ -1,8 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
@@ -106,11 +110,12 @@ public class WvAccessControls {
                              boolean isUpdate,
                              SchemaValidator schemaValidator) throws Exception {
 
-        if (isAccessControlsDisabled) {
+        if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
+            contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
+                    + "WvAccessControls is set to true or the app is running locally.");
             return true;
         }
-
-        // TODO: Remove this logic once all the data have been migrated to have ownerId metadata
+        // Initially, S3 imported file will not have ownerId, hence skipping the AC
         if (isNull(accessControlFields.get(OWNER_ID))) {
             return true;
         }
@@ -163,7 +168,21 @@ public class WvAccessControls {
         var requestAccessControl = requestAccessControlBuilder.build();
         var dataAccessControl = dataAccessControlBuilder.build();
 
+        var ow = Json.IMPL.getPrettyMapper().writer().withDefaultPrettyPrinter();
+        contextLogger.debug(() -> logObjectContent(ow, requestAccessControl));
+        contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
+
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+    }
+
+    private String logObjectContent(ObjectWriter ow, Object object) {
+        try {
+            return String.format("S3AccessControl: %s: %s",
+                    object.getClass().getSimpleName(), ow.writeValueAsString(object));
+        } catch (JsonProcessingException e) {
+            return String.format("Failed to print %s: %s",
+                    object.getClass().getSimpleName(), e.getMessage());
+        }
     }
 
 }

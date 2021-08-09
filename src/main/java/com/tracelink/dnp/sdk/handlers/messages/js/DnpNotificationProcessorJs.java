@@ -9,11 +9,10 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -25,7 +24,7 @@ import io.reactivex.Single;
  * The class for java script notification message processor
  */
 public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor implements DnpMesssageProcessorJs {
-    private final MessageHandlerJs<TLNotificationMessageReturn> messageHandler;
+    private final JsMessageHandlerEntity<TLNotificationMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorJs
@@ -34,11 +33,14 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
      */
     public DnpNotificationProcessorJs(DnpMessageProcessorBuilder builder) {
         super(builder);
-        this.messageHandler = new MessageHandlerJs<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
-        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(),
-                messageHandler::reloadSourceFile);
         initMessageServiceAndType();
+    }
+
+    @Override
+    public JsEntity getEntity() {
+        return messageHandler;
     }
 
     @Override
@@ -55,9 +57,7 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .filter(val -> val)
-            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-            .flatMap(x -> getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class))
+                .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
                 .flatMap(handlerArgs -> messageHandler.processMessage(
                         handlerArgs.getLeft(),
                         handlerArgs.getMiddle(),

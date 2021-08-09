@@ -1,36 +1,23 @@
 package com.tracelink.dnp.sdk.context.solution;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
+@JsClass(displayName = "SolutionClient")
 public class SolutionClientImpl implements SolutionClient {
 
-    private final String processNetworkId;
-    private final String appName;
-    private final String ownerId;
-    private final EventClient eventClient;
-    private final ContextLogger logger;
+    private final String solutionId;
 
     /**
      * Construct a SolutionClientImpl.
      *
-     * @param builder       - DNP Context Builder
-     * @param logger        - Context logger
+     * @param solutionId - Solution IDD
      */
-    public SolutionClientImpl(DnpContextBuilder builder, ContextLogger logger) {
-        HeadersInternalRequestHeaderV2 header = builder.getHeader();
-        this.processNetworkId = header.getProcessNetworkId();
-        HeaderContextV2 headerContext = header.getContext();
-        this.appName = headerContext.getAppName();
-        this.ownerId = headerContext.getOwnerId();
-        this.eventClient = new EventClientImpl(builder);
-        this.logger = logger;
+    public SolutionClientImpl(String solutionId) {
+        this.solutionId = solutionId;
     }
 
     /**
@@ -39,8 +26,11 @@ public class SolutionClientImpl implements SolutionClient {
      * @return The Solution ID
      */
     @Override
+    @JsFunction(description = "Retrieve the ID of the Solution associated with this context",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Solution ID"))
     @HostAccess.Export
     public String id() {
-        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).orElse("");
+        return solutionId;
     }
 }

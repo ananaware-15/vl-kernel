@@ -1,18 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.configuration.LoggingConfiguration;
-import com.tracelink.dnp.api.configuration.LoggingLevel;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
-import com.tracelink.dnp.sdk.database.worldview.TLDBWithCachingTest;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -20,10 +15,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.Before;
@@ -44,7 +37,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -56,31 +48,9 @@ import static org.mockito.Mockito.when;
 @PrepareForTest({BackendRegistries.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLDBClientRxCacheAdapterTest {
-    private static final String DATASPACE = "EndToEndTest";
-    private static final String APP = "wv";
-    private static final String ENV = "local";
 
-    private final Vertx vertx = Vertx.vertx();
-
-    private static LoggingConfiguration loggingConfiguration;
-    static {
-        loggingConfiguration = new LoggingConfiguration();
-        String[] loglevels = new String[] {"ROOT:DEBUG"};
-        LoggingLevel level = new LoggingLevel();
-        level.setLoggingLevels(loglevels);
-        loggingConfiguration.setLoggingLevel(level);
-    }
-
-    private final ContextLogger logger = DnpLoggerFactory.builder()
-                                                         .withDataspace(DATASPACE)
-                                                         .withApplication(APP)
-                                                         .withEventName("test-event")
-                                                         .withLicensePlate("End2EndTest-LP")
-                                                         .createLoggerWithLevelOnStartup(TLDBWithCachingTest.class,
-                                                                                         loggingConfiguration);
-
-    private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
-
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLDBClientRxCacheAdapterTest.class);
+    private final ModuleContext moduleContext = ModuleContext.builder().build();
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
     private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
@@ -116,10 +86,10 @@ public class TLDBClientRxCacheAdapterTest {
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(simpleMeterRegistry);
 
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(),"registry",simpleMeterRegistry);
+        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext),"registry", simpleMeterRegistry);
 
         //now create the metricRegistry
-        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, APP);
+        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
 
         dataCacheConfig = TLDBDataCacheConfig.builder().from(JsonObject.fromJson(CONFIG_MAP).get()).build();
     }

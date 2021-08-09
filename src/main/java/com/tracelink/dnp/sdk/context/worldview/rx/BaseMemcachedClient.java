@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -44,11 +45,13 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                 Map.Entry::getKey,
                 doc -> {
                     try {
-                        Map<String,Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                        String payload = (String) docAsMap.get("payload");
-                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
-                        var accessControlFields = getAccessControlFields(payloadAsMap);
-                        validateAccessControl(doc.getKey(), accessControlFields);
+                        if (WorldviewDatabaseUtils.isEnableAccessControl()) {
+                            Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
+                            String payload = (String) docAsMap.get("payload");
+                            var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                            var accessControlFields = getAccessControlFields(payloadAsMap);
+                            validateAccessControl(doc.getKey(), accessControlFields);
+                        }
                         return Try.of(() -> true);
                     } catch (Throwable t) {
                         return Try.failure(t);
@@ -68,7 +71,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
     protected void validateAccessControl(String primaryKey, Map<String, Object> accessControlFields)
             throws Exception {
         if (!wvAccessControls.hasAccess(primaryKey, accessControlFields, dnpHeaderData, false, schemaValidator)) {
-            throw new AccessDeniedException("User doesn't have permission to doc:" + primaryKey);
+            throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }
 

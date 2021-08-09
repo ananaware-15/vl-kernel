@@ -1,43 +1,38 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import org.graalvm.polyglot.Source;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.List;
 
 public class JsEntity {
     private final String sourceCodeLocation;
-    private final ModuleContext moduleContext;
     private final List<String> defaultExports;
-    private Source sourceCode;
+    private GraalSource sourceCode = null;
+    protected String name;
 
     /**
      * Construct new JsEntity.
      *
      * @param sourceCodeLocation - Location of java script source code.
      * @param defaultExports     - Functions to export from file if "module.exports" is missing
-     * @param moduleContext      - Module context
      */
-    public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
+    public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
         this.sourceCodeLocation = sourceCodeLocation;
-        this.moduleContext = moduleContext;
         this.defaultExports = defaultExports;
         reloadSourceFile();
-    }
-
-    public String getSourceCodeLocation() {
-        return sourceCodeLocation;
     }
 
     /**
      * Reload JavaScript source file from disk.
      */
-    public final void reloadSourceFile() {
+    void reloadSourceFile() {
         Try.success(sourceCodeLocation)
                 .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
                 .mapTry(pair -> {
@@ -45,13 +40,30 @@ public class JsEntity {
                             ? "application/javascript+module"
                             : "application/javascript";
 
-                    return Source.newBuilder(JsUtils.LANG, pair.getRight(), pair.getLeft())
-                            .name(pair.getLeft())
-                            .mimeType(contentType)
-                            .build();
+                    return GraalSource.builder()
+                            .withName(pair.getLeft())
+                            .withCharacters(pair.getRight())
+                            .withMimeType(contentType)
+                            .build(sourceCode);
                 })
                 .onSuccess(this::setSourceCode)
                 .orElseThrow(RuntimeException::new);
+    }
+
+    /**
+     * Notification that a file on disk has changed.
+     *
+     * @param name - Name of the file which has changed
+     * @return True if the entity requires reload; false otherwise
+     */
+    public boolean onFileChange(String name) {
+        boolean requiresReload = false;
+        if (sourceCode.getFiles().contains(name)) {
+            reloadSourceFile();
+            requiresReload = true;
+        }
+
+        return requiresReload;
     }
 
     /**
@@ -60,26 +72,77 @@ public class JsEntity {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param dnpContextJs     the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                         Before executing the DnpContextJs will be initialized with a graal context
-     *                         from graalContextPool.
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
+     * @param contextPool  the GraalContextPool from where a graal context will be borrowed to initialize the
+     *                     dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                     Before executing the DnpContextJs will be initialized with a graal context
+     *                     from graalContextPool.
+     * @param funcName     the java script function name to be executed.
+     * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public Single<String> asyncExecute(GraalContextPool graalContextPool,
+    public Single<String> asyncExecute(GenericReferencedObjectPool<GraalContext> contextPool,
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
         return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
                 .observeOn(Schedulers.io())
-                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
+                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, contextPool,
                         ctx, funcName, funcArgs));
     }
 
-    private void setSourceCode(Source sourceCode) {
+    /**
+     * Perform a "no-op" operation.
+     *
+     * @param contextPool  the GraalContextPool from where a graal context will be borrowed to initialize the
+     *                     dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                     Before executing the DnpContextJs will be initialized with a graal context
+     *                     from graalContextPool.
+     * @return Completable
+     */
+    public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
+                                   DnpContextJs dnpContextJs) {
+        return asyncExecute(contextPool, dnpContextJs, "__noop")
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    /**
+     * Get the JS entity name.
+     *
+     * @return Entity name
+     */
+    String getName() {
+        return name;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (!(other instanceof JsEntity)) {
+            return false;
+        }
+
+        JsEntity entity = (JsEntity) other;
+        return new EqualsBuilder()
+                .append(sourceCodeLocation, entity.sourceCodeLocation)
+                .append(defaultExports, entity.defaultExports)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(sourceCodeLocation)
+                .append(defaultExports)
+                .toHashCode();
+    }
+
+    private void setSourceCode(GraalSource sourceCode) {
         this.sourceCode = sourceCode;
     }
 }

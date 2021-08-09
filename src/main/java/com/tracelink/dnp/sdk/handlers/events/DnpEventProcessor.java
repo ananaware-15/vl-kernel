@@ -9,18 +9,21 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
+
+import java.util.function.Function;
 
 import static java.util.Objects.nonNull;
 
@@ -30,6 +33,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final DnpEventHandler<T, V> handler;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Construct DnpEventProcessor.
@@ -40,6 +44,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         super(builder);
 
         this.handler = builder.getEventHandler();
+        this.poolSupplier = builder.getJsContextPoolSupplier();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
@@ -74,7 +79,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getClass().getSimpleName() : null;
+        return nonNull(handler) ? handler.getClass().getName() : this.getClass().getName();
     }
 
     @Override
@@ -92,6 +97,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withJsContextPoolSupplier(poolSupplier)
                 .build();
     }
 
@@ -99,10 +107,14 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
-        //  completion error
-        return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
-                .subscribeOn(Schedulers.io());
+        return verifyPolicy(input, request)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+                .flatMap(x -> getContext(input.context()).toSingle())
+                .flatMap(ctx -> input.startTimer()
+                        .flatMap(in -> handler.processEvent(ctx, request).toSingle())
+                        .doFinally(() -> input.recordTimer(handleEventTimer)))
+                .flatMap(resp -> buildResponse(input, resp));
     }
 
     private Try<DnpContext> getContext(TLContext context) {
@@ -112,30 +124,16 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
     }
 
-    private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
-                                                       T request,
-                                                       String topic) {
-        return verifyPolicy(input, request)
-                .filter(val -> val)
-                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-                .flatMap(x -> getContext(input.context())
-                        .flatMap(ctx -> input.startTimerTry()
-                                .flatMap(in -> handler.processEvent(ctx, request))
-                                .andFinally(() -> input.recordTimer(handleEventTimer)))
-                        .flatMap(resp -> buildResponse(input, resp))
-                        .toSingle())
-                .blockingGet();
-    }
-
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
-                            PolicyNameNormalizer.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
+                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
                     .onFailure(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
-                    .toSingle();
+                    .toSingle()
+                    .flatMap(this::toForbiddenExceptionIfDenied);
         } else {
             return Single.just(true);
         }

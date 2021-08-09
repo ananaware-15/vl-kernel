@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.events.client;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -17,13 +16,13 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -56,30 +55,29 @@ public class TLEventClient implements Events {
     private Vertx vertx;
 
     //private JaegerTracer tracer;
-    private PrefixLookupManager prefixLookupManager;
+    private PrefixLookupManagerVertex prefixLookupManager;
     //private CircuitBreaker circuitBreaker;
     private EventUtils utils;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger contextLogger;
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
+    private final ModuleContext moduleContext;
 
     /**
      * Constructor for TLEventClient
      * @param builder                 - builder
-     * @param prefixLookupManager   - pass the prefix lookup manager
      * @param header                - The event header
      * @param logger                - the context logger
      */
-    public TLEventClient(DnpContextBuilder builder, PrefixLookupManager prefixLookupManager,
-            HeadersInternalRequestHeaderV2 header, ContextLogger logger) {
+    public TLEventClient(DnpContextBuilder builder, HeadersInternalRequestHeaderV2 header, ContextLogger logger) {
         this.vertx = builder.getVertx();
         //this.tracer = tracer;
-        this.prefixLookupManager = prefixLookupManager;
+        this.prefixLookupManager = builder.getPrefixLookupManager();
         this.header = header;
         this.contextLogger = logger;
         this.utils = new EventUtils(builder, logger);
-
+        this.moduleContext = builder.getModuleContext();
     }
 
     @Override
@@ -248,7 +246,7 @@ public class TLEventClient implements Events {
                                                 }
                                                 metricAppName.replace("-", "");
 
-                                                EventBusMetrics.getInstance()
+                                                EventBusMetrics.getInstance(moduleContext)
                                                         .countRetry(metricAppName, pair.getRight());
                                                 return Flowable.just("");
                                             } else {
@@ -301,7 +299,7 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -311,14 +309,13 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-        return lookUpMan.resolvePrefix(eventHeader, contextLogger)
+        return prefixLookupManager.resolvePrefix(eventHeader, contextLogger)
                 .map(pair -> {
                     var hdr = pair.getKey();
                     var prefix = pair.getValue();

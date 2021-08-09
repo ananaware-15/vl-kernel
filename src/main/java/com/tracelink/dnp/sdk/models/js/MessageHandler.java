@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.models.js;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
@@ -117,5 +119,38 @@ public class MessageHandler {
                 return enforcementPoints;
             }
         };
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+
+        if (!(obj instanceof MessageHandler)) {
+            return false;
+        }
+
+        MessageHandler that = (MessageHandler) obj;
+        return new EqualsBuilder()
+                .append(messageType, that.messageType)
+                .append(messageService, that.messageService)
+                .append(handler, that.handler)
+                .append(handlerType, that.handlerType)
+                .append(enforcementPoints, that.enforcementPoints)
+                .append(transitions, that.transitions)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(messageType)
+                .append(messageService)
+                .append(handler)
+                .append(handlerType)
+                .append(enforcementPoints)
+                .append(transitions)
+                .toHashCode();
     }
 }

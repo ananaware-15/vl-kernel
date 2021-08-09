@@ -249,10 +249,10 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-        "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+        "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
-        //call 1
+        //call 1 {"schemaId":"system:tldbQueryScope","schemaVersion":1,"dataVersion":0,"id":"qc-scope#wv:dnp-user-schema:index-username:sam","objectType":"system:tldbQueryScope","data":{}}
         assertEquals(List.of(qscopeObj), actualArgs.get(0));
         //call 2
         assertEquals(List.of(qscopeObj), actualArgs.get(0));
@@ -321,9 +321,9 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
         String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
         //call 1
@@ -391,7 +391,7 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
         //call 1
@@ -464,9 +464,9 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
         String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
         //call 1
@@ -543,9 +543,9 @@ public class TLDBDelegatorTrueQueryTest {
         verify(spiedMainWriteBatch, times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
         String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
         assertEquals(List.of(qscopeObj1,qscopeObj2), actualArgs.get(0));
@@ -610,7 +610,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
+        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any(), any()))
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
@@ -624,7 +624,7 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
 
         List<List> actualArgs = captor.getAllValues();
@@ -685,7 +685,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
+        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any(), any()))
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1, DNP_USER_TO_INVALIDATE_2)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
@@ -700,9 +700,9 @@ public class TLDBDelegatorTrueQueryTest {
         verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
         String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
+                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"objectType\":\"system:tldbQueryScope\",\"data\":{}}";
 
         List<List> actualArgs = captor.getAllValues();
         //call 1

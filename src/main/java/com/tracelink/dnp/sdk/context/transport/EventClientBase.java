@@ -16,13 +16,13 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -60,13 +60,16 @@ public class EventClientBase {
     private final EventUtils utils;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
+    private final PrefixLookupManagerVertex prefixLookupManager;
+    private final ModuleContext moduleContext;
 
     protected EventClientBase(DnpContextBuilder builder) {
-
         this.vertx = builder.getVertx();
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
+        this.prefixLookupManager = builder.getPrefixLookupManager();
+        this.moduleContext = builder.getModuleContext();
     }
 
     protected Single<String> getAppName(String topic) {
@@ -145,7 +148,7 @@ public class EventClientBase {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                         vertxEvent.prefix(), vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> logger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -155,7 +158,7 @@ public class EventClientBase {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                         vertxEvent.prefix(), vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> logger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
@@ -166,7 +169,7 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+            .doOnError(ex -> logger.error("Failed to create condition event", ex));
     }
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
@@ -177,7 +180,7 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+            .doOnError(ex -> logger.error("Failed to create transition event", ex));
     }
 
     private Single<String> sendMsg(VertxEvent event) {
@@ -214,7 +217,8 @@ public class EventClientBase {
                                         }
                                         metricAppName.replace("-", "");
 
-                                        EventBusMetrics.getInstance().countRetry(metricAppName, pair.getRight());
+                                        EventBusMetrics.getInstance(moduleContext)
+                                                .countRetry(metricAppName, pair.getRight());
                                         return Flowable.just("");
                                     } else {
                                         return Flowable.<String>error(pair.getLeft());
@@ -274,7 +278,9 @@ public class EventClientBase {
                 msg += " to [" + appName + "]";
             }
 
-            return new InternalServerErrorException(msg, ex);
+            return (ex instanceof KeyNotFoundException)
+                    ? new NotFoundException(msg, ex)
+                    : new InternalServerErrorException(msg, ex);
         }
     }
 
@@ -390,8 +396,7 @@ public class EventClientBase {
             return Single.fromCallable(() -> localMapper.apply(StringUtils.EMPTY))
                     .doOnError(error -> logger.error("Local routing failed", error));
         } else {
-            var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-            return lookUpMan.resolvePrefix(headerV2, logger)
+            return prefixLookupManager.resolvePrefix(headerV2, logger)
                     .map(pair -> mapper.apply(pair));
         }
     }

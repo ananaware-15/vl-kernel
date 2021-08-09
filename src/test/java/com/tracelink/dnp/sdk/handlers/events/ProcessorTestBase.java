@@ -1,14 +1,17 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -30,6 +33,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.spy;
 
 @SuppressWarnings({"unchecked"})
 @PrepareForTest({ApplicationHealthCheck.class})
@@ -42,12 +46,6 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected static final String BUSINESS_OBJECT_TYPE_ID = uuid();
     protected ErrorHandlingUtils errorHandlingUtils;
     protected JsonObject defaultConfig;
-
-    @Mock
-    protected ContextLogger contextLogger;
-
-    @Mock
-    protected ModuleContext moduleContext;
 
     @Mock
     protected Vertx vertx;
@@ -73,8 +71,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", APP_NAME);
 
-        contextLogger = mock(ContextLogger.class);
-        moduleContext = mock(ModuleContext.class);
         errorHandlingUtils = new ErrorHandlingUtils();
 
         vertx = mock(Vertx.class);
@@ -89,7 +85,13 @@ public class ProcessorTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         TLDBDelegatorsCache.getInstance().init(vertx);
-        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, memcachedClientDelegateMap);
+        ProcessorTestHelper.init(vertx,
+                defaultConfig,
+                vaultKeyLoader,
+                PowerMockito.mock(PolicyVerifier.class),
+                PowerMockito.mock(PrefixLookupManagerVertex.class),
+                memcachedClientDelegateMap,
+                moduleContext);
 
     }
 

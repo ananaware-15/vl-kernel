@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -117,7 +119,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+                new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = List.of(
@@ -167,6 +169,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
+                Mockito.mock(RedisClient.class),
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
@@ -203,7 +206,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
 
         // mock metadata for a modeled object
@@ -296,54 +299,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
-                .assertNoErrors();
-    }
-
-    @Test
-    public void testPutAndUpdateModeledObject_WithContextualOwnerId() throws Exception {
-        String testKey = "testPutAndUpdateModeledObject_WithContextualOwnerId";
-
-        JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
-                .put("data", new JsonObject()
-                        .put("firstName", "Mickey")
-                        .put("lastName", "Mouse")
-                        .put("phone", "1234567890")
-                        .put("address", new JsonObject()
-                                .put("addressLine1", "123 New Street")
-                                .put("addressLine2", "Suite 100")
-                                .put("city", "Boston")
-                                .put("state", "Massachusetts")
-                                .put("country", "USA")
-                                .put("zip", 12345)
-                        )
-                );
-
-        // put test object
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
-                .doOnSuccess(putObjectResponse -> {
-                    Assert.assertNotNull(putObjectResponse);
-                })
-                .doOnError(throwable -> {
-                    Assert.assertNotNull(throwable);
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        // get test object
-        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
-                .doOnSuccess(res -> {
-                    Assert.assertNotNull(res);
-                    Assert.assertNotNull(res.getString("contextualOwnerId"));
-                    Assert.assertEquals(contextualOwnerId, res.getString("contextualOwnerId"));
-                })
-                .doOnError(throwable -> {
-                    Assert.assertNotNull(throwable);
-                })
-                .test()
-                .awaitCount(1)
                 .assertNoErrors();
     }
 

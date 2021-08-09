@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -14,11 +15,14 @@ public class TLPolicyClientImpl implements PolicyClient {
     private DnpPolicyClientImpl dnpPolicyClient;
 
     /**
-     * @param builder     context builder
-     * @param tokenClient authz token client
+     * @param builder           context builder
+     * @param tokenClient       authz token client
+     * @param solutionClient    solution client
      */
-    public TLPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
-        dnpPolicyClient = new DnpPolicyClientImpl(builder, tokenClient);
+    public TLPolicyClientImpl(DnpContextBuilder builder,
+                              TLAuthzTokenClient tokenClient,
+                              SolutionClient solutionClient) {
+        dnpPolicyClient = new DnpPolicyClientImpl(builder, tokenClient, solutionClient);
     }
 
     @Override

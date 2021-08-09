@@ -1,42 +1,38 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
-import com.sun.net.httpserver.HttpServer;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Clock;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
-import io.micrometer.prometheus.PrometheusConfig;
-import io.micrometer.prometheus.PrometheusMeterRegistry;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,15 +42,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Schedulers.class})
 public class MemcachedClientRxImplTest {
 
     @Rule
     public final TestName name = new TestName();
 
-    private static BaseMemcachedClient baseMemcachedClient;
     private static MemcachedClientDelegate memcachedClientDelegate;
     private static ContextLogger contextLogger;
-    private static final Vertx vertx = Vertx.vertx();
     private static WvAccessControls ownerWvAccessControlsMock;
     private static final String defaultAppName = "MemcachedClientRxImplTest";
     private static final String defaultDataspace = "default";
@@ -62,10 +60,6 @@ public class MemcachedClientRxImplTest {
     private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNodeId = "partnerNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
-
-    private static EventHeaders eventHeaders = mock(EventHeaders.class);
-    private static WorldviewMetricRegistry worldviewMetricRegistry =
-            new WorldviewMetricRegistry(MemcachedClientRxImpl.class, defaultAppName);
 
     //class being tested
     private static MemcachedClientRxImpl memcachedClientRxBeingTested;
@@ -75,6 +69,9 @@ public class MemcachedClientRxImplTest {
         System.out.println("*************************************************************");
         System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImplTest.class.getSimpleName());
         System.out.println("*************************************************************");
+
+        //turn on access control
+        WorldviewDatabaseUtils.setEnableAccessControl(true);
 
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);
@@ -103,17 +100,20 @@ public class MemcachedClientRxImplTest {
                 false
         );
 
-        MeterRegistry registry = mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
         memcachedClientDelegate = mock(MemcachedClientDelegate.class);
 
-        memcachedClientRxBeingTested = MemcachedClientRxImpl.getMemcacheClientRx(contextLogger,
+        memcachedClientRxBeingTested = MemcachedClientRxImpl.getMemcacheClientRx(
+                contextLogger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 ownerWvAccessControlsMock);
+
+        TestUtils.setupThreading();
     }
 
     /*
@@ -144,7 +144,8 @@ public class MemcachedClientRxImplTest {
      * linking is on
      * I try to access document created by appX, owned by owner1.
      * Doc identifies partnerNetworkNodeId as partner2.
-     * I am allowed access because I am partner2 and I am listed partner in the doc
+     * I am allowed access to doc 00003 because I am partner2 and I am listed partner in the doc
+     * but doc 00002 is filtered since I don't have access.
      */
     @Test
     public void test_GetWithLoad_Partner_LinkingOn_AccessAllowed() throws Exception {
@@ -166,20 +167,23 @@ public class MemcachedClientRxImplTest {
         var testDocs = mockMemcachedResults()
                 .entrySet()
                 .stream()
-                .filter(e -> e.getKey().equals("00003"))
+                .filter(e -> e.getKey().equals("00003")|| e.getKey().equals("00002"))
                 .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertNoErrors().assertResult(testDocs);
+        result.test().assertNoErrors().assertValue(v ->
+        {
+            return v.size()==1 && v.containsKey("00003");
+        });
     }
 
     /*
      * I am not the owner of appX
      * I try to access document owned by owner1.
-     * linking is off, so partnerships don't matter, access denied since I am not owner1
+     * linking is off, so partnerships don't matter, doc filtered since I am not owner1
      */
     @Test
     public void test_GetWithLoad_NotOwner_LinkingOff_AccessDenied() throws Exception {
@@ -208,10 +212,7 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00003");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
     /*
@@ -247,10 +248,7 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00003");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
 
@@ -287,10 +285,7 @@ public class MemcachedClientRxImplTest {
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
 
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00004");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
     @Test
@@ -367,21 +362,16 @@ public class MemcachedClientRxImplTest {
             Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
         }
 
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
-        // init metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, appName);
-
-        MemcachedClientRxImpl memcachedClientRxToTest = MemcachedClientRxImpl.getMemcacheClientRx(contextLogger,
+        return MemcachedClientRxImpl.getMemcacheClientRx(
+                contextLogger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 wvAccessControls);
-
-        return memcachedClientRxToTest;
     }
 
     public static SchemaValidator loadSchemaValidator() throws Exception {

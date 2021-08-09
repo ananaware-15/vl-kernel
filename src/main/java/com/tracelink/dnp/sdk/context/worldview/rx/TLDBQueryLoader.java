@@ -17,9 +17,11 @@ import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.rx.querycache.QueryScopeField;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -168,6 +170,10 @@ public class TLDBQueryLoader implements QueryLoader {
         Map<String, Long> dbScopeValues =
                 currentQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
                         QueryScopeField::getTxSeq));
+
+        //each cached scope txId should be LTE the scope txId found in the db
+        //Note: we can have cached scopes that are not in the DB (no updates have happened yet),
+        //      but we should not have scopes in DB that are not in the cache (means entry is stale)
         for (Map.Entry<String, Long> entry : cachedScopeValues.entrySet()) {
             logger.debug("cached scope: {}:{} vs db scope {}:{}", entry.getKey(), entry.getValue(),
                     entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(), 0L));
@@ -176,6 +182,13 @@ public class TLDBQueryLoader implements QueryLoader {
             if (dbScopeTxSeq > caScopeTxSeq) {
                 return true;
             }
+        }
+        //check for scopes in DB that were not saved with the cached object.
+        Collection<String> missedScopes = CollectionUtils.subtract(dbScopeValues.keySet(), cachedScopeValues.keySet());
+        if (! missedScopes.isEmpty()) {
+            logger.debug("db scopes found that are not in the cached object: {}",
+                    String.join(", ",missedScopes));
+            return true;
         }
         return false;
     }

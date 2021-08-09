@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -40,6 +39,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -79,6 +79,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withHeader(createStartupHeaders(parent.moduleContext,
                         com.tracelink.dnp.utils.parser.JsonObject.of(parent.moduleContext.getConfigMap())))
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .withLogger(defaultLogger);
 
         EventUtils eventUtils = new EventUtils(builder);
@@ -91,12 +93,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         com.tracelink.dnp.utils.parser.JsonObject config) {
+        String ownerId = config.getString("initialOwner");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(ownerId)
                 .withDataspace(config.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
-                .withOwnerId(config.getString("initialOwner"))
+                .withOwnerId(ownerId)
                 .withAuthzToken("");
         return headers;
     }
@@ -188,6 +192,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .withId(moduleContext.moduleHash())
                     .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withModuleContext(moduleContext)
                     .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
             LegacyModuleHealthCheck moduleHealthCheck = new LegacyModuleHealthCheck(configs, moduleContext);
             ApplicationHealthCheck.register(moduleHealthCheck);
@@ -261,6 +266,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
+    List<ModuleHealthCheck> getModuleHealthChecks() {
+        return Collections.emptyList();
+    }
+
+    @Override
     protected Completable registerHandlersAndAppModules(ModuleContext context, TLAppScannerResults scannerResults) {
 
         String errMsg = "Error While registering {} with {}";
@@ -316,6 +326,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .build()
                 .doOnSuccess(eventProcessors::add)
                 .flatMap(TLEventProcessor::register)

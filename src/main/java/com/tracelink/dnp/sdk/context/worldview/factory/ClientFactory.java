@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -14,17 +15,25 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.ElasticsearchStatusException;
+import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
+import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest.AliasActions;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
+import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
@@ -47,6 +56,7 @@ public abstract class ClientFactory {
 
     protected static final String ES_SERVICE_NAME = "es";
     protected static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
+    protected static ContextLogger staticLogger = DnpLoggerFactory.builder().createLogger(ClientFactory.class);
     //externally provided
     protected final ContextLogger contextLogger;
     protected final DnpHeaderData dnpHeaderData;
@@ -54,10 +64,11 @@ public abstract class ClientFactory {
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
     //internally constructed
-    protected final AwsClientConfiguration awsClientConfiguration;
+    protected static AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
     protected final Map<Class<?>, Object> coreClients = new HashMap<>();
     protected List<Class<?>> clientClasses;
+
 
     protected ClientFactory(ContextLogger contextLogger,
                             DnpHeaderData dnpHeaderData,
@@ -129,18 +140,53 @@ public abstract class ClientFactory {
      *
      * @return elasticsearch endpoint URL
      */
-    protected String getElasticsearchEndpoint() {
+    public static String getElasticsearchEndpoint() {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
         if (awsClientConfiguration.getElasticsearchConfiguration() != null
                 && StringUtils.isNotEmpty(awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint())) {
             esEndpoint = awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint();
         }
-        contextLogger.info("es endpoint configured to {}", esEndpoint);
         return esEndpoint;
     }
 
-    protected void createIndex(RestHighLevelClient restHighLevelClient, String indexName) {
-        Try.run(() -> {
+    /**
+     * Create index and corresponding read and write alias for a given index type
+     *
+     * @param restHighLevelClient Elasticsearch restHighLevelClient
+     * @param esIndexType         Elasticsearch index type
+     */
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType) {
+
+        createIndexAndAliases(restHighLevelClient, esIndexType, false);
+    }
+
+    /**
+     * Create index and corresponding read and write alias for a given index type
+     *
+     * @param restHighLevelClient Elasticsearch restHighLevelClient
+     * @param esIndexType         Elasticsearch index type
+     * @param isInitialIndex      Does this index use rollover
+     */
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType,
+                                             boolean isInitialIndex) {
+        String indexName;
+        String indexAltName;
+
+        if (isInitialIndex) {
+            indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
+        } else {
+            indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
+        }
+        indexAltName = "alt_" + indexName;
+
+        String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                ElasticsearchActionType.WRITE);
+        String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                ElasticsearchActionType.READ);
+
+        skipWhenExists(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
             boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
 
@@ -148,8 +194,91 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
-        }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
+        }, indexName);
+
+        skipWhenExists(() -> {
+            GetIndexRequest indexAltGetRequest = new GetIndexRequest(indexAltName);
+            boolean indexAltExists = restHighLevelClient.indices().exists(indexAltGetRequest, RequestOptions.DEFAULT);
+
+            if (!indexAltExists) {
+                CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
+                restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
+            }
+        }, indexName);
+
+        skipWhenExists(() -> {
+            IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
+
+            GetAliasesRequest getWriteAliasesRequest = new GetAliasesRequest(writeIndexAlias);
+            boolean writeIndexAliasExists = restHighLevelClient.indices().existsAlias(getWriteAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            if (!writeIndexAliasExists) {
+                AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
+                        .index(indexName)
+                        .alias(writeIndexAlias);
+                indicesAliasesRequest.addAliasAction(addWriteAliasAction);
+            }
+            if (!indicesAliasesRequest.getAliasActions().isEmpty()) {
+                restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
+            }
+        }, indexName);
+
+        skipWhenExists(() -> {
+            IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
+
+            GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(readIndexAlias);
+            boolean readIndexAliasExists = restHighLevelClient.indices().existsAlias(getReadAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            if (!readIndexAliasExists) {
+                AliasActions addReadAliasAction = new AliasActions(AliasActions.Type.ADD)
+                        .index(indexName)
+                        .alias(readIndexAlias);
+                indicesAliasesRequest.addAliasAction(addReadAliasAction);
+            }
+
+            if (!indicesAliasesRequest.getAliasActions().isEmpty()) {
+                restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
+            }
+        }, indexName);
+    }
+
+    private static void skipWhenExists(Try.CheckedRunnable runnable, String indexName) {
+        Try.run(runnable).getOrElseGet(ex -> {
+            if (ex instanceof ElasticsearchStatusException) {
+                var detailedMessage = ((ElasticsearchStatusException) ex).getDetailedMessage();
+                if (detailedMessage.contains("resource_already_exists_exception")) {
+                    // Just print to the log as a warning
+                    staticLogger.warn(detailedMessage, ex);
+                    return null;
+                } else {
+                    throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
+                            + indexName, ex);
+                }
+            } else {
+                throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
+                        + indexName, ex);
+            }
+        });
+    }
+
+    private static void skipDueToVersionConflict(Try.CheckedRunnable runnable, String policyName) {
+        Try.run(runnable).getOrElseGet(ex -> {
+            if (ex instanceof ElasticsearchInitializationException) {
+                var detailedMessage = ex.getCause().getMessage();
+                if (detailedMessage.contains("version_conflict_engine_exception")) {
+                    // Just print to the log as a warning
+                    staticLogger.warn(detailedMessage, ex);
+                    return null;
+                } else {
+                    throw new ElasticsearchInitializationException("Cannot create Elasticsearch policy: "
+                            + policyName, ex);
+                }
+            } else {
+                throw new ElasticsearchInitializationException("Cannot create Elasticsearch policy: "
+                        + policyName, ex);
+            }
         });
     }
 
@@ -173,7 +302,7 @@ public abstract class ClientFactory {
     }
 
     /**
-     * Create index for mutable and index template for write_once
+     * Create index and aliases for mutable and index template, initial index, policy and aliases for write_once
      *
      * @param restHighLevelClient   Elasticsearch REST High Level Client
      */
@@ -183,20 +312,19 @@ public abstract class ClientFactory {
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
 
             String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
-            String writeOnceInitialIndex = writeOnceIndex + "-000001";
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
             String writeOncePolicy = writeOnceIndex + "_policy";
-            String mutableIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
 
-            String policyUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
+            String policyCreateUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
+            String policyUpdateUrl = policyCreateUrl + "?if_seq_no=%s&if_primary_term=%s" ;
             String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
 
             // create mutable index
-            createIndex(restHighLevelClient, mutableIndex);
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
 
             // create policy for write_once
             HttpRequest policyGetRequest = HttpRequest.newBuilder()
-                    .uri(new URI(policyUrl))
+                    .uri(new URI(policyCreateUrl))
                     .GET()
                     .build();
 
@@ -204,9 +332,22 @@ public abstract class ClientFactory {
                     .build()
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
 
-            if (policyGetResponse.statusCode() == 404) {
-                createElasticsearchISMComponent("policy", policyUrl);
-            }
+            skipDueToVersionConflict(() -> {
+                if (policyGetResponse.statusCode() == 404) {
+                    createElasticsearchISMComponent("policy", policyCreateUrl);
+                } else {
+                    Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
+                            .filter(policy -> ((HashMap<String, Object>) policy
+                                    .get("policy")).get("ism_template") == null)
+                            .forEach(policy -> {
+                                var seqNo = policy.get("_seq_no");
+                                var primaryTerm = policy.get("_primary_term");
+                                createElasticsearchISMComponent("policy",
+                                        String.format(policyUpdateUrl, seqNo, primaryTerm));
+                            });
+
+                }
+            }, writeOncePolicy);
 
             // delete write_once index if exists to be replaced by write_once index template
             deleteIndex(restHighLevelClient, writeOnceIndex);
@@ -214,16 +355,29 @@ public abstract class ClientFactory {
             // create index template with alias & initial index for write_once
             IndexTemplatesExistRequest indexTemplatesExistRequest =
                     new IndexTemplatesExistRequest(writeOnceIndexTemplate);
-            boolean writeOnceExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+            boolean writeOnceTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
 
-            if (!writeOnceExists) {
+            if (!writeOnceTemplateExists) {
                 createElasticsearchISMComponent("template", templateUrl);
+            } else {
+                // This section is a temporary code to handle the deprecation of
+                // index.opendistro.index_state_management.policy_id
 
-                CreateIndexRequest createIndexRequest = new CreateIndexRequest(writeOnceInitialIndex);
-                restHighLevelClient.indices().create(createIndexRequest, RequestOptions.DEFAULT);
+                GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(writeOnceIndexTemplate);
+                GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
+                        .indices()
+                        .getIndexTemplate(request, RequestOptions.DEFAULT);
 
+                if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+                    if (getTemplatesResponse.getIndexTemplates().get(0).settings()
+                            .get("index.opendistro.index_state_management.policy_id") != null) {
+                        createElasticsearchISMComponent("template", templateUrl);
+                    }
+                }
             }
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
+
         }).andFinally(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());

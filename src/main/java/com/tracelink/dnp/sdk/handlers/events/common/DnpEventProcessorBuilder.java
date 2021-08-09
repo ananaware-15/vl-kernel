@@ -4,9 +4,9 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
@@ -14,6 +14,8 @@ import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -37,12 +39,13 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
     private EventHandler jsHandlerInfo;
-    private Function<String, GraalContextPool> jsContextPoolSupplier;
-    private FileMonitor fileMonitor;
+    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
+    private PolicyVerifier policyVerifier;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
 
     /**
      * Construct a new builder for the given event handler.
@@ -110,13 +113,9 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+    public DnpEventProcessorBuilder withJsContextPoolSupplier(
+            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-    public DnpEventProcessorBuilder withFileMonitor(FileMonitor fileMonitor) {
-        this.fileMonitor = fileMonitor;
         return this;
     }
 
@@ -133,6 +132,17 @@ public class DnpEventProcessorBuilder {
     public DnpEventProcessorBuilder withMemcachedClientDelegateMap(
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         this.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
+        this.policyVerifier = policyVerifier;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withPrefixLookupManagerVertex(
+            PrefixLookupManagerVertex prefixLookupManagerVertex) {
+        this.prefixLookupManagerVertex = prefixLookupManagerVertex;
         return this;
     }
 
@@ -160,12 +170,8 @@ public class DnpEventProcessorBuilder {
         return jsHandlerInfo;
     }
 
-    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
-    }
-
-    public FileMonitor getFileMonitor() {
-        return fileMonitor;
     }
 
     public ModuleContext getModuleContext() {
@@ -182,6 +188,14 @@ public class DnpEventProcessorBuilder {
 
     public String getPrefix() {
         return prefix;
+    }
+
+    public PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
+    }
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManagerVertex;
     }
 
     /**

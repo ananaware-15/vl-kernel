@@ -6,6 +6,7 @@ import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -23,12 +24,14 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -42,10 +45,14 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -276,7 +283,8 @@ public class EventUtils {
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())
-                .withErrMsg(internalHeader.getErrMsg());
+                .withErrMsg(internalHeader.getErrMsg())
+                .withTargetRegionURL(internalHeader.getTargetRegionURL());
 
         return header;
     }
@@ -365,7 +373,7 @@ public class EventUtils {
                                                WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
-                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
@@ -408,8 +416,8 @@ public class EventUtils {
                         );
 
 
-        return secretBuilder
-                .flatMap(bld -> authzBuilder)
+        return authzBuilder
+                .flatMap(bld -> secretBuilder)
                 .map(bld -> builder.build());
     }
 
@@ -424,8 +432,7 @@ public class EventUtils {
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
                                                ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(),
-                headers, contextLogger))
+        Try.of(() -> new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
@@ -451,7 +458,7 @@ public class EventUtils {
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
-                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
@@ -502,17 +509,49 @@ public class EventUtils {
      *         Otherwise throws a ServiceUnavailableException.
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
-        return ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())
-                ? Try.success(input)
-                : Try.failure(new ServiceTemporaryUnavailableException(
-                "The " + moduleContext.getAppName() + " service is unavailable at this time. Please try again later"));
+        if (ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())) {
+            return Try.success(input);
+        } else {
+            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons();
+            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHC);
+            var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
+            return Try.failure(
+                    new ServiceTemporaryUnavailableException("The " + moduleContext.getAppName()
+                            + " service is unavailable at this time. Please try again later. "
+                            + "Failed health checks " + failedHCNames));
+        }
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> new TLAuthzClient(contextLogger, this.builder, tokenClient)
-                        .initialize())
+                .flatMapMaybe(tokenClient -> createSolutionClient(contextLogger).flatMap(solutionClient ->
+                        new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
+    }
+
+    private Maybe<SolutionClientImpl> createSolutionClient(ContextLogger contextLogger) {
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        String processNetworkId = header.getProcessNetworkId();
+
+        HeaderContextV2 headerContext = header.getContext();
+        String appName = headerContext.getAppName();
+        String ownerId = headerContext.getOwnerId();
+
+        EventClientRx eventClientRx = new EventClientRxImpl(builder);
+        String disableSolutionIdLookupString =
+                (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+        boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
+        contextLogger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+        if (disableSolutionIdLookup) {
+            String solutionId = StringUtils.defaultString(
+                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+            return Maybe.just(new SolutionClientImpl(solutionId));
+        } else {
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
+                    .toMaybe()
+                    .map(SolutionClientImpl::new);
+        }
     }
 
     public static class FromMethodInfo {
@@ -551,14 +590,21 @@ public class EventUtils {
         BULK_READ("bulkread"),
         IDENTITY("identity");
 
+        private final String type;
         private final String prefix;
 
-        DataObjectEventType(String prefix) {
-            this.prefix = prefix + "-";
+        DataObjectEventType(String type) {
+            this.type = type;
+            this.prefix = type + "-";
         }
 
         public String prefix() {
             return prefix;
+        }
+
+        @Override
+        public String toString() {
+            return type;
         }
     }
 

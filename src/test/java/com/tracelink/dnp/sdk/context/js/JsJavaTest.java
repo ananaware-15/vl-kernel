@@ -4,9 +4,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -14,6 +13,8 @@ import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -22,16 +23,40 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.ByteBuffer;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class JsJavaTest extends JsTestBase {
+
+    private ReferencedObject<GraalContext> contextRef;
+    private Vertx testVertx;
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
+        contextRef = ContextPoolHelper.borrowContext();
+        testVertx = Vertx.vertx();
+    }
+
+    @After
+    public void afterEach() {
+        testVertx.close();
+
+        if (contextRef != null) {
+            contextRef.release();
+            contextRef = null;
+        }
+
+        super.afterEach();
+    }
 
     @Test
     public void testToPromiseArrayBuffer() {
@@ -45,26 +70,18 @@ public class JsJavaTest extends JsTestBase {
                 .withBuildName("buildName")
                 .withDeployedAt(".")
                 .build();
+
         ContextLogger logger = Utils.createStartUpLogger(this.getClass(), moduleContext);
-        Vertx testVertx = Vertx.vertx();
+
         //adding custom Computation and IO thread pools so the "then" implementation of a promise can switch to an IO thread
-        ExecutorService threadPool = Executors.newFixedThreadPool(5);
         var vertxEventLoopScheduler = RxHelper.scheduler(testVertx.getDelegate());
         RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
 
-        GraalEngine graalEngine = new GraalEngine(testVertx, logger);
-        GraalContextPool contextPool1 = GraalContextPool.builder()
-                .withEngine(graalEngine)
-                .withModuleContext(moduleContext)
-                .withName("unit-test")
-                .withLogger(logger)
-                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
-
+        GraalContext context = contextRef.data();
         JsJava jsJava = new JsJava();
-        GraalContext context = contextPool1.borrowContext().get();
         jsJava.init(context, moduleContext, logger);
 
-        String expectedValue = "Hello";
+        String expectedValue = "Hello this is only a test";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());
         Value val = jsJava.toPromiseArrayBuffer(Single.just(byteBuffer));
 
@@ -76,13 +93,11 @@ public class JsJavaTest extends JsTestBase {
             return res.asString();
         };
 
-        Value thenResult = val.invokeMember("then", onResolve);
-        String thenResultString = thenResult.toString();
-        assertTrue(thenResultString.contains("Promise"));
-        assertTrue(thenResultString.contains("resolved"));
-        assertTrue(thenResultString.contains(expectedValue));
-
-        contextPool1.returnContext(context);
-        testVertx.close();
+        Value result = val.invokeMember("then", onResolve);
+        assertThat(result, is(notNullValue()));
+        String resultStr = result.toString();
+        assertThat(resultStr, containsString("Promise"));
+        assertThat(resultStr, containsString("resolved"));
+        assertThat(resultStr, containsString(expectedValue));
     }
 }

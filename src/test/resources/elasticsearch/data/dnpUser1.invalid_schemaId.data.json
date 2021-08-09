@@ -46,6 +46,6 @@
       {"name": "basketball"},
       {"name":  "ski"}
     ],
-    "partnerNetworkNodeId": "partnerNetworkNodeId1"
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1"
   }
 }

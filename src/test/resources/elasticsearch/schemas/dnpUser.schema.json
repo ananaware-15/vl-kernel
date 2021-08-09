@@ -4,6 +4,7 @@
   "javaType": "com.tracelink.dnp.user",
   "id": "dnpUser",
   "schemaId": "masterSchema",
+  "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
@@ -14,32 +15,32 @@
   ],
   "additionalProperties": true,
   "properties": {
-    "partnerNetworkNodeId": {
-      "es_type": "text"
-    },
     "id": {
-      "es_type": "text"
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
     },
     "ownerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "contextualOwnerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "dataspace": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "appName": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaVersion": {
       "es_type": "integer"
     },
     "objectType": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "dataVersion": {
       "es_type": "integer",

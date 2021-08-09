@@ -5,23 +5,24 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "ESQuery", description = "Elasticsearch query")
 public class JsQueryObject {
     private String schemaId;
     private String queryStringQuery;
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
     private String sortingQuery;
+    private Object[] searchAfter;
     private int resultFrom;
     private int resultSize;
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
@@ -116,6 +117,9 @@ public class JsQueryObject {
         if (json.getInteger("resultSize") != null) {
             builder.withResultSize(json.getInteger("resultSize"));
         }
+        if (json.getJsonArray("searchAfter") != null) {
+            builder.withSearchAfter(json.getJsonArray("searchAfter").getList().toArray());
+        }
         return builder.build();
     }
 
@@ -189,6 +193,20 @@ public class JsQueryObject {
 
     public JsQueryObject withSortingQuery(String sortingQuery) {
         this.sortingQuery = sortingQuery;
+        return this;
+    }
+
+    @JsProperty(type = GenericTLObject.class,
+            name = "searchAfter",
+            description = "search after parameters")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("searchAfter")
+    public Object[] getSearchAfter() {
+        return searchAfter;
+    }
+
+    public JsQueryObject withSearchAfter(Object[] searchAfter) {
+        this.searchAfter = searchAfter;
         return this;
     }
 

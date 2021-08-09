@@ -25,6 +25,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +38,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -110,6 +113,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    protected PrefixLookupManagerVertex prefixLookupManagerVertex;
+    protected PolicyVerifier policyVerifier;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -124,6 +129,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
+        this.policyVerifier = builder.getPolicyVerifier();
+        this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -135,9 +142,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withLogger(defaultLogger);
+                .withLogger(defaultLogger)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManager(prefixLookupManagerVertex);
         this.eventUtils = new EventUtils(ctxBuilder);
-
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
@@ -188,7 +196,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected void setupMetrics(String handlerClass) {
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
 
         this.handleEventSuccess = metricRegistry.counter(handlerClass, "handleEvent.success");
         this.handleEventFailed = metricRegistry.counter(handlerClass, "handleEvent.failed");
@@ -201,10 +209,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseUnregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(Completable.defer(messageConsumer::rxUnregister))
-                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
-                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+        return Maybe.fromAction(() -> this.consumerDisposable.dispose())
+                .doOnError(err -> defaultLogger.error("Error while disposing event consumer:", err))
+                .flatMapCompletable(ign -> messageConsumer.rxUnregister())
+                .doOnError(err -> defaultLogger.error("Error while unregistering event consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully :{}",
                         this.messageConsumer.address()));
     }
 
@@ -380,8 +389,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe();
     }
 
-    protected Try<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
-        return Try.of(() -> DnpIntermediateRequest.<V>builder()
+    protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
+        return Single.fromCallable(() -> DnpIntermediateRequest.<V>builder()
                 .withEvent(input.event())
                 .withHandlerContext(input.context())
                 .withHeaders(input.headers())
@@ -653,5 +662,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static String getTypeClassName(TypeReferenceWrapper<?> type) {
         String[] parts = type.getType().getTypeName().split("\\.");
         return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+    }
+
+    protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
+        return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                verificationResult, moduleContext.getAppName(), this.getInput(), true);
     }
 }

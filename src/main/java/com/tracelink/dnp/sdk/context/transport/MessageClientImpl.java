@@ -16,10 +16,9 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.concurrent.TimeUnit;
@@ -31,7 +30,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
-    private EventClient eventClient;
+    private final EventClient eventClient;
 
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext, Vertx vertx, EventClient eventClient) {
@@ -49,11 +48,8 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> publishFact(String messageType, TLObject payload) {
-        return Try.run(() ->
-                super.publishFactBase(messageType, payload)
-                        .doOnError(err -> logger.error("Fail to publish fact", err))
-                        .blockingAwait()
-        );
+        return ScheduledRxUtils.tryFromCompletable(publishFactBase(messageType, payload))
+                .onFailure(ex -> logger.error("Fail to publish fact", ex));
     }
 
     /**
@@ -84,11 +80,8 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
-        return Try.run(() ->
-                super.startProcessingBase(messageType, payload, messageService)
-                        .doOnError(err -> logger.error("Fail to send start processing message", err))
-                        .blockingAwait()
-        );
+        return ScheduledRxUtils.tryFromCompletable(startProcessingBase(messageType, payload, messageService))
+                .onFailure(ex -> logger.error("Fail to send start processing message", ex));
     }
 
     /**
@@ -121,11 +114,9 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute) {
-        return Try.run(() ->
-                super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0)
-                        .doOnError(err -> logger.error("Fail to publish fact", err))
-                        .blockingAwait()
-        );
+        return ScheduledRxUtils.tryFromCompletable(
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0))
+                .onFailure(ex -> logger.error("Fail to send submit message timer", ex));
     }
 
     /**
@@ -143,22 +134,19 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
                                                  long msUntilExecute, int interval, TimeUnit intervalType) {
-        return Try.run(() -> {
-                    if (intervalType != TimeUnit.DAYS) {
-                        throw new IllegalArgumentException(
-                                "Message Timer recur interval type cannot be smaller than days.");
 
-                    } else if (interval < 1) {
-                        throw new IllegalArgumentException("Message Timer recur interval cannot be less than 1.");
+        if (intervalType != TimeUnit.DAYS) {
+            return Try.failure(new IllegalArgumentException(
+                    "Message Timer recur interval type cannot be smaller than days."));
+        } else if (interval < 1) {
+            return Try.failure(new IllegalArgumentException(
+                    "Message Timer recur interval cannot be less than 1."));
+        }
 
-                    }
-
-                    super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
-                            intervalType.toMillis(interval))
-                            .doOnError(err -> logger.error("Fail to publish fact", err))
-                            .blockingAwait();
-                }
-        );
+        return ScheduledRxUtils.tryFromCompletable(
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
+                        intervalType.toMillis(interval)))
+                .onFailure(ex -> logger.error("Fail to submit recurring message timer", ex));
     }
 
     /**
@@ -169,9 +157,10 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> cancelMessageTimer(String timerName) {
-        return Try.run(() -> eventClient.send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
-                        new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
-                        MessageServiceManagerCancelMessageTimerResponseV1.class)
-                .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex)));
+        return eventClient.send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
+                new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
+                MessageServiceManagerCancelMessageTimerResponseV1.class)
+                .onFailure(ex -> logger.error("Fail to cancel message timer", ex))
+                .map(ign -> null);
     }
 }

@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.context.policy;
 
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -14,34 +15,54 @@ import java.util.Map;
 
 public class DnpPolicyClientImpl implements PolicyClient {
     private final DnpOpaInput dnpOpaInput;
-    private final SolutionClientImpl solutionClient;
+    private final SolutionClient solutionClient;
+    private final PolicyVerifier policyVerifier;
 
     /**
-     * @param builder     context builder
-     * @param tokenClient auth token client
+     * @param builder        context builder
+     * @param tokenClient    auth token client
+     * @param solutionClient solution client
      */
-    public DnpPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
+    public DnpPolicyClientImpl(DnpContextBuilder builder,
+                               TLAuthzTokenClient tokenClient,
+                               SolutionClient solutionClient) {
         JsonObject tokenJson = tokenClient.getAuthzClaims();
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
-        this.solutionClient = new SolutionClientImpl(builder, builder.getLogger());
+        this.policyVerifier = builder.getPolicyVerifier();
+        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig, builder.getLogger());
+        this.solutionClient = solutionClient;
     }
 
     @Override
     public Try<Boolean> verify(String policyName) {
-        return Try.of(() -> PolicyVerifier.getInstance().verify(this.dnpOpaInput,
-                this.solutionClient.id(),
-                policyName)
-                .blockingGet());
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInput,
+                solutionClient.id(),
+                policyName));
     }
 
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
-        return Try.of(() -> PolicyVerifier.getInstance().verify(dnpOpaInputWithData,
-                this.solutionClient.id(),
-                policyName)
-                .blockingGet());
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName));
+    }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName) {
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInput,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
+    }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName, JsonObject data) {
+        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
     }
 }

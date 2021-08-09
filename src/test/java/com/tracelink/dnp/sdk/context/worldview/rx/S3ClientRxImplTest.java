@@ -2086,25 +2086,41 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         }
 
         // delete the test objects
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
         s3ClientRxUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, testKeys)
                 .doOnSuccess(response -> {
-                    assertNotNull(response);
-                    assertEquals(10, response.deleted().size());
-                    assertEquals(0, response.errors().size());
+                    out2[0] = response;
                 })
-                .test().awaitCount(1).assertNoErrors();
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);              // expecting the result
+        Assert.assertEquals(((List) out2[0]).size(), 10);   // no of deleted keys should be 10
+        Assert.assertNull(err2[0]);
 
         // try to get a deleted object - expecting to fail (key not found)
+        final byte[][] out3 = {null};
+        final Throwable[] err3 = {null};
+        final Boolean[] empty = {false};
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
                 .doOnSuccess(result -> {
-                    assertNull(result);
+                    out3[0] = result;
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
                 })
                 .isEmpty()
                 .map(isEmpty -> {
-                    assertTrue(isEmpty);
+                    empty[0] = isEmpty;
                     return isEmpty;
                 })
-                .test().awaitCount(1).assertNoErrors();
+                .test().awaitCount(1);
+
+        Assert.assertNull(out3[0]);
+        Assert.assertNull(err3[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
     }
 
     @Test

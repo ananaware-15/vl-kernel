@@ -640,6 +640,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting delete result
+        Assert.assertTrue((Boolean) out2[0]);   // result should be true
         Assert.assertNull(err2[0]);
 
         // try to get the deleted object -> should fail (not found)
@@ -741,7 +742,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);                              // expecting delete result
-        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).deleted().size(), 10);   // expecting no. of deleted keys to be 10
+        Assert.assertEquals(((List) out2[0]).size(), 10);   // expecting no. of deleted keys to be 10
         Assert.assertNull(err2[0]);
 
         // try to get a deleted object - should fail (not found)
@@ -795,7 +796,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out5[0]);                              // expecting delete result
-        Assert.assertEquals(((DeleteObjectsResponse) out5[0]).deleted().size(), 10);   // expecting no. of deleted keys to be 10
+        Assert.assertEquals(((List) out5[0]).size(), 10);   // expecting no. of deleted keys to be 10
         Assert.assertNull(err5[0]);
 
         // try to get a deleted object - should fail (not found)
@@ -857,8 +858,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);                              // expecting delete result
-        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).deleted().size(), 0);   // expecting no. of deleted keys to be 0
-        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).errors().size(), 10);   // expecting no. of deleted keys to be 0
+        Assert.assertEquals(((List) out2[0]).size(), 0);   // expecting no. of deleted keys to be 0
         Assert.assertNull(err2[0]);
 
         // put 10 modeled test objects
@@ -891,8 +891,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out4[0]);                              // expecting delete result
-        Assert.assertEquals(0, ((DeleteObjectsResponse) out4[0]).deleted().size());   // expecting no. of deleted keys to be 0
-        Assert.assertEquals(10, ((DeleteObjectsResponse) out4[0]).errors().size());
+        Assert.assertEquals(((List) out4[0]).size(), 0);   // expecting no. of deleted keys to be 0
         Assert.assertNull(err4[0]);
     }
 

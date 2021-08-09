@@ -361,8 +361,7 @@ public class MPFConsumer {
         MPFMessageClass messageClass = messageWrapper.inputMessageInternal
                 .getMpfHeaderInternal().getMessageClass();
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
-            Set<String> messageServices;
-            messageServices = messageHandlerRegistry.getNotificationHandlers()
+            Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(messageWrapper.inputMessageInternal
                         .getMpfHeaderInternal().getInputMessageType());
             if (messageServices.isEmpty()) {
@@ -370,6 +369,11 @@ public class MPFConsumer {
                         + messageWrapper.inputMessageInternal.getMpfHeaderInternal().getInputMessageType());
                 messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
             }
+        }
+        if (messageWrapper.inputMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
+            contextLogger.debug("Available message services: " + messageHandlerRegistry.getNotificationHandlers()
+                    .getAllNotificationMessageServices().stream()
+                    .map(Object::toString).collect(Collectors.joining(", ")));
         }
         return messageWrapper;
     }

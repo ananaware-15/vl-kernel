@@ -143,7 +143,8 @@ public class TLDBClientRxNegativeTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
-        when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just("mockWorkflowVersionId"));
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))
+            .thenReturn(Single.just("false"));
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of("mockContextualOwnerId:owner:type:v1", "mockWorkflowVersionId",
                         TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
@@ -599,6 +600,19 @@ public class TLDBClientRxNegativeTest {
         String exceptionMessage = "Test exception";
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.error(new InternalServerErrorException(exceptionMessage)));
+        WriteContext mockContext = mockWriteContext();
+
+        try {
+            clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("Workflow Processing Suspended"));
+        }
+    }
+
+    @Test
+    public void insertOneNegativeTest_workflowSuspendedDueToEventRoutes() {
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+            eq(TLDBWorkflowHelper.REDIS_REBUILD_FLAG))).thenReturn(Single.just("true"));
         WriteContext mockContext = mockWriteContext();
 
         try {

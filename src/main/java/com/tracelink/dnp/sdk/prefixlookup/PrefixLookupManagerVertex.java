@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -35,6 +36,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
 
     private TLRedisClient redisClient;
     private String redisServerAddr;
@@ -152,7 +154,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
-        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger), Pair::of)
+        return Single.zip(oldHeader, getEventRoutes(keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
@@ -299,5 +301,21 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         public PrefixLookupManagerVertex build() {
             return new PrefixLookupManagerVertex(this);
         }
+    }
+
+    /**
+     * Gets all event routes from the tables.
+     *
+     * @param keys - keys
+     * @param logger - context logger
+     * @return Full list of event routes
+     */
+    private Single<Map<String, String>> getEventRoutes(List<String> keys, ContextLogger logger) {
+        return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
+            redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+            (events, workflowEvents) -> {
+                events.putAll(workflowEvents);
+                return events;
+            });
     }
 }

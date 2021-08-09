@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -59,6 +58,8 @@ public class TLDBWorkflowHelper {
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowVersionCacheMessage:v1";
+    private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
+            "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
@@ -83,12 +84,15 @@ public class TLDBWorkflowHelper {
      * @param bypassWorkflow true if workflows should be skipped
      * @param condition      Condition request to be populated
      * @param tldb           Database for existing object read
+     * @param redisClient    redis client
      * @return completes if the transition is valid or no workflow is applicable.
      */
     public static Completable processWorkflow(String json, DnpContextRx context, boolean bypassWorkflow,
-                                              CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+                                              CommonConditionV1 condition, TLDBClientRxImpl tldb,
+                                              RedisClient redisClient) {
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
-        return (bypassWorkflow ? Completable.complete() : handleWorkflowConditions(json, context, condition, tldb));
+        return (bypassWorkflow ? Completable.complete()
+            : handleWorkflowConditions(json, context, condition, tldb, redisClient));
     }
 
     /**
@@ -98,16 +102,18 @@ public class TLDBWorkflowHelper {
      * @param context   context
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
+     * @param redisClient redis client
      * @return Completable indicating if the transition is valid
      */
     private static Completable handleWorkflowConditions(String json, DnpContextRx context,
-                                                        CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+                                                        CommonConditionV1 condition, TLDBClientRxImpl tldb,
+                                                        RedisClient redisClient) {
         return JsonObject.fromJson(json)
                 .toSingle()
                 .flatMapCompletable(newObject -> {
                     Completable result = Completable.complete();
                     if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                        result = isValidTransition(json, context, newObject, condition, tldb);
+                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
                     }
                     return result;
                 });
@@ -121,10 +127,12 @@ public class TLDBWorkflowHelper {
      * @param newObject    json representation of the object.
      * @param condition    Condition request to be populated
      * @param tldb         Database for existing object read
+     * @param redisClient  redis client
      * @return Completable indicating if the transition is valid
      */
     protected static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
-                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb,
+                                                   RedisClient redisClient) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
                 .flatMap(jsonString -> {
@@ -142,8 +150,8 @@ public class TLDBWorkflowHelper {
                             existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
                         result = validateTransition(dnpContextRx, newObject, existingObject)
                                 .andThen(Completable.defer(() ->
-                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition)
-                                                .andThen(
+                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition,
+                                                redisClient).andThen(
                                                         executeConditionJavaScript(newObject, existingObject, condition,
                                                                 json, dnpContextRx))));
                     }
@@ -197,12 +205,14 @@ public class TLDBWorkflowHelper {
      * @param newObject      json representation of the object
      * @param existingObject pair of existing base and sub states.
      * @param condition      Condition request to be populated (must not be null)
+     * @param redisClient    redis client
      * @return Completable indicating if the transition is valid
      */
     private static Completable invokeConditionHandler(String json, DnpContextRx context,
                                                       JsonObject newObject,
                                                       JsonObject existingObject,
-                                                      CommonConditionV1 condition) {
+                                                      CommonConditionV1 condition,
+                                                      RedisClient redisClient) {
         //The information in this request will be necessary for the transition to avoid repeating another read and
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
@@ -219,8 +229,9 @@ public class TLDBWorkflowHelper {
         if (!condition.getData().getFromState().getBaseState()
                 .equals(condition.getData().getToState().getBaseState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
-            result = context.transport().events().sendCondition(condition)
-                    .map(response -> ((CommonConditionResponseV1) response).getData().getIsConditionSuccess());
+            result = checkRebuildFlag(context, redisClient)
+                    .flatMap(flagResponse -> context.transport().events().sendCondition(condition)
+                        .map(response -> ((CommonConditionResponseV1) response).getData().getIsConditionSuccess()));
         }
         return result.flatMapCompletable(res ->
                 res.booleanValue() ? Completable.complete() :
@@ -231,34 +242,38 @@ public class TLDBWorkflowHelper {
     /**
      * If an object successfully saves a state change, trigger the transition aspect of workflow.
      *
-     * @param result         new object payload
-     * @param context        write context
-     * @param bypassWorkflow true if workflows should be skipped
      * @param condition      Condition request to be populated
+     * @param bypassWorkflow true if workflows should be skipped
+     * @param context        write context
+     * @param result         new object payload
+     * @param redisClient    redis client
      * @return Status of the transition and write result
      */
     public static Single<Pair<Boolean, WriteResult>> processTransition(CommonConditionV1 condition,
                                                                        boolean bypassWorkflow,
-                                                                       DnpContextRx context, WriteResult result) {
+                                                                       DnpContextRx context, WriteResult result,
+                                                                       RedisClient redisClient) {
         return !shouldProcessTransition(condition, bypassWorkflow) ? Single.just(Pair.of(true, result))
-                : startTransition(condition, context, result);
+                : startTransition(condition, context, result, redisClient);
     }
 
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition Condition request to be populated
-     * @param context   write context
-     * @param result    new object payload
+     * @param condition   Condition request to be populated
+     * @param context     write context
+     * @param result      new object payload
+     * @param redisClient redis client
      * @return Status of the transition and write result
      */
     private static Single<Pair<Boolean, WriteResult>> startTransition(CommonConditionV1 condition,
                                                                       DnpContextRx context,
-                                                                      WriteResult result) {
+                                                                      WriteResult result,
+                                                                      RedisClient redisClient) {
         condition.getData().setPayloadRef(result.documents().get(0).payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
-                .andThen(invokeTransitionHandler(condition, context, result));
+                .andThen(invokeTransitionHandler(condition, context, result, redisClient));
     }
 
     /**
@@ -300,14 +315,16 @@ public class TLDBWorkflowHelper {
     /**
      * Sent event to CommonTransitionEventHandler to delegate the transition.
      *
-     * @param result    new object payload
-     * @param context   write context
-     * @param condition Condition request to be populated
+     * @param condition   Condition request to be populated
+     * @param context     write context
+     * @param result      new object payload
+     * @param redisClient redis client
      * @return Status of the transition and write result
      */
     private static Single<Pair<Boolean, WriteResult>> invokeTransitionHandler(CommonConditionV1 condition,
                                                                               DnpContextRx context,
-                                                                              WriteResult result) {
+                                                                              WriteResult result,
+                                                                              RedisClient redisClient) {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
@@ -328,14 +345,16 @@ public class TLDBWorkflowHelper {
                     .setSubState(condition.getData().getToState().getSubState());
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
-        return context.transport().events().sendTransition(transition)
-                .flatMap(response -> {
-                    if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
-                        return Single.just(Pair.of(true, result));
-                    } else {
-                        return Single.error(new ValidationException("TLDB Write succeeded, but transition failed."));
-                    }
-                });
+        return checkRebuildFlag(context, redisClient)
+                .flatMap(flagValue -> context.transport().events().sendTransition(transition)
+                    .flatMap(response -> {
+                        if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
+                            return Single.just(Pair.of(true, result));
+                        } else {
+                            return Single.error(new ValidationException("TLDB Write succeeded, "
+                                    + "but transition failed."));
+                        }
+                    }));
     }
 
     /**
@@ -408,14 +427,38 @@ public class TLDBWorkflowHelper {
             default:
                 context.log().error("Failed to get workflow version for: " + workflowVersionKey
                         + " Suspending workflow processing while cache is rebuilt");
-                return context.transport().messages()
-                        .publishFact(WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE,
-                                buildCacheRebuildMessage(
-                                        com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
-                                                .RebuildType.WORKFLOW_VERSION))
-                        .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
-                        .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+                return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE);
         }
+    }
+
+    /**
+     * Checks if redis is in the process of being rebuilt.
+     * True is redis is in the process of being rebuilt, false otherwise.
+     *
+     * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
+     */
+    private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, REDIS_REBUILD_FLAG)
+            .flatMap(value -> {
+                switch (value) {
+                    case "true":
+                        return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+                    case "false":
+                        return Single.just(value);
+                    default:
+                        context.log().error("Failed to access workflow processing cache, "
+                                + "Suspending workflow processing while cache is rebuilt");
+                        return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
+                }
+            }).onErrorResumeNext(e -> {
+                if (e instanceof WorkflowProcessingException) {
+                    return Single.error(e);
+                } else {
+                    context.log().error("Failed to access workflow processing cache, "
+                            + "Suspending workflow processing while cache is rebuilt");
+                    return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
+                }
+            });
     }
 
     /**
@@ -806,5 +849,12 @@ public class TLDBWorkflowHelper {
                     context.log().error("Unable to retrieve transition action js snippet", ex);
                     return Single.error(ex);
                 });
+    }
+
+    private static Single<String> sendCacheRebuildMessage(DnpContextRx context, String rebuildMessage) {
+        return context.transport().messages()
+            .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
+            .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
+            .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
     }
 }

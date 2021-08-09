@@ -23,6 +23,7 @@ public abstract class TLDBDataLoader implements DataLoader {
         return dataCacheConfig;
     }
 
+
     @Override
     public Boolean isAccessControlsEnabled() {
         return isEnableAccessControl();

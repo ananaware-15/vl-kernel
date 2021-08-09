@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -22,6 +23,7 @@ import java.util.Set;
 /**
  * The TLDB javascript client.
  */
+@JsClass(displayName = "TLDBClient", description = "Client interface to TLDB")
 public class TLDBClientJs {
     private final TLDBClientRx tldbClient;
     private final JsJava jsJava;
@@ -579,7 +581,6 @@ public class TLDBClientJs {
     /**
      * Creates a write batch.
      * @return - The write batch.
-     * @throws DnpException - The exception.
      */
     @JsFunction(description = "Creates a TraceLink Database write batch.",
             parameters = {},
@@ -587,7 +588,7 @@ public class TLDBClientJs {
                     type = TLDBWriteBatch.class,
                     description = "The TraceLink database write batch instance."))
     @HostAccess.Export
-    public Value createWriteBatch() throws DnpException {
+    public Value createWriteBatch() {
         var batch = new TLDBWriteBatch(this.tldbClient.createWriteBatch());
         return Value.asValue(batch);
     }
@@ -607,7 +608,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),
@@ -642,7 +644,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),
@@ -681,7 +684,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),

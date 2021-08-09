@@ -102,6 +102,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
+    private final ModuleContext moduleContext;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -117,6 +118,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
+        this.moduleContext = builder.getModuleContext();
     }
 
     /**
@@ -140,6 +142,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+        this.moduleContext = context.moduleContext;
 
         validateFields(this);
     }
@@ -470,6 +473,10 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TranslateClient translate() {
         return null;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
     }
 
     private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {

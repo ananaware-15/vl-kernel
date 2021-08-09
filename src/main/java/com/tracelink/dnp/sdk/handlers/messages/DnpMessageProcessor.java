@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -31,9 +31,11 @@ public interface DnpMessageProcessor {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
-                    .flatMap(ctx -> ctx.policy().verify(PolicyNameNormalizer.normalizeForHandler(topic), payload))
+                    .flatMap(ctx -> ctx.policy().verify(PolicyVerifyUtils.normalizeForHandler(topic), payload))
                     .onFailure(ex -> defaultLogger.error("Policy verification failed [" + topic + "]", ex))
-                    .toSingle();
+                    .toSingle()
+                    .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                            isAllowed, moduleConfig.getString("appName"), topic, false));
         } else {
             return Single.just(true);
         }
@@ -48,7 +50,7 @@ public interface DnpMessageProcessor {
      */
     private Try<DnpContext> getContext(Maybe<TLContext> context, ContextLogger contextLogger) {
         return Try.of(context::blockingGet)
-                .mapException(ex -> new IllegalArgumentException("Failed to get context:", ex))
+                .mapException(ex -> new IllegalArgumentException("Failed to get DnpContext:", ex))
                 .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> contextLogger.error("Failed to convert TLContext to DnpContext", ex));
     }

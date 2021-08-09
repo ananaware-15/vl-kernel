@@ -48,9 +48,6 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected JsonObject defaultConfig;
 
     @Mock
-    protected ModuleContext moduleContext;
-
-    @Mock
     protected Vertx vertx;
 
     @Mock
@@ -74,7 +71,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", APP_NAME);
 
-        moduleContext = mock(ModuleContext.class);
         errorHandlingUtils = new ErrorHandlingUtils();
 
         vertx = mock(Vertx.class);
@@ -94,7 +90,8 @@ public class ProcessorTestBase extends ContextTestHelper {
                 vaultKeyLoader,
                 PowerMockito.mock(PolicyVerifier.class),
                 PowerMockito.mock(PrefixLookupManagerVertex.class),
-                memcachedClientDelegateMap);
+                memcachedClientDelegateMap,
+                moduleContext);
 
     }
 

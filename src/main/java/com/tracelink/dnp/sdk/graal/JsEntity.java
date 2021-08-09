@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.builder.EqualsBuilder;
@@ -15,15 +15,15 @@ public class JsEntity {
     private final String sourceCodeLocation;
     private final List<String> defaultExports;
     private GraalSource sourceCode = null;
+    protected String name;
 
     /**
      * Construct new JsEntity.
      *
      * @param sourceCodeLocation - Location of java script source code.
      * @param defaultExports     - Functions to export from file if "module.exports" is missing
-     * @param moduleContext      - Module context
      */
-    public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
+    public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
         this.sourceCodeLocation = sourceCodeLocation;
         this.defaultExports = defaultExports;
         reloadSourceFile();
@@ -32,7 +32,7 @@ public class JsEntity {
     /**
      * Reload JavaScript source file from disk.
      */
-    private void reloadSourceFile() {
+    void reloadSourceFile() {
         Try.success(sourceCodeLocation)
                 .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
                 .mapTry(pair -> {
@@ -54,12 +54,16 @@ public class JsEntity {
      * Notification that a file on disk has changed.
      *
      * @param name - Name of the file which has changed
+     * @return True if the entity requires reload; false otherwise
      */
-    public void onFileChange(String name) {
+    public boolean onFileChange(String name) {
+        boolean requiresReload = false;
         if (sourceCode.getFiles().contains(name)) {
             reloadSourceFile();
-            sourceCode.setRefresh(true);
+            requiresReload = true;
         }
+
+        return requiresReload;
     }
 
     /**
@@ -85,6 +89,32 @@ public class JsEntity {
                 .observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, contextPool,
                         ctx, funcName, funcArgs));
+    }
+
+    /**
+     * Perform a "no-op" operation.
+     *
+     * @param contextPool  the GraalContextPool from where a graal context will be borrowed to initialize the
+     *                     dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                     Before executing the DnpContextJs will be initialized with a graal context
+     *                     from graalContextPool.
+     * @return Completable
+     */
+    public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
+                                   DnpContextJs dnpContextJs) {
+        return asyncExecute(contextPool, dnpContextJs, "__noop")
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    /**
+     * Get the JS entity name.
+     *
+     * @return Entity name
+     */
+    String getName() {
+        return name;
     }
 
     @Override

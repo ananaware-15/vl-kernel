@@ -1,10 +1,17 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.models.js.JsAny;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.function.Supplier;
 
+@JsClass(displayName = "ContextLogger")
 public class ContextLoggerJs implements ContextLogger {
 
     private final ContextLogger delegate;
@@ -14,266 +21,649 @@ public class ContextLoggerJs implements ContextLogger {
     }
 
     @Override
+    @JsFunction(description = "Get the logger name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Logger name"))
     @HostAccess.Export
     public String getName() {
         return delegate.getName();
     }
 
     @Override
+    @JsFunction(description = "Get the logging license plate",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "License plate"))
     @HostAccess.Export
     public String getLicensePlate() {
         return delegate.getLicensePlate();
     }
 
     @Override
+    @JsFunction(description = "Add a logging context parameter",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "key",
+                            description = "Parameter key"),
+                    @JsParameter(type = String.class,
+                            name = "value",
+                            description = "Parameter value")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void addContextParam(String key, String value) {
         delegate.addContextParam(key, value);
     }
 
     @Override
+    @JsFunction(description = "Remove a logging context parameter",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "key",
+                            description = "Parameter key")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void removeContextParam(String key) {
         delegate.removeContextParam(key);
     }
 
     @Override
+    @JsFunction(description = "Create a child logger",
+            parameters = {},
+            returnType = @JsReturnType(type = ContextLoggerJs.class))
     @HostAccess.Export
     public ContextLogger createChildLogger() {
         return new ContextLoggerJs(delegate.createChildLogger());
     }
 
     @Override
+    @JsFunction(description = "Create a child logger",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "childName",
+                            description = "Name of the child logger")
+            },
+            returnType = @JsReturnType(type = ContextLoggerJs.class))
     @HostAccess.Export
     public ContextLogger createChildLogger(String childName) {
         return new ContextLoggerJs(delegate.createChildLogger(childName));
     }
 
     @Override
+    @JsFunction(description = "Is the logger instance enabled for the TRACE level?",
+            parameters = {},
+            returnType = @JsReturnType(type = Boolean.class))
     @HostAccess.Export
     public boolean isTraceEnabled() {
         return delegate.isTraceEnabled();
     }
 
     @Override
+    @JsFunction(description = "Log a message at TRACE level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "Message to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String msg) {
         delegate.trace(msg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at TRACE level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object arg) {
         delegate.trace(format, arg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at TRACE level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg1",
+                            description = "Argument referenced by the format specifier in the format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg2",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object arg1, Object arg2) {
         delegate.trace(format, arg1, arg2);
     }
 
     @Override
+    @JsFunction(description = "Log a message at TRACE level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "args",
+                            isArray = true,
+                            description = "Arguments referenced by the format specifiers in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String format, Object... args) {
         delegate.trace(format, args);
     }
 
     @Override
+    @JsFunction(description = "Log a message and Error at TRACE level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "The message to log"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(String msg, Throwable throwable) {
         delegate.trace(msg, throwable);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message at TRACE level by invoking the given supplier only if TRACE logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(Supplier<String> msgSupplier) {
         delegate.trace(msgSupplier);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message with Error at TRACE level by invoking the given supplier only if TRACE logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void trace(Supplier<String> msgSupplier, Throwable throwable) {
         delegate.trace(msgSupplier, throwable);
     }
 
     @Override
+    @JsFunction(description = "Is the logger instance enabled for the DEBUG level?",
+            parameters = {},
+            returnType = @JsReturnType(type = Boolean.class))
     @HostAccess.Export
     public boolean isDebugEnabled() {
         return delegate.isDebugEnabled();
     }
 
     @Override
+    @JsFunction(description = "Log a message at DEBUG level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "Message to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String msg) {
         delegate.debug(msg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at DEBUG level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object arg) {
         delegate.debug(format, arg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at DEBUG level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg1",
+                            description = "Argument referenced by the format specifier in the format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg2",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object arg1, Object arg2) {
         delegate.debug(format, arg1, arg2);
     }
 
     @Override
+    @JsFunction(description = "Log a message at DEBUG level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "args",
+                            isArray = true,
+                            description = "Arguments referenced by the format specifiers in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String format, Object... args) {
         delegate.debug(format, args);
     }
 
     @Override
+    @JsFunction(description = "Log a message and Error at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "The message to log"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(String msg, Throwable throwable) {
         delegate.debug(msg, throwable);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message at DEBUG level by invoking the given supplier only if DEBUG logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(Supplier<String> msgSupplier) {
         delegate.debug(msgSupplier);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message with Error at DEBUG level by invoking the given supplier only if DEBUG logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void debug(Supplier<String> msgSupplier, Throwable throwable) {
         delegate.debug(msgSupplier, throwable);
     }
 
     @Override
+    @JsFunction(description = "Is the logger instance enabled for the INFO level?",
+            parameters = {},
+            returnType = @JsReturnType(type = Boolean.class))
     @HostAccess.Export
     public boolean isInfoEnabled() {
         return delegate.isInfoEnabled();
     }
 
     @Override
+    @JsFunction(description = "Log a message at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "Message to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String msg) {
         delegate.info(msg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object arg) {
         delegate.info(format, arg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg1",
+                            description = "Argument referenced by the format specifier in the format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg2",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object arg1, Object arg2) {
         delegate.info(format, arg1, arg2);
     }
 
     @Override
+    @JsFunction(description = "Log a message at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "args",
+                            isArray = true,
+                            description = "Arguments referenced by the format specifiers in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String format, Object... args) {
         delegate.info(format, args);
     }
 
     @Override
+    @JsFunction(description = "Log a message and Error at INFO level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "The message to log"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(String msg, Throwable throwable) {
         delegate.info(msg, throwable);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message at INFO level by invoking the given supplier only if INFO logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(Supplier<String> msgSupplier) {
         delegate.info(msgSupplier);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message with Error at INFO level by invoking the given supplier only if INFO logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void info(Supplier<String> msgSupplier, Throwable throwable) {
         delegate.info(msgSupplier, throwable);
     }
 
     @Override
+    @JsFunction(description = "Is the logger instance enabled for the WARN level?",
+            parameters = {},
+            returnType = @JsReturnType(type = Boolean.class))
     @HostAccess.Export
     public boolean isWarnEnabled() {
         return delegate.isWarnEnabled();
     }
 
     @Override
+    @JsFunction(description = "Log a message at WARN level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "Message to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String msg) {
         delegate.warn(msg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at WARN level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object arg) {
         delegate.warn(format, arg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at WARN level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg1",
+                            description = "Argument referenced by the format specifier in the format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg2",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object... args) {
         delegate.warn(format, args);
     }
 
     @Override
+    @JsFunction(description = "Log a message at WARN level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "args",
+                            isArray = true,
+                            description = "Arguments referenced by the format specifiers in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String format, Object arg1, Object arg2) {
         delegate.warn(format, arg1, arg2);
     }
 
     @Override
+    @JsFunction(description = "Log a message and Error at WARN level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "The message to log"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(String msg, Throwable throwable) {
         delegate.warn(msg, throwable);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message at WARN level by invoking the given supplier only if WARN logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(Supplier<String> msgSupplier) {
         delegate.warn(msgSupplier);
     }
 
     @Override
+    @JsFunction(description =
+            "Log a message with Error at WARN level by invoking the given supplier only if WARN logging is enabled.",
+            parameters = {
+                    @JsParameter(type = LogMessageSupplier.class,
+                            name = "messageSupplier",
+                            description = "Log message supplier"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void warn(Supplier<String> msgSupplier, Throwable throwable) {
         delegate.warn(msgSupplier, throwable);
     }
 
     @Override
+    @JsFunction(description = "Is the logger instance enabled for the ERROR level?",
+            parameters = {},
+            returnType = @JsReturnType(type = Boolean.class))
     @HostAccess.Export
     public boolean isErrorEnabled() {
         return delegate.isErrorEnabled();
     }
 
     @Override
+    @JsFunction(description = "Log a message at ERROR level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "Message to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String msg) {
         delegate.error(msg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at ERROR level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object arg) {
         delegate.error(format, arg);
     }
 
     @Override
+    @JsFunction(description = "Log a message at ERROR level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg1",
+                            description = "Argument referenced by the format specifier in the format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "arg2",
+                            description = "Argument referenced by the format specifier in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object arg1, Object arg2) {
         delegate.error(format, arg1, arg2);
     }
 
     @Override
+    @JsFunction(description = "Log a message at ERROR level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "format",
+                            description = "A format string"),
+                    @JsParameter(type = JsAny.class,
+                            name = "args",
+                            isArray = true,
+                            description = "Arguments referenced by the format specifiers in the format string")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String format, Object... args) {
         delegate.error(format, args);
     }
 
     @Override
+    @JsFunction(description = "Log a message and Error at ERROR level.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "message",
+                            description = "The message to log"),
+                    @JsParameter(type = JsError.class,
+                            name = "error",
+                            description = "The Error to log")
+            },
+            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public void error(String msg, Throwable throwable) {
         delegate.error(msg, throwable);
+    }
+
+    @JsClass(displayName = "() => string")
+    private static class LogMessageSupplier {
     }
 }

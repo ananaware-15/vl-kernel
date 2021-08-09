@@ -3,7 +3,11 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
@@ -43,11 +47,14 @@ import static org.mockito.ArgumentMatchers.anyLong;
 public class FileMonitorTest {
 
     private static final Path targetDirectory = Paths.get("target/unit-test/FileMonitorTest").toAbsolutePath();
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
 
     private final long timerId = 12345L;
     private final AtomicInteger triggerCount = new AtomicInteger();
+    private final AtomicInteger noopCount = new AtomicInteger();
     private Handler<Long> fileMonitorPoller;
     private Path filePath;
+    private HotReloadControllerImpl controller;
     private FileMonitor fileMonitor;
 
     @BeforeClass
@@ -64,6 +71,7 @@ public class FileMonitorTest {
     public void beforeEach() throws Throwable {
         TestUtils.setupThreading();
         triggerCount.set(0);
+        noopCount.set(0);
 
         // Setup mocks
         Vertx vertx = PowerMockito.mock(Vertx.class);
@@ -86,9 +94,18 @@ public class FileMonitorTest {
         Files.writeString(filePath, "Hello from FileMonitorTest");
 
         // Setup JsEntity
-        JsEntity jsEntity = new FileMonitorJsEntity(filePath.normalize().toString(), triggerCount);
+        JsEntity jsEntity = new FileMonitorJsEntity(filePath.normalize().toString(), triggerCount, noopCount);
         JsEntitySet jsEntities = new JsEntitySet();
         jsEntities.add(jsEntity);
+
+        controller = HotReloadControllerImpl.builder()
+                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
+                .withRootDirectory(".")
+                .withPoolSupplier((str) -> null)
+                .build()
+                .orElseThrow(ex -> ex);
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
@@ -97,7 +114,7 @@ public class FileMonitorTest {
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
                 .withLogger(logger)
-                .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
                 .build()
                 .orElseThrow(ex -> ex);
 
@@ -106,6 +123,7 @@ public class FileMonitorTest {
 
     @After
     public void afterEach() {
+        controller.shutdown();
         fileMonitor.shutdown();
     }
 
@@ -120,6 +138,7 @@ public class FileMonitorTest {
 
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(1));
+        assertThat(noopCount.get(), is(1));
     }
 
     @Test
@@ -139,6 +158,7 @@ public class FileMonitorTest {
 
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(2));
+        assertThat(noopCount.get(), is(2));
     }
 
     private void triggerVertxPeriodic() {
@@ -151,18 +171,29 @@ public class FileMonitorTest {
 
         private final String sourceCodeLocation;
         private final AtomicInteger triggerCount;
+        private final AtomicInteger noopCount;
 
-        FileMonitorJsEntity(String sourceCodeLocation, AtomicInteger triggerCount) {
-            super(sourceCodeLocation, Collections.emptyList(), null);
+        FileMonitorJsEntity(String sourceCodeLocation, AtomicInteger triggerCount, AtomicInteger noopCount) {
+            super(sourceCodeLocation, Collections.emptyList());
             this.sourceCodeLocation = sourceCodeLocation;
             this.triggerCount = triggerCount;
+            this.noopCount = noopCount;
+            this.name = "";
         }
 
         @Override
-        public void onFileChange(String name) {
+        public boolean onFileChange(String name) {
             if (name.equals(sourceCodeLocation)) {
                 triggerCount.incrementAndGet();
             }
+
+            return true;
+        }
+
+        @Override
+        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool, DnpContextJs dnpContextJs) {
+            noopCount.incrementAndGet();
+            return Completable.complete();
         }
     }
 }

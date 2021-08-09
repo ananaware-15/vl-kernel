@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -112,16 +113,7 @@ public class ContextTestHelper {
     protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
-    protected Counter handleEventSuccess;
-
-    @Mock
-    protected Counter handleEventFailed;
-
-    @Mock
-    protected Timer handleEventTimer;
-
-    @Mock
-    protected Timer processEvent;
+    protected VaultClient vaultClient;
 
     @Before
     public void beforeEach() throws Exception {
@@ -148,11 +140,13 @@ public class ContextTestHelper {
         }).when(vertx).runOnContext(any());
 
         TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
 
         mockAWSClient();
         mockAWSClientRx();
 
-        mockSecretClientRx();
+        vaultClient = PowerMockito.mock(VaultClient.class);
+        mockSecretClientRx(vaultClient);
         mockSolutionClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
@@ -168,16 +162,6 @@ public class ContextTestHelper {
         when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
-        handleEventSuccess = PowerMockito.mock(Counter.class);
-        handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEventTimer = PowerMockito.mock(Timer.class);
-        processEvent = PowerMockito.mock(Timer.class);
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(handleEventSuccess, "success");
-        metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
-        metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
 
@@ -236,7 +220,7 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(MemcachedClientRx.class),
+                    any(S3ClientRxCacheAdapter.class),
                     any(DnpContextRx.class));
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",

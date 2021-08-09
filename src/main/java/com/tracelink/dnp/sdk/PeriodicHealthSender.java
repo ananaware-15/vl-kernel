@@ -79,7 +79,7 @@ public class PeriodicHealthSender {
                         .withModuleType(Data.ModuleType.valueOf(moduleHealthStatus.getString("moduleType")))
                         .withHost(moduleHealthStatus.getString("hostName")));
         return context.transport().messages()
-                .publishFact("health-monitor:module-health-notification-messageType:v1",
+                .publishFact("app-health-monitor:module-health-notification-messageType:v1",
                         healthMonitorModuleHealthDataV1)
                 .doOnError(ex -> logger.error("Failed to send health status for module ["
                         + moduleHealthStatus.getString("moduleName") + "]", ex));

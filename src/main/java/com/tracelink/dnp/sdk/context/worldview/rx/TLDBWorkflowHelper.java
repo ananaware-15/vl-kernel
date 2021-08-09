@@ -436,7 +436,7 @@ public class TLDBWorkflowHelper {
         String workflowVersionKey = contextualOwner + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return getWorkflowRedisResults(context, redisClient, newObject, contextualOwner, workflowVersionKey)
+        return getWorkflowRedisResults(redisClient, newObject, contextualOwner, workflowVersionKey)
                 .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
@@ -463,33 +463,26 @@ public class TLDBWorkflowHelper {
     /**
      * Gets the redis key map with contextual owner, if that fails, then prometheus company.
      *
-     * @param context DNP Context
      * @param redisClient Access to redis
      * @param newObject Object type data
      * @param contextualOwner caller company
      * @param workflowVersionKey original key to use for contextual owner
      * @return Pair of workflow version key and redis result map
      */
-    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(
-            DnpContextRx context, RedisClient redisClient, JsonObject newObject, String contextualOwner,
-            String workflowVersionKey) {
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(RedisClient redisClient,
+                                                                                     JsonObject newObject,
+                                                                                     String contextualOwner,
+                                                                                     String workflowVersionKey) {
+        String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
+                + newObject.getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
-                        ? Single.error(
-                                new KeyNotFoundException("Workflow version not found for: " + workflowVersionKey))
-                        : Single.just(Pair.of(workflowVersionKey, redisMap)))
-                .onErrorResumeNext(err -> {
-                    String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
-                    context.log().debug(
-                            "workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
-                            contextualOwner);
-                    return StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner) ? Single.error(err)
-                            : redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                        || StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner)
+                        ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                             List.of(workflowPrometheusKey, REDIS_REBUILD_FLAG))
-                            .map(redisMap -> Pair.of(workflowPrometheusKey, redisMap));
-                });
+                            .map(redisMapPrometheus -> Pair.of(workflowPrometheusKey, redisMapPrometheus))
+                        : Single.just(Pair.of(workflowVersionKey, redisMap)));
     }
 
     /**

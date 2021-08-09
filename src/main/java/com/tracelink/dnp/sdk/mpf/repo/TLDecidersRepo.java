@@ -67,8 +67,6 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
      * @return message service set for decider handlers
      */
     public Set<String> getAllDeciderMessageServices() {
-        Set<String> foundMessageServices = new HashSet<>();
-        messageServices.forEach((messageService, messageTypeSet) -> foundMessageServices.add(messageService));
-        return foundMessageServices;
+        return new HashSet<>(messageServices.keySet());
     }
 }

@@ -67,8 +67,6 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
      * @return message service set for activity handlers
      */
     public Set<String> getAllActivityMessageServices() {
-        Set<String> foundMessageServices = new HashSet<>();
-        messageServices.forEach((messageService, messageTypeSet) -> foundMessageServices.add(messageService));
-        return foundMessageServices;
+        return new HashSet<>(messageServices.keySet());
     }
 }

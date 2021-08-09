@@ -347,14 +347,18 @@ public class TLDBWorkflowHelper {
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return checkRebuildFlag(context, redisClient)
                 .flatMap(flagValue -> context.transport().events().sendTransition(transition)
-                    .flatMap(response -> {
-                        if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
-                            return Single.just(Pair.of(true, result));
-                        } else {
-                            return Single.error(new ValidationException("TLDB Write succeeded, "
-                                    + "but transition failed."));
-                        }
-                    }));
+                .onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
+                        + "your object and transitioned, but "
+                        + "post-transition events failed with the following error: " + err.getMessage(), err)))
+                .flatMap(response -> {
+                    if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
+                        return Single.just(Pair.of(true, result));
+                    } else {
+                        return Single.error(new ValidationException(
+                                "The event saved changes to your object and transitioned, "
+                                        + "but post-transition events failed."));
+                    }
+                }));
     }
 
     /**
@@ -752,14 +756,14 @@ public class TLDBWorkflowHelper {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                    .withObjectType(condition.getData().getObjectType())
-                    .withPayloadRef(condition.getData().getPayloadRef())
-                    .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getFromState().getBaseState())
-                            .withSubState(condition.getData().getFromState().getSubState()))
-                    .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getToState().getBaseState())
-                            .withSubState(condition.getData().getToState().getSubState())));
+                        .withObjectType(condition.getData().getObjectType())
+                        .withPayloadRef(condition.getData().getPayloadRef())
+                        .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState()))
+                        .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState())));
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
@@ -767,7 +771,14 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition))).collect(Collectors.toList())))
+                                        context, transition)
+                                        .onErrorResumeNext(err -> {
+                                            context.log().error("Error while executing js snippet", err);
+                                            return Single.error(new ValidationException("The event saved changes to "
+                                                    + "your object and transitioned, but "
+                                                    + "transition snippet execution failed: " + err.getMessage(), err));
+                                        })))
+                        .collect(Collectors.toList())))
                 : Completable.complete();
     }
 

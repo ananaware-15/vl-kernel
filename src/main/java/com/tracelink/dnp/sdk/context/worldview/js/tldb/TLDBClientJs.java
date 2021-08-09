@@ -589,7 +589,7 @@ public class TLDBClientJs {
                     type = TLDBWriteBatch.class,
                     description = "The TraceLink database write batch instance."))
     @HostAccess.Export
-    public Value createWriteBatch() throws DnpException {
+    public Value createWriteBatch() {
         var batch = new TLDBWriteBatch(this.tldbClient.createWriteBatch());
         return Value.asValue(batch);
     }

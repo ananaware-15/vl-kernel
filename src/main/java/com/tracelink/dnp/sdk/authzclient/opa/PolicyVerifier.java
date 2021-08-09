@@ -48,7 +48,7 @@ public class PolicyVerifier {
         var policyNamesList = Arrays.asList(policyNames.clone());
         opaInput.getLogger().addContextParam(SOLUTION_ID_OPA_VERIFY, solutionId);
         return internalVerifier.verify(opaInput, solutionId, policyNamesList)
-                .doFinally(() -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_VERIFY));
+                .doOnEvent((res, ex) -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_VERIFY));
     }
 
     /**
@@ -61,7 +61,7 @@ public class PolicyVerifier {
         opaInput.getLogger().addContextParam(SOLUTION_ID_OPA_EVALUATE, solutionId);
         return evaluateMany(opaInput, solutionId, policyName)
                 .map(evaluateResults -> evaluateResults.stream().findFirst().orElse(new JsonObject()))
-                .doFinally(() -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_EVALUATE));
+                .doOnEvent((res, ex) -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_EVALUATE));
     }
 
     private Single<List<JsonObject>> evaluateMany(DnpOpaInput opaInputJson, String solutionId, String... policyNames) {

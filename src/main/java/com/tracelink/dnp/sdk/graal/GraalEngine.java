@@ -395,7 +395,8 @@ public class GraalEngine {
                 "com.tracelink.dnp.sdk.graal.ESModuleIO",
                 "io.vertx.core.json.Json",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject"));
+                "io.vertx.core.json.JsonObject",
+                "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)

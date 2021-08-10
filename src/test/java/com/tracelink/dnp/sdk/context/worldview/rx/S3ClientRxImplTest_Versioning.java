@@ -81,7 +81,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl s3ClientRxWithCacheUnderTest;
@@ -741,13 +741,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
         JsonObject jsonObjectV2 = getTestModeledObjectV2();
 
-        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
-                .defaultIfEmpty(new JsonObject())
-                .map(json -> {
-                    Assert.assertTrue(json.isEmpty());
-                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build()).blockingGet();
-                })
-//        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+//        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+//                .defaultIfEmpty(new JsonObject())
+//                .map(json -> {
+//                    Assert.assertTrue(json.isEmpty());
+//                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+//                })
+        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());

@@ -51,17 +51,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                     // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
                                     wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
                                     Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                                    Map<String, Object> accessControlFields = new HashMap<>();
-                                    // in case of S3, the access control fields will not be under "payload" attribute
-                                    if (dataLoader instanceof S3ObjectLoader) {
-                                        accessControlFields = getAccessControlFields(docAsMap);
-                                    } else {
-                                        String payload = (String) docAsMap.get("payload");
-                                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class)
-                                                .get();
-                                        accessControlFields = getAccessControlFields(payloadAsMap);
-                                    }
-                                    validateAccessControl(doc.getKey(), accessControlFields);
+                                    validateAccessControl(doc.getKey(), dataLoader.getAccessControlFields(docAsMap));
                                     // setting the isAccessControlsDisabled in WvAccessControls to its original value
                                     wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
                                 }

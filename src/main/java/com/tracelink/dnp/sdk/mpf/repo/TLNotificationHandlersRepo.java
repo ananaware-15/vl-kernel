@@ -76,13 +76,4 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     public void addNotificationMessageService(String messageService, String messageType) {
         super.addMessageService(messageService, messageType);
     }
-
-    /**
-     * Get all notification message services
-     *
-     * @return message service set
-     */
-    public Set<String> getAllNotificationMessageServices() {
-        return new HashSet<>(messageServices.keySet());
-    }
 }

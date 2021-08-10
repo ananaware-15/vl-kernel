@@ -10,9 +10,7 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 
-import java.util.HashSet;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The singleton class to store all the activity message handler processor
@@ -59,14 +57,5 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
      */
     public void addActivityMessageService(String messageService, String messageType) {
         super.addMessageService(messageService, messageType);
-    }
-
-    /**
-     * Get all activity message services
-     *
-     * @return message service set for activity handlers
-     */
-    public Set<String> getAllActivityMessageServices() {
-        return new HashSet<>(messageServices.keySet());
     }
 }

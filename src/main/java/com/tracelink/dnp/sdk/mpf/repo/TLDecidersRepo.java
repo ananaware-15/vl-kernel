@@ -10,9 +10,7 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 
-import java.util.HashSet;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The singleton class to store all the decider message handler processor
@@ -59,14 +57,5 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
      */
     public void addDeciderMessageService(String messageService, String messageType) {
         addMessageService(messageService, messageType);
-    }
-
-    /**
-     * Get all decider message services
-     *
-     * @return message service set for decider handlers
-     */
-    public Set<String> getAllDeciderMessageServices() {
-        return new HashSet<>(messageServices.keySet());
     }
 }

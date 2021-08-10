@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -909,6 +910,38 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.fail("Should not have failed");
                 })
                 .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testDeleteObjectsOnAVersionedObject() throws Exception {
+
+        String testKey = "testDeleteObjectsOnAVersionedObject";
+
+        // try calling deleteObject on a versioned bucket
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey)
+                .map(isDeleted -> {
+                    Assert.fail("should have failed");
+                    throw new BadRequestException("should have failed");
+                })
+                .test()
+                .assertError(throwable -> {
+                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectV2 to delete objects in a versioned bucket"));
+                    return true;
+                })
+                .awaitCount(1);
+
+        // try calling deleteObjects on a versioned bucket
+        s3ClientRxUnderTest.deleteObjects(S3TypeEnum.VERSIONED, List.of(testKey))
+                .map(isDeleted -> {
+                    Assert.fail("should have failed");
+                    throw new BadRequestException("should have failed");
+                })
+                .test()
+                .assertError(throwable -> {
+                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectsV2 to delete objects in a versioned bucket"));
+                    return true;
+                })
+                .awaitCount(1);
     }
 
     @Test

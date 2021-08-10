@@ -40,7 +40,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -657,6 +656,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
+        // cannot delete an object in a versioned bucket
+        if (isVersioningSupported(s3TypeEnum)) {
+            return Single.error(new BadRequestException("Use deleteObjectV2 to delete objects in a versioned bucket"));
+        }
+
         // check if object exists
         Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .flatMap(metadata -> {
@@ -681,11 +685,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
 
+        // cannot delete objects in a versioned bucket
+        if (isVersioningSupported(s3TypeEnum)) {
+            return Single.error(new BadRequestException("Use deleteObjectsV2 to delete objects in a versioned bucket"));
+        }
+
         Single<List<String>> action = getObjectsMetadata(s3TypeEnum, keyRelatives)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
-                        .flatMapSingle(pair -> {
-                            String keyRelative = pair.getLeft();
-                            Map<String, String> metadata = pair.getRight();
+                        .flatMapSingle(metadataInternal -> {
+                            String keyRelative = metadataInternal.getKeyRelative();
+                            Map<String, String> metadata = metadataInternal.getMetadata();
+                            Throwable throwable = metadataInternal.getException();
+                            if (Objects.nonNull(throwable)) {
+                                contextLogger.debug("Failed to delete object with id: {}", keyRelative, throwable);
+                                return Single.just(Pair.of(keyRelative, false));
+                            }
                             if (hasAccess(keyRelative, metadata)) {
                                 return deleteObjectInternal(s3TypeEnum, keyRelative, metadata)
                                         .map(isDeleted -> Pair.of(keyRelative, isDeleted))
@@ -769,21 +783,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 && Objects.nonNull(s3Options.getVersionIds()))
                 ? s3Options.getVersionIds()
                 : new ArrayList<>();
-        Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getObjectsMetadata(
+        Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getVersionedObjectsMetadata(
                 s3TypeEnum, keyRelatives, versionIds)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
-                        .flatMapSingle(pair -> {
-                            Triple<String, String, Map<String, String>> triple = pair.getLeft();
-                            keyRelative.set(triple.getLeft());
-                            versionId.set(triple.getMiddle());
-                            Throwable throwable = pair.getRight();
+                        .flatMapSingle(metadataInternal -> {
+                            keyRelative.set(metadataInternal.getKeyRelative());
+                            versionId.set(metadataInternal.getVersionId());
+                            Throwable throwable = metadataInternal.getException();
                             if (Objects.nonNull(throwable)) {
                                 return Single.just(Pair.of((DeletedObject) null, S3Error.builder()
                                         .key(keyRelative.get()).versionId(versionId.get())
                                         .code("400").message(throwable.getMessage())
                                         .build()));
                             }
-                            Map<String, String> metadata = triple.getRight();
+                            Map<String, String> metadata = metadataInternal.getMetadata();
                             if (hasAccess(keyRelative.get(), metadata)) {
                                 return deleteObjectInternalV2(s3TypeEnum, keyRelative.get(), metadata, versionId.get())
                                         .flatMap(deleteObjectResponse -> Single.just(Pair.of(DeletedObject.builder()

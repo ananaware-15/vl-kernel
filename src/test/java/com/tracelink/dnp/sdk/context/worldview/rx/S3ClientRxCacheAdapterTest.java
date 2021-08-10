@@ -28,6 +28,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
@@ -109,6 +115,30 @@ public class S3ClientRxCacheAdapterTest {
             public Single<LoadedData> load(Set<String> keys) {
                 return Single.just(new LoadedData(Map.of(s3Key, s3Object.toString()),
                         Map.of(s3Key, s3Object.getString(JsonAttributes.SCHEMA_ID))));
+            }
+
+            @Override
+            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+                String ownerId = cachedDoc.get(OWNER_ID).toString();
+                String schemaId = cachedDoc.containsKey(SCHEMA_ID)
+                        ? cachedDoc.get(SCHEMA_ID).toString()
+                        : cachedDoc.get("schema-" + SCHEMA_ID).toString();
+                String schemaVersion = cachedDoc.containsKey(SCHEMA_VERSION)
+                        ? cachedDoc.get(SCHEMA_VERSION).toString()
+                        : cachedDoc.get("schema-" + SCHEMA_VERSION).toString();
+
+                Map<String, Object> accessControlFields =
+                        new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
+                var dataMap = (HashMap<String, String>) (cachedDoc.get("data"));
+                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+                }
+                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+                }
+
+                return accessControlFields;
             }
         };
 

@@ -11,7 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-@JsClass(displayName = "S3Options", description = "S3 options")
+@JsClass(displayName = "JsS3Options",
+        description = "The JS equivalent of S3Options")
 public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;

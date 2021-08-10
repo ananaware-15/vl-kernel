@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import io.vertx.core.json.JsonObject;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
@@ -9,6 +10,8 @@ import software.amazon.awssdk.services.s3.model.S3Error;
 
 import java.util.Optional;
 
+@JsClass(displayName = "JsS3Error",
+        description = " The JS equivalent of S3Error")
 public class JsS3Error {
     private String key;
     private String versionId;
@@ -37,9 +40,7 @@ public class JsS3Error {
         return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Error.class)).orElse(null);
     }
 
-    @JsProperty(type = String.class,
-            name = "key",
-            description = "keyRelative of the deleted object.")
+    @JsProperty(type = String.class, name = "key", description = "keyRelative of the deleted object.")
     @JsonProperty("key")
     public String getKey() {
         return key;
@@ -50,9 +51,7 @@ public class JsS3Error {
         return this;
     }
 
-    @JsProperty(type = String.class,
-            name = "versionId",
-            description = "The version ID of the deleted object.")
+    @JsProperty(type = String.class, name = "versionId", description = "The version ID of the deleted object.")
     @JsonProperty("versionId")
     public String getVersionId() {
         return versionId;
@@ -63,9 +62,7 @@ public class JsS3Error {
         return this;
     }
 
-    @JsProperty(type = String.class,
-            name = "message",
-            description = "Error message")
+    @JsProperty(type = String.class, name = "message", description = "Error message")
     @JsonProperty("message")
     public String getMessage() {
         return message;
@@ -76,9 +73,7 @@ public class JsS3Error {
         return this;
     }
 
-    @JsProperty(type = String.class,
-            name = "code",
-            description = "Error code")
+    @JsProperty(type = String.class, name = "code", description = "Error code")
     @JsonProperty("code")
     public String getCode() {
         return code;

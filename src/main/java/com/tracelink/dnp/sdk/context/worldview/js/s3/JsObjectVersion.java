@@ -2,14 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.Owner;
 
 import java.time.Instant;
 import java.util.Optional;
 
-@JsClass(displayName = "S3ListObjectVersionResponse",
-        description = "Summary information about an object version in an S3 bucket")
+@JsClass(displayName = "JsObjectVersion",
+        description = "The JS equivalent of S3 ObjectVersion")
 public class JsObjectVersion {
 
     private String key;
@@ -41,6 +42,8 @@ public class JsObjectVersion {
                 .withVersionId(objectVersion.versionId());
     }
 
+    @JsProperty(type = String.class, name = "key",
+            description = "Key Relative of the object.")
     @JsonProperty("key")
     public String getKey() {
         return key;
@@ -55,6 +58,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "lastModified",
+            description = "Date and time the object was last modified.")
     @JsonProperty("lastModified")
     public String getLastModified() {
         return lastModified;
@@ -69,6 +74,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "eTag",
+            description = "The entity tag of the object.")
     @JsonProperty("eTag")
     public String getEtag() {
         return etag;
@@ -83,6 +90,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = Long.class, name = "size",
+            description = "Size of the object in bytes.")
     @JsonProperty("size")
     public Long getSize() {
         return size;
@@ -97,6 +106,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "storageClass",
+            description = "The class of storage used to store the object.")
     @JsonProperty("storageClass")
     public String getStorageClass() {
         return storageClass;
@@ -111,6 +122,7 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerId", description = "The account that created the delete marker")
     @JsonProperty("ownerId")
     public String getOwnerId() {
         return ownerId;
@@ -125,6 +137,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerDisplayName",
+            description = "The display name of the account that created the delete marker")
     @JsonProperty("ownerDisplayName")
     public String getOwnerDisplayName() {
         return ownerDisplayName;
@@ -139,6 +153,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = Boolean.class, name = "isLatest",
+            description = "Specifies whether the object is (true) or is not (false) the latest version of an object")
     @JsonProperty("isLatest")
     public Boolean getIsLatest() {
         return isLatest;
@@ -153,6 +169,8 @@ public class JsObjectVersion {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "versionId",
+            description = "Version ID of an object")
     @JsonProperty("versionId")
     public String getVersionId() {
         return versionId;

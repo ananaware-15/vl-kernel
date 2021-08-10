@@ -12,8 +12,8 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
-@JsClass(displayName = "JsDeleteObjectsResponse",
-        description = " The JS equivalent of S3 DeleteObjectsResponse")
+@JsClass(displayName = "S3DeleteObjectsResponse",
+        description = "")
 public class JsDeleteObjectsResponse {
 
     private List<JsDeletedObject> deleted;

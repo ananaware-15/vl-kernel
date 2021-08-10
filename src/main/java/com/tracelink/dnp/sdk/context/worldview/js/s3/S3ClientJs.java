@@ -974,6 +974,57 @@ public class S3ClientJs {
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return True if the item was deleted; false otherwise
+     */
+    @JsFunction(description = "Delete an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "True if the item was deleted; false otherwise"))
+    @HostAccess.Export
+    public Value deleteObject(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.deleteObject(s3TypeEnum, keyRelative);
+        return jsJava.toPromiseBoolean(result);
+    }
+
+    /**
+     * Delete a list of objects from S3.
+     *
+     * @param s3Type       - S3 compartment type
+     * @param keyRelatives - A list of message specific suffix string to be appended to keyPrefix
+     * @return A list of the keys that were successfully deleted.
+     */
+    @JsFunction(description = "Delete a list of objects from S3.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            isArray = true,
+                            name = "keyRelatives",
+                            description = "A list of message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "A list of the keys that were successfully deleted."))
+    @HostAccess.Export
+    public Value deleteObjects(String s3Type, List<String> keyRelatives) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives);
+        return jsJava.toPromiseList(result);
+    }
+
+    /**
+     * Delete an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
      * @return An object containing the information returned by Amazon S3
      */
@@ -992,9 +1043,9 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObject(String s3Type, String keyRelative, JsonObject s3Options) {
+    public Value deleteObjectV2(String s3Type, String keyRelative, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.deleteObject(
+        var result = delegate.deleteObjectV2(
                 s3TypeEnum,
                 keyRelative,
                 JsS3Options.toS3Options(s3Options)
@@ -1021,8 +1072,8 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObject(String s3Type, String keyRelative) {
-        return deleteObject(s3Type, keyRelative, null);
+    public Value deleteObjectV2(String s3Type, String keyRelative) {
+        return deleteObjectV2(s3Type, keyRelative, null);
     }
 
     /**
@@ -1049,9 +1100,9 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = JsDeleteObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObjects(String s3Type, List<String> keyRelatives, JsonObject s3Options) {
+    public Value deleteObjectsV2(String s3Type, List<String> keyRelatives, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.deleteObjects(
+        var result = delegate.deleteObjectsV2(
                 s3TypeEnum,
                 keyRelatives,
                 JsS3Options.toS3Options(s3Options)
@@ -1079,8 +1130,8 @@ public class S3ClientJs {
             returnType = @JsReturnType(type = JsDeleteObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value deleteObjects(String s3Type, List<String> keyRelatives) {
-        return deleteObjects(s3Type, keyRelatives, null);
+    public Value deleteObjectsV2(String s3Type, List<String> keyRelatives) {
+        return deleteObjectsV2(s3Type, keyRelatives, null);
     }
 
     /**
@@ -1200,8 +1251,8 @@ public class S3ClientJs {
      *                    This id can be retrieved by calling uploadId() on CreateMultipartUploadResponse returned by
      *                    {@link #createMultipartUpload(String, String)}
      * @return {@code Single<CompletedPart>} representing the completed part.
-     *         This is needed to complete the upload process
-     *         to be passed as an item of a collection to completeMultipartUpload.
+     * This is needed to complete the upload process
+     * to be passed as an item of a collection to completeMultipartUpload.
      */
     @JsFunction(description = "Upload a single part into s3 as part of multipart upload",
             parameters = {

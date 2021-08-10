@@ -8,8 +8,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsDeleteObjectResponse",
-        description = " The JS equivalent of S3 DeleteObjectResponse")
+@JsClass(displayName = "S3DeleteObjectResponse",
+        description = "")
 public class JsDeleteObjectResponse {
 
     private String versionId;

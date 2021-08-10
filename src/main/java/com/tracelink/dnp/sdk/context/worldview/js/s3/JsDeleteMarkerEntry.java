@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 @JsClass(displayName = "S3DeleteMarkerEntry",
-        description = "The JS equivalent of S3 DeleteMarkerEntry")
+        description = "")
 public class JsDeleteMarkerEntry {
 
     private String key;

@@ -8,8 +8,8 @@ import software.amazon.awssdk.services.s3.model.DeletedObject;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsDeletedObject",
-        description = " The JS equivalent of S3 DeletedObject")
+@JsClass(displayName = "S3DeletedObject",
+        description = "")
 public class JsDeletedObject {
     private String key;
     private String versionId;

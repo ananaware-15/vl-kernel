@@ -521,7 +521,53 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void deleteObjectTest() {
         String errorText = "Not found";
-        PowerMockito.when(s3Client.deleteObject(any(), anyString(), any())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.deleteObject(any(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException(errorText));
+        });
+
+        String event = createEventWithData("deleteObject", myTestData.toString());
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(true));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deleteObjectsTest() {
+        String errorText = "Not found";
+        PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
+            Object arg2 = inv.getArgument(1);
+            String key = (String) ((List) arg2).get(0);
+            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException(errorText));
+        });
+
+        String event = createEvent(List.of(
+                Pair.of("type", "deleteObjects"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("keys", Lists.newArrayList(eventKey))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deleteObjectTestV2() {
+        String errorText = "Not found";
+        PowerMockito.when(s3Client.deleteObjectV2(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             DeleteObjectResponse response = DeleteObjectResponse.builder()
                     .deleteMarker(true)
@@ -531,7 +577,7 @@ public class S3ClientJsTest extends JsTestBase {
         });
 
         String event = createEvent(List.of(
-                Pair.of("type", "deleteObject"),
+                Pair.of("type", "deleteObjectV2"),
                 Pair.of("s3Type", "EPHEMERAL"),
                 Pair.of("key", eventKey)));
         jsEntity.asyncExecute(event)
@@ -548,7 +594,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
 
         String event2 = createEvent(List.of(
-                Pair.of("type", "deleteObject"),
+                Pair.of("type", "deleteObjectV2"),
                 Pair.of("s3Type", "EPHEMERAL"),
                 Pair.of("key", "invalidKey")));
         jsEntity.asyncExecute(event2)
@@ -557,10 +603,10 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void deleteObjectsTest() {
+    public void deleteObjectsV2Test() {
         String errorText = "Not found";
         String errorCode = "404";
-        PowerMockito.when(s3Client.deleteObjects(any(), anyList(), any())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.deleteObjectsV2(any(), anyList(), any())).thenAnswer(inv -> {
             Object arg2 = inv.getArgument(1);
             String key = (String) ((List) arg2).get(0);
             DeleteObjectsResponse response;
@@ -585,7 +631,7 @@ public class S3ClientJsTest extends JsTestBase {
         });
 
         String event = createEvent(List.of(
-                Pair.of("type", "deleteObjects"),
+                Pair.of("type", "deleteObjectsV2"),
                 Pair.of("s3Type", "EPHEMERAL"),
                 Pair.of("keys", Lists.newArrayList(eventKey))));
         jsEntity.asyncExecute(event)
@@ -609,7 +655,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
 
         String event2 = createEvent(List.of(
-                Pair.of("type", "deleteObjects"),
+                Pair.of("type", "deleteObjectsV2"),
                 Pair.of("s3Type", "EPHEMERAL"),
                 Pair.of("keys", Lists.newArrayList("invalidKey"))));
         jsEntity.asyncExecute(event2)

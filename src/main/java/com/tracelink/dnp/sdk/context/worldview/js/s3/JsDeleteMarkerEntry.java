@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.Owner;
 
@@ -9,7 +10,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 @JsClass(displayName = "S3DeleteMarkerEntry",
-        description = "Information about the delete marker")
+        description = "")
 public class JsDeleteMarkerEntry {
 
     private String key;
@@ -35,6 +36,7 @@ public class JsDeleteMarkerEntry {
                 .withVersionId(deleteMarkerEntry.versionId());
     }
 
+    @JsProperty(type = String.class, name = "key", description = "The key relative of the object")
     @JsonProperty("key")
     public String getKey() {
         return key;
@@ -49,6 +51,7 @@ public class JsDeleteMarkerEntry {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "lastModified", description = "Date and time the object was last modified")
     @JsonProperty("lastModified")
     public String getLastModified() {
         return lastModified;
@@ -63,6 +66,7 @@ public class JsDeleteMarkerEntry {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerId", description = "The account that created the delete marker")
     @JsonProperty("ownerId")
     public String getOwnerId() {
         return ownerId;
@@ -77,6 +81,8 @@ public class JsDeleteMarkerEntry {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerDisplayName",
+            description = "The display name of the account that created the delete marker")
     @JsonProperty("ownerDisplayName")
     public String getOwnerDisplayName() {
         return ownerDisplayName;
@@ -91,6 +97,8 @@ public class JsDeleteMarkerEntry {
         return this;
     }
 
+    @JsProperty(type = Boolean.class, name = "isLatest",
+            description = "Specifies whether the object is (true) or is not (false) the latest version of an object")
     @JsonProperty("isLatest")
     public Boolean getIsLatest() {
         return isLatest;
@@ -105,6 +113,8 @@ public class JsDeleteMarkerEntry {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "versionId",
+            description = "Version ID of an object")
     @JsonProperty("versionId")
     public String getVersionId() {
         return versionId;

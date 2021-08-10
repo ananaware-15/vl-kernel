@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import io.vertx.core.json.JsonObject;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
 
 import java.util.Optional;
 
+@JsClass(displayName = "S3DeletedObject",
+        description = "")
 public class JsDeletedObject {
     private String key;
     private String versionId;

@@ -73,7 +73,7 @@ public class S3ClientTestBase {
     private static String accessKey;
     private static String secretKey;
 
-    // uncomment the below (lines 73-76) if running localstack container locally
+    // uncomment the below if running localstack container locally
     // By default it runs on port 4566. If not, update the port accordingly.
 //    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
 //    private static String awsRegion = "us-east-1";

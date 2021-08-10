@@ -2,11 +2,14 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
 
+@JsClass(displayName = "JsS3PresignedToGetRequest",
+        description = " TThe JS equivalent of S3PresignedToGetRequest")
 public class JsS3PresignedToGetRequest extends JsS3PresignedRequest {
 
     /**

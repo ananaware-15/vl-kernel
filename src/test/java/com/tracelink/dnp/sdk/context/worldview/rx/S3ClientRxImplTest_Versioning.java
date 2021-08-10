@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -283,7 +284,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(exists);
                     // now delete v2 of the object -> deletes v2
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -297,7 +298,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     // should not exist
                     Assert.assertFalse(exists);
                     // now delete the object -> inserts a delete marker
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -360,7 +361,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(headObjectResponse.eTag());
                     // now delete v2 of the object -> deletes v2
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -375,7 +376,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     // should not exist
                     Assert.assertNull(headObjectResponse.eTag());
                     // now delete the object -> inserts a delete marker
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -697,6 +698,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertNotNull(getObjectResponse1.getMap());
                     Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
+                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
                 })
@@ -967,7 +969,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     versionId2.set(updateObjectResponse.versionId());
                     // delete v2
                     S3Options s3Options = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
                 })
                 .map(deleteObjectRespone -> {
                     Assert.assertNotNull(deleteObjectRespone);
@@ -1026,7 +1028,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     versionId2.set(updateObjectResponse.versionId());
                     // delete v1
                     S3Options s3Options = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
                 })
                 .map(deleteObjectRespone -> {
                     Assert.assertNotNull(deleteObjectRespone);
@@ -1111,7 +1113,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     object2VersionId2.set(updateObjectResponse.versionId());
                     // delete object1v1 and object2v2
                     S3Options s3Options = S3Options.builder().withVersionIds(List.of(object1VersionId1.get(), object2VersionId2.get())).build();
-                    return s3ClientRxUnderTest.deleteObjects(S3TypeEnum.VERSIONED, List.of(testKey1, testKey2), s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectsV2(S3TypeEnum.VERSIONED, List.of(testKey1, testKey2), s3Options).blockingGet();
                 })
                 .map(deleteObjectsResponse -> {
                     Assert.assertNotNull(deleteObjectsResponse);
@@ -1132,6 +1134,38 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.fail("Should not have failed");
                 })
                 .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testDeleteObjectsOnAVersionedObject() throws Exception {
+
+        String testKey = "testDeleteObjectsOnAVersionedObject";
+
+        // try calling deleteObject on a versioned bucket
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey)
+                .map(isDeleted -> {
+                    Assert.fail("should have failed");
+                    throw new BadRequestException("should have failed");
+                })
+                .test()
+                .assertError(throwable -> {
+                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectV2 to delete objects in a versioned bucket"));
+                    return true;
+                })
+                .awaitCount(1);
+
+        // try calling deleteObjects on a versioned bucket
+        s3ClientRxUnderTest.deleteObjects(S3TypeEnum.VERSIONED, List.of(testKey))
+                .map(isDeleted -> {
+                    Assert.fail("should have failed");
+                    throw new BadRequestException("should have failed");
+                })
+                .test()
+                .assertError(throwable -> {
+                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectsV2 to delete objects in a versioned bucket"));
+                    return true;
+                })
+                .awaitCount(1);
     }
 
     @Test

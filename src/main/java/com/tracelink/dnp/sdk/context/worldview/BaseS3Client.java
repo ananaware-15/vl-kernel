@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -848,36 +849,40 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum   s3TypeEnum
      * @param keyRelatives keyRelatives
-     * @return list of pairs where a pair is (left: keyRelative, right: versionId, metadata)
+     * @return list of S3ObjectMetadataInternal objects containing metadata information
      */
-    protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
+    protected Single<List<S3ObjectMetadataInternal>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives) {
-        return Observable.fromIterable(keyRelatives)
-                .filter(keyRelative -> {
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
-                    }
-                    return true;
-                })
-                .flatMap(keyRelative -> {
-                    String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    return getObjectMetadata(bucket, fullKey)
-                            .map(metadata -> Pair.of(keyRelative, metadata))
-                            .toObservable();
-                }).toList();
+        String bucket = getBucketByType(s3TypeEnum);
+        return Observable.fromIterable(keyRelatives).flatMap(keyRelative -> {
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
+            return getObjectMetadata(bucket, fullKey)
+                    .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, null, metadataMap, null))
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Error in getting metadata for s3Type: {} ,keyRelative: {}, error: {}",
+                                s3TypeEnum, keyRelative, e.getMessage(), e);
+                        DnpException dnpEx;
+                        if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                            dnpEx = keyRelativeNotFoundException(keyRelative);
+                        } else {
+                            dnpEx = new BadRequestException(e.getMessage(), e);
+                        }
+                        return Single.just(new S3ObjectMetadataInternal(keyRelative, null, null, dnpEx));
+                    })
+                    .toObservable();
+        }).toList();
     }
 
     /**
-     * Internal method to get the metadata of list of objects
+     * Internal method to get the metadata of list of versioned objects
      *
      * @param s3TypeEnum   s3TypeEnum
      * @param keyRelatives keyRelatives
      * @param versionIds   versionIds
-     * @return list of pairs where a pair is (left: triple(keyRelative, versionId, metadata), right: throwable)
+     * @return list of S3ObjectMetadataInternal objects containing metadata information
      */
-    protected Single<List<Pair<Triple<String, String, Map<String, String>>, Throwable>>> getObjectsMetadata(
+    protected Single<List<S3ObjectMetadataInternal>> getVersionedObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives,
             List<String> versionIds) {
@@ -900,8 +905,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String versionId = pair.getRight();
             String fullKey = generateKey(s3TypeEnum, keyRelative);
             return getObjectMetadata(bucket, fullKey, versionId)
-                    .map(metadataMap -> Pair.of(Triple.of(keyRelative, versionId, metadataMap),
-                            (Throwable) null))
+                    .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, versionId, metadataMap, null))
                     .onErrorResumeNext(e -> {
                         contextLogger.debug("Error in getting metadata for s3Type: {} ,"
                                         + "keyRelative: {}, versionId: {}, error: {}", s3TypeEnum, keyRelative,
@@ -918,7 +922,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         } else {
                             dnpEx = new BadRequestException(e.getMessage(), e);
                         }
-                        return Single.just(Pair.of(Triple.of(keyRelative, versionId, null), dnpEx));
+                        return Single.just(new S3ObjectMetadataInternal(keyRelative, versionId, null, dnpEx));
                     })
                     .toObservable();
         }).toList();

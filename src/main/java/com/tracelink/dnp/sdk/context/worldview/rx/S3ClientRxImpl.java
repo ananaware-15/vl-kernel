@@ -41,7 +41,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -677,7 +676,83 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<DeleteObjectResponse> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
+    public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.debug("Invoked deleteObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
+        // cannot delete an object in a versioned bucket
+        if (isVersioningSupported(s3TypeEnum)) {
+            return Single.error(new BadRequestException("Use deleteObjectV2 to delete objects in a versioned bucket"));
+        }
+
+        // check if object exists
+        Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .flatMap(metadata -> {
+                    if (Objects.isNull(metadata)) {
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
+                    }
+                    if (!hasAccess(keyRelative, metadata)) {
+                        contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
+                        return Single.error(accessDeniedException());
+                    }
+                    return deleteObjectInternal(s3TypeEnum, keyRelative, metadata);
+                });
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
+        contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
+                s3TypeEnum, keyRelatives);
+
+        // cannot delete objects in a versioned bucket
+        if (isVersioningSupported(s3TypeEnum)) {
+            return Single.error(new BadRequestException("Use deleteObjectsV2 to delete objects in a versioned bucket"));
+        }
+
+        Single<List<String>> action = getObjectsMetadata(s3TypeEnum, keyRelatives)
+                .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
+                        .flatMapSingle(metadataInternal -> {
+                            String keyRelative = metadataInternal.getKeyRelative();
+                            Map<String, String> metadata = metadataInternal.getMetadata();
+                            Throwable throwable = metadataInternal.getException();
+                            if (Objects.nonNull(throwable)) {
+                                contextLogger.debug("Failed to delete object with id: {}", keyRelative, throwable);
+                                return Single.just(Pair.of(keyRelative, false));
+                            }
+                            if (hasAccess(keyRelative, metadata)) {
+                                return deleteObjectInternal(s3TypeEnum, keyRelative, metadata)
+                                        .map(isDeleted -> Pair.of(keyRelative, isDeleted))
+                                        .onErrorResumeNext(e -> {
+                                            contextLogger.debug("Failed to delete object with id: {}", keyRelative, e);
+                                            return Single.just(Pair.of(keyRelative, false));
+                                        });
+                            } else {
+                                contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
+                                return Single.just(Pair.of(keyRelative, false));
+                            }
+                        })
+                        .filter(Pair::getRight)
+                        .map(Pair::getLeft)
+                        .toList());
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<DeleteObjectResponse> deleteObjectV2(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked deleteObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
@@ -713,7 +788,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
                         return Single.error(accessDeniedException());
                     }
-                    return deleteObjectInternal(s3TypeEnum, keyRelative, metadata, versionId);
+                    return deleteObjectInternalV2(s3TypeEnum, keyRelative, metadata, versionId);
                 })
                 .onErrorResumeNext(throwable ->
                         handleExceptionSingle(throwable, s3TypeEnum, keyRelative, versionId));
@@ -725,7 +800,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<DeleteObjectsResponse> deleteObjects(
+    public Single<DeleteObjectsResponse> deleteObjectsV2(
             S3TypeEnum s3TypeEnum, List<String> keyRelatives, S3Options s3Options) {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
@@ -737,23 +812,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 && Objects.nonNull(s3Options.getVersionIds()))
                 ? s3Options.getVersionIds()
                 : new ArrayList<>();
-        Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getObjectsMetadata(
+        Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getVersionedObjectsMetadata(
                 s3TypeEnum, keyRelatives, versionIds)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
-                        .flatMapSingle(pair -> {
-                            Triple<String, String, Map<String, String>> triple = pair.getLeft();
-                            keyRelative.set(triple.getLeft());
-                            versionId.set(triple.getMiddle());
-                            Throwable throwable = pair.getRight();
+                        .flatMapSingle(metadataInternal -> {
+                            keyRelative.set(metadataInternal.getKeyRelative());
+                            versionId.set(metadataInternal.getVersionId());
+                            Throwable throwable = metadataInternal.getException();
                             if (Objects.nonNull(throwable)) {
                                 return Single.just(Pair.of((DeletedObject) null, S3Error.builder()
                                         .key(keyRelative.get()).versionId(versionId.get())
                                         .code("400").message(throwable.getMessage())
                                         .build()));
                             }
-                            Map<String, String> metadata = triple.getRight();
+                            Map<String, String> metadata = metadataInternal.getMetadata();
                             if (hasAccess(keyRelative.get(), metadata)) {
-                                return deleteObjectInternal(s3TypeEnum, keyRelative.get(), metadata, versionId.get())
+                                return deleteObjectInternalV2(s3TypeEnum, keyRelative.get(), metadata, versionId.get())
                                         .flatMap(deleteObjectResponse -> Single.just(Pair.of(DeletedObject.builder()
                                                 .key(keyRelative.get())
                                                 .versionId(versionId.get())
@@ -1064,6 +1138,110 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
+
+    /**
+     * internal implementation (should be used for internal calls)
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return {@code Single<Boolean>}
+     */
+    private Single<Boolean> deleteObjectInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            Map<String, String> metadata) {
+
+        boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
+        return (isModeledObject
+                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative)
+                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative))
+                .map(deleteObjectResponse -> {
+                    contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
+                    return true;
+                }).onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
+                    return Single.error(e);
+                });
+    }
+
+    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        AtomicReference<JsonObject> objectFromStore = new AtomicReference<>(null);
+        AtomicReference<TLCustomizationCache.Customization> customization =
+                new AtomicReference<>(null);
+
+        return getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
+            objectFromStore.set(objectFromS3);
+            String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
+            // fetch schemas, models and business rules from MDM
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+                    .map(customizationFromRedis -> {
+                        customization.set(customizationFromRedis);
+                        return customization;
+                    })
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                        return Single.just(customization);
+                    })
+                    .flatMap(c -> {
+                        if (isDeltaCalculationNeeded(customization.get())) {
+                            return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
+                                    FactGenerator.Action.DELETE, customization.get())
+                                    .flatMap(contextPack -> {
+                                        var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                                .filter(context -> context.getDataMeshFactMessage() != null)
+                                                .findFirst()
+                                                .map(PipelineRequestContext::getDataMeshFactMessage)
+                                                .orElse(null);
+                                        if (isFactGenerationDisabled() || factMessage == null) {
+                                            contextLogger
+                                                    .info("Fact generation is disabled or fact message is null");
+                                            return ScheduledRxUtils
+                                                    .singleFromFuture(s3AsyncClient.deleteObject(request));
+                                        } else {
+                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
+                                                contextLogger.error("Failed to publish fact message"
+                                                        + ", error = " + e.getMessage(), e);
+                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                    return Completable.fromSingle(
+                                                            ScheduledRxUtils.singleFromFuture(
+                                                                    s3AsyncClient.deleteObject(request)));
+                                                } else {
+                                                    return Completable.fromSingle(Single.error(
+                                                            new BadRequestException("Failed to publish fact message"
+                                                                    + " and hence failing the transaction", e)));
+                                                }
+                                            })
+                                                    .andThen(ScheduledRxUtils.singleFromFuture(
+                                                            s3AsyncClient.deleteObject(request)));
+                                        }
+                                    });
+                        } else {
+                            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+                        }
+                    });
+        });
+    }
+
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+    }
+
     /**
      * Internal method to put modeled object
      *
@@ -1268,7 +1446,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param keyRelative keyRelative
      * @return {@code Single<Boolean>}
      */
-    private Single<DeleteObjectResponse> deleteObjectInternal(
+    private Single<DeleteObjectResponse> deleteObjectInternalV2(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             Map<String, String> metadata,
@@ -1276,19 +1454,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
         return (isModeledObject
-                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
-                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative, versionId))
+                ? deleteModeledObjectInternalV2(s3TypeEnum, keyRelative, versionId)
+                : deleteUnmodeledObjectInternalV2(s3TypeEnum, keyRelative, versionId))
                 .doOnError(e -> {
                     contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
                 });
     }
 
-    private Single<DeleteObjectResponse> deleteObjectInternal(
+    private Single<DeleteObjectResponse> deleteObjectInternalV2(
             S3TypeEnum s3TypeEnum, String keyRelative, Map<String, String> metadata) {
-        return deleteObjectInternal(s3TypeEnum, keyRelative, metadata, null);
+        return deleteObjectInternalV2(s3TypeEnum, keyRelative, metadata, null);
     }
 
-    private Single<DeleteObjectResponse> deleteModeledObjectInternal(
+    private Single<DeleteObjectResponse> deleteModeledObjectInternalV2(
             S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
@@ -1380,12 +1558,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         });
     }
 
-    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return deleteModeledObjectInternal(s3TypeEnum, keyRelative, null);
+    private Single<DeleteObjectResponse> deleteModeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return deleteModeledObjectInternalV2(s3TypeEnum, keyRelative, null);
     }
 
 
-    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternalV2(
             S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
@@ -1401,8 +1579,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(builder.build()));
     }
 
-    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative, null);
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return deleteUnmodeledObjectInternalV2(s3TypeEnum, keyRelative, null);
     }
 
     /**

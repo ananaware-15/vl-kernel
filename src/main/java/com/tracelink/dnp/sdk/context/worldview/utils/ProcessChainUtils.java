@@ -246,7 +246,7 @@ public class ProcessChainUtils {
      * @return WriteBatchImpl
      */
     public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
-                                                         ContextLogger contextLogger) {
+                                                           ContextLogger contextLogger) {
 
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;

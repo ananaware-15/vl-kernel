@@ -236,8 +236,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                 packContext.getContextLogger());
         return blockingTry(
                 Single.just(packContext)
-                .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
-                .flatMap(ctx -> dbRx.batchWrite(batch, packContext)));
+                        .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
+                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext)));
     }
 
     @Override

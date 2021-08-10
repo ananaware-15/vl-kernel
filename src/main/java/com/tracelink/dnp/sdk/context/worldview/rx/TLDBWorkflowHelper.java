@@ -71,6 +71,7 @@ public class TLDBWorkflowHelper {
     private static final String INVALID_TRANSITION = "Invalid transition";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
+    public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE";
     public static final String REBUID_TYPE_WORKFLOW_VERSION = "WORKFLOW_VERSION";
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
 
@@ -430,7 +431,7 @@ public class TLDBWorkflowHelper {
                 return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
             default:
                 context.log().error("Failed to get workflow version for: " + workflowVersionKey
-                        + " Suspending workflow processing while cache is rebuilt");
+                        + " Suspending workflow processing while version cache is rebuilt");
                 return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE);
         }
     }
@@ -442,7 +443,7 @@ public class TLDBWorkflowHelper {
      * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
      */
     private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, REDIS_REBUILD_FLAG)
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH, REDIS_REBUILD_FLAG)
             .flatMap(value -> {
                 switch (value) {
                     case "true":
@@ -451,7 +452,7 @@ public class TLDBWorkflowHelper {
                         return Single.just(value);
                     default:
                         context.log().error("Failed to access workflow processing cache, "
-                                + "Suspending workflow processing while cache is rebuilt");
+                                + "Suspending workflow processing while route cache is rebuilt");
                         return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
                 }
             }).onErrorResumeNext(e -> {
@@ -459,7 +460,7 @@ public class TLDBWorkflowHelper {
                     return Single.error(e);
                 } else {
                     context.log().error("Failed to access workflow processing cache, "
-                            + "Suspending workflow processing while cache is rebuilt");
+                            + "Suspending workflow processing while route cache is rebuilt");
                     return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
                 }
             });

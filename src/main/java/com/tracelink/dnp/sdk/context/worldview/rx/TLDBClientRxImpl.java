@@ -315,7 +315,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    public WriteBatch createWriteBatch() throws DnpException {
+    public WriteBatch createWriteBatch() {
         return dbRx.createWriteBatch();
     }
 

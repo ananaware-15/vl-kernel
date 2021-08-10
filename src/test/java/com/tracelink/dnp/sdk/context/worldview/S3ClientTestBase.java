@@ -20,11 +20,13 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -58,17 +60,18 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
 
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
             .withServices(S3);
 
-    private static URI awsEndpointOverride = localstack.getEndpointOverride(S3);
-    private static String awsRegion = localstack.getRegion();
-    private static String accessKey = localstack.getAccessKey();
-    private static String secretKey = localstack.getSecretKey();
+    private static URI awsEndpointOverride;
+    private static String awsRegion;
+    private static String accessKey;
+    private static String secretKey;
 
-    // uncomment the below (lines 73-76) if running localstack container locally
+    // uncomment the below if running localstack container locally
     // By default it runs on port 4566. If not, update the port accordingly.
 //    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
 //    private static String awsRegion = "us-east-1";
@@ -129,6 +132,12 @@ public class S3ClientTestBase {
         System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        awsEndpointOverride = localstack.getEndpointOverride(S3);
+        awsRegion = localstack.getRegion();
+        accessKey = localstack.getAccessKey();
+        secretKey = localstack.getSecretKey();
+
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey
         ));
@@ -153,7 +162,7 @@ public class S3ClientTestBase {
         clearAllBuckets();
 
         //in the LocalStack instance create the bucket for these tests
-        createAllBuckets(awsAsyncS3Client);
+        createAllBuckets(awsS3Client);
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -182,11 +191,11 @@ public class S3ClientTestBase {
         return testName.getMethodName();
     }
 
-    public static void createAllBuckets(S3AsyncClient awsAsyncS3Client) {
+    public static void createAllBuckets(S3Client awsS3Client) {
         allBuckets.forEach(bucket -> {
-            awsAsyncS3Client.createBucket(b -> b.bucket(bucket));
+            awsS3Client.createBucket(b -> b.bucket(bucket));
             if (bucketsWithVersioning.contains(bucket)) {
-                awsAsyncS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
                         .versioningConfiguration(config -> {
                             config.status(BucketVersioningStatus.ENABLED);
                         }));

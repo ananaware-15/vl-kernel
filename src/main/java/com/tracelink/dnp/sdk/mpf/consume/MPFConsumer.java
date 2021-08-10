@@ -355,8 +355,29 @@ public class MPFConsumer {
         if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
-            contextLogger.info("No message service found for request/response");
+            contextLogger.info("No message service found for request/response with service name: " + messageService);
+            contextLogger.debug(() -> "Available decider message services: " + messageHandlerRegistry
+                    .getDeciderHandlers().getAllMessageServices().stream()
+                    .map(Object::toString).collect(Collectors.joining(", ")));
+            contextLogger.debug(() -> "Available activity message services: " + messageHandlerRegistry
+                    .getActivityHandlers().getAllMessageServices().stream()
+                    .map(Object::toString).collect(Collectors.joining(", ")));
             messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+        }
+        MPFMessageClass messageClass = messageWrapper.inputMessageInternal
+                .getMpfHeaderInternal().getMessageClass();
+        if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
+            Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
+                    .getNotificationMessageServicesForMessageType(messageWrapper.inputMessageInternal
+                        .getMpfHeaderInternal().getInputMessageType());
+            if (messageServices.isEmpty()) {
+                contextLogger.info(() -> "Fact has no message service defined for messageType: "
+                        + messageWrapper.inputMessageInternal.getMpfHeaderInternal().getInputMessageType());
+                messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+                contextLogger.debug(() -> "Available fact message services: " + messageHandlerRegistry
+                        .getNotificationHandlers().getAllMessageServices().stream()
+                        .map(Object::toString).collect(Collectors.joining(", ")));
+            }
         }
         return messageWrapper;
     }

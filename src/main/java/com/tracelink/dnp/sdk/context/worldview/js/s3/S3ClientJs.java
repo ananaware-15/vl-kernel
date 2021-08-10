@@ -1251,8 +1251,8 @@ public class S3ClientJs {
      *                    This id can be retrieved by calling uploadId() on CreateMultipartUploadResponse returned by
      *                    {@link #createMultipartUpload(String, String)}
      * @return {@code Single<CompletedPart>} representing the completed part.
-     * This is needed to complete the upload process
-     * to be passed as an item of a collection to completeMultipartUpload.
+     *         This is needed to complete the upload process
+     *         to be passed as an item of a collection to completeMultipartUpload.
      */
     @JsFunction(description = "Upload a single part into s3 as part of multipart upload",
             parameters = {

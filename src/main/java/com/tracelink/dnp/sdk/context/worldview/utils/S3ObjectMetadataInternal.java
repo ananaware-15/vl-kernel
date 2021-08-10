@@ -12,6 +12,14 @@ public class S3ObjectMetadataInternal {
     private Map<String, String> metadata;
     private Throwable exception;
 
+    /**
+     * Creates a new S3ObjectMetadataInternal object
+     *
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param metadata    metadata
+     * @param ex          ex
+     */
     public S3ObjectMetadataInternal(String keyRelative, String versionId, Map<String, String> metadata, Throwable ex) {
         this.keyRelative = keyRelative;
         this.versionId = versionId;

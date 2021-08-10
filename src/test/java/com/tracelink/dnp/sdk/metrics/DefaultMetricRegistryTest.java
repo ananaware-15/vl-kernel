@@ -74,7 +74,7 @@ public class DefaultMetricRegistryTest {
 
         Tags tags = tagsCaptor.getValue();
         assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(7L));
+        assertThat(tags.stream().count(), is(8L));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -103,5 +103,9 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("appVersionId")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is("-"));
     }
 }

@@ -181,6 +181,8 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))
             .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), eq("redisRebuildFlag")))
+            .thenReturn(Single.just("false"));
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":workflow:object:v1", "mockWorkflowVersionId",
                         TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));

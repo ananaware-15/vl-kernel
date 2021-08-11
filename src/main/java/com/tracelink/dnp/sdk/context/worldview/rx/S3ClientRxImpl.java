@@ -1306,22 +1306,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             // invalidate the cache key and then perform put
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return cacheAdapter.getMemcachedClient().get(cacheKey)
-                    .flatMap(cacheEntry -> cacheAdapter.getCacheInvalidator()
-                            .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey))
-                    .flatMap(result -> {
-                        if (Objects.nonNull(result.getThrowable())) {
-                            return Single.error(result.getThrowable());
-                        }
-                        return putObjectResponseSingle;
-                    })
+            return cacheAdapter.getCacheInvalidator()
+                    .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                    .flatMap(result -> putObjectResponseSingle)
                     .onErrorResumeNext(throwable -> {
-                        if (throwable instanceof NotFoundException) {
-                            return putObjectResponseSingle;
-                        } else {
-                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
-                            return Single.error(cacheInvalidationException(cacheKey, throwable));
-                        }
+                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                        return Single.error(cacheInvalidationException(cacheKey, throwable));
                     });
         } else {
             return putObjectResponseSingle;
@@ -1467,22 +1457,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             // invalidate the cache key and then perform delete
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return cacheAdapter.getMemcachedClient().get(cacheKey)
-                    .flatMap(cacheEntry -> cacheAdapter.getCacheInvalidator()
-                            .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey))
+            return cacheAdapter.getCacheInvalidator()
+                            .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
                     .flatMap(result -> {
                         if (Objects.nonNull(result.getThrowable())) {
+                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
                             return Single.error(result.getThrowable());
                         }
                         return deleteObjectResponseSingle;
-                    })
-                    .onErrorResumeNext(throwable -> {
-                        if (throwable instanceof NotFoundException) {
-                            return deleteObjectResponseSingle;
-                        } else {
-                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
-                            return Single.error(cacheInvalidationException(cacheKey, throwable));
-                        }
                     });
         } else {
             return deleteObjectResponseSingle;
@@ -1636,19 +1618,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         for (var result : results) {
                             String cacheKey = result.getEffectiveKey();
                             Throwable throwable = result.getThrowable();
-                            if (Objects.nonNull(throwable) && !(throwable instanceof NotFoundException)) {
+                            if (Objects.nonNull(throwable)) {
+                                contextLogger.debug("Failed to invalidate one or more cacheKeys: " + cacheKeys);
                                 return Single.error(throwable);
                             }
                         }
                         return deleteObjectResponseSingle;
-                    })
-                    .onErrorResumeNext(throwable -> {
-                        if (throwable instanceof NotFoundException) {
-                            return deleteObjectResponseSingle;
-                        } else {
-                            contextLogger.debug("Failed to invalidate one or more cacheKeys: " + cacheKeys);
-                            return Single.error(cacheInvalidationException(cacheKeys, throwable));
-                        }
                     });
         } else {
             return deleteObjectResponseSingle;

@@ -62,23 +62,23 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 //@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
 
-//    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
-//    // comment the below if running localstack container locally to run unit tests locally
-//    @ClassRule
-//    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
-//            .withServices(S3);
-//
-//    private static URI awsEndpointOverride;
-//    private static String awsRegion;
-//    private static String accessKey;
-//    private static String secretKey;
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
+    // comment the below if running localstack container locally to run unit tests locally
+    @ClassRule
+    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
+            .withServices(S3);
+
+    private static URI awsEndpointOverride;
+    private static String awsRegion;
+    private static String accessKey;
+    private static String secretKey;
 
     // uncomment the below if running localstack container locally
     // By default it runs on port 4566. If not, update the port accordingly.
-    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
-    private static String awsRegion = "us-east-1";
-    private static String accessKey = "test";
-    private static String secretKey = "test";
+//    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
+//    private static String awsRegion = "us-east-1";
+//    private static String accessKey = "test";
+//    private static String secretKey = "test";
 
     public static final String APP_NAME = "app-name";
     public static final String DATASPACE = "dataspace";
@@ -138,10 +138,10 @@ public class S3ClientTestBase {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-//        awsEndpointOverride = localstack.getEndpointOverride(S3);
-//        awsRegion = localstack.getRegion();
-//        accessKey = localstack.getAccessKey();
-//        secretKey = localstack.getSecretKey();
+        awsEndpointOverride = localstack.getEndpointOverride(S3);
+        awsRegion = localstack.getRegion();
+        accessKey = localstack.getAccessKey();
+        secretKey = localstack.getSecretKey();
 
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey

@@ -6,9 +6,13 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
-import org.apache.commons.lang.StringUtils;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 
 import java.util.Set;
+
+import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
 
 public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     private MemcachedClientRx memcachedClient;

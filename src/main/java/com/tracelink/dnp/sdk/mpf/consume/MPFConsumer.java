@@ -438,7 +438,7 @@ public class MPFConsumer {
                                                KafkaConsumerRecord<String, String> consumerRecord) {
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         if (outputMessages.isEmpty()) {
-             messageLogger.debug("outputMessages is empty.");
+            messageLogger.debug("outputMessages is empty.");
             return commitToKafka();
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();

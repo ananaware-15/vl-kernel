@@ -297,7 +297,7 @@ public class MPFConsumer {
     private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageWrapper) {
         messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
             GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                messageWrapper.inputMessageInternal.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);;
+                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
         messageLogger.info("retrieving message from s3 with object id: "
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 

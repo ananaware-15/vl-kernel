@@ -37,9 +37,7 @@ public class DefaultMetricRegistry implements MetricClient {
     }
 
     private void addDefaultTag(String tagName, String value) {
-        if (StringUtils.isNotEmpty(value)) {
-            defaultTags.add(Pair.of(tagName, value));
-        }
+        defaultTags.add(Pair.of(tagName, StringUtils.defaultIfEmpty(value, "-")));
     }
 
     public static DefaultMetricRegistry instance(ModuleContext moduleContext) {

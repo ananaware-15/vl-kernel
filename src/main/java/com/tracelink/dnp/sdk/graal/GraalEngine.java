@@ -67,10 +67,6 @@ public class GraalEngine {
                     .build()
                     .getSource(),
             GraalSource.builder()
-                    .withResource("/js/polyfill/json.js")
-                    .build()
-                    .getSource(),
-            GraalSource.builder()
                     .withResource("/js/polyfill/global.js")
                     .build()
                     .getSource(),
@@ -80,6 +76,10 @@ public class GraalEngine {
                     .getSource(),
             GraalSource.builder()
                     .withResource("/js/polyfill/console.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/arraybuffer.js")
                     .build()
                     .getSource(),
             GraalSource.builder()
@@ -241,10 +241,13 @@ public class GraalEngine {
         this.loggerJs = new ContextLoggerJs(contextLogger);
 
         // cache common source lookups
-        final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
         var hostAccessBuilder = HostAccess.newBuilder(HostAccess.EXPLICIT)
+                .allowArrayAccess(true)
+                .allowBufferAccess(true)
+                .allowListAccess(true)
+                .allowMapAccess(true)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,
@@ -292,7 +295,8 @@ public class GraalEngine {
                         Object.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && it.hasArrayElements();
-                        }, v -> v)
+                        }, v -> v,
+                        HostAccess.TargetMappingPrecedence.LOW)
 
                 // map native buffer to Vert.x Buffer
                 .targetTypeMapping(
@@ -343,8 +347,9 @@ public class GraalEngine {
                 .targetTypeMapping(
                         Value.class,
                         Throwable.class,
-                        v -> isScriptObject(v) && Context.getCurrent().eval(error).isMetaInstance(v),
-                        JsUtils::jsErrorToException);
+                        Value::isException,
+                        JsUtils::jsErrorToException,
+                        HostAccess.TargetMappingPrecedence.HIGHEST);
 
         ListUtils.emptyIfNull(allowAccess).forEach(clazz ->
                 hostAccessBuilder.allowAccessAnnotatedBy(clazz).allowImplementationsAnnotatedBy(clazz));
@@ -386,11 +391,12 @@ public class GraalEngine {
                 "java.lang.System",
                 "java.net.URI",
                 "java.time.Instant",
+                "java.nio.ByteBuffer",
                 "com.tracelink.dnp.sdk.graal.ESModuleIO",
                 "io.vertx.core.json.Json",
-                "com.tracelink.dnp.api.**",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject"));
+                "io.vertx.core.json.JsonObject",
+                "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
@@ -408,7 +414,8 @@ public class GraalEngine {
         builder.engine(engine);
 
         // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2020"));
+        builder.option("js.ecmascript-version", "2020");
+        builder.option("js.foreign-object-prototype", "true");
 
         // Set any custom options
         Optional.ofNullable(buildOptions)

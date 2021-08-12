@@ -18,6 +18,10 @@ public class OpaHealthCheck extends HttpHealthCheck {
                 .withRequestOptions(new RequestOptions().setHost("localhost").setPort(8181).setURI("/health"))
                 .withMillisecondsFrequency(30000L)
                 .withRequestTimeout(30000L)
+                //if the opa health check will fail 20 times which is within 10 minutes
+                // (MillisecondsFrequency * LivenessNotificationFailCount) the LivenessManager status will be set
+                // and the app will restart
+                .withLivenessNotificationFailCount(20)
                 .withLogger(logger));
     }
 }

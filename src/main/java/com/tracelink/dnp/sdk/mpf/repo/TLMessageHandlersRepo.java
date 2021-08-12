@@ -9,15 +9,13 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
-import io.vertx.reactivex.core.Vertx;
 
 /**
  * The parent class for singleton message handlers map
@@ -104,5 +102,14 @@ public class TLMessageHandlersRepo {
         } else {
             return messageServices.containsKey(messageService);
         }
+    }
+
+    /**
+     * Get all message services
+     *
+     * @return message service set
+     */
+    public Set<String> getAllMessageServices() {
+        return new HashSet<>(messageServices.keySet());
     }
 }

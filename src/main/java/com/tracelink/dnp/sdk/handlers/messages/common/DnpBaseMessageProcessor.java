@@ -174,4 +174,13 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
     }
+
+    /**
+     * Getter for moduleContext.
+     *
+     * @return Value of moduleContext
+     */
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
 }

@@ -328,11 +328,16 @@ public class TLDBWorkflowHelper {
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return context.transport().events().sendTransition(transition)
+                .onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
+                        + "your object and transitioned, but "
+                        + "post-transition events failed with the following error: " + err.getMessage(), err)))
                 .flatMap(response -> {
                     if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
                     } else {
-                        return Single.error(new ValidationException("TLDB Write succeeded, but transition failed."));
+                        return Single.error(new ValidationException(
+                                "The event saved changes to your object and transitioned, "
+                                        + "but post-transition events failed."));
                     }
                 });
     }
@@ -397,8 +402,23 @@ public class TLDBWorkflowHelper {
     private static Single<String> checkRebuildFlag(String workflowVersionKey,
                                                    Map<String, String> workflowVersionRedisMap) {
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
-                ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
+                ? pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap)
                 : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+    }
+
+    /**
+     * Pulls the workflow version from the map, or returns an error that it wasn't found.
+     *
+     * @param workflowVersionKey      Key for getting the workflow version from the map
+     * @param workflowVersionRedisMap map of values we got back from reading the workflow version
+     * @return workflow version or "not found" error
+     */
+    private static Single<String> pullWorkflowVersionFromMap(String workflowVersionKey,
+                                                             Map<String, String> workflowVersionRedisMap) {
+        String version = workflowVersionRedisMap.get(workflowVersionKey);
+        return StringUtils.isEmpty(version)
+                ? Single.error(new KeyNotFoundException("Workflow version not found for: " + workflowVersionKey))
+                : Single.just(version);
     }
 
     /**
@@ -416,7 +436,7 @@ public class TLDBWorkflowHelper {
         String workflowVersionKey = contextualOwner + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return getWorkflowRedisResults(context, redisClient, newObject, contextualOwner, workflowVersionKey)
+        return getWorkflowRedisResults(redisClient, newObject, contextualOwner, workflowVersionKey)
                 .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
@@ -443,30 +463,26 @@ public class TLDBWorkflowHelper {
     /**
      * Gets the redis key map with contextual owner, if that fails, then prometheus company.
      *
-     * @param context DNP Context
      * @param redisClient Access to redis
      * @param newObject Object type data
      * @param contextualOwner caller company
      * @param workflowVersionKey original key to use for contextual owner
      * @return Pair of workflow version key and redis result map
      */
-    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(
-            DnpContextRx context, RedisClient redisClient, JsonObject newObject, String contextualOwner,
-            String workflowVersionKey) {
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(RedisClient redisClient,
+                                                                                     JsonObject newObject,
+                                                                                     String contextualOwner,
+                                                                                     String workflowVersionKey) {
+        String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
+                + newObject.getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
-                .map(redisMap -> Pair.of(workflowVersionKey, redisMap))
-                .onErrorResumeNext(err -> {
-                    String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
-                    context.log().debug(
-                            "workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
-                            contextualOwner);
-                    return StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner) ? Single.error(err)
-                            : redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
+                        && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner)
+                        ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                             List.of(workflowPrometheusKey, REDIS_REBUILD_FLAG))
-                            .map(redisMap -> Pair.of(workflowPrometheusKey, redisMap));
-                });
+                            .map(redisMapPrometheus -> Pair.of(workflowPrometheusKey, redisMapPrometheus))
+                        : Single.just(Pair.of(workflowVersionKey, redisMap)));
     }
 
     /**
@@ -684,14 +700,14 @@ public class TLDBWorkflowHelper {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                    .withObjectType(condition.getData().getObjectType())
-                    .withPayloadRef(condition.getData().getPayloadRef())
-                    .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getFromState().getBaseState())
-                            .withSubState(condition.getData().getFromState().getSubState()))
-                    .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getToState().getBaseState())
-                            .withSubState(condition.getData().getToState().getSubState())));
+                        .withObjectType(condition.getData().getObjectType())
+                        .withPayloadRef(condition.getData().getPayloadRef())
+                        .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState()))
+                        .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState())));
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
@@ -699,7 +715,14 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition))).collect(Collectors.toList())))
+                                        context, transition)
+                                        .onErrorResumeNext(err -> {
+                                            context.log().error("Error while executing js snippet", err);
+                                            return Single.error(new ValidationException("The event saved changes to "
+                                                    + "your object and transitioned, but "
+                                                    + "transition snippet execution failed: " + err.getMessage(), err));
+                                        })))
+                        .collect(Collectors.toList())))
                 : Completable.complete();
     }
 

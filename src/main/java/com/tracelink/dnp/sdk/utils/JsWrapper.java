@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.graal.TLProxyArray;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.lang3.ObjectUtils;
 import org.graalvm.polyglot.Value;
-import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.util.AbstractMap;
@@ -18,30 +15,6 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class JsWrapper {
-
-    private final Map<String, Value> functionMap = Maps.newConcurrentMap();
-    private GraalContext context;
-
-    /**
-     * Initialize the wrapper with a Graal context.
-     *
-     * @param context - Graal context
-     * @return Reference to the current object, for chaining
-     */
-    public JsWrapper init(GraalContext context) {
-        this.context = context;
-        return this;
-    }
-
-    /**
-     * Initialize the wrapper with a Graal context.
-     *
-     * @param contextRef - Graal context reference
-     * @return Reference to the current object, for chaining
-     */
-    public JsWrapper init(ReferencedObject<GraalContext> contextRef) {
-        return init(contextRef.data());
-    }
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -147,9 +120,6 @@ public class JsWrapper {
     }
 
     private Value wrapList(List<Object> list) {
-        Value toArrayFunction = functionMap.computeIfAbsent("_toArray",
-                mem -> context.getBindings(JsUtils.LANG).getMember(mem));
-
-        return toArrayFunction.execute(ProxyArray.fromList(list));
+        return Value.asValue(new TLProxyArray(list));
     }
 }

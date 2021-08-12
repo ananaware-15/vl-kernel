@@ -43,23 +43,19 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
         return docs.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
-                        doc -> {
-                            try {
-                                if (dataLoader.isAccessControlsEnabled()) {
-                                    final boolean wvAccessControlsIsAcDisabled =
-                                            wvAccessControls.isAccessControlsDisabled();
-                                    // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
-                                    wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
-                                    Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                                    validateAccessControl(doc.getKey(), dataLoader.getAccessControlFields(docAsMap));
-                                    // setting the isAccessControlsDisabled in WvAccessControls to its original value
-                                    wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
-                                }
-                                return Try.of(() -> true);
-                            } catch (Throwable t) {
-                                return Try.failure(t);
+                        doc -> Try.of(() -> {
+                            if (dataLoader.isAccessControlsEnabled()) {
+                                final boolean wvAccessControlsIsAcDisabled =
+                                        wvAccessControls.isAccessControlsDisabled();
+                                // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
+                                wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
+                                Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
+                                validateAccessControl(doc.getKey(), dataLoader.getAccessControlFields(docAsMap));
+                                // setting the isAccessControlsDisabled in WvAccessControls to its original value
+                                wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
                             }
-                        }
+                            return true;
+                        })
                 ));
     }
 

@@ -318,16 +318,21 @@ public class MPFConsumer {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
-                        messageLogger.debug("Message being skipped.");
-                        return commitToKafka();
+                        messageLogger.debug(() -> "Message being skipped with object id: {}"
+                                + messageWrapper.inputKafkaMessage.getS3ObjectId());
+                        return commitToKafka().doOnComplete(() ->
+                                messageLogger.info("Skipping message. Successfully committed message to kafka with "
+                                    + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        return processRecord(messageWrapper, consumerRecord);
+                        return processRecord(messageWrapper, consumerRecord)
+                                .doOnComplete(() -> messageLogger.info("Successfully processed and committed message"
+                                    + " to kafka with s3 object id: {}",
+                                    messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     }
                 })
-                .doOnComplete(() -> messageLogger.info("Successfully processed message"))
                 .onErrorResumeNext(err -> {
-                    messageLogger.error("Fail to processed message");
+                    messageLogger.error("Failed to process message");
                     // TODO For notification handlers, only retry those failed ones
                     messageLogger.error("Something wrong, committing the message with exception.", err);
                     return commitToKafka();
@@ -407,6 +412,7 @@ public class MPFConsumer {
                 })
                 .flatMapSingle(this::uploadTos3)
                 .flatMapCompletable(kafkaInternalList -> handleKafkaTransaction(kafkaInternalList, consumerRecord));
+
     }
 
     /**

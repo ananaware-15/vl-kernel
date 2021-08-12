@@ -9,6 +9,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
+import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
+
 /**
  * A class encapsulating the cache invalidation logic.
  */
@@ -31,9 +33,10 @@ public class CacheInvalidator {
      * @return a Single of the Result
      */
     public Single<Result> invalidateOne(MemcachedClientRx memcachedClient, String key) {
-        if (StringUtils.isEmpty(key)) {
+        if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
             return Single.just(Result.EMPTY);
         }
+
         return Single.just(CacheInvalidator.Result.newInstance(key))
                      .flatMap(
                              result -> ((MemcachedClientRxImpl)memcachedClient).lockAndDelete(key)

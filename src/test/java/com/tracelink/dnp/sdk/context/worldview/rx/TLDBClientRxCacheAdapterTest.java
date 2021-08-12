@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -40,6 +41,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -123,6 +128,35 @@ public class TLDBClientRxCacheAdapterTest {
             public Single<LoadedData> load(Set<String> keys) {
                 return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
             }
+
+            @Override
+            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+                String payload = (String) cachedDoc.get("payload");
+                var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
+
+                String ownerId = payloadMap.get(BaseWorldviewClient.OWNER_ID).toString();
+                String schemaId = payloadMap.containsKey(BaseWorldviewClient.SCHEMA_ID)
+                        ? payloadMap.get(BaseWorldviewClient.SCHEMA_ID).toString()
+                        : payloadMap.get("schema-" + SCHEMA_ID).toString();
+                String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
+                        ? payloadMap.get(SCHEMA_VERSION).toString()
+                        : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
+
+                Map<String, Object> accessControlFields =
+                        new HashMap<>(Map.of(BaseWorldviewClient.OWNER_ID, ownerId, BaseWorldviewClient.SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
+                var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
+                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+                }
+                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+                }
+
+                return accessControlFields;
+            }
+
+
         };
 
         Object out1[] = {null};

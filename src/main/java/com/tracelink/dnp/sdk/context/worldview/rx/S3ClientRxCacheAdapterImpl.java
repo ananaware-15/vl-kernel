@@ -6,9 +6,13 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
-import org.apache.commons.lang.StringUtils;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 
 import java.util.Set;
+
+import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
 
 public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     private MemcachedClientRx memcachedClient;
@@ -37,19 +41,39 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     }
 
     @Override
+    public CacheInvalidator getCacheInvalidator() {
+        return cacheInvalidator;
+    }
+
+    @Override
+    public MemcachedClientRx getMemcachedClient() {
+        return memcachedClient;
+    }
+
+    @Override
     public Maybe<JsonObject> getWithLoader(String fullKey, S3ObjectLoader loader, ContextLogger logger) {
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger)
                 .flatMapMaybe(resultMap -> {
                     if (resultMap.get(fullKey) != null) {
-                        return Maybe.fromCallable(() ->
-                                JsonObject.fromJson(resultMap.get(fullKey))
-                                        .map(fromCache -> {
-                                            JsonObject jsonObject = JsonObject.fromJson(resultMap.get(fullKey)).get();
-                                            jsonObject.put("data", fromCache.getJsonObject("data"));
-                                            return jsonObject;
-                                        })
-                                        .get());
+                        return Maybe.fromCallable(() -> {
+                            JsonObject fromCache = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                            JsonObject jsonObject = new JsonObject();
+
+                            // add only schema-defined attributes
+                            // schema-defined attributes will have "schema" prefix
+                            fromCache.getMap().keySet().forEach(_key -> {
+                                if (_key.startsWith("schema-")) {
+                                    jsonObject.put(_key.substring("schema-".length()), fromCache.getValue(_key));
+                                }
+                            });
+
+                            // add data
+                            var data = fromCache.getJsonObject("data");
+                            jsonObject.put("data", data);
+
+                            return jsonObject;
+                        });
                     } else {
                         return Maybe.empty();
                     }
@@ -64,7 +88,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public static S3ClientRxCacheAdapterImpl.Builder newInstance() {
             return new S3ClientRxCacheAdapterImpl.Builder();

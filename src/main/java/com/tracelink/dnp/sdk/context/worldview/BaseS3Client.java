@@ -1300,21 +1300,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param dataJsonStr data as json string
      * @return a json object
      */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+    protected JsonObject constructJsonObjectInternal(
+            Map<String, String> metadata, String dataJsonStr, boolean stripOffNonSchemaMetadata) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
 
         // add metadata
         metadata.keySet().forEach(key -> {
-            // add only schema-defined attributes
+            // add only schema-defined attributes if stripOffNonSchemaMetdata == true
             // schema-defined attributes will have "schema" prefix
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
-                String valueAsString = metadata.get(key);
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
-                        .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
-                        .orElse(valueAsString);
-                jsonObject.put(keyWithoutPrefix, value);
+            String key1 = key;
+            String valueAsString = metadata.get(key);
+            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
+                    .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
+                    .orElse(valueAsString);
+
+            if (stripOffNonSchemaMetadata) {
+                if (key.startsWith("schema-")) {
+                    key1 = key.substring("schema-".length());
+                    jsonObject.put(key1, value);
+                }
+            } else {
+                jsonObject.put(key1, value);
             }
         });
 
@@ -1629,6 +1636,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected AccessDeniedException accessDeniedException(String message) {
         return new AccessDeniedException(message);
+    }
+
+    protected InternalServerErrorException cacheInvalidationException(String cacheKey, Throwable ex) {
+        return new InternalServerErrorException("Failed to invalidate cacheKey: " + cacheKey, ex);
+    }
+
+    protected InternalServerErrorException cacheInvalidationException(List<String> cacheKeys, Throwable ex) {
+        return new InternalServerErrorException("Failed to invalidate one or more cacheKeys: " + cacheKeys, ex);
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {

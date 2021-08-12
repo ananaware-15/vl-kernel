@@ -89,6 +89,12 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
+
 public class TLDBDelegator implements SchemaRepoObserver {
 
     private final String appName;
@@ -110,7 +116,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param builder builder of TLDBDelegator
      */
     public TLDBDelegator(Builder builder) {
-        appName = builder.appName;
+        appName = BaseWorldviewClient.OWNER_ID;
+//        appName = builder.appName;
         dbName = builder.dbName;
         dataspace = builder.dataspace;
         moduleContext = builder.moduleContext;
@@ -386,6 +393,33 @@ public class TLDBDelegator implements SchemaRepoObserver {
                          .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
                                  toKeysToSchemaIds(rr.documents()))))
                          .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+            }
+
+            @Override
+            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+                String payload = (String) cachedDoc.get("payload");
+                var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
+
+                String ownerId = payloadMap.get(OWNER_ID).toString();
+                String schemaId = payloadMap.containsKey(SCHEMA_ID)
+                        ? payloadMap.get(SCHEMA_ID).toString()
+                        : payloadMap.get("schema-" + SCHEMA_ID).toString();
+                String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
+                        ? payloadMap.get(SCHEMA_VERSION).toString()
+                        : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
+
+                Map<String, Object> accessControlFields =
+                        new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
+                var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
+                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+                }
+                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+                }
+
+                return accessControlFields;
             }
         };
     }
@@ -692,7 +726,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                    com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext readContext) {
         TLDBDataLoader loader = this.createDataLoader(db, readContext);
-        
+
         return Single.just(new ReadResultBlender(readContext, queryWithScope))
                      .map(blender -> {
                          blender.getReadContext().setKeyOnly(true); //want keys satisfying the query

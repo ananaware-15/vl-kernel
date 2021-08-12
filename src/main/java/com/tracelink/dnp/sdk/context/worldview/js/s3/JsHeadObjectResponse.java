@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 @JsClass(displayName = "JsHeadObjectResponse",
-        description = "The JS equivalent of S3 HeadObjectResponse")
+        description = "The response of performing a HEAD operation on an object")
 public class JsHeadObjectResponse {
 
     private Boolean deleteMarker;

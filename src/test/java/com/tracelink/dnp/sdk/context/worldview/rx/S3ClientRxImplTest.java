@@ -57,6 +57,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
 
@@ -242,6 +243,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
+        Assert.assertNotNull(out1[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
         Assert.assertNull(err1[0]);
 
         // mock metadata for an unmodeled object
@@ -262,6 +265,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
+        Assert.assertNotNull(out2[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
@@ -658,6 +663,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNotNull(out[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out[0].serverSideEncryption());
         Assert.assertNull(err[0]);
 
         // check if object exists at destination
@@ -743,12 +750,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
         String destinationKeyRelative = "test-json-object";
 
-        PowerMockito.doReturn(Single.just(PutObjectResponse.builder().build()))
+        PowerMockito.doReturn(Single.just(PutObjectResponse.builder()
+                .eTag("eTag")
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .build()))
                 .when(s3ClientRxUnderTest, "copyPresignedURLObject", Mockito.anyString(), Mockito.any(), Mockito.anyString());
 
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, destinationS3Type, destinationKeyRelative)
                 .doOnSuccess(putObjectResponse -> {
-                    System.out.println("eTag" + putObjectResponse.eTag());
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.eTag());
+                    Assert.assertNotNull(putObjectResponse.serverSideEncryption());
+                    Assert.assertNotNull(putObjectResponse.serverSideEncryption());
+                    Assert.assertEquals(ServerSideEncryption.AES256, putObjectResponse.serverSideEncryption());
                 })
                 .doOnError(throwable -> {
                     throwable.printStackTrace();

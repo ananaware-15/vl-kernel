@@ -332,9 +332,9 @@ public class MPFConsumer {
                     }
                 })
                 .onErrorResumeNext(err -> {
-                    messageLogger.error("Failed to process message");
+                    messageLogger.error("Failed to process message. Something went wrong, "
+                            + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
-                    messageLogger.error("Something wrong, committing the message with exception.", err);
                     return commitToKafka();
                 })
                 .observeOn(Schedulers.io());

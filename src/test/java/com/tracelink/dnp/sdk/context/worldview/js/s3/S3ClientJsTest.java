@@ -5,6 +5,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -19,6 +20,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -661,24 +663,23 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void generatePresignedUrlTest_Get() {
-        JsS3PresignedToGetRequest request = (JsS3PresignedToGetRequest) new JsS3PresignedToGetRequest()
-                .withS3Type("DYNAMIC")
-                .withKeyRelative("testObject")
-                .withSignatureValidityInMins(10)
-                .withUrlParams(
-                        new JsS3PresignedUrlParams()
-                                .withContentDisposition("contentDisposition")
-                                .withContentType("contentType")
-                );
-
         String mockPresignedUrl = "mock-presigned-url-to-get-object";
         PowerMockito.when(s3Client.generatePresignedUrl(any())).thenAnswer(inv -> {
+            Assert.assertEquals(1, inv.getArguments().length);
+            Assert.assertTrue(inv.getArgument(0) instanceof S3PresignedToGetRequest);
+
+            S3PresignedToGetRequest request = inv.getArgument(0);
+            Assert.assertEquals("DYNAMIC", request.getS3Type().toString());
+            Assert.assertEquals("testObject", request.getKeyRelative());
+            Assert.assertEquals(10, request.getSignatureValidityInMins());
+            Assert.assertNotNull(request.getUrlParams());
+            Assert.assertEquals("contentDisposition", request.getUrlParams().getContentDisposition());
+            Assert.assertEquals("contentType", request.getUrlParams().getContentType());
             return Single.just(mockPresignedUrl);
         });
 
         String event = createEvent("generatePresignedUrl",
-                Pair.of("requestType", "GET_OBJECT"),
-                Pair.of("request", request));
+                Pair.of("requestType", "GET_OBJECT"));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));

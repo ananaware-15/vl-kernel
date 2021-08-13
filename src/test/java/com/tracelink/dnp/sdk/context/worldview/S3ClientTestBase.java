@@ -90,7 +90,7 @@ public class S3ClientTestBase {
     public static final String FROM_METHOD = "fromMethod";
     public static final boolean IS_MOCK = true;
 
-    public static Vertx vertx = Vertx.vertx();;
+    public static final Vertx vertx = mock(Vertx.class);
 
     // these are used by each s3 client
     public static ModuleContext moduleContext;

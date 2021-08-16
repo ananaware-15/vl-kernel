@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -18,16 +19,24 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The class for non-reactive decider processor
  */
 public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpMessageProcessor {
+
+    private final Map<MPFMessageClass, Timer> messageHandlerTimers = new HashMap<>();
 
     /**
      * Constructor for DnpDeciderProcessor
@@ -38,6 +47,17 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
 
         super(builder);
         initMessageServiceAndType();
+        buildDeciderProcessorMetrics();
+    }
+
+    private void buildDeciderProcessorMetrics(){
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        for (MPFMessageClass messageClass : MPFMessageClass.values()){
+            messageHandlerTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
+                    Pair.of("message.class", messageClass.name()),
+                    Pair.of("message.handler.type", "decider"),
+                    Pair.of("message.handler.code.type", "non.rx")));
+        }
     }
 
     /**
@@ -65,8 +85,11 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> deciderMessageHandler
-                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .map(dnpContext -> messageHandlerTimers
+                                .get(mpfIntermidateMessage
+                                        .getMessageInternal().getMpfHeaderInternal().getMessageClass())
+                                .record(() -> deciderMessageHandler
+                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(deciderMessageReturn -> {
                             if (!deciderMessageReturn.isError()) {

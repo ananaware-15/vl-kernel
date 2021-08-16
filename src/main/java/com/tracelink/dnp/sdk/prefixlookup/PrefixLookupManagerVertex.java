@@ -314,7 +314,11 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
             redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
             (events, workflowEvents) -> {
-                events.putAll(workflowEvents);
+                workflowEvents.forEach((key, value) -> {
+                    if(StringUtils.isNotEmpty(value)){
+                        events.put(key, value);
+                    }
+                });
                 return events;
             });
     }

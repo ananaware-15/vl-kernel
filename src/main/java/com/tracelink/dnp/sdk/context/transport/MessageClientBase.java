@@ -268,7 +268,9 @@ public class MessageClientBase {
                 : Completable.complete())
                 .andThen(s3MetricTimer.record(() -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
                         .map(mpfKafkaMessageInternal -> {
-                            kafkaMetricThrottle.record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal().getPublishTime());
+                            kafkaMetricThrottle
+                                    .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
+                                            .getPublishTime());
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
@@ -278,7 +280,7 @@ public class MessageClientBase {
                             KafkaProducerRecord record = producerRecordPair.getRight();
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                            return kafkaMetricTimer.record(() -> producer.rxSend(record)); //todo amelia this #3
+                            return kafkaMetricTimer.record(() -> producer.rxSend(record));
                         }))
                 .ignoreElement();
     }

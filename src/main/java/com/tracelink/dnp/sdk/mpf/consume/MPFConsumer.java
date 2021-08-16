@@ -329,8 +329,9 @@ public class MPFConsumer {
                 .map(this::decodeInputKafkaMessage)
                 .toSingle()
                 .map(message -> {
-                    kafkaMetricThrottle.record(MessageUtils.getTimeNow() - message.inputKafkaMessage.getMpfHeaderInternal()
-                            .getPublishTime());
+                    kafkaMetricThrottle
+                            .record(MessageUtils.getTimeNow() - message.inputKafkaMessage.getMpfHeaderInternal()
+                                    .getPublishTime());
                     return message;
                 })
                 .observeOn(Schedulers.io())
@@ -491,8 +492,9 @@ public class MPFConsumer {
                     }
                 })
                 .flatMapSingle(producerRecord -> {
-                    kafkaMetricRecordSize.record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                        return kafkaMetricTimer.record(() ->  kafkaProducer.rxSend(producerRecord));
+                    kafkaMetricRecordSize
+                            .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
+                    return kafkaMetricTimer.record(() -> kafkaProducer.rxSend(producerRecord));
                 })
                 .toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))

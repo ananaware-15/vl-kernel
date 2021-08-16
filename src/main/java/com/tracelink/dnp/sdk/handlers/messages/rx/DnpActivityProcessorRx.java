@@ -80,7 +80,7 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
                                         .get(mpfIntermidateMessage
                                                 .getMessageInternal().getMpfHeaderInternal().getMessageClass())
                                         .record(() -> activityMessageHandlerRx.processMessage(dnpContextRx,
-                                mpfContext, mpfIntermidateMessage.getPayload())))
+                                                mpfContext, mpfIntermidateMessage.getPayload())))
                                 .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                                 .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
                         ));

@@ -10,22 +10,30 @@ package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The class for reactive notification processor
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor implements DnpMessageProcessorRx {
 
+    private final Map<MPFMessageClass, Timer> messageHandlerRxTimers = new HashMap<>();
 
     /**
      * The constructor method for DnpNotificationProcessorRx
@@ -36,6 +44,17 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
 
         super(builder);
         initMessageServiceAndType();
+        buildNotificationProcessorRxMetrics();
+    }
+
+    private void buildNotificationProcessorRxMetrics(){
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        for (MPFMessageClass messageClass : MPFMessageClass.values()){
+            messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
+                    Pair.of("message.class", messageClass.name()),
+                    Pair.of("message.handler.type", "notification"),
+                    Pair.of("message.handler.code.type", "rx")));
+        }
     }
 
     /**
@@ -56,8 +75,11 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
-                                mpfContext, mpfIntermidateMessage.getPayload()))
+                        .flatMap(dnpContextRx -> Try.of(() -> messageHandlerRxTimers
+                                        .get(mpfIntermidateMessage
+                                                .getMessageInternal().getMpfHeaderInternal().getMessageClass())
+                                        .record(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
+                                                mpfContext, mpfIntermidateMessage.getPayload())))
                                 .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                                 .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
                         ));

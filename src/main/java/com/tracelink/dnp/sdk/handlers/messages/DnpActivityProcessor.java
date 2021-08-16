@@ -37,6 +37,7 @@ import java.util.Map;
 public class DnpActivityProcessor extends DnpBaseActivityProcessor implements DnpMessageProcessor {
 
     private final Map<MPFMessageClass, Timer> messageHandlerTimers = new HashMap<>();
+
     /**
      * The constructor method for DnpActivityProcessor
      *
@@ -84,8 +85,9 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> messageHandlerTimers.
-                                get(mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass())
+                        .map(dnpContext -> messageHandlerTimers
+                                .get(mpfIntermidateMessage
+                                        .getMessageInternal().getMpfHeaderInternal().getMessageClass())
                                 .record(() -> activityMessageHandler
                                         .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))

@@ -16,13 +16,20 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -30,10 +37,12 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -46,10 +55,7 @@ public class MPFTestBaseHelper {
     @Before
     public void init() {
         initMocks();
-
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
+        initMetricsMocks();
     }
 
     static void initMocks() {
@@ -105,6 +111,24 @@ public class MPFTestBaseHelper {
         Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
+    }
+
+    static void initMetricsMocks() {
+        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
+
+        doReturn(mock(Counter.class)).when(metricRegistry)
+                .counter(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(mock(Timer.class)).when(metricRegistry)
+                .timer(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(mock(DistributionSummary.class)).when(metricRegistry)
+                .summary(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
+
+        doReturn(mock(Counter.class)).when(metricRegistry).counter(any(Class.class), anyString(), anyList());
+        doReturn(mock(Timer.class)).when(metricRegistry).timer(any(Class.class), anyString(), anyList());
+        doReturn(mock(DistributionSummary.class)).when(metricRegistry)
+                .summary(any(Class.class), anyString(), anyList());
     }
 
     public static void mockTlMessagePipelineManagerStart() {

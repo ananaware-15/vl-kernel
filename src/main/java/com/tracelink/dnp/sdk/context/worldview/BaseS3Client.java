@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -480,6 +481,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String keyRelative = request.getKeyRelative();
         int signatureValidityInMins = request.getSignatureValidityInMins();
         String customFilenameForDownload = request.getCustomFilenameForDownload();
+        S3PresignedUrlParams urlParams = request.getUrlParams();
 
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
@@ -497,6 +499,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             if (!isNull(customFilenameForDownload) && !isEmpty(customFilenameForDownload)) {
                                 getObjectRequestBuilder.responseContentDisposition("attachment; filename="
                                         + customFilenameForDownload);
+                            }
+
+                            // add url parameters if any
+                            if (Objects.nonNull(urlParams)) {
+                                // Content-Disposition
+                                String contentDisposition = urlParams.getContentDisposition();
+                                if (StringUtils.isNotEmpty(contentDisposition)) {
+                                    getObjectRequestBuilder.responseContentDisposition(contentDisposition);
+                                }
+
+                                // Content-Type
+                                String contentType = urlParams.getContentType();
+                                if (StringUtils.isNotEmpty(contentType)) {
+                                    getObjectRequestBuilder.responseContentType(contentType);
+                                }
                             }
 
                             // Create a GetObjectPresignRequest to specify the signature duration
@@ -529,6 +546,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         S3TypeEnum s3TypeEnum = request.getS3Type();
         String keyRelative = request.getKeyRelative();
         int signatureDurationInMinutes = request.getSignatureValidityInMins();
+        S3PresignedUrlParams urlParams = request.getUrlParams();
 
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
@@ -542,6 +560,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                             .serverSideEncryption(ServerSideEncryption.AES256)
                                             .bucket(bucket)
                                             .key(fullKey);
+
+                            // add url parameters if any
+                            if (Objects.nonNull(urlParams)) {
+                                // Content-Disposition
+                                String contentDisposition = urlParams.getContentDisposition();
+                                if (StringUtils.isNotEmpty(contentDisposition)) {
+                                    putObjectRequestBuilder.contentDisposition(contentDisposition);
+                                }
+
+                                // Content-Type
+                                String contentType = urlParams.getContentType();
+                                if (StringUtils.isNotEmpty(contentType)) {
+                                    putObjectRequestBuilder.contentType(contentType);
+                                }
+                            }
 
                             // Create a PutObjectPresignRequest to specify the signature duration
                             PutObjectPresignRequest putObjectPresignRequest =

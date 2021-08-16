@@ -332,7 +332,16 @@ async function abortMultipartUpload(s3, event) {
 }
 
 async function generatePresignedUrl(s3, event) {
-    let presignedUrl = await s3.generatePresignedUrl(event.requestType, event.request);
+    let request = {
+        s3Type: 'DYNAMIC',
+        keyRelative: 'testObject',
+        signatureValidityInMins: 10,
+        urlParams: {
+            contentDisposition: 'contentDisposition',
+            contentType: 'contentType'
+        }
+    };
+    let presignedUrl = await s3.generatePresignedUrl(event.requestType, request);
     return presignedUrl;
 }
 

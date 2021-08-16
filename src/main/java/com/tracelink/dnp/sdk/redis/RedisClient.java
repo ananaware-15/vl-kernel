@@ -8,8 +8,9 @@
 
 package com.tracelink.dnp.sdk.redis;
 
-import com.tracelink.redisclient.api.TLRedisClient;
-import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -21,9 +22,7 @@ import java.util.Map;
  */
 @SuppressWarnings("unused")
 public class RedisClient {
-    private final String redisServerAddr;
-    private final int redisServerPort;
-    private final Vertx vertx;
+    private final TLRedisClientConfig redisClientConfig;
     private volatile boolean initialized = false;
     private TLRedisClient redisClient;
 
@@ -35,9 +34,10 @@ public class RedisClient {
      * @param vertx           - vertx
      */
     RedisClient(String redisServerAddr, int redisServerPort, Vertx vertx) {
-        this.redisServerAddr = redisServerAddr;
-        this.redisServerPort = redisServerPort;
-        this.vertx = vertx;
+        this.redisClientConfig = new TLRedisClientConfig()
+                .withVertx(vertx)
+                .withHost(redisServerAddr)
+                .withPort(redisServerPort);
     }
 
     /**
@@ -57,12 +57,7 @@ public class RedisClient {
     }
 
     private Single<TLRedisClient> buildRedisClient() {
-        return TLRedisClientVertxImpl
-                .builder(vertx)
-                .withHost(redisServerAddr)
-                .withPort(redisServerPort)
-                .build()
-                .rxInit();
+        return TLRedisClientRegistry.getProvider().getClient(redisClientConfig);
     }
 
     /**

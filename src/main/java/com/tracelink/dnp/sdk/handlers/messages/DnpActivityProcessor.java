@@ -59,6 +59,7 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
                     Pair.of("message.handler.code.type", "non.rx")));
         }
     }
+
     /**
      * Get annotations for non-reactive active handler
      *

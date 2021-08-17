@@ -48,9 +48,9 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         buildActivityProcessorRxMetrics();
     }
 
-    private void buildActivityProcessorRxMetrics(){
+    private void buildActivityProcessorRxMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
-        for (MPFMessageClass messageClass : MPFMessageClass.values()){
+        for (MPFMessageClass messageClass : MPFMessageClass.values()) {
             messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
                     Pair.of("message.class", messageClass.name()),
                     Pair.of("message.handler.type", "activity"),

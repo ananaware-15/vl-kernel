@@ -50,9 +50,9 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
         buildDeciderProcessorMetrics();
     }
 
-    private void buildDeciderProcessorMetrics(){
+    private void buildDeciderProcessorMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
-        for (MPFMessageClass messageClass : MPFMessageClass.values()){
+        for (MPFMessageClass messageClass : MPFMessageClass.values()) {
             messageHandlerTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
                     Pair.of("message.class", messageClass.name()),
                     Pair.of("message.handler.type", "decider"),

@@ -47,9 +47,9 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
         buildNotificationProcessorRxMetrics();
     }
 
-    private void buildNotificationProcessorRxMetrics(){
+    private void buildNotificationProcessorRxMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
-        for (MPFMessageClass messageClass : MPFMessageClass.values()){
+        for (MPFMessageClass messageClass : MPFMessageClass.values()) {
             messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
                     Pair.of("message.class", messageClass.name()),
                     Pair.of("message.handler.type", "notification"),

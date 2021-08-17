@@ -53,7 +53,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.36.0-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.36.0-integration-TLNK-37753-redis-client-plattest03-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

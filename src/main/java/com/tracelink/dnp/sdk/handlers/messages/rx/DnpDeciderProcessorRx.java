@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -52,10 +51,12 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements Dn
     private void buildDeciderProcessorRxMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
-                    Pair.of("message.class", messageClass.name()),
-                    Pair.of("message.handler.type", "decider"),
-                    Pair.of("message.handler.code.type", "rx")));
+            messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+                    Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
+                    Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE),
+                    Pair.of(MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE)));
         }
     }
 

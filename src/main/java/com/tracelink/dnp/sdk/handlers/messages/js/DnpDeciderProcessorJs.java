@@ -10,7 +10,6 @@ package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -52,10 +51,12 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     private void buildDeciderProcessorJsMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerJsTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
-                    Pair.of("message.class", messageClass.name()),
-                    Pair.of("message.handler.type", "decider"),
-                    Pair.of("message.handler.code.type", "js")));
+            messageHandlerJsTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+                    Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
+                    Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE),
+                    Pair.of(MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)));
         }
     }
 

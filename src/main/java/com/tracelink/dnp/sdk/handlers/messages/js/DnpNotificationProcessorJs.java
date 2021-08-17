@@ -50,10 +50,12 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
     private void buildNotificationProcessorJsMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerJsTimers.put(messageClass, registry.timer(this.getClass(), "message.handler.execution.time",
-                    Pair.of("message.class", messageClass.name()),
-                    Pair.of("message.handler.type", "notification"),
-                    Pair.of("message.handler.code.type", "js")));
+            messageHandlerJsTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+                    Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
+                    Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE),
+                    Pair.of(MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY,
+                            MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)));
         }
     }
 

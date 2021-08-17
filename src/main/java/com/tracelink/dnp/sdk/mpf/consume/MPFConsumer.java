@@ -125,11 +125,11 @@ public class MPFConsumer {
     private void buildConsumerMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            successCounters.put(messageClass, registry.counter(this.getClass(), "message.success.count",
+            successCounters.put(messageClass, registry.counter(this.getClass(), "message.success",
                     Pair.of("message.class", messageClass.name())));
-            errorCounters.put(messageClass, registry.counter(this.getClass(), "message.error.count",
+            errorCounters.put(messageClass, registry.counter(this.getClass(), "message.error",
                     Pair.of("message.class", messageClass.name())));
-            skipCounters.put(messageClass, registry.counter(this.getClass(), "message.skip.count",
+            skipCounters.put(messageClass, registry.counter(this.getClass(), "message.skip",
                     Pair.of("message.class", messageClass.name())));
         }
     }
@@ -336,8 +336,8 @@ public class MPFConsumer {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
-                        skipCounters.get(messageWrapper.inputMessageInternal.getMpfHeaderInternal().getMessageClass())
-                                .increment();
+                        Optional.ofNullable(skipCounters.get(messageWrapper.inputMessageInternal
+                                .getMpfHeaderInternal().getMessageClass())).ifPresent(Counter::increment);
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 

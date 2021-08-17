@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -118,17 +119,13 @@ public class MPFTestBaseHelper {
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
 
-        doReturn(mock(Counter.class)).when(metricRegistry)
-                .counter(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
-        doReturn(mock(Timer.class)).when(metricRegistry)
-                .timer(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
+        MetricTestUtils.setupRegistry();
+        MetricTestUtils.setupCounter(metricRegistry, any(Class.class), anyString());
+        MetricTestUtils.setupTimer(metricRegistry, anyString(), anyString());
+
         doReturn(mock(DistributionSummary.class)).when(metricRegistry)
                 .summary(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
-
-        doReturn(mock(Counter.class)).when(metricRegistry).counter(any(Class.class), anyString(), anyList());
-        doReturn(mock(Timer.class)).when(metricRegistry).timer(any(Class.class), anyString(), anyList());
-        doReturn(mock(DistributionSummary.class)).when(metricRegistry)
-                .summary(any(Class.class), anyString(), anyList());
+        
     }
 
     public static void mockTlMessagePipelineManagerStart() {

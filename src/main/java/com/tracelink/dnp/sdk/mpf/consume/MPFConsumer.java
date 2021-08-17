@@ -125,8 +125,8 @@ public class MPFConsumer {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.request.latency.ms");
-        kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency.ms");
+        s3MetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.request.latency");
+        kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MPFConsumer.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MPFConsumer.class, "kafka.throttle.time");
 

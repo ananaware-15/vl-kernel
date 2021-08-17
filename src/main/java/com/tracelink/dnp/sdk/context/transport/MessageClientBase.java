@@ -87,8 +87,8 @@ public class MessageClientBase {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency.ms");
-        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency.ms");
+        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
+        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
     }

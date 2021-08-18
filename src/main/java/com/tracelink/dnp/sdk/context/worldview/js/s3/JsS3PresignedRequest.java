@@ -16,6 +16,7 @@ public class JsS3PresignedRequest {
     protected String keyRelative;
     protected int signatureValidityInMins;
     protected String versionId;
+    protected JsS3PresignedUrlParams urlParams;
 
     /**
      * @param json the json to be converted.
@@ -74,6 +75,19 @@ public class JsS3PresignedRequest {
 
     public JsS3PresignedRequest withVersionId(String signatureValidityInMins) {
         this.versionId = versionId;
+        return this;
+    }
+
+    @JsProperty(type = JsS3PresignedUrlParams.class,
+            name = "urlParams",
+            description = "The urlParams")
+    @JsonProperty("urlParams")
+    public JsS3PresignedUrlParams getUrlParams() {
+        return urlParams;
+    }
+
+    public JsS3PresignedRequest withUrlParams(JsS3PresignedUrlParams urlParams) {
+        this.urlParams = urlParams;
         return this;
     }
 }

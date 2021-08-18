@@ -442,7 +442,7 @@ public abstract class TLDBClientBase {
                             continue;
                         }
                         SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
-                        if (schemaRegistryInfo != null) {
+                        if (schemaRegistryInfo != null  && !customization.isBaseSchema()) {
                             contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
                                     + "for schemaId: {}, and schemaVersion: {}, content: {}",
                                     schemaRegistryInfo.schemaId, schemaRegistryInfo.schemaVersion,

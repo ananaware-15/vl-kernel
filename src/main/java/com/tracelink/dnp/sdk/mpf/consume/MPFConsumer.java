@@ -39,7 +39,9 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -56,6 +58,7 @@ import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +97,10 @@ public class MPFConsumer {
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private ContextLogger messageLogger;
+    private final Timer s3MetricTimer;
+    private final Timer kafkaMetricTimer;
+    private final DistributionSummary kafkaMetricRecordSize;
+    private final DistributionSummary kafkaMetricThrottle;
 
     /**
      * Constructor for MPFConsumer
@@ -118,6 +125,13 @@ public class MPFConsumer {
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
         this.contextReqs = contextReqs;
         buildConsumerMetrics();
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        s3MetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.request.latency");
+        kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary(MPFConsumer.class, "kafka.request.size.bytes");
+        kafkaMetricThrottle = metricRegistry.summary(MPFConsumer.class, "kafka.throttle.time");
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
@@ -329,6 +343,12 @@ public class MPFConsumer {
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
                 .toSingle()
+                .map(message -> {
+                    kafkaMetricThrottle
+                            .record(MessageUtils.getTimeNow() - message.inputKafkaMessage.getMpfHeaderInternal()
+                                    .getPublishTime());
+                    return message;
+                })
                 .observeOn(Schedulers.io())
                 .flatMap(this::retrieveS3Object)
                 .map(this::checkIfNeedToBeSkipped)
@@ -453,7 +473,9 @@ public class MPFConsumer {
         return Observable.fromIterable(messageInternals)
                 .flatMapSingle(messageInternal -> {
                     if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
-                        return mpfs3Helper.saveMPFMessageToS3(messageInternal);
+                        Timer.Sample sample = Timer.start();
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
                     } else {
                         return Single.fromCallable(() ->
                                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
@@ -496,7 +518,13 @@ public class MPFConsumer {
                         return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
                     }
                 })
-                .flatMapSingle(kafkaProducer::rxSend)
+                .flatMapSingle(producerRecord -> {
+                    kafkaMetricRecordSize
+                            .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
+                    Timer.Sample sample = Timer.start();
+                    return kafkaProducer.rxSend(producerRecord)
+                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+                })
                 .toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
                 /*  The transactional producer will handle all messages coming in between

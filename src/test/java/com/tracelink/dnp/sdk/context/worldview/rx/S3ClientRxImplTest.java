@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -584,6 +585,28 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
+
+        // generate presigned url to put object with url parameters
+        String contentDisposition = "myTextFile";
+        String contentType = "text";
+        S3PresignedToGetRequest request2 = Try.of(() -> S3PresignedToGetRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .withUrlParams(S3PresignedUrlParams.builder()
+                        .withContentDisposition(contentDisposition)
+                        .withContentType(contentType)
+                        .build())
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrl(request2)
+                .map(url -> {
+                    Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    Assert.assertTrue(url.contains(contentDisposition));
+                    Assert.assertTrue(url.contains(contentType));
+                    return url;
+                })
+                .test()
+                .awaitCount(1);
     }
 
     @Test
@@ -635,10 +658,34 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .withSignatureValidityInMins(10)
                 .build()).get();
         s3ClientRxUnderTest.generatePresignedUrl(request)
+                .map(url -> {
+                    Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    return url;
+                })
                 .test()
-                .awaitCount(1)
-                .assertValueCount(1)
-                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                .awaitCount(1);
+
+        // generate presigned url to put object with url parameters
+        String contentDisposition = "myTextFile";
+        String contentType = "text";
+        S3PresignedToPutRequest request2 = Try.of(() -> S3PresignedToPutRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .withUrlParams(S3PresignedUrlParams.builder()
+                        .withContentDisposition(contentDisposition)
+                        .withContentType(contentType)
+                        .build())
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrl(request2)
+                .map(url -> {
+                    Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    Assert.assertTrue(url.contains(contentDisposition));
+                    Assert.assertTrue(url.contains(contentType));
+                    return url;
+                })
+                .test()
+                .awaitCount(1);
     }
 
     @Test

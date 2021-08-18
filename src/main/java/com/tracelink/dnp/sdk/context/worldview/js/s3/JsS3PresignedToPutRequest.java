@@ -6,8 +6,7 @@ import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsS3PresignedToPutRequest",
-        description = " The JS equivalent of S3PresignedToPutRequest")
+@JsClass(displayName = "S3PresignedToPutRequest", description = "")
 public class JsS3PresignedToPutRequest extends JsS3PresignedRequest {
 
     /**

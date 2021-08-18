@@ -8,7 +8,7 @@ import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsS3PresignedRequest", description = "The JS equivalent of S3PresignedRequest")
+@JsClass(displayName = "S3PresignedRequest", description = "")
 public class JsS3PresignedRequest {
 
     // mandatory fields for generating a presigned url

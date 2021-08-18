@@ -10,8 +10,7 @@ import software.amazon.awssdk.services.s3.model.S3Error;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsS3Error",
-        description = " The JS equivalent of S3Error")
+@JsClass(displayName = "S3Error", description = " ")
 public class JsS3Error {
     private String key;
     private String versionId;

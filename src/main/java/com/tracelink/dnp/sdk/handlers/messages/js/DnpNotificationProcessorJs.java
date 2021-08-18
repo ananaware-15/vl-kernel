@@ -84,24 +84,21 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> {
-                    Optional<Timer> timer = Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
-                            .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
-                    return timer.isPresent()
-                            ? timer.get().record(() -> messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLNotificationMessageReturnSuccess.class,
-                                    TLNotificationMessageReturnError.class))
-                            .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
-                            : messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLNotificationMessageReturnSuccess.class,
-                                    TLNotificationMessageReturnError.class)
-                            .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
-                });
+                .flatMap(handlerArgs -> Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
+                                .getMessageInternal().getMpfHeaderInternal().getMessageClass()))
+                        .map(timer -> timer.record(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLNotificationMessageReturnSuccess.class,
+                                        TLNotificationMessageReturnError.class))
+                                .flatMap(NotificationMessageUtils.handleNotificationMessageReturn()))
+                        .orElseGet(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLNotificationMessageReturnSuccess.class,
+                                        TLNotificationMessageReturnError.class)
+                                .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())));
     }
 }

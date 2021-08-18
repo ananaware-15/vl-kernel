@@ -80,16 +80,15 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements Dn
             .flatMap(x -> mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> {
-                    Optional<Timer> timer = Optional.ofNullable(messageHandlerRxTimers.get(mpfIntermidateMessage
-                            .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
-                    return timer.isPresent()
-                            ? timer.get().record(() -> deciderMessageHandlerRx
-                            .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload()))
-                            : deciderMessageHandlerRx
-                            .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload());
-                }).getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                                .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
+                .flatMap(dnpContextRx -> Try.of(() -> Optional.ofNullable(messageHandlerRxTimers
+                                        .get(mpfIntermidateMessage
+                                                .getMessageInternal().getMpfHeaderInternal().getMessageClass()))
+                                .map(timer -> timer.record(() -> deciderMessageHandlerRx
+                                        .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())))
+                                .orElseGet(() -> deciderMessageHandlerRx
+                                        .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())))
+                        .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                        .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
                 ));
     }
 

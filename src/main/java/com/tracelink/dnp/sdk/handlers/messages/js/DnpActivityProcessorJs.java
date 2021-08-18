@@ -81,24 +81,22 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> {
-                    Optional<Timer> timer = Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
-                            .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
-                    return timer.isPresent()
-                            ? timer.get().record(() -> messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLActivityMessageReturnSuccess.class,
-                                    TLActivityMessageReturnError.class))
-                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
-                            : messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLActivityMessageReturnSuccess.class,
-                                    TLActivityMessageReturnError.class)
-                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
-                });
+                .flatMap(handlerArgs -> Optional.ofNullable(messageHandlerJsTimers
+                                .get(mpfIntermidateMessage
+                                        .getMessageInternal().getMpfHeaderInternal().getMessageClass()))
+                        .map(timer -> timer.record(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLActivityMessageReturnSuccess.class,
+                                        TLActivityMessageReturnError.class))
+                                .flatMap(ActivityMessageUtils.handleActivityMessageReturn()))
+                        .orElseGet(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLActivityMessageReturnSuccess.class,
+                                        TLActivityMessageReturnError.class)
+                                .flatMap(ActivityMessageUtils.handleActivityMessageReturn())));
     }
 }

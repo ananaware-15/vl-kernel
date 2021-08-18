@@ -85,24 +85,21 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> {
-                    Optional<Timer> timer = Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
-                            .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
-                    return timer.isPresent()
-                            ? timer.get().record(() -> messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLDeciderMessageReturnSuccess.class,
-                                    TLDeciderMessageReturnError.class))
-                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
-                            : messageHandler.processMessage(
-                                    handlerArgs.getLeft(),
-                                    handlerArgs.getMiddle(),
-                                    handlerArgs.getRight(),
-                                    TLDeciderMessageReturnSuccess.class,
-                                    TLDeciderMessageReturnError.class)
-                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
-                });
+                .flatMap(handlerArgs -> Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
+                                .getMessageInternal().getMpfHeaderInternal().getMessageClass()))
+                        .map(timer -> timer.record(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLDeciderMessageReturnSuccess.class,
+                                        TLDeciderMessageReturnError.class))
+                                .flatMap(DeciderMessageUtils.handleDeciderMessageReturn()))
+                        .orElseGet(() -> messageHandler.processMessage(
+                                handlerArgs.getLeft(),
+                                        handlerArgs.getMiddle(),
+                                        handlerArgs.getRight(),
+                                        TLDeciderMessageReturnSuccess.class,
+                                        TLDeciderMessageReturnError.class)
+                                .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())));
     }
 }

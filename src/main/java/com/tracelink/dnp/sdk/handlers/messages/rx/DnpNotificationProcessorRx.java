@@ -79,16 +79,15 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> {
-                            Optional<Timer> timer = Optional.ofNullable(messageHandlerRxTimers.get(mpfIntermidateMessage
-                                    .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
-                            return timer.isPresent()
-                                    ? timer.get().record(() -> notificationMessageHandlerRx
-                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload()))
-                                    : notificationMessageHandlerRx
-                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload());
-                        }).getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                                        .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
+                        .flatMap(dnpContextRx -> Try.of(() -> Optional.ofNullable(messageHandlerRxTimers
+                                        .get(mpfIntermidateMessage
+                                                .getMessageInternal().getMpfHeaderInternal().getMessageClass()))
+                                        .map(timer -> timer.record(() -> notificationMessageHandlerRx.processMessage(
+                                                dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())))
+                                        .orElseGet(() -> notificationMessageHandlerRx.processMessage(
+                                                dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())))
+                                .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                                .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
                         ));
     }
 

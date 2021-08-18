@@ -128,6 +128,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 "        'booleanValue': true," +
                 "    };\n" +
                 //stringifying and object created from JS
+                "    console.log('***** jsonObject: ' + jsonObject);\n" +
                 "    const jsonObjectAsString = JSON.stringify(jsonObject);\n     " +
                 "    console.log('***** jsonObjectAsString : ' + jsonObjectAsString);\n" +
                 //stringifying and object created from Java and passed to the JS as a ProxyObject

@@ -44,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -129,14 +130,16 @@ public class MessageUtils {
      *
      * @param messageInternal - Internal message
      * @param moduleContext   - Module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
+                                                                       ModuleContext moduleContext,
+                                                                       String messageServiceAndType) {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, messageServiceAndType);
     }
 
     /**
@@ -151,7 +154,7 @@ public class MessageUtils {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, StringUtils.EMPTY);
     }
 
     /**
@@ -160,12 +163,14 @@ public class MessageUtils {
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
             MPFHeaderInternal mpfHeaderInternal,
-            ModuleContext moduleContext) {
+            ModuleContext moduleContext,
+            String messageServiceAndType) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -179,7 +184,7 @@ public class MessageUtils {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(StringUtils.EMPTY)
+                .withEventName(messageServiceAndType)
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
@@ -456,5 +461,16 @@ public class MessageUtils {
      */
     public static String censorAuthZToken(String s3Message) {
         return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
+    }
+
+    /**
+     * Creates a context logger for the given module context and class name
+     * @param moduleContext module context
+     * @param className Name of the class
+     * @return ContextLogger instance
+     */
+    public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
+        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+            GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
     }
 }

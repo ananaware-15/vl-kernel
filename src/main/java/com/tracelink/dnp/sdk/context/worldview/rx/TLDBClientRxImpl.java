@@ -151,7 +151,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.insertOne(writeJson, packContext)))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result,
+                        redisClient))
                 .map(Pair::getRight);
     }
 
@@ -186,11 +187,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return TLDBWorkflowHelper.processWorkflow(modifiedJson, dnpContext, bypassWorkflow, condition, this)
+        return TLDBWorkflowHelper.processWorkflow(modifiedJson, dnpContext, bypassWorkflow, condition, this,
+                    redisClient)
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson)))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result,
+                        redisClient))
                 .map(Pair::getRight);
     }
 
@@ -315,7 +318,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    public WriteBatch createWriteBatch() throws DnpException {
+    public WriteBatch createWriteBatch() {
         return dbRx.createWriteBatch();
     }
 

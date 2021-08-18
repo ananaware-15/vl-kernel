@@ -5,16 +5,15 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
-import org.mockito.internal.util.reflection.Whitebox;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -22,19 +21,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 
-import java.util.OptionalInt;
-import java.util.concurrent.TimeUnit;
-
-import io.micrometer.core.instrument.FunctionCounter;
-import io.micrometer.core.instrument.Meter;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.backends.BackendRegistries;
-
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
@@ -45,7 +34,6 @@ import static org.junit.Assert.assertThat;
 public class MetricsClientJsTest extends JsTestBase {
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/metrics/metricsClientTest.js";
 
-    private ContextLogger childLogger;
     private JsTestEntity jsEntity;
 
 
@@ -57,7 +45,7 @@ public class MetricsClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        ContextLogger childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         jsEntity = createEntity();
@@ -166,6 +154,15 @@ public class MetricsClientJsTest extends JsTestBase {
                     assertThat(res.getDouble("totalTime"), is(totalTime));
                     assertThat(res.containsKey("max"), is(true));
                     assertThat(res.getDouble("max"), is(max));
+
+                    assertThat(res.containsKey("count2"), is(true));
+                    assertThat(res.getDouble("count2"), is(1.0));
+                    assertThat(res.containsKey("totalTime2"), is(true));
+                    assertThat(res.getDouble("totalTime2"), is(greaterThan(0.0)));
+                    assertThat(res.containsKey("mean2"), is(true));
+                    assertThat(res.getDouble("mean2"), is(greaterThan(0.0)));
+                    assertThat(res.containsKey("max2"), is(true));
+                    assertThat(res.getDouble("max2"), is(greaterThan(0.0)));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)

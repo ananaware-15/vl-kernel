@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -43,8 +44,8 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The global secret"
             ))
     @HostAccess.Export
@@ -74,8 +75,8 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The secret"
             ))
     @HostAccess.Export
@@ -110,8 +111,8 @@ public class SecretClientJs {
                             name = "value",
                             description = "The value to assign the secret key")
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The result of the create"
             ))
     @HostAccess.Export
@@ -146,8 +147,8 @@ public class SecretClientJs {
                             name = "value",
                             description = "The value to assign the secret key")
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The result of the update"
             ))
     @HostAccess.Export
@@ -176,8 +177,8 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The result of the delete"
             ))
     @HostAccess.Export

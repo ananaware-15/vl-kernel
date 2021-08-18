@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -35,14 +37,16 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
-import io.vertx.core.Handler;
-import io.vertx.core.Promise;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
@@ -50,7 +54,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private ModuleHealthCheck moduleHealthCheck;
+    private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -73,6 +77,34 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withOwnerId(ownerId)
                 .withAuthzToken("");
         return headers;
+    }
+
+    protected Completable loadSdkSchemasToCacheRepo(ModuleContext moduleContext) {
+        return copySdkSchemasToTempDir(moduleContext.getAppName())
+                .flatMap(this::loadSdkSchemas)
+                .flatMapCompletable(moduleCtx -> Completable.fromAction(() ->
+                        FileUtils.deleteQuietly(new File(moduleCtx.getDeployedAt()))));
+    }
+
+    private Single<ModuleContext> copySdkSchemasToTempDir(String appName) {
+        return Single.fromCallable(() -> {
+            Path tempDir = Files.createTempDirectory("dnp").toAbsolutePath();
+            Path schemasDir = tempDir.resolve("schemas");
+            Files.createDirectories(schemasDir);
+            ResourceUtils.copyContentsResourceDirectory("/schemas", schemasDir.toString());
+            return ModuleContext.builder().withDeployedAt(tempDir.toString()).withAppName(appName).build();
+        });
+    }
+
+    private Single<ModuleContext> loadSdkSchemas(ModuleContext moduleContext) {
+        // Use loadJsSchemasToCacheRepo because schemas have already been extracted to local disk
+        return SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                .loadJsSchemasToCacheRepo(moduleContext)
+                .doOnSuccess(schemasForApp ->
+                        defaultLogger.info("{} schemas loaded for app:{} from SDK",
+                                schemasForApp.size(), moduleContext.getAppName()))
+                .flatMapSingle(ign -> Single.just(moduleContext))
+                .onErrorResumeNext(ex -> Single.just(moduleContext));
     }
 
     @Override
@@ -436,11 +468,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor ->
                                 processor.unregister(startupContext, parent.getMessageHandlerRegistry())
-                                .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
-                                        getType(), processor.getName()))
-                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
-                                        + " message handler [" + processor.getName() + "]", ex))
-                                .onErrorComplete()))
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} message handlers and processors",
                             messageProcessors.size(), getType());
@@ -462,6 +494,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
                 });
+    }
+
+    @Override
+    List<ModuleHealthCheck> getModuleHealthChecks() {
+        return moduleHealthChecks;
     }
 
     private MPFContextReqsCarrier createContextReqsCarrier() {
@@ -488,16 +525,20 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withModuleContext(parent.moduleContext)
-                    .withVertx(parent.getVertx());
-            moduleHealthCheck = new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
+                    .withVertx(parent.getVertx())
+                    .withLogger(defaultLogger);
+            ModuleHealthCheck moduleHealthCheck =
+                    new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
             ApplicationHealthCheck.register(moduleHealthCheck);
+            moduleHealthChecks.add(moduleHealthCheck);
         });
     }
 
     private Completable unregisterModuleHealthCheck() {
         return Completable.fromRunnable(() -> {
-            if (Objects.nonNull(moduleHealthCheck)) {
-                ApplicationHealthCheck.unregister(moduleHealthCheck);
+            if (!moduleHealthChecks.isEmpty()) {
+                moduleHealthChecks.forEach(ApplicationHealthCheck::unregister);
+                moduleHealthChecks.clear();
             }
         });
     }
@@ -577,50 +618,4 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty();
     }
-
-    private static class ModuleHealthCheck extends HealthCheck<Void> {
-        protected final TLContext context;
-        protected final TLApplicationModuleHolder holder;
-        protected final ModuleContext moduleContext;
-
-        /**
-         * @param configs the configurations for this HealthCheck.
-         */
-        ModuleHealthCheck(HealthCheckConfigs<?> configs,
-                          TLContext context,
-                          ModuleContext moduleContext,
-                          TLApplicationModuleHolder holder) {
-            super(configs);
-            this.context = context;
-            this.moduleContext = moduleContext;
-            this.holder = holder;
-        }
-
-        /**
-         * Gets the health check status.
-         * @return Json Object containing the health check status information.
-         */
-        @Override
-        public io.vertx.core.json.JsonObject getHealthCheckStatus() {
-            io.vertx.core.json.JsonObject healthStatus = super.getHealthCheckStatus();
-
-            healthStatus.put("manifestId", this.moduleContext.getManifestId());
-            healthStatus.put("appversionId", this.moduleContext.getAppversionId());
-            healthStatus.put("appName", this.moduleContext.getAppName());
-            healthStatus.put("applicationId", this.moduleContext.getApplicationId());
-            healthStatus.put("moduleName", this.moduleContext.getModuleName());
-            healthStatus.put("moduleType", this.moduleContext.getModuleType());
-
-            return healthStatus;
-        }
-
-        @Override
-        protected Handler<Promise<Void>> getCheckCommand() {
-            return voidPromise -> holder.onHealthCheck(this.context)
-                    .doOnComplete(voidPromise::complete)
-                    .doOnError(voidPromise::fail)
-                    .subscribe();
-        }
-    }
-
 }

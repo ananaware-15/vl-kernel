@@ -35,6 +35,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
 
     private final Vertx vertx;
     private final ContextLogger logger;
@@ -159,7 +160,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
-        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger), Pair::of)
+        return Single.zip(oldHeader, getEventRoutes(keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
@@ -280,5 +281,25 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, "*"));
 
         return keyMap;
+    }
+
+    /**
+     * Gets all event routes from the tables.
+     *
+     * @param keys - keys
+     * @param logger - context logger
+     * @return Full list of event routes
+     */
+    private Single<Map<String, String>> getEventRoutes(List<String> keys, ContextLogger logger) {
+        return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
+            redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+            (events, workflowEvents) -> {
+                workflowEvents.forEach((key, value) -> {
+                    if (StringUtils.isNotEmpty(value)) {
+                        events.put(key, value);
+                    }
+                });
+                return events;
+            });
     }
 }

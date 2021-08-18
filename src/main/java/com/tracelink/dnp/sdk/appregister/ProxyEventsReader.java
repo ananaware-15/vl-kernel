@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
@@ -25,15 +26,20 @@ public class ProxyEventsReader {
     private final Vertx vertx;
     private final String deploymentLocation;
     private final ClassLoader classLoader;
+    private final ContextLogger logger;
 
-    ProxyEventsReader(Vertx vertx, ModuleContext moduleContext, AnnotationProcessor annotationProcessor) {
-        this(vertx, moduleContext.getDeployedAt(), annotationProcessor.getClassLoader());
+    ProxyEventsReader(Vertx vertx,
+                      ModuleContext moduleContext,
+                      AnnotationProcessor annotationProcessor,
+                      ContextLogger logger) {
+        this(vertx, moduleContext.getDeployedAt(), annotationProcessor.getClassLoader(), logger);
     }
 
-    ProxyEventsReader(Vertx vertx, String deploymentLocation, ClassLoader classLoader) {
+    ProxyEventsReader(Vertx vertx, String deploymentLocation, ClassLoader classLoader, ContextLogger logger) {
         this.vertx = vertx;
         this.deploymentLocation = deploymentLocation;
         this.classLoader = classLoader;
+        this.logger = logger;
     }
 
     /**
@@ -46,7 +52,8 @@ public class ProxyEventsReader {
                 loadYamlFromFile()
                         .recoverWith(ex -> loadYamlFromResource())
                         .recoverWith(ex -> Try.failure(new NoSuchElementException(FILENAME + " not found")))
-                        .flatMap(yaml -> Yaml.decodeValue(yaml, new ProxyListTypeReference()))
+                        .flatMap(yaml -> Yaml.decodeValue(yaml, new ProxyListTypeReference())
+                                .onFailure(ex -> logger.error("Failed to decode " + FILENAME, ex)))
                         .map(events -> events.stream()
                                 .map(ProxyEventScanRecord::new)
                                 .map(ScanRecord.class::cast)

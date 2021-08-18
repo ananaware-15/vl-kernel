@@ -27,23 +27,18 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -122,8 +117,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
-        doReturn(mock(DistributionSummary.class)).when(metricRegistry)
-                .summary(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
+        MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, "summary");
     }
 
     public static void mockTlMessagePipelineManagerStart() {

@@ -28,6 +28,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The class for reactive activity processor
@@ -51,7 +52,8 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
     private void buildActivityProcessorRxMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+            messageHandlerRxTimers.put(messageClass, registry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS,
+                    MESSAGE_HANDLER_TIMER_METRIC_NAME,
                     Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
                     Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
                             MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE),
@@ -78,13 +80,16 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> messageHandlerRxTimers
-                                        .get(mpfIntermidateMessage
-                                                .getMessageInternal().getMpfHeaderInternal().getMessageClass())
-                                        .record(() -> activityMessageHandlerRx.processMessage(dnpContextRx,
-                                                mpfContext, mpfIntermidateMessage.getPayload())))
-                                .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                                .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
+                        .flatMap(dnpContextRx -> Try.of(() -> {
+                            Optional<Timer> timer = Optional.ofNullable(messageHandlerRxTimers.get(mpfIntermidateMessage
+                                    .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
+                            return timer.isPresent()
+                                    ? timer.get().record(() -> activityMessageHandlerRx
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload()))
+                                    : activityMessageHandlerRx
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload());
+                        }).getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                                        .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
                         ));
     }
 

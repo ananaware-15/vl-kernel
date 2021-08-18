@@ -30,6 +30,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The class for non-reactive decider processor
@@ -53,7 +54,8 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
     private void buildDeciderProcessorMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+            messageHandlerTimers.put(messageClass, registry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS,
+                    MESSAGE_HANDLER_TIMER_METRIC_NAME,
                     Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
                     Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
                             MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE),
@@ -87,11 +89,15 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> messageHandlerTimers
-                                .get(mpfIntermidateMessage
-                                        .getMessageInternal().getMpfHeaderInternal().getMessageClass())
-                                .record(() -> deciderMessageHandler
-                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
+                        .map(dnpContext -> {
+                            Optional<Timer> timer = Optional.ofNullable(messageHandlerTimers.get(mpfIntermidateMessage
+                                    .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
+                            return timer.isPresent()
+                                    ? timer.get().record(() -> deciderMessageHandler
+                                    .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                                    : deciderMessageHandler
+                                    .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload());
+                        })
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(deciderMessageReturn -> {
                             if (!deciderMessageReturn.isError()) {

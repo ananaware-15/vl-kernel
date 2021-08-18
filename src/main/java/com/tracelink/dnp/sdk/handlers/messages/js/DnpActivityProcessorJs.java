@@ -26,6 +26,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The class for java script activity message processor
@@ -50,7 +51,8 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
     private void buildActivityProcessorJsMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerJsTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+            messageHandlerJsTimers.put(messageClass, registry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS,
+                    MESSAGE_HANDLER_TIMER_METRIC_NAME,
                     Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
                     Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
                             MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE),
@@ -79,14 +81,24 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> messageHandlerJsTimers
-                        .get(mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass())
-                        .record(() -> messageHandler.processMessage(
-                                handlerArgs.getLeft(),
-                                handlerArgs.getMiddle(),
-                                handlerArgs.getRight(),
-                                TLActivityMessageReturnSuccess.class,
-                                TLActivityMessageReturnError.class))
-                        .flatMap(ActivityMessageUtils.handleActivityMessageReturn()));
+                .flatMap(handlerArgs -> {
+                    Optional<Timer> timer = Optional.ofNullable(messageHandlerJsTimers.get(mpfIntermidateMessage
+                            .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
+                    return timer.isPresent()
+                            ? timer.get().record(() -> messageHandler.processMessage(
+                                    handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLActivityMessageReturnSuccess.class,
+                                    TLActivityMessageReturnError.class))
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
+                            : messageHandler.processMessage(
+                                    handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLActivityMessageReturnSuccess.class,
+                                    TLActivityMessageReturnError.class)
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
+                });
     }
 }

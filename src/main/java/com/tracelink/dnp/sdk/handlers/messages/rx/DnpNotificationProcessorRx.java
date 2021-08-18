@@ -27,6 +27,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The class for reactive notification processor
@@ -50,7 +51,8 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
     private void buildNotificationProcessorRxMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            messageHandlerRxTimers.put(messageClass, registry.timer(this.getClass(), MESSAGE_HANDLER_TIMER_METRIC_NAME,
+            messageHandlerRxTimers.put(messageClass, registry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS,
+                    MESSAGE_HANDLER_TIMER_METRIC_NAME,
                     Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY, messageClass.name()),
                     Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY,
                             MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE),
@@ -77,13 +79,16 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> messageHandlerRxTimers
-                                        .get(mpfIntermidateMessage
-                                                .getMessageInternal().getMpfHeaderInternal().getMessageClass())
-                                        .record(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
-                                                mpfContext, mpfIntermidateMessage.getPayload())))
-                                .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                                .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
+                        .flatMap(dnpContextRx -> Try.of(() -> {
+                            Optional<Timer> timer = Optional.ofNullable(messageHandlerRxTimers.get(mpfIntermidateMessage
+                                    .getMessageInternal().getMpfHeaderInternal().getMessageClass()));
+                            return timer.isPresent()
+                                    ? timer.get().record(() -> notificationMessageHandlerRx
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload()))
+                                    : notificationMessageHandlerRx
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload());
+                        }).getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                                        .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
                         ));
     }
 

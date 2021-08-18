@@ -424,13 +424,13 @@ public class MPFConsumer {
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)
                 .map(result -> {
-                    successCounters.get(messageWrapper.inputMessageInternal.getMpfHeaderInternal().getMessageClass())
-                            .increment();
+                    Optional.ofNullable(successCounters.get(messageWrapper.inputMessageInternal
+                            .getMpfHeaderInternal().getMessageClass())).ifPresent(Counter::increment);
                     return result;
                 })
                 .onErrorResumeNext(err -> {
-                    errorCounters.get(messageWrapper.inputMessageInternal.getMpfHeaderInternal().getMessageClass())
-                            .increment();
+                    Optional.ofNullable(errorCounters.get(messageWrapper.inputMessageInternal
+                            .getMpfHeaderInternal().getMessageClass())).ifPresent(Counter::increment);
 
                     // If exception happened, mark the message with error message type
                     messageLogger.error("Marking message failed", err);

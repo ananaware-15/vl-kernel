@@ -52,6 +52,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
+    private static final ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
 
     @Before
     public void init() {
@@ -115,17 +116,14 @@ public class MPFTestBaseHelper {
     }
 
     static void initMetricsMocks() {
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
-
         MetricTestUtils.setupRegistry();
-        MetricTestUtils.setupCounter(metricRegistry, any(Class.class), anyString());
-        MetricTestUtils.setupTimer(metricRegistry, anyString(), anyString());
-
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
+        MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         doReturn(mock(DistributionSummary.class)).when(metricRegistry)
                 .summary(any(Class.class), anyString(), ArgumentMatchers.<Pair<String, String>>any());
-        
     }
 
     public static void mockTlMessagePipelineManagerStart() {

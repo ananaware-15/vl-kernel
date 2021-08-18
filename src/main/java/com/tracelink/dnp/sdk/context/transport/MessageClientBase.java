@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer;
+import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -266,7 +267,7 @@ public class MessageClientBase {
                                 topicName,
                                 logger)
                 : Completable.complete())
-                .andThen(s3MetricTimer.record(() -> mpfs3Helper.saveMPFMessageToS3(messageInternal))
+                .andThen(saveMessageToS3(messageInternal)
                         .map(mpfKafkaMessageInternal -> {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
@@ -280,8 +281,15 @@ public class MessageClientBase {
                             KafkaProducerRecord record = producerRecordPair.getRight();
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                            return kafkaMetricTimer.record(() -> producer.rxSend(record));
+                            Timer.Sample sample = Timer.start();
+                            return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
                         }))
                 .ignoreElement();
+    }
+
+    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
+        Timer.Sample sample = Timer.start();
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
     }
 }

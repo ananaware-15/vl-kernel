@@ -448,7 +448,9 @@ public class MPFConsumer {
         return Observable.fromIterable(messageInternals)
                 .flatMapSingle(messageInternal -> {
                     if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
-                        return s3MetricTimer.record(() -> mpfs3Helper.saveMPFMessageToS3(messageInternal));
+                        Timer.Sample sample = Timer.start();
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
                     } else {
                         return Single.fromCallable(() ->
                                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
@@ -494,7 +496,9 @@ public class MPFConsumer {
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                    return kafkaMetricTimer.record(() -> kafkaProducer.rxSend(producerRecord));
+                    Timer.Sample sample = Timer.start();
+                    return kafkaProducer.rxSend(producerRecord)
+                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
                 })
                 .toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))

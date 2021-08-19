@@ -165,6 +165,10 @@
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-wv-client</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-redis</artifactId>
+                </exclusion>
             </exclusions>
         </dependency>
 

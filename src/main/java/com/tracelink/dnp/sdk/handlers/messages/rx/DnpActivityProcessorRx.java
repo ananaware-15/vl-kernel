@@ -65,7 +65,8 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
                                                     mpfIntermidateMessage,
                                                     MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                                     MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                                    .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                                    .getOrElseGet(err ->
+                                            Single.error(new MessageProcessException(err.getMessage(), err)))
                                     .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
                         }));
     }

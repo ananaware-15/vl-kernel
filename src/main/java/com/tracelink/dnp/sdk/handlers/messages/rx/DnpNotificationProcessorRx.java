@@ -64,7 +64,8 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                                                     mpfIntermidateMessage,
                                                     MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
                                                     MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                                    .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                                    .getOrElseGet(err ->
+                                            Single.error(new MessageProcessException(err.getMessage(), err)))
                                     .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
                         }));
     }

@@ -55,7 +55,7 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> createMessageHandlerTimer(dnpContextRx.metric(),
+                        .flatMap(dnpContextRx -> Try.of(() -> createMessageHandlerTimer(metricsRegistry,
                                         mpfIntermidateMessage
                                                 .getMessageInternal().getMpfHeaderInternal().getMessageClass(),
                                         MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,

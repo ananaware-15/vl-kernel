@@ -56,7 +56,7 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> createMessageHandlerTimer(dnpContextRx.metric(),
+                        .flatMap(dnpContextRx -> Try.of(() -> createMessageHandlerTimer(metricsRegistry,
                                         mpfIntermidateMessage
                                                 .getMessageInternal().getMpfHeaderInternal().getMessageClass(),
                                         MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,

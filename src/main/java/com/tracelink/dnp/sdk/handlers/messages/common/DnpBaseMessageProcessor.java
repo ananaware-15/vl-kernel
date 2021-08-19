@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -66,6 +67,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
 
+    protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
     private static final String MESSAGE_CLASS_TIMER_TAG_KEY = "message.class";
     private static final String MESSAGE_CLASS_TIMER_MISSING_TAG_VALUE = "-";
@@ -90,6 +92,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
+        this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     protected final void initMessageServiceAndType() {

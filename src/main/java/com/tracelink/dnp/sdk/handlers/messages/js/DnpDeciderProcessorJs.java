@@ -59,7 +59,7 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> createMessageHandlerTimer(handlerArgs.getLeft().contextRx().metric(),
+                .flatMap(handlerArgs -> createMessageHandlerTimer(metricsRegistry,
                         mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass(),
                         MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
                         MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)

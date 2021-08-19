@@ -336,10 +336,6 @@ public class MPFConsumer {
 
 
         return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs)
-                .map(mw -> {
-                    contextLogger.info("retrieving message from s3 with object id: ");
-                    return mw;
-                })
                 .map(messageWrapper::withInputMessageInternal)
                 .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));

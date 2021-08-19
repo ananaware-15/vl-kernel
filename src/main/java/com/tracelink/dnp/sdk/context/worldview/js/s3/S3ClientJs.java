@@ -58,7 +58,8 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = Boolean.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = Boolean.class,
                     description = "True if object exists; false otherwise"))
     @HostAccess.Export
     public Value doesObjectExist(String s3Type, String keyRelative, JsonObject s3Options) {
@@ -111,7 +112,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsHeadObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value headObject(String s3Type, String keyRelative, JsonObject s3Options) {
@@ -139,7 +140,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsHeadObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value headObject(String s3Type, String keyRelative) {
@@ -195,7 +196,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = GenericTLObject.class,
                     description = "An object containing the tags of the object in S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -227,7 +228,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = GenericTLObject.class,
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -255,7 +256,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = GenericTLObject.class,
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -317,7 +318,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = GenericTLObject.class,
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -380,7 +381,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = GenericTLObject.class,
                     description = "An ArrayBuffer of the object from S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -443,7 +444,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = String.class,
                     description = "String representation of the object in S3;"
                             + " empty string if the object is not found"))
     @HostAccess.Export
@@ -476,7 +477,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "Data to upload")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putModeledObject(String s3Type, String keyRelative, JsonObject data) {
@@ -542,7 +543,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "ArrayBuffer to upload")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data) {
@@ -608,7 +609,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "Data to upload")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putString(String s3Type, String keyRelative, String data) {
@@ -635,7 +636,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "Data to upload")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateModeledObject(String s3Type, String keyRelative, JsonObject data) {
@@ -701,7 +702,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data) {
@@ -769,7 +770,7 @@ public class S3ClientJs {
                             name = "data",
                             description = "Data to upload")
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
@@ -796,7 +797,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsListObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listObjects(String s3Type, String keyRelative) {
@@ -865,7 +866,7 @@ public class S3ClientJs {
                             name = "continuationToken",
                             description = "The AWS S3 metadata field representing the next page of results")
             },
-            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsListObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listNextBatchOfObjects(String s3Type, String keyRelative, String continuationToken) {
@@ -937,7 +938,7 @@ public class S3ClientJs {
                             name = "continuationToken",
                             description = "The AWS S3 metadata field representing the next page of results")
             },
-            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsListObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listObjectVersions(String s3Type, String keyRelative) {
@@ -967,7 +968,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsListObjectVersionsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listObjectVersions(String s3Type, String keyRelative, JsonObject s3Options) {
@@ -1054,7 +1055,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = JsDeleteObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value deleteObjectV2(String s3Type, String keyRelative, JsonObject s3Options) {
@@ -1083,7 +1084,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsDeleteObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsDeleteObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value deleteObjectV2(String s3Type, String keyRelative) {
@@ -1111,7 +1112,7 @@ public class S3ClientJs {
                             name = "s3Options",
                             description = "An options object containing optional parameters")
             },
-            returnType = @JsReturnType(type = JsDeleteObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsDeleteObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value deleteObjectsV2(String s3Type, List<String> keyRelatives, JsonObject s3Options) {
@@ -1141,7 +1142,7 @@ public class S3ClientJs {
                             name = "keyRelatives",
                             description = "A list of message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsDeleteObjectsResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsDeleteObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value deleteObjectsV2(String s3Type, List<String> keyRelatives) {
@@ -1507,7 +1508,7 @@ public class S3ClientJs {
                             name = "destinationKeyRelative",
                             description = "Destination key relative"),
             },
-            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class, genericType = JsPutObjectResponse.class,
                     description = "The S3 equivalent of PutObjectResponse"))
     @HostAccess.Export
     public Value copyObject(String sourceS3Type, String sourceKeyRelative,

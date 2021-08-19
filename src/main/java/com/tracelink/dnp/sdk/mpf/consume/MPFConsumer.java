@@ -345,22 +345,27 @@ public class MPFConsumer {
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
     }
 
+    private Single<MessageWrapper> retrievePayloadFromKafka(MessageWrapper messageWrapper) {
+        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+        var inputKafkaMessage = messageWrapper.inputKafkaMessage;
+        messageLogger.info("retrieving message from kafka message itself with object id: "
+                + messageWrapper.inputKafkaMessage.getS3ObjectId());
+        var messageInternal = new MessageInternal();
+        messageInternal.setMpfHeaderInternal(inputKafkaMessage.getMpfHeaderInternal());
+        messageInternal.setDnpMessageHeaderInternal(inputKafkaMessage.getDnpMessageHeaderInternal());
+        messageInternal.setPayload(inputKafkaMessage.getPayload());
+        messageInternal.setMpfContextInternal(inputKafkaMessage.getMpfContextInternal());
+        return Single.just(messageWrapper.withInputMessageInternal(messageInternal))
+                .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
+                        .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
+    }
+
     private Single<MessageWrapper> retrievePayload(MessageWrapper messageWrapper) {
         if (messageWrapper.inputKafkaMessage.getPayload() != null
                 && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {
-            messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                    messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
-            var inputKafkaMessage = messageWrapper.inputKafkaMessage;
-            messageLogger.info("retrieving message from kafka message itself with object id: "
-                    + messageWrapper.inputKafkaMessage.getS3ObjectId());
-            var messageInternal = new MessageInternal();
-            messageInternal.setMpfHeaderInternal(inputKafkaMessage.getMpfHeaderInternal());
-            messageInternal.setDnpMessageHeaderInternal(inputKafkaMessage.getDnpMessageHeaderInternal());
-            messageInternal.setPayload(inputKafkaMessage.getPayload());
-            messageInternal.setMpfContextInternal(inputKafkaMessage.getMpfContextInternal());
-            return Single.just(messageWrapper.withInputMessageInternal(messageInternal));
-
+            return retrievePayloadFromKafka(messageWrapper);
         } else {
             return retrieveS3Object(messageWrapper);
         }

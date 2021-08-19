@@ -47,7 +47,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.concurrent.atomic.AtomicLong;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -87,7 +86,6 @@ public class MessageClientBase {
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
-
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -165,7 +163,6 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                 .flatMapCompletable(this::sendKafkaMessage);
@@ -238,7 +235,7 @@ public class MessageClientBase {
                                                  long msUntilExecute, long timerRecurInterval) {
         return MessageTimerUtils
                 .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
-                 .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**

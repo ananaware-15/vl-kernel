@@ -58,6 +58,8 @@ public class MessageClientBase {
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+    // protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1;
+    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
      * The constructor for MessageClientBase
@@ -273,7 +275,12 @@ public class MessageClientBase {
                                 logger)
                 : Completable.complete())
                 .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                                        .flatMap(mpfMessageInternal -> {
+                                            mpfMessageInternal.setPayload(messageInternal.getPayload());
+                                            mpfMessageInternal.setMpfContextInternal(
+                                                    messageInternal.getMpfContextInternal());
+                                            return MessageUtils.getKafkaProducerRecord(mpfMessageInternal);
+                                        })
                         .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
                         .flatMap(producerRecordPair -> {
                             KafkaProducer producer = producerRecordPair.getLeft();
@@ -321,12 +328,20 @@ public class MessageClientBase {
                         logger)
                 : Completable.complete())
                 .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                        .map(mi -> {
+                        .flatMap(mpfMessageInternal -> {
                             s3Time.set(System.currentTimeMillis() - s3StartTime.get());
                             kafkaStartTime.set(System.currentTimeMillis());
-                            return mi;
+                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                                mpfMessageInternal.setPayload(messageInternal.getPayload());
+                                mpfMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+                                logger.info("Storing message payload in kafka object Id:"
+                                        + mpfMessageInternal.getS3ObjectId());
+                            } else {
+                                logger.info("Not Storing message payload in kafka object Id:"
+                                        + mpfMessageInternal.getS3ObjectId());
+                            }
+                            return MessageUtils.getKafkaProducerRecord(mpfMessageInternal);
                         })
-                        .flatMap(MessageUtils::getKafkaProducerRecord)
                         .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
                         .flatMap(producerRecordPair -> {
                             KafkaProducer producer = producerRecordPair.getLeft();

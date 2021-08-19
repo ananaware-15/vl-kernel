@@ -302,6 +302,7 @@ public class MPFConsumer {
         messageLogger.info("retrieving message from s3 with object id: "
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
+
         return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs)
                 .map(mw -> {
                     contextLogger.info("retrieving message from s3 with object id: ");
@@ -310,6 +311,27 @@ public class MPFConsumer {
                 .map(messageWrapper::withInputMessageInternal)
                 .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
+    }
+
+    private Single<MessageWrapper> retrievePayload(MessageWrapper messageWrapper) {
+        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+        var inputKafkaMessage = messageWrapper.inputKafkaMessage;
+        if (messageWrapper.inputKafkaMessage.getPayload() != null
+                && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {
+            messageLogger.info("retrieving message from kafka message itself with object id: "
+                    + messageWrapper.inputKafkaMessage.getS3ObjectId());
+            var messageInternal = new MessageInternal();
+            messageInternal.setMpfHeaderInternal(inputKafkaMessage.getMpfHeaderInternal());
+            messageInternal.setDnpMessageHeaderInternal(inputKafkaMessage.getDnpMessageHeaderInternal());
+            messageInternal.setPayload(inputKafkaMessage.getPayload());
+            messageInternal.setMpfContextInternal(inputKafkaMessage.getMpfContextInternal());
+            return Single.just(messageWrapper.withInputMessageInternal(messageInternal));
+
+        } else {
+            return retrieveS3Object(messageWrapper);
+        }
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
@@ -330,7 +352,7 @@ public class MPFConsumer {
                 })
                 .toSingle()
                 .observeOn(Schedulers.io())
-                .flatMap(this::retrieveS3Object)
+                .flatMap(this::retrievePayload)
                 .map(mw -> {
                     s3retrieveTime.set(System.currentTimeMillis() - s3retrieveTime.get());
                     processTime.set(System.currentTimeMillis());

@@ -15,8 +15,8 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTLRegionResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTLRegionV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
@@ -57,7 +57,7 @@ public class EventClientBase {
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
-    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
+    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTlRegion:v1";
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String REGION_CONFIG_KEY = "region";
     private static final String DEFAULT_REGION = "us-east-1";
@@ -478,7 +478,8 @@ public class EventClientBase {
             HeadersInternalRequestHeaderV2 headerV2) {
 
         String ownerId = headerV2.getContext().getOwnerId();
-        NetworkAdministrationGetTlRegionV1 request = new NetworkAdministrationGetTlRegionV1().withCompanyId(ownerId);
+        NetworkAdministrationGetTLRegionV1 request = new NetworkAdministrationGetTLRegionV1()
+                .withNetworkNodeId(ownerId);
 
         // Set ownerId in new header to Prometheus ID to bypass region check of prefix lookup for NOS call
         HeadersInternalRequestHeaderV2 modifiedHeader =
@@ -493,18 +494,18 @@ public class EventClientBase {
             currentRegion.set(DEFAULT_REGION);
         }
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
-                NetworkAdministrationGetTlRegionResponseV1.class, modifiedHeader)
+                NetworkAdministrationGetTLRegionResponseV1.class, modifiedHeader)
                 .doOnSuccess(resp -> logger.debug("Retrieved TL Region from NOS: " + resp.getTlRegion()))
                 .flatMap(this::checkIfCurrentRegion)
-                .map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
+                .map(NetworkAdministrationGetTLRegionResponseV1::getTlRegion)
                 .map(EventUtils::formatFwdPrefix)
                 .map(prefix -> Pair.of(headerV2, prefix))
                 .doOnError(ex -> logger.debug(
                         "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
     }
 
-    private Single<NetworkAdministrationGetTlRegionResponseV1> checkIfCurrentRegion(
-            NetworkAdministrationGetTlRegionResponseV1 response) {
+    private Single<NetworkAdministrationGetTLRegionResponseV1> checkIfCurrentRegion(
+            NetworkAdministrationGetTLRegionResponseV1 response) {
 
         String headerTlRegion = response.getTlRegion();
         String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);

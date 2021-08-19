@@ -62,7 +62,6 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -956,12 +955,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return latest versionId of the object
      */
     protected Single<String> getLatestVersion(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return listObjectVersionsInternal(s3TypeEnum, keyRelative, null, null, 1000)
-                .map(listObjectVersionsResponse -> {
-                    Optional<ObjectVersion> latestVersion = listObjectVersionsResponse.versions()
-                            .stream().findFirst();
-                    return latestVersion.map(ObjectVersion::versionId).orElse(null);
-                }).toSingle();
+        return getLatestVersion(s3TypeEnum, keyRelative, null, null);
+    }
+
+    protected Single<String> getLatestVersion(S3TypeEnum s3TypeEnum, String keyRelative,
+                                              String keyMarker, String versionIdMarker) {
+        return listObjectVersionsInternal(s3TypeEnum, keyRelative, keyMarker, versionIdMarker, 1000)
+                .flatMapSingle(response -> {
+                    if (response.versions().size() > 0) {
+                        return Single.just(response.versions().get(0).versionId());
+                    } else {
+                        if (response.isTruncated()) {
+                            contextLogger.debug("getLatestVersion: listObjectVersionsResponse is truncated. "
+                                    + "Looping back with keyMarker: " + response.nextKeyMarker()
+                                    + ", versionIdMarker: " + response.nextVersionIdMarker());
+                            return getLatestVersion(s3TypeEnum, keyRelative,
+                                    response.nextKeyMarker(), response.nextVersionIdMarker());
+                        } else {
+                            return Single.error(keyRelativeNotFoundException(keyRelative));
+                        }
+                    }
+                });
     }
 
     /**
@@ -974,18 +988,35 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected Single<Boolean> isADeleteMarker(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         if (StringUtils.isNotEmpty(versionId)) {
-            return listObjectVersionsInternal(s3TypeEnum, keyRelative, null, null, 1000)
-                    .map(listObjectVersionsResponse -> {
-                        Optional<DeleteMarkerEntry> deleteMarker = listObjectVersionsResponse
+            return isADeleteMarker(s3TypeEnum, keyRelative, versionId, null, null);
+        } else {
+            return Single.just(false);
+        }
+    }
+
+    protected Single<Boolean> isADeleteMarker(S3TypeEnum s3TypeEnum, String keyRelative, String versionId,
+                                              String keyMarker, String versionIdMarker) {
+        return listObjectVersionsInternal(s3TypeEnum, keyRelative, keyMarker, versionIdMarker, 1000)
+                .flatMapSingle(response -> {
+                    if (response.deleteMarkers().size() > 0) {
+                        Optional<DeleteMarkerEntry> deleteMarker = response
                                 .deleteMarkers()
                                 .stream()
                                 .filter(deleteMarkerEntry -> deleteMarkerEntry.versionId()
                                         .contains(versionId)).findFirst();
-                        return deleteMarker.isPresent();
-                    }).toSingle();
-        } else {
-            return Single.just(false);
-        }
+                        return Single.just(deleteMarker.isPresent());
+                    } else {
+                        if (response.isTruncated()) {
+                            contextLogger.debug("isADeleteMarker: listObjectVersionsResponse is truncated. "
+                                    + "Looping back with keyMarker: " + response.nextKeyMarker()
+                                    + ", versionIdMarker: " + response.nextVersionIdMarker());
+                            return isADeleteMarker(s3TypeEnum, keyRelative, versionId,
+                                    response.nextKeyMarker(), response.nextVersionIdMarker());
+                        } else {
+                            return Single.just(false);
+                        }
+                    }
+                });
     }
 
     /**

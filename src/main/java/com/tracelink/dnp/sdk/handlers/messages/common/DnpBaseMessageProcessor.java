@@ -171,7 +171,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected Timer createMessageHandlerTimer(MetricClient metricRegistry,
                                               MPFMessageClass messageClass,
                                               String messageHandlerType,
-                                              String messageHandlerCodeType){
+                                              String messageHandlerCodeType) {
         return metricRegistry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS, MESSAGE_HANDLER_TIMER_METRIC_NAME,
                 Arrays.asList(Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY,
                                 messageClass != null ? messageClass.name() : MESSAGE_CLASS_TIMER_MISSING_TAG_VALUE),

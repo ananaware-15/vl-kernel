@@ -68,7 +68,6 @@ public class MessageClientBase {
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
-    // protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1;
     protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
@@ -106,7 +105,7 @@ public class MessageClientBase {
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
                                                                      Vertx vertx) {
-        registerLogger.info("Setup Messaging Framework123");
+        registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(
@@ -166,29 +165,11 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        // temporary time measurements
-        AtomicLong totalTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong preparationTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong kafkaPublishTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong s3PublishTime = new AtomicLong(System.currentTimeMillis());
 
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .map(mi -> {
-                    preparationTime.set(System.currentTimeMillis() - preparationTime.get());
-                    return mi;
-                })
-                .flatMapCompletable(mi -> sendKafkaMessage(mi))
-                .doOnComplete(() -> {
-                    totalTime.set(System.currentTimeMillis() - totalTime.get());
-                    logger.info("publishFact Time in ms"
-                            + "[Total=" + totalTime
-                            + ", Prep=" + preparationTime
-                            + ", S3=" + s3PublishTime
-                            + ", Kafka=" + kafkaPublishTime
-                            + " ]");
-                }
-                );
+                .flatMapCompletable(this::sendKafkaMessage);
+
     }
 
     /**
@@ -316,71 +297,6 @@ public class MessageClientBase {
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
                             return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
-                        }))
-                .ignoreElement();
-    }
-
-    /**
-     * Submits the message to Kafka and S3
-     * Will always validate the message payload
-     *
-     * @param messageInternal Message to submit
-     * @return Completable for success of submitting the message
-     */
-    private Completable sendKafkaMessageWithTimer(MessageInternal messageInternal,
-                                                  AtomicLong kafkaTime,
-                                                  AtomicLong s3Time) {
-        return sendKafkaMessageWithTimer(messageInternal, true, kafkaTime, s3Time);
-    }
-
-    /**
-     * Submits the message to Kafka and S3
-     *
-     * @param messageInternal Message to submit
-     * @param validatePayload Flag for validating the payload
-     * @return Completable for success of submitting the message
-     */
-    private Completable sendKafkaMessageWithTimer(MessageInternal messageInternal, boolean validatePayload,
-                                         AtomicLong kafkaTime,
-                                         AtomicLong s3Time) {
-        String topicName = FilenameUtils.removeExtension(messageInternal
-                .getMpfHeaderInternal()
-                .getPayloadSchemaName());
-
-        AtomicLong s3StartTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong kafkaStartTime = new AtomicLong();
-        return (validatePayload
-                ? JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx,
-                        moduleContext.getAppName(),
-                        messageInternal.getPayload(),
-                        topicName,
-                        logger)
-                : Completable.complete())
-                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                        .flatMap(mpfMessageInternal -> {
-                            s3Time.set(System.currentTimeMillis() - s3StartTime.get());
-                            kafkaStartTime.set(System.currentTimeMillis());
-                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
-                                mpfMessageInternal.setPayload(messageInternal.getPayload());
-                                mpfMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                                logger.info("Storing message payload in kafka object Id:"
-                                        + mpfMessageInternal.getS3ObjectId());
-                            } else {
-                                logger.info("Not Storing message payload in kafka object Id:"
-                                        + mpfMessageInternal.getS3ObjectId());
-                            }
-                            return MessageUtils.getKafkaProducerRecord(mpfMessageInternal);
-                        })
-                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                        .flatMap(producerRecordPair -> {
-                            KafkaProducer producer = producerRecordPair.getLeft();
-                            KafkaProducerRecord record = producerRecordPair.getRight();
-                            return producer.rxSend(record)
-                                    .map(x -> {
-                                        kafkaTime.set(System.currentTimeMillis() - kafkaStartTime.get());
-                                        return x;
-                                    });
                         }))
                 .ignoreElement();
     }

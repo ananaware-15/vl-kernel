@@ -368,20 +368,8 @@ public class MPFConsumer {
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
 
-        // temporary time measurements
-        AtomicLong totalTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong preparationTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong s3retrieveTime = new AtomicLong(System.currentTimeMillis());
-        AtomicLong processTime = new AtomicLong(System.currentTimeMillis());
-
-
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
-                .map(mw -> {
-                    preparationTime.set(System.currentTimeMillis() - preparationTime.get());
-                    s3retrieveTime.set(System.currentTimeMillis());
-                    return mw;
-                })
                 .toSingle()
                 .map(message -> {
                     kafkaMetricThrottle
@@ -390,12 +378,7 @@ public class MPFConsumer {
                     return message;
                 })
                 .observeOn(Schedulers.io())
-                .flatMap(this::retrieveS3Object)
-                .map(mw -> {
-                    s3retrieveTime.set(System.currentTimeMillis() - s3retrieveTime.get());
-                    processTime.set(System.currentTimeMillis());
-                    return mw;
-                })
+                .flatMap(this::retrievePayload)
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
@@ -411,25 +394,11 @@ public class MPFConsumer {
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        //var retValue =  processRecord(messageWrapper, consumerRecord);
-                        //processTime.set(System.currentTimeMillis() - processTime.get());
-                        //return retValue;
-
                         return processRecord(messageWrapper, consumerRecord)
                                 .doOnComplete(() -> messageLogger.info("Successfully processed and committed message"
                                                 + " to kafka with s3 object id: {}",
                                         messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     }
-                })
-                .doOnComplete(() -> {
-                    // contextLogger.info("Successfully processed message");
-                    totalTime.set(System.currentTimeMillis() - totalTime.get());
-                    contextLogger.info("Successfully processed message Time in ms"
-                            + "[Total=" + totalTime
-                            + ", Prep=" + preparationTime
-                            + ", S3=" + s3retrieveTime
-                            + ", process=" + processTime
-                            + " ]");
                 })
                 .onErrorResumeNext(err -> {
                     messageLogger.error("Failed to process message. Something went wrong, "

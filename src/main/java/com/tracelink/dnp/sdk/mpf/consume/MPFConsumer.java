@@ -346,12 +346,12 @@ public class MPFConsumer {
     }
 
     private Single<MessageWrapper> retrievePayload(MessageWrapper messageWrapper) {
-        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
-        var inputKafkaMessage = messageWrapper.inputKafkaMessage;
         if (messageWrapper.inputKafkaMessage.getPayload() != null
                 && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {
+            messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                    messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+            var inputKafkaMessage = messageWrapper.inputKafkaMessage;
             messageLogger.info("retrieving message from kafka message itself with object id: "
                     + messageWrapper.inputKafkaMessage.getS3ObjectId());
             var messageInternal = new MessageInternal();
@@ -390,7 +390,7 @@ public class MPFConsumer {
                     return message;
                 })
                 .observeOn(Schedulers.io())
-                .flatMap(this::retrievePayload)
+                .flatMap(this::retrieveS3Object)
                 .map(mw -> {
                     s3retrieveTime.set(System.currentTimeMillis() - s3retrieveTime.get());
                     processTime.set(System.currentTimeMillis());

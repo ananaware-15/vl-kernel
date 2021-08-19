@@ -178,7 +178,7 @@ public class MessageClientBase {
                     preparationTime.set(System.currentTimeMillis() - preparationTime.get());
                     return mi;
                 })
-                .flatMapCompletable(mi -> sendKafkaMessageWithTimer(mi, kafkaPublishTime, s3PublishTime))
+                .flatMapCompletable(mi -> sendKafkaMessage(mi))
                 .doOnComplete(() -> {
                     totalTime.set(System.currentTimeMillis() - totalTime.get());
                     logger.info("publishFact Time in ms"
@@ -296,6 +296,15 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
+                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                                mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
+                                mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+                                logger.info("Storing message payload in kafka object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            } else {
+                                logger.info("Not Storing message payload in kafka object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            }
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)

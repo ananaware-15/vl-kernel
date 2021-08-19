@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
@@ -58,15 +59,17 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> createMessageHandlerTimer(metricsRegistry,
-                        mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass(),
-                        MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
-                        MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)
-                        .record(() -> messageHandler.processMessage(handlerArgs.getLeft(),
-                                handlerArgs.getMiddle(),
-                                handlerArgs.getRight(),
-                                TLActivityMessageReturnSuccess.class,
-                                TLActivityMessageReturnError.class))
-                        .flatMap(ActivityMessageUtils.handleActivityMessageReturn()));
+                .flatMap(handlerArgs -> {
+                    Timer.Sample sample = Timer.start();
+                    return messageHandler.processMessage(handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLActivityMessageReturnSuccess.class,
+                                    TLActivityMessageReturnError.class)
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                    MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
+                });
     }
 }

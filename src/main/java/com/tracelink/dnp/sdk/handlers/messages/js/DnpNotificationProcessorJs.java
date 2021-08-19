@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
@@ -58,15 +59,17 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> createMessageHandlerTimer(metricsRegistry,
-                        mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass(),
-                        MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
-                        MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)
-                        .record(() -> messageHandler.processMessage(handlerArgs.getLeft(),
-                                handlerArgs.getMiddle(),
-                                handlerArgs.getRight(),
-                                TLNotificationMessageReturnSuccess.class,
-                                TLNotificationMessageReturnError.class))
-                        .flatMap(NotificationMessageUtils.handleNotificationMessageReturn()));
+                .flatMap(handlerArgs -> {
+                    Timer.Sample sample = Timer.start();
+                    return messageHandler.processMessage(handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLNotificationMessageReturnSuccess.class,
+                                    TLNotificationMessageReturnError.class)
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                            MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
+                                            MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                            .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
+                });
     }
 }

@@ -65,8 +65,7 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> createMessageHandlerTimer(metricsRegistry,
-                                mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass(),
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
                                 MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
                                 MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
                                 .record(() -> notificationMessageHandler

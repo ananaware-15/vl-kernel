@@ -4,22 +4,17 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
-import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -90,8 +85,8 @@ public class PrefixLookupManagerVertexTest {
     @BeforeClass
     public static void before() throws Exception {
         Vertx vertx = Vertx.vertx();
-        RedisServer redisServer = RedisServer.newRedisServer(PORT);
-        redisServer.start();
+//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
+//        redisServer.start();
 
             Map<String, Object> configs = new HashMap<>();
             configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
@@ -102,7 +97,8 @@ public class PrefixLookupManagerVertexTest {
                     .build();
 
         contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
-        prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(SERVERADDR, PORT, vertx, contextLogger);
+        prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
+                SERVERADDR, PORT, vertx, contextLogger, moduleContext);
 
         TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)
@@ -154,14 +150,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveTlRegionPrefixViaRedis_Success() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);

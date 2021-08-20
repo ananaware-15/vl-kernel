@@ -74,18 +74,26 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private final ModuleContext moduleContext;
     private volatile boolean initialized;
 
-    public static PrefixLookupManagerVertex build(Vertx vertx, ContextLogger logger) {
-        return build(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, logger);
+    public static PrefixLookupManagerVertex build(Vertx vertx, ContextLogger logger, ModuleContext moduleContext) {
+        return build(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, logger, moduleContext);
     }
 
-    public static PrefixLookupManagerVertex build(String host, int port, Vertx vertx, ContextLogger logger) {
-        return new PrefixLookupManagerVertex(host, port, vertx, logger);
+    public static PrefixLookupManagerVertex build(String host,
+                                                  int port,
+                                                  Vertx vertx,
+                                                  ContextLogger logger,
+                                                  ModuleContext moduleContext) {
+        return new PrefixLookupManagerVertex(host, port, vertx, logger, moduleContext);
     }
 
     /**
      * Only used by unit test.
      */
-    static PrefixLookupManagerVertex blockingBuild(String host, int port, Vertx vertx, ContextLogger logger) {
+    static PrefixLookupManagerVertex blockingBuild(String host,
+                                                   int port,
+                                                   Vertx vertx,
+                                                   ContextLogger logger,
+                                                   ModuleContext moduleContext) {
         TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()
                 .withHost(host)
                 .withPort(port)
@@ -93,25 +101,28 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 .withLogger(logger);
 
         TLRedisClient redisClient = TLRedisClientRegistry.getProvider().getClient(redisClientConfig).blockingGet();
-        return new PrefixLookupManagerVertex(host, port, vertx, logger, redisClient);
+        return new PrefixLookupManagerVertex(host, port, vertx, logger, moduleContext, redisClient);
     }
 
-    private PrefixLookupManagerVertex(String host, int port, Vertx vertx, ContextLogger logger) {
-        this(host, port, vertx, logger, null);
-    }
-
-    /**
-     * Only used by unit test.
-     */
     private PrefixLookupManagerVertex(String host,
                                       int port,
                                       Vertx vertx,
                                       ContextLogger logger,
+                                      ModuleContext moduleContext) {
+        this(host, port, vertx, logger, moduleContext, null);
+    }
+
+    private PrefixLookupManagerVertex(String host,
+                                      int port,
+                                      Vertx vertx,
+                                      ContextLogger logger,
+                                      ModuleContext moduleContext,
                                       TLRedisClient redisClient) {
         this.host = host;
         this.port = port;
         this.vertx = vertx;
         this.logger = logger;
+        this.moduleContext = moduleContext;
         this.redisClient = redisClient;
         this.initialized = Objects.nonNull(redisClient);
     }

@@ -1215,7 +1215,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     public static void addRandomTestObjects(S3TypeEnum s3TypeEnum, String prefix, int count) {
         for (int i = 0; i < count; i++) {
             String key = prefix + i;
-            s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(s3TypeEnum, key, key.getBytes()).blockingGet();
+            s3ClientRxUnderTest.putUnmodeledObjectAsBytes(s3TypeEnum, key, key.getBytes()).blockingGet();
         }
     }
 

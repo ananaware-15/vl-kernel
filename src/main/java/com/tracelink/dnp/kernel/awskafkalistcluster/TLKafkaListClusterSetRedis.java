@@ -1,9 +1,9 @@
 package com.tracelink.dnp.kernel.awskafkalistcluster;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.redisclient.api.TLRedisClient;
-import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -15,16 +15,16 @@ public class TLKafkaListClusterSetRedis {
 
     /**
      * Function for listing kafka clusters on periodic poller and storing the updates in redis
-     * @param vertx Vertx instance
+     *
+     * @param vertx  Vertx instance
      * @param logger ContextLogger
      */
     public void startKafkaListClusterPoller(Vertx vertx, ContextLogger logger) {
-        TLRedisClientVertxImpl
-                .builder(vertx)
-                .withHost(RedisEnvironment.getRedisAddr())
-                .withPort(RedisEnvironment.getRedisPort())
-                .build()
-                .rxInit(logger)
+        TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()
+                .withVertx(vertx)
+                .withLogger(logger);
+
+        TLRedisClientRegistry.getProvider().getClient(redisClientConfig)
                 .doOnSuccess(tlRedisClient -> {
                     vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME,
                             ar -> periodicPollAwsListKafkaCluster(logger, tlRedisClient)

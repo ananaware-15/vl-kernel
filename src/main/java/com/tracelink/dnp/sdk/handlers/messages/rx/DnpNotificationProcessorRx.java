@@ -19,13 +19,13 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
  * The class for reactive notification processor
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor implements DnpMessageProcessorRx {
-
 
     /**
      * The constructor method for DnpNotificationProcessorRx
@@ -56,11 +56,18 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
                 .flatMap(x -> mpfIntermidateMessage.getContext()
                         .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
-                                mpfContext, mpfIntermidateMessage.getPayload()))
-                                .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                                .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
-                        ));
+                        .flatMap(dnpContextRx -> {
+                            Timer.Sample sample = Timer.start();
+                            return Try.of(() -> notificationMessageHandlerRx.processMessage(
+                                    dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
+                                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                                    mpfIntermidateMessage,
+                                                    MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
+                                                    MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                                    .getOrElseGet(err ->
+                                            Single.error(new MessageProcessException(err.getMessage(), err)))
+                                    .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
+                        }));
     }
 
 }

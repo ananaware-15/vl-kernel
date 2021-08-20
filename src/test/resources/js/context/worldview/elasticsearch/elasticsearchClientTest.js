@@ -98,6 +98,8 @@ async function handleEvent(context, event) {
             'totalHits': result.jsSearchHits.jsTotalHits.value,
             'firstDocId': result.jsSearchHits.hits[0].id,
             'firstDnpPlayerAge': "dnpPlayer" in result.jsSearchHits.hits[0].sourceAsMap ? result.jsSearchHits.hits[0].sourceAsMap.dnpPlayer.age: 'N/A',
+            'firstDnpPlayerFirstName': "dnpPlayer" in result.jsSearchHits.hits[0].sourceAsMap ? result.jsSearchHits.hits[0].sourceAsMap.dnpPlayer.firstName: 'N/A',
+            'firstDnpPlayerLastName': "dnpPlayer" in result.jsSearchHits.hits[0].sourceAsMap ? result.jsSearchHits.hits[0].sourceAsMap.dnpPlayer.lastName : 'N/A',
             'firstDnpPlayerSortValues': "sortValues" in result.jsSearchHits.hits[0] ? result.jsSearchHits.hits[0].sortValues: 'N/A',
             'avgAge': "jsAggregations" in result && "avg_age" in result.jsAggregations.asMap ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A',
             'country': "jsAggregations" in result && "country" in result.jsAggregations.asMap ? result.jsAggregations.asMap.country.buckets[0].keyAsString : 'N/A'

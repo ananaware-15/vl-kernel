@@ -10,10 +10,16 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
-import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
+import com.github.fppt.jedismock.RedisServer;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -35,11 +41,10 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.mockito.Mockito.mock;
-
 /**
  * The class for PrefixLookupManagerVertex
  */
+@SuppressWarnings("deprecation")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
@@ -73,9 +78,8 @@ public class PrefixLookupManagerVertexTest {
     private static final int PORT = 6379;
 
     private static PrefixLookupManagerVertex prefixLookupManager;
-    private static Vertx vertx;
+    private static TLRedisClient redisClient;
 
-    @Mock
     private static ContextLogger contextLogger;
 
     @Mock
@@ -85,43 +89,31 @@ public class PrefixLookupManagerVertexTest {
 
     @BeforeClass
     public static void before() throws Exception {
-        vertx = Vertx.vertx();
-//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
-//        redisServer.start();
-        Map<String, Object> configs = new HashMap<>();
-        configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
-        configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleType("java")
-                .withConfigMap(configs)
-                .build();
+        Vertx vertx = Vertx.vertx();
+        RedisServer redisServer = RedisServer.newRedisServer(PORT);
+        redisServer.start();
 
-        contextLogger =
-                Utils.createLogger("", "", "", PrefixLookupManagerVertexTest.class, "[slos]", moduleContext);
-        prefixLookupManager = new PrefixLookupManagerVertex
-                .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger, moduleContext)
-                .build().initializeRedisClient(contextLogger).blockingGet();
+            Map<String, Object> configs = new HashMap<>();
+            configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
+            configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
+            ModuleContext moduleContext = ModuleContext.builder()
+                    .withModuleType("java")
+                    .withConfigMap(configs)
+                    .build();
 
-        ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+        contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
+        prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(SERVERADDR, PORT, vertx, contextLogger);
+
+        TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)
-                .withModuleContext(moduleContext)
-                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withHost(SERVERADDR)
+                .withPort(PORT)
                 .withLogger(contextLogger);
+        redisClient = TLRedisClientRegistry.getProvider().getClient(config).blockingGet();
     }
 
     @Test
-    public void lookupPositiveTest()
-            throws InterruptedException {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
-        redisClient.rxFlushDb().test().assertNoErrors();
-
+    public void lookupPositiveTest() throws InterruptedException {
         String app = "app1";
         String owner = "tl";
         String event = "event1";
@@ -146,24 +138,6 @@ public class PrefixLookupManagerVertexTest {
                 .test()
                 .await()
                 .assertNoErrors();
-
-        //test getPrefix with owner prometheus
-//        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2()
-//                .withEventName(event)
-//                .withContext(new HeaderContextV2().withAppName(app)
-//                        .withOwnerId("ownerId"))
-//                .withContextualOwner("contextualOwner");
-//        new EventUtils(ctxBuilder)
-//                .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
-//                .doOnSuccess(
-//                        prefix -> {
-//                            Assert.assertEquals("prefixForPrometheus", prefix.getValue());
-//                            Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(),
-//                                    GlobalConstants.PROMETHEUS_OWNER_ID);
-//                        })
-//                .test()
-//                .awaitDone(1, TimeUnit.SECONDS)
-//                .assertNoErrors();
 
         //test getPrefix with owner tl
         redisClient
@@ -206,14 +180,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveTlRegionPrefixViaRedis_SameRegion() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
@@ -230,14 +196,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveTlRegionPrefixViaRedis_PrometheusCompany() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(PROMETHEUS_OWNER_ID);
@@ -254,14 +212,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveTlRegionPrefixViaRedis_TlRegionNotFound() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
@@ -276,14 +226,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveTlRegionPrefixViaRedis_AwsRegionNotFound() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
@@ -298,14 +240,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveOlympusPrefix_Success() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2()
@@ -326,14 +260,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveOlympusPrefix_NotFound() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         HeaderContextV2 headerCtx = new HeaderContextV2()
@@ -349,14 +275,6 @@ public class PrefixLookupManagerVertexTest {
 
     @Test
     public void testResolveOlympusPrefix_InOlympusEnvironment() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
         redisClient.rxFlushDb().test().assertNoErrors();
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
@@ -374,18 +292,7 @@ public class PrefixLookupManagerVertexTest {
     }
 
     @Test
-    public void lookupMessageHandlerTest()
-            throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
-        redisClient.rxFlushDb().test().assertNoErrors();
-
+    public void lookupMessageHandlerTest() throws Exception {
         String app = "app1";
         String owner = "tl";
         String messageService = "app1:service";
@@ -393,6 +300,7 @@ public class PrefixLookupManagerVertexTest {
         boolean isDecider = false;
         DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
 
+        redisClient.rxFlushDb().test().assertNoErrors();
 
         //test getPrefix with no entries in the table
         prefixLookupManager
@@ -439,18 +347,7 @@ public class PrefixLookupManagerVertexTest {
     }
 
     @Test
-    public void lookupDeciderTest()
-            throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
-        redisClient.rxFlushDb().test().assertNoErrors();
-
+    public void lookupDeciderTest() throws Exception {
         String app = "app2";
         String owner = "tl";
         String messageService = "app2:service";

@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.37.0</version>
+            <version>2.38.0</version>
         </dependency>
 
         <dependency>

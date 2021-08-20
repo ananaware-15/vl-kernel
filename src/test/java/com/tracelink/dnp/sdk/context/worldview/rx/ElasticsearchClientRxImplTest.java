@@ -582,6 +582,45 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testSearchWithIncludeFields() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withIncludeFields(new String[]{"dnpPlayer.firstName","dnpPlayer.age"})
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithExcludeFields() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withExcludeFields(new String[]{"dnpPlayer.firstName","dnpPlayer.age"})
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("phone"));
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("lastName"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
     public void testSearchWithSearchAfter() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
 

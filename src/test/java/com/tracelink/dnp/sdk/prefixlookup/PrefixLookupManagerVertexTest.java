@@ -8,11 +8,11 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import io.vertx.reactivex.core.Vertx;
@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest(EnvironmentUtils.class)
-@Ignore
+//@Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server
@@ -88,13 +88,13 @@ public class PrefixLookupManagerVertexTest {
 //        RedisServer redisServer = RedisServer.newRedisServer(PORT);
 //        redisServer.start();
 
-            Map<String, Object> configs = new HashMap<>();
-            configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
-            configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
-            ModuleContext moduleContext = ModuleContext.builder()
-                    .withModuleType("java")
-                    .withConfigMap(configs)
-                    .build();
+        Map<String, Object> configs = new HashMap<>();
+        configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
+        configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withModuleType("java")
+                .withConfigMap(configs)
+                .build();
 
         contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
         prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
@@ -113,6 +113,8 @@ public class PrefixLookupManagerVertexTest {
         String app = "app1";
         String owner = "tl";
         String event = "event1";
+
+        redisClient.rxFlushDb().test().assertNoErrors();
 
         //test getPrefix with no entries in the table
         prefixLookupManager
@@ -349,6 +351,8 @@ public class PrefixLookupManagerVertexTest {
         String defaultPrefix4Tracelink = "defaultPrefix4Tracelink";
 
         final AtomicReference<String> failMessage = new AtomicReference<>();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
 
         prefixLookupManager
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader)

@@ -9,7 +9,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -19,6 +18,7 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
@@ -60,12 +60,17 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
-                .flatMap(handlerArgs -> messageHandler.processMessage(
-                        handlerArgs.getLeft(),
-                        handlerArgs.getMiddle(),
-                        handlerArgs.getRight(),
-                        TLDeciderMessageReturnSuccess.class,
-                        TLDeciderMessageReturnError.class)
-                        .flatMap(DeciderMessageUtils.handleDeciderMessageReturn()));
+                .flatMap(handlerArgs -> {
+                    Timer.Sample sample = Timer.start();
+                    return messageHandler.processMessage(handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLDeciderMessageReturnSuccess.class,
+                                    TLDeciderMessageReturnError.class)
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                    MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
+                });
     }
 }

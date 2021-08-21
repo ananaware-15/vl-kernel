@@ -30,6 +30,8 @@ import java.util.List;
  */
 public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
+    protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
+
     protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
     }

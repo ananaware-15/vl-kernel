@@ -8,10 +8,18 @@ import java.util.Map;
 
 public class RedisClientHolder {
 
-    private static final Map<Vertx, RedisClient> INSTANCE_MAP = Maps.newHashMap();
+    private static final Map<String, RedisClient> INSTANCE_MAP = Maps.newHashMap();
 
     public static RedisClient getInstance(Vertx vertx) {
-        return INSTANCE_MAP.computeIfAbsent(vertx,
-                vtx -> new RedisClient(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vtx));
+        return getInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx);
+    }
+
+    public static RedisClient getInstance(String host, int port, Vertx vertx) {
+        return INSTANCE_MAP.computeIfAbsent(getKey(host, port, vertx),
+                ign -> new RedisClient(host, port, vertx));
+    }
+
+    private static String getKey(String host, int port, Vertx vertx) {
+        return String.join(":", host, String.valueOf(port), String.valueOf(vertx.hashCode()));
     }
 }

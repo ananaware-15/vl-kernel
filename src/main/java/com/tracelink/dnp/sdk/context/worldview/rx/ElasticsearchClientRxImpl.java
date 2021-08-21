@@ -17,6 +17,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -37,6 +38,7 @@ import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -223,8 +225,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.searchAfter(searchAfter);
             }
 
-            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
-                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID});
+            var includeFields = Optional.ofNullable(queryObject.getIncludeFields()).orElse(new String[]{});
+            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, OWNER_ID,
+                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID};
+            var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields()).orElse(new String[]{});
+            var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
+            searchSourceBuilder.fetchSource(includeFields, excludeFields);
 
             return new SearchRequest()
                     .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))

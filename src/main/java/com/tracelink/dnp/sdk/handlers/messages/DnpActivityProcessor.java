@@ -66,8 +66,11 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> activityMessageHandler
-                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
+                                MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
+                                MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
+                                .record(() -> activityMessageHandler
+                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(activityMessageReturn -> {
                             if (!activityMessageReturn.isError()) {

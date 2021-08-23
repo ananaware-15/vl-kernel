@@ -20,11 +20,13 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -58,6 +60,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
 
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -68,7 +71,7 @@ public class S3ClientTestBase {
     private static String accessKey;
     private static String secretKey;
 
-    // uncomment the below (lines 73-76) if running localstack container locally
+    // uncomment the below if running localstack container locally
     // By default it runs on port 4566. If not, update the port accordingly.
 //    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
 //    private static String awsRegion = "us-east-1";

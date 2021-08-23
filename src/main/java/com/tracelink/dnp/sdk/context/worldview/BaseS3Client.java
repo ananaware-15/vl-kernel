@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlPar
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -33,6 +35,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -65,15 +68,19 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
@@ -91,6 +98,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -99,9 +107,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
@@ -141,7 +151,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class);
+            QuarantineS3.class,
+            VersionedS3.class);
+
+    // type of buckets that supports versioning
+    protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -341,6 +355,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return defaultBucketName;
     }
 
+    protected boolean isVersioningSupported(S3TypeEnum s3TypeEnum) {
+        return S3_ENUM_TYPES_WITH_VERSIONING.contains(s3TypeEnum);
+    }
+
     /**
      * Get the bucket for the given type.
      *
@@ -374,7 +392,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 return getBucketByType(TransferS3.class);
             case QUARANTINE:
                 return getBucketByType(QuarantineS3.class);
+            case VERSIONED:
+                return getBucketByType(VersionedS3.class);
             case DYNAMIC:
+                return getBucketByType(DynamicS3.class);
             default:
                 // For now we'll return the Dynamic type for default.
                 return getBucketByType(DynamicS3.class);
@@ -387,22 +408,38 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return Maybe of HeadObjectResponse
      */
-    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected Maybe<HeadObjectResponse> headObjectInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         // build the head object request
-        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
+        HeadObjectRequest.Builder builder = HeadObjectRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
-                .key(generateKey(s3TypeEnum, keyRelative))
-                .build();
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         // using a sync client as async client takes longer to respond and eventually times out
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.headObject(headObjectRequest))
+                Try.of(() -> s3Client.headObject(builder.build()))
                         .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
                         .onFailure(promise::fail))
                 .map(o -> (HeadObjectResponse) o);
+    }
+
+    /**
+     * Internal method for head object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of HeadObjectResponse
+     */
+    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return headObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**
@@ -413,17 +450,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe of ResponseInputStream GetObjectResponse
      */
     protected Maybe<ResponseInputStream<GetObjectResponse>> getObjectAsInputStreamInternal(
-            S3TypeEnum s3TypeEnum, String keyRelative) {
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         // build the get object request
-        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
-                .key(generateKey(s3TypeEnum, keyRelative))
-                .build();
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.getObject(getObjectRequest))
+                Try.of(() -> s3Client.getObject(builder.build()))
                         .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
                         .onFailure(promise::fail))
                 .map(o -> (ResponseInputStream<GetObjectResponse>) o);
@@ -479,6 +519,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<String> presignedUrlToGetInternal(S3PresignedToGetRequest request) {
         S3TypeEnum s3TypeEnum = request.getS3Type();
         String keyRelative = request.getKeyRelative();
+        String versionId = request.getVersionId();
         int signatureValidityInMins = request.getSignatureValidityInMins();
         String customFilenameForDownload = request.getCustomFilenameForDownload();
         S3PresignedUrlParams urlParams = request.getUrlParams();
@@ -486,7 +527,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -494,6 +535,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
                                             .key(fullKey);
+
+                            if (StringUtils.isNotEmpty(versionId)) {
+                                getObjectRequestBuilder.versionId(versionId);
+                            }
 
                             // if a custom filename is set in the S3Options, add it to the request builder
                             if (!isNull(customFilenameForDownload) && !isEmpty(customFilenameForDownload)) {
@@ -529,9 +574,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot generate a presigned URL to get the object since the bucket %s, "
-                                        + "key %s does not exist", bucket, fullKey)));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
     }
@@ -551,7 +594,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null)
                 .flatMap(exists -> {
                     if (!exists) {
                         return Single.fromCallable(() -> {
@@ -601,32 +644,32 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param sourceS3Type           sourceS3Type
      * @param sourceKeyRelative      sourceKeyRelative
+     * @param sourceVersionId        sourceVersionId
      * @param destinationS3Type      destinationS3Type
      * @param destinationKeyRelative destinationKeyRelative
      * @return PutObjectResponse
      */
     protected Single<PutObjectResponse> copyObjectInternal(
-            S3TypeEnum sourceS3Type, String sourceKeyRelative,
+            S3TypeEnum sourceS3Type, String sourceKeyRelative, String sourceVersionId,
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
 
         // copy the source object to destination
         // 1. get the source object's content length
         // 2. get the source object as input stream
         // 3. "put" to the destination
-        return headObjectInternal(sourceS3Type, sourceKeyRelative)
+        return headObjectInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                 .flatMap(headObjectResponse -> {
-                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
+                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                             .map(objectResponseResponseInputStream -> {
                                 return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    Map<String, String> metadata = pair.getRight().metadata();
                     long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength,
-                            convertMetadataKeysToSnakeCase(metadata))
+                            sourceObjectInputStream, sourceObjectContentLength, metadata)
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }
@@ -698,7 +741,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -741,88 +784,239 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey) {
-        if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .range("bytes=-1")
-                    .build();
+    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
 
-            return ScheduledRxUtils
-                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
-                    .flatMap(response -> Single.just(true))
-                    .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                            return Single.just(false);
-                        } else {
-                            return Single.error(ex);
-                        }
-                    });
-        } else {
-            return Single.error(emptyKeyRelativeException());
+        if (isEmpty(keyRelative)) {
+            return Single.just(false);
         }
+
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .range("bytes=-1")
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        return ScheduledRxUtils
+                .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
+                .flatMap(response -> Single.just(true))
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NoSuchKeyException
+                            || ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")
+                    ) {
+                        return Single.just(false);
+                    } else {
+                        return Single.error(ex);
+                    }
+                });
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null);
     }
 
-    protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(bucket, fullKey))
+    protected Boolean doesObjectExistBlocking(S3TypeEnum s3TypeEnum, String fullKey) {
+        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(s3TypeEnum, fullKey, null))
                 .orElseThrow(RuntimeException::new);
     }
 
-    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
+    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
+            GetObjectRequest.Builder builder = GetObjectRequest.builder()
                     .range("bytes=-1")
-                    .build();
+                    .bucket(bucket)
+                    .key(fullKey);
+
+            if (StringUtils.isNotEmpty(versionId)) {
+                builder.versionId(versionId);
+            }
 
             return ScheduledRxUtils
-                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .doOnSuccess(metadata -> contextLogger.debug("S3AccessControl: Original metadata: "
-                            + JsonObject.mapFrom(metadata).toString()))
                     .map(this::convertMetadataKeysToCamelCase)
-                    .map(this::removeSchemaPrefixFromMetadata)
-                    .onErrorResumeNext(e -> {
-                        contextLogger.debug("Failed to get metadata", e);
-                        return Single.error(e);
-                    });
+                    .map(this::removeSchemaPrefixFromMetadata);
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
     }
 
-    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
+        return getObjectMetadata(bucket, fullKey, null);
+    }
+
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative, String versionId) {
+        return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), versionId);
+    }
+
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), null);
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
-        return ScheduledRxUtils.tryFromSingle(getObjectMetadata(bucket, fullKey))
+        return ScheduledRxUtils.tryFromSingle(getObjectMetadata(bucket, fullKey, null))
                 .orElseThrow(RuntimeException::new);
     }
 
-    protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
+    /**
+     * Internal method to get the metadata of list of objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @return list of S3ObjectMetadataInternal objects containing metadata information
+     */
+    protected Single<List<S3ObjectMetadataInternal>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives) {
-        return Observable.fromIterable(keyRelatives)
-                .filter(keyRelative -> {
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+        String bucket = getBucketByType(s3TypeEnum);
+        return Observable.fromIterable(keyRelatives).flatMap(keyRelative -> {
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
+            return getObjectMetadata(bucket, fullKey)
+                    .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, null, metadataMap, null))
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Error in getting metadata for s3Type: {} ,keyRelative: {}, error: {}",
+                                s3TypeEnum, keyRelative, e.getMessage(), e);
+                        DnpException dnpEx;
+                        if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                            dnpEx = keyRelativeNotFoundException(keyRelative);
+                        } else {
+                            dnpEx = new BadRequestException(e.getMessage(), e);
+                        }
+                        return Single.just(new S3ObjectMetadataInternal(keyRelative, null, null, dnpEx));
+                    })
+                    .toObservable();
+        }).toList();
+    }
+
+    /**
+     * Internal method to get the metadata of list of versioned objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @param versionIds   versionIds
+     * @return list of S3ObjectMetadataInternal objects containing metadata information
+     */
+    protected Single<List<S3ObjectMetadataInternal>> getVersionedObjectsMetadata(
+            S3TypeEnum s3TypeEnum,
+            List<String> keyRelatives,
+            List<String> versionIds) {
+
+        if (keyRelatives.size() != versionIds.size()) {
+            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passed to getObjectsMetadata"
+                    + ", no of versionIds: {}, no of keyRelatives: {}", versionIds.size(), keyRelatives.size());
+        }
+
+        String bucket = getBucketByType(s3TypeEnum);
+
+        List<Pair<String, String>> keyAndVersionPair = new ArrayList<>();
+        IntStream.range(0, keyRelatives.size())
+                .forEach(idx -> keyAndVersionPair.add(
+                        Pair.of(keyRelatives.get(idx), versionIds.size() > idx ? versionIds.get(idx) : null)
+                ));
+
+        return Observable.fromIterable(keyAndVersionPair).flatMap(pair -> {
+            String keyRelative = pair.getLeft();
+            String versionId = pair.getRight();
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
+            return getObjectMetadata(bucket, fullKey, versionId)
+                    .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, versionId, metadataMap, null))
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Error in getting metadata for s3Type: {} ,"
+                                        + "keyRelative: {}, versionId: {}, error: {}", s3TypeEnum, keyRelative,
+                                versionId, e.getMessage(), e);
+                        DnpException dnpEx;
+                        if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                            dnpEx = keyRelativeNotFoundException(keyRelative);
+                        } else if (e.getMessage().contains("The specified version does not exist")) {
+                            dnpEx = versionIdNotFoundException(keyRelative, versionId);
+                        } else if (e.getMessage()
+                                .contains("The specified method is not allowed against this resource")) {
+                            dnpEx = new BadRequestException("The specified method is not allowed against this resource."
+                                    + " If you are trying to delete a deleteMarker, please use deleteObject API");
+                        } else {
+                            dnpEx = new BadRequestException(e.getMessage(), e);
+                        }
+                        return Single.just(new S3ObjectMetadataInternal(keyRelative, versionId, null, dnpEx));
+                    })
+                    .toObservable();
+        }).toList();
+    }
+
+    /**
+     * get the latest versionId of an object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return latest versionId of the object
+     */
+    protected Single<String> getLatestVersion(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getLatestVersion(s3TypeEnum, keyRelative, null, null);
+    }
+
+    protected Single<String> getLatestVersion(S3TypeEnum s3TypeEnum, String keyRelative,
+                                              String keyMarker, String versionIdMarker) {
+        return listObjectVersionsInternal(s3TypeEnum, keyRelative, keyMarker, versionIdMarker, 1000)
+                .flatMapSingle(response -> {
+                    if (response.versions().size() > 0) {
+                        return Single.just(response.versions().get(0).versionId());
+                    } else {
+                        if (response.isTruncated()) {
+                            contextLogger.debug("getLatestVersion: listObjectVersionsResponse is truncated. "
+                                    + "Looping back with keyMarker: " + response.nextKeyMarker()
+                                    + ", versionIdMarker: " + response.nextVersionIdMarker());
+                            return getLatestVersion(s3TypeEnum, keyRelative,
+                                    response.nextKeyMarker(), response.nextVersionIdMarker());
+                        } else {
+                            return Single.error(keyRelativeNotFoundException(keyRelative));
+                        }
                     }
-                    return true;
-                })
-                .flatMap(keyRelative -> {
-                    String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    return getObjectMetadata(bucket, fullKey)
-                            .map(metadata -> Pair.of(keyRelative, metadata))
-                            .toObservable();
-                }).toList();
+                });
+    }
+
+    /**
+     * Check if a versionId is a deleteMarker
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @return Boolean indicating if the versionId is a deleteMarker
+     */
+    protected Single<Boolean> isADeleteMarker(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        if (StringUtils.isNotEmpty(versionId)) {
+            return isADeleteMarker(s3TypeEnum, keyRelative, versionId, null, null);
+        } else {
+            return Single.just(false);
+        }
+    }
+
+    protected Single<Boolean> isADeleteMarker(S3TypeEnum s3TypeEnum, String keyRelative, String versionId,
+                                              String keyMarker, String versionIdMarker) {
+        return listObjectVersionsInternal(s3TypeEnum, keyRelative, keyMarker, versionIdMarker, 1000)
+                .flatMapSingle(response -> {
+                    if (response.deleteMarkers().size() > 0) {
+                        Optional<DeleteMarkerEntry> deleteMarker = response
+                                .deleteMarkers()
+                                .stream()
+                                .filter(deleteMarkerEntry -> deleteMarkerEntry.versionId()
+                                        .contains(versionId)).findFirst();
+                        return Single.just(deleteMarker.isPresent());
+                    } else {
+                        if (response.isTruncated()) {
+                            contextLogger.debug("isADeleteMarker: listObjectVersionsResponse is truncated. "
+                                    + "Looping back with keyMarker: " + response.nextKeyMarker()
+                                    + ", versionIdMarker: " + response.nextVersionIdMarker());
+                            return isADeleteMarker(s3TypeEnum, keyRelative, versionId,
+                                    response.nextKeyMarker(), response.nextVersionIdMarker());
+                        } else {
+                            return Single.just(false);
+                        }
+                    }
+                });
     }
 
     /**
@@ -830,10 +1024,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return GetObjectTaggingResponse Maybe representing object's tags
      */
-    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String versionId) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                 .toMaybe()
                 .flatMap(metadataFromS3 -> {
                     // access control
@@ -845,14 +1043,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Maybe.empty();
                     }
 
-                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                    GetObjectTaggingRequest.Builder builder = GetObjectTaggingRequest.builder()
                             .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .build();
+                            .key(generateKey(s3TypeEnum, keyRelative));
 
-                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(request))
+                    if (StringUtils.isNotEmpty(versionId)) {
+                        builder.versionId(versionId);
+                    }
+
+                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(builder.build()))
                             .toMaybe();
                 });
+    }
+
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getTagsInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**
@@ -860,20 +1065,29 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return GetObjectResponse
      */
-    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                         String versionId) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
-        GetObjectRequest request = GetObjectRequest.builder()
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(bucket)
-                .key(fullKey)
-                .build();
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return Single.fromFuture(completableFuture);
+    }
+
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**
@@ -932,6 +1146,62 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .build();
                 }));
 
+    }
+
+    /**
+     * Internal method to list object versions
+     *
+     * @param s3TypeEnum      s3TypeEnum
+     * @param keyRelative     keyRelative
+     * @param keyMarker       keyMarker
+     * @param versionIdMarker versionIdMarker
+     * @param maxKeys         maxKeys
+     * @return {@code Maybe<ListObjectVersionsResponse>}
+     */
+    protected Maybe<ListObjectVersionsResponse> listObjectVersionsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String keyMarker,
+            String versionIdMarker,
+            int maxKeys) {
+
+        ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .prefix(generateKey(s3TypeEnum, keyRelative))
+                .maxKeys(maxKeys);
+
+        if (Objects.nonNull(keyMarker)) {
+            builder.keyMarker(keyMarker);
+        }
+
+        if (Objects.nonNull(versionIdMarker)) {
+            builder.versionIdMarker(versionIdMarker);
+        }
+
+        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()))
+                .map(response -> {
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    ListObjectVersionsResponse.Builder responseBuilder = response.toBuilder();
+                    // filter out rows only for the provided key relative
+                    List<ObjectVersion> versions = response.versions().stream()
+                            .filter(objectVersion -> {
+                                contextLogger.info("objectVersion: {}, equals: {}",
+                                        objectVersion.key(), objectVersion.key().equals(fullKey));
+                                return objectVersion.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
+                            .filter(deleteMarker -> {
+                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                        deleteMarker.key(), deleteMarker.key().equals(fullKey));
+                                return deleteMarker.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    if (versions.size() < maxKeys) {
+                        responseBuilder.isTruncated(false);
+                    }
+                    return responseBuilder.versions(versions).deleteMarkers(deleteMarkers).build();
+                });
     }
 
     /**
@@ -994,16 +1264,26 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param isUpdate    isUpdate
      * @return true if has access, else false
      */
-    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, String versionId, boolean isUpdate) {
         // get the metadata
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
                             isUpdate, schemaValidator);
                 });
+    }
+
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return hasAccess(s3TypeEnum, keyRelative, versionId, false);
+    }
+
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+        return hasAccess(s3TypeEnum, keyRelative, null, isUpdate);
     }
 
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
@@ -1318,8 +1598,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Customization
      * @throws WvClientException in case of event or solution client is null
      */
-    protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromCache(
+            String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1345,8 +1625,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Customization
      * @throws WvClientException in case of redis client is null
      */
-    protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
+            String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");
@@ -1376,6 +1656,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected NotFoundException keyRelativeNotFoundException(String keyRelative) {
         return new NotFoundException(String.format("keyRelative %s not found", keyRelative));
+    }
+
+    protected NotFoundException versionIdNotFoundException(String keyRelative, String versionId) {
+        return new NotFoundException(String.format("versionId: %s not found for keyRelative: %s",
+                versionId, keyRelative));
     }
 
     protected BadRequestException keyAlreadyExistsException(String keyRelative) {
@@ -1440,5 +1725,51 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .doOnError(e -> {
                     contextLogger.error("Failed to publish fact message", e);
                 });
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Maybe
+     */
+    protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
+        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Maybe.empty();
+        }
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Maybe.empty();
+        }
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Maybe.error(ex);
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Single
+     */
+    protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
+        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(keyRelativeNotFoundException(keyRelative));
+        }
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(versionIdNotFoundException(keyRelative, versionId));
+        }
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(ex);
     }
 }

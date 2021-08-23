@@ -875,6 +875,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(bucket)
                 .key(fullKey)
                 .contentLength((long) bytes.length)

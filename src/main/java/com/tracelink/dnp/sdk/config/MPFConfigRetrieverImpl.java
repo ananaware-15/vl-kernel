@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.config;
 
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -22,7 +23,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
-import com.tracelink.redisclient.exception.KeyNotFoundException;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;

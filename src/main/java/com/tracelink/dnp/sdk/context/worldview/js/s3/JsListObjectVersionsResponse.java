@@ -11,8 +11,7 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
-@JsClass(displayName = "JsListObjectVersionsResponse",
-        description = "The JS equivalent of S3 ListObjectVersionsResponse")
+@JsClass(displayName = "S3ListObjectVersionsResponse", description = "")
 public class JsListObjectVersionsResponse {
 
     private Boolean isTruncated;

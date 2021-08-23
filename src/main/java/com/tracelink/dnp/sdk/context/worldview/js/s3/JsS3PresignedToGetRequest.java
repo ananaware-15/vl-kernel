@@ -8,8 +8,7 @@ import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
 
-@JsClass(displayName = "JsS3PresignedToGetRequest",
-        description = " TThe JS equivalent of S3PresignedToGetRequest")
+@JsClass(displayName = "S3PresignedToGetRequest", description = "")
 public class JsS3PresignedToGetRequest extends JsS3PresignedRequest {
 
     /**

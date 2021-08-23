@@ -9,8 +9,7 @@ import software.amazon.awssdk.services.s3.model.Owner;
 import java.time.Instant;
 import java.util.Optional;
 
-@JsClass(displayName = "JsObjectVersion",
-        description = "The JS equivalent of S3 ObjectVersion")
+@JsClass(displayName = "S3ObjectVersion", description = "")
 public class JsObjectVersion {
 
     private String key;

@@ -2,19 +2,20 @@ package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.redisclient.api.TLRedisClient;
-import com.tracelink.redisclient.exception.KeyNotFoundException;
-import com.tracelink.redisclient.exception.TLRedisClientException;
-import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -35,37 +37,73 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
 
+    private final String host;
+    private final int port;
+    private final Vertx vertx;
+    private final ContextLogger logger;
     private TLRedisClient redisClient;
-    private String redisServerAddr;
-    private int redisServerPort;
-    private Vertx vertx;
-    private volatile boolean initialized = false;
+    private volatile boolean initialized;
+
+    public static PrefixLookupManagerVertex build(Vertx vertx, ContextLogger logger) {
+        return build(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, logger);
+    }
+
+    public static PrefixLookupManagerVertex build(String host, int port, Vertx vertx, ContextLogger logger) {
+        return new PrefixLookupManagerVertex(host, port, vertx, logger);
+    }
 
     /**
-     * Contructor for PrefixLookupManagerVertex
-     *
-     * @param builder - PrefixLookupManagerVertexBuilder
+     * Only used by unit test.
      */
-    private PrefixLookupManagerVertex(PrefixLookupManagerVertexBuilder builder) {
-        this.redisServerAddr = builder.redisServerAddr;
-        this.redisServerPort = builder.redisServerPort;
-        this.vertx = builder.vertx;
+    static PrefixLookupManagerVertex blockingBuild(String host, int port, Vertx vertx, ContextLogger logger) {
+        TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()
+                .withHost(host)
+                .withPort(port)
+                .withVertx(vertx)
+                .withLogger(logger);
+
+        TLRedisClient redisClient = TLRedisClientRegistry.getProvider().getClient(redisClientConfig).blockingGet();
+        return new PrefixLookupManagerVertex(host, port, vertx, logger, redisClient);
+    }
+
+    private PrefixLookupManagerVertex(String host, int port, Vertx vertx, ContextLogger logger) {
+        this(host, port, vertx, logger, null);
+    }
+
+    /**
+     * Only used by unit test.
+     */
+    private PrefixLookupManagerVertex(String host,
+                                      int port,
+                                      Vertx vertx,
+                                      ContextLogger logger,
+                                      TLRedisClient redisClient) {
+        this.host = host;
+        this.port = port;
+        this.vertx = vertx;
+        this.logger = logger;
+        this.redisClient = redisClient;
+        this.initialized = Objects.nonNull(redisClient);
+    }
+
+    public String getRedisServerAddr() {
+        return host;
+    }
+
+    public int getRedisServerPort() {
+        return port;
     }
 
     /**
      * asynchronously create redis client to initialize
-     * @param contextLogger - the logger
+     *
      * @return - PrefixLookupManager
      */
-    public Single<PrefixLookupManagerVertex> initializeRedisClient(ContextLogger contextLogger) {
-        contextLogger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
-        return TLRedisClientVertxImpl
-                .builder(vertx)
-                .withHost(redisServerAddr)
-                .withPort(redisServerPort)
-                .build()
-                .rxInit(contextLogger)
+    public Single<PrefixLookupManagerVertex> initializeRedisClient() {
+        return RedisClientHolder.getInstance(host, port, vertx)
+                .init()
                 .doOnSuccess(client -> {
                     initialized = true;
                     redisClient = client;
@@ -73,18 +111,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 .map(x -> this);
     }
 
-
-    public String getRedisServerAddr() {
-        return redisServerAddr;
-    }
-
-    public int getRedisServerPort() {
-        return redisServerPort;
-    }
-
     @Override
     public Single<List<String>> searchKeyByString(String match) {
-        return redisClient.rxScan(REDIS_ROUTERING_HASH, match)
+        return redisClient.rxScan(REDIS_ROUTERING_HASH, match, logger)
                 .map(stringStringMap -> new ArrayList<>(stringStringMap.keySet()));
     }
 
@@ -131,9 +160,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param logger   - the logger
      * @return - Header
      */
-    public Single<Pair<HeadersInternalRequestHeaderV2, String>>
-            resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
-
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolvePrefix(
+            final HeadersInternalRequestHeaderV2 headerV2,
+            ContextLogger logger) {
 
         var key = getKey(headerV2);
         var prometheusKey = getPrometheusKey(headerV2);
@@ -152,7 +181,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
-        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger), Pair::of)
+        return Single.zip(oldHeader, getEventRoutes(keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
@@ -222,7 +251,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
                 isOwnerPrometheus);
 
-        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, new ArrayList<>(prefixKeys.values()))
+        List<String> values = new ArrayList<>(prefixKeys.values());
+        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
                     if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get("ownerKey")))) {
@@ -274,30 +304,23 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return keyMap;
     }
 
-    public static class PrefixLookupManagerVertexBuilder {
-        private String redisServerAddr;
-        private int redisServerPort;
-        private Vertx vertx;
-        private ContextLogger contextLogger;
-
-        /**
-         * Builder for PrefixLookupManagerVertex
-         *
-         * @param redisServerAddr - redis server address
-         * @param redisServerPort - redis server port
-         * @param vertx           - vertx
-         * @param contextLogger   - the logger
-         */
-        public PrefixLookupManagerVertexBuilder(String redisServerAddr, int redisServerPort, Vertx vertx,
-                                                ContextLogger contextLogger) {
-            this.redisServerAddr = redisServerAddr;
-            this.redisServerPort = redisServerPort;
-            this.vertx = vertx;
-            this.contextLogger = contextLogger;
-        }
-
-        public PrefixLookupManagerVertex build() {
-            return new PrefixLookupManagerVertex(this);
-        }
+    /**
+     * Gets all event routes from the tables.
+     *
+     * @param keys - keys
+     * @param logger - context logger
+     * @return Full list of event routes
+     */
+    private Single<Map<String, String>> getEventRoutes(List<String> keys, ContextLogger logger) {
+        return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
+            redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+            (events, workflowEvents) -> {
+                workflowEvents.forEach((key, value) -> {
+                    if (StringUtils.isNotEmpty(value)) {
+                        events.put(key, value);
+                    }
+                });
+                return events;
+            });
     }
 }

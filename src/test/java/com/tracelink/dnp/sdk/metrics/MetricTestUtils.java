@@ -4,21 +4,29 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+
+import org.apache.commons.lang3.tuple.Pair;
+import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 
 public class MetricTestUtils {
 
     private static final Map<Integer, DefaultMetricRegistry> registries = Maps.newHashMap();
     private static final Map<String, Counter> counters = Maps.newHashMap();
     private static final Map<String, Timer> timers = Maps.newHashMap();
+    private static final Map<String, DistributionSummary> summaries = Maps.newHashMap();
 
     /**
      * Setup registry mocking.  Be sure that DefaultMetricRegistry.class is prepared for test.
@@ -73,4 +81,16 @@ public class MetricTestUtils {
 
         return registry.timer(owningClass, metricName);
     }
+
+    public static DistributionSummary setupDistributionSummary(DefaultMetricRegistry registry, Class owningClass, String metricName) {
+        PowerMockito.when(registry.summary(owningClass, metricName))
+                .thenAnswer(inv -> summaries.computeIfAbsent(owningClass + metricName,
+                        name -> Try.of(inv::callRealMethod)
+                                .map(DistributionSummary.class::cast)
+                                .map(PowerMockito::spy)
+                                .getOrElseGet(ex -> null)));
+
+        return registry.summary(owningClass, metricName);
+    }
+    
 }

@@ -65,8 +65,11 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> deciderMessageHandler
-                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
+                                MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
+                                .record(() -> deciderMessageHandler
+                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(deciderMessageReturn -> {
                             if (!deciderMessageReturn.isError()) {

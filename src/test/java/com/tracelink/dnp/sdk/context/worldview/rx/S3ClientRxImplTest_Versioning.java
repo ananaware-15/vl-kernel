@@ -1292,6 +1292,58 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
 
     @Test
+    public void testPutAndUpdateAndDeleteUnmodeledObject_2() throws Exception {
+
+        // mock metadata for ummodeled object
+        mockMetadataForAnUnmodeledObject();
+
+        String testKey = "testPutAndUpdateAndDeleteUnmodeledObject_2";
+        byte[] object1 = getTestUnmodeledObject();
+        byte[] object2 = getTestUnmodeledObject2();
+
+        addRandomTestObjects(S3TypeEnum.VERSIONED, testKey, 1000);
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    updateTestObject(S3TypeEnum.VERSIONED, testKey, 20);
+                    // delete
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                })
+                .map(deleteObjectResponse -> {
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                })
+                .map(listObjectVersionsResponse -> {
+                    var deleteMarkers = listObjectVersionsResponse.deleteMarkers();
+                    Assert.assertNotNull(deleteMarkers);
+                    Assert.assertTrue(deleteMarkers.size() > 0);
+                    // delete the delete marker
+                    S3Options s3Options = S3Options.builder().withVersionId(deleteMarkers.get(0).versionId()).build();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                })
+                .map(deleteObjectRespone -> {
+                    Assert.assertNotNull(deleteObjectRespone);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+
+    @Test
     public void testPutAndUpdateAndDeleteUnmodeledObjects() throws Exception {
 
         // mock metadata for ummodeled object
@@ -1608,6 +1660,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         metadata.put("ownerId", ownerId);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+    }
+
+    public static void addRandomTestObjects(S3TypeEnum s3TypeEnum, String prefix, int count) {
+        for (int i = 0; i < count; i++) {
+            String key = prefix + i;
+            s3ClientRxUnderTest.putUnmodeledObjectAsBytes(s3TypeEnum, key, key.getBytes()).blockingGet();
+        }
+    }
+
+    public static void updateTestObject(S3TypeEnum s3TypeEnum, String key, int count) {
+        for (int i = 0; i < count; i++) {
+            s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(s3TypeEnum, key, key.getBytes()).blockingGet();
+        }
     }
 
     private static void injectEnvironmentVariable(String key, String value)

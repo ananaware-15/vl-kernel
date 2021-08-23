@@ -9,8 +9,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
-@JsClass(displayName = "JsHeadObjectResponse",
-        description = "The response of performing a HEAD operation on an object")
+@JsClass(displayName = "S3HeadObjectResponse", description = "")
 public class JsHeadObjectResponse {
 
     private Boolean deleteMarker;

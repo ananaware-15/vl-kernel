@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
@@ -17,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -30,14 +33,16 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.util.Optional;
+import java.util.Arrays;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
@@ -62,6 +67,17 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
 
+    protected final MetricClient metricsRegistry;
+    private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
+    private static final String MESSAGE_CLASS_TIMER_TAG_KEY = "message.class";
+    private static final String MESSAGE_CLASS_TIMER_MISSING_TAG_VALUE = "-";
+    private static final String MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY = "message.handler.type";
+    private static final String MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY = "message.handler.code.type";
+    protected static final String MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE = "js";
+    protected static final String MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE = "rx";
+    protected static final String MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE = "non.rx";
+    protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
+
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
         this.vertx = builder.getVertx();
         this.moduleConfig = builder.getConfig();
@@ -76,6 +92,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
+        this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     protected final void initMessageServiceAndType() {
@@ -154,6 +171,18 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         });
     }
 
+    protected Timer createMessageHandlerTimer(MPFIntermidateMessage mpfIntermidateMessage,
+                                              String messageHandlerType,
+                                              String messageHandlerCodeType) {
+        MPFMessageClass messageClass =
+                mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getMessageClass();
+        return metricsRegistry.timer(MESSAGE_HANDLER_TIMER_METRIC_CLASS, MESSAGE_HANDLER_TIMER_METRIC_NAME,
+                Arrays.asList(Pair.of(MESSAGE_CLASS_TIMER_TAG_KEY,
+                                messageClass != null ? messageClass.name() : MESSAGE_CLASS_TIMER_MISSING_TAG_VALUE),
+                        Pair.of(MESSAGE_HANDLER_TYPE_TIMER_TAG_KEY, messageHandlerType),
+                        Pair.of(MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY, messageHandlerCodeType)));
+    }
+
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
@@ -173,5 +202,14 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
+    }
+
+    /**
+     * Getter for moduleContext.
+     *
+     * @return Value of moduleContext
+     */
+    public ModuleContext getModuleContext() {
+        return moduleContext;
     }
 }

@@ -1,0 +1,108 @@
+{
+  "User": {
+    "id": "$USER_ID$",
+    "email": "$USER_EMAIL$",
+    "givenName": "local",
+    "surname": "test",
+    "active": true
+  },
+  "CompanyMemberships": [
+    {
+      "id": "$COMPANY_ID$",
+      "name": "TestCompany",
+      "networkNodeId": "$UUID$"
+    }
+  ],
+  "ApplicationMemberships": [
+    {
+      "id": "$UUID$",
+      "serviceId": "$UUID$",
+      "networkNodeId": "$UUID$",
+      "applicationName": "TestApplication",
+      "applicationOwnerNetworkNodeId": "$UUID$",
+      "roles": [
+        {
+          "id": "$UUID$",
+          "name": "AppRole0",
+          "networkNodeId": "$UUID$",
+          "permissions": [
+            {
+              "displayName": "AppRole0-P0",
+              "permissionName": "AppRole0-P0",
+              "isAdministrationOnly": true,
+              "permissionType": "A1"
+            },
+            {
+              "displayName": "AppRole0-P1",
+              "permissionName": "AppRole0-P1",
+              "isAdministrationOnly": false,
+              "permissionType": "A2"
+            },
+            {
+              "displayName": "AppRole0-P2",
+              "permissionName": "AppRole0-P2",
+              "isAdministrationOnly": true,
+              "permissionType": "A1"
+            }
+          ]
+        },
+        {
+          "id": "$UUID$",
+          "name": "AppRole1",
+          "networkNodeId": "$UUID$",
+          "permissions": [
+            {
+              "displayName": "AppRole1-P0",
+              "permissionName": "AppRole1-P0",
+              "isAdministrationOnly": false,
+              "permissionType": "A2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "ProcessNetworkMemberships": [
+    {
+      "id": "$UUID$",
+      "processNetworkId": "$UUID$",
+      "processNetworkName": "ProcessNetwork-0",
+      "networkNodeId": "$UUID$",
+      "processNetworkOwnerNetworkNodeId": "$UUID$",
+      "roles": [
+        {
+          "id": "$UUID$",
+          "name": "PNRole0",
+          "networkNodeId": "$UUID$",
+          "permissions": [
+            {
+              "displayName": "PNRole0-P0",
+              "permissionName": "PNRole0-P0",
+              "isAdministrationOnly": true,
+              "permissionType": "PN1"
+            },
+            {
+              "displayName": "PNRole0-P1",
+              "permissionName": "PNRole0-P1",
+              "isAdministrationOnly": false,
+              "permissionType": "PN2"
+            }
+          ]
+        },
+        {
+          "id": "$UUID$",
+          "name": "PNRole1",
+          "networkNodeId": "$UUID$",
+          "permissions": [
+            {
+              "displayName": "PNRole1-P0",
+              "permissionName": "PNRole1-P0",
+              "isAdministrationOnly": false,
+              "permissionType": "PN2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

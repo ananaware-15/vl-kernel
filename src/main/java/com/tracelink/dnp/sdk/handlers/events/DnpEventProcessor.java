@@ -113,7 +113,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .flatMap(x -> getContext(input.context()).toSingle())
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request).toSingle())
-                        .doFinally(() -> input.recordTimer(handleEventTimer)))
+                        .doOnEvent((ign, ex) -> input.recordTimer(handleEventTimer)))
                 .flatMap(resp -> buildResponse(input, resp));
     }
 

@@ -43,6 +43,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
 import java.util.ArrayList;
@@ -53,6 +54,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
@@ -115,7 +117,6 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
-
 
 
         boolean isLinkingOn = true;
@@ -199,6 +200,19 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext);
         clientUnderTest2 = PowerMockito.spy(client2);
+
+        PowerMockito.doAnswer(invocation -> false)
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        anyString(), any(Map.class), anyBoolean());
+        PowerMockito.doAnswer(invocation -> false)
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", anyString(), any());
+
+        PowerMockito.doAnswer(invocation -> Single.just(false))
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        any(S3TypeEnum.class), anyString(), anyBoolean());
+        PowerMockito.doAnswer(invocation -> Single.just(false))
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();

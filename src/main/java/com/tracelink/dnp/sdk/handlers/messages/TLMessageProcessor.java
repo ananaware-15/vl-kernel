@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -71,6 +72,13 @@ public interface TLMessageProcessor {
     default String getFQN() {
         return disableRouting() ? getName() : getPrefix() + getName();
     }
+
+    /**
+     * Getter for moduleContext.
+     *
+     * @return Value of moduleContext
+     */
+    ModuleContext getModuleContext();
 
     /**
      * Return if disable routing

@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.mpf.message;
 /**
  * Class for MPFKafkaMessage.
  * Contains reference to s3 object and version that holds the internal message.
+ * If the payload is small (< 1MB) we can store it in the kafka message itself
+ * this boosts consumer performance by avoiding reading S3 object for small messages
  * Used as a light weight vehicle for transporting messages through kafka.
  *
  * Created 05JUN2020
@@ -20,6 +22,11 @@ public class MPFKafkaMessageInternal {
     private String s3ObjectVersion;
     private MPFHeaderInternal mpfHeaderInternal;
     private DNPMessageHeaderInternal dnpMessageHeaderInternal;
+    // These are optional fields that are needed in MPFKafkaMessageInternal so that we avoid reading S3 object
+    // - instead relying on kafka message ONLY for small payloads.
+    private MPFContextInternal mpfContextInternal;
+    private String payload; //Optional small payload < 1mb can be stored in
+
 
     /**
      * Get the s3ObjectId.
@@ -92,4 +99,43 @@ public class MPFKafkaMessageInternal {
     public void setDnpMessageHeaderInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         this.dnpMessageHeaderInternal = dnpMessageHeaderInternal;
     }
+
+    /**
+     * Get the mpfContextInternal.
+     *
+     * @return the mpfContextInternal.
+     */
+    public MPFContextInternal getMpfContextInternal() {
+        return mpfContextInternal;
+    }
+
+    /**
+     * Sets mpfContextInternal.
+     *
+     * @param mpfContextInternal the mpfContextInternal.
+     */
+    public void setMpfContextInternal(MPFContextInternal mpfContextInternal) {
+        this.mpfContextInternal = mpfContextInternal;
+    }
+
+    /**
+     * Get the payload.
+     *
+     * @return the payload.
+     */
+    public String getPayload() {
+        return payload;
+    }
+
+    /**
+     * Sets payload.
+     *
+     * @param payload the payload.
+     */
+    public void setPayload(String payload) {
+        this.payload = payload;
+    }
+
+
+
 }

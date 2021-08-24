@@ -65,8 +65,11 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> notificationMessageHandler
-                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
+                                MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
+                                MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
+                                .record(() -> notificationMessageHandler
+                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(notificationMessageReturn -> {
                             if (!notificationMessageReturn.isError()) {

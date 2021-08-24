@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -37,7 +39,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
  *
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({System.class, PropertiesUtils.class})
+@PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
 public class DnpBaseActivityProcessorTest {
 
     public TLMessageHandlerRegistry handlerRegistry;
@@ -67,6 +69,7 @@ public class DnpBaseActivityProcessorTest {
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
+        MetricTestUtils.setupRegistry();
     }
 
     @After

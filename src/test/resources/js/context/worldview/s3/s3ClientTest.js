@@ -11,8 +11,14 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
+        case 'headObject':
+            return await headObject(s3, event);
+
         case 'getTags':
             return await getTags(s3, event);
+
+        case 'getMetadata':
+            return await getMetadata(s3, event);
 
         case 'getModeledObject':
             return await getModeledObject(s3, event);
@@ -44,11 +50,20 @@ async function handleEvent(context, event) {
         case 'list':
             return await list(s3, event);
 
+        case 'listObjectVersions':
+            return await listObjectVersions(s3, event);
+
         case 'deleteObject':
             return await deleteObject(s3, event);
 
         case 'deleteObjects':
             return await deleteObjects(s3, event);
+
+        case 'deleteObjectV2':
+            return await deleteObjectV2(s3, event);
+
+        case 'deleteObjectsV2':
+            return await deleteObjectsV2(s3, event);
 
         case 'presigned':
             return await presigned(s3, event);
@@ -87,9 +102,25 @@ async function doesObjectExist(s3, event) {
     };
 }
 
+async function headObject(s3, event) {
+    let result = await s3.headObject(event.s3Type, event.key);
+    console.log('headObject: ' + result);
+    return {
+        'result': result
+    };
+}
+
 async function getTags(s3, event) {
     let result = await s3.getTags(event.s3Type, event.key);
     console.log('getTags: ' + result);
+    return {
+        'result': result
+    };
+}
+
+async function getMetadata(s3, event) {
+    let result = await s3.getMetadata(event.s3Type, event.key);
+    console.log('getMetadata: ' + result);
     return {
         'result': result
     };
@@ -237,6 +268,14 @@ async function list(s3, event) {
     };
 }
 
+async function listObjectVersions(s3, event) {
+    let initial = await s3.listObjectVersions(event.s3Type, event.key, event.s3Options);
+
+    return {
+        'good': JSON.stringify(initial)
+    };
+}
+
 async function deleteObject(s3, event) {
     let good = await s3.deleteObject(event.s3Type, event.key);
     var bad;
@@ -258,6 +297,37 @@ async function deleteObjects(s3, event) {
     try {
         let badKeys = [event.keys[0] + 'blah'];
         bad = await s3.deleteObjects(event.s3Type, badKeys);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
+    };
+}
+
+async function deleteObjectV2(s3, event) {
+    let good = await s3.deleteObjectV2(event.s3Type, event.key);
+    var bad;
+    try {
+        bad = await s3.deleteObjectV2(event.s3Type, event.key + 'blah');
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
+    };
+}
+
+async function deleteObjectsV2(s3, event) {
+    let good = await s3.deleteObjectsV2(event.s3Type, event.keys);
+    var bad;
+    try {
+        let badKeys = [event.keys[0] + 'blah'];
+        bad = await s3.deleteObjectsV2(event.s3Type, badKeys);
     } catch (error) {
         bad = 'Error: ' + error
     }
@@ -332,7 +402,16 @@ async function abortMultipartUpload(s3, event) {
 }
 
 async function generatePresignedUrl(s3, event) {
-    let presignedUrl = await s3.generatePresignedUrl(event.requestType, event.request);
+    let request = {
+        s3Type: 'DYNAMIC',
+        keyRelative: 'testObject',
+        signatureValidityInMins: 10,
+        urlParams: {
+            contentDisposition: 'contentDisposition',
+            contentType: 'contentType'
+        }
+    };
+    let presignedUrl = await s3.generatePresignedUrl(event.requestType, request);
     return presignedUrl;
 }
 

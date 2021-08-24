@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
@@ -44,8 +45,8 @@ public class MemcachedClientJs {
                             description = "The key."
                     )
             },
-            returnType = @JsReturnType(
-                    type = String.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
                     description = "The cached value."))
     @HostAccess.Export
     public Value get(String key) {
@@ -68,7 +69,8 @@ public class MemcachedClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = String.class,
+                    type = JsPromise.class,
+                    genericType = String.class,
                     description = "The cached value."))
     @HostAccess.Export
     public Value get(Set<String> keys) {
@@ -96,7 +98,8 @@ public class MemcachedClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = String.class,
+                    type = JsPromise.class,
+                    genericType = String.class,
                     description = "The cache operation result."))
     @HostAccess.Export
     public Value set(String key, String value) {

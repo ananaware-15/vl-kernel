@@ -19,6 +19,9 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer;
+import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -32,6 +35,9 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -40,6 +46,8 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -52,9 +60,14 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    private final Timer s3MetricTimer;
+    private final Timer kafkaMetricTimer;
+    private final DistributionSummary kafkaMetricRecordSize;
+    private final DistributionSummary kafkaMetricThrottle;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
      * The constructor for MessageClientBase
@@ -73,6 +86,13 @@ public class MessageClientBase {
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
+        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
+        kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
     }
 
     /**
@@ -146,6 +166,7 @@ public class MessageClientBase {
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                 .flatMapCompletable(this::sendKafkaMessage);
+
     }
 
     /**
@@ -248,14 +269,38 @@ public class MessageClientBase {
                                 topicName,
                                 logger)
                 : Completable.complete())
-                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                .andThen(saveMessageToS3(messageInternal)
+                        .map(mpfKafkaMessageInternal -> {
+                            kafkaMetricThrottle
+                                    .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
+                                            .getPublishTime());
+                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                                mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
+                                mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+                                logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            } else {
+                                logger.info("Message size > 1mb. Storing message payload only in S3. object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            }
+                            return mpfKafkaMessageInternal;
+                        })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
                         .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
                         .flatMap(producerRecordPair -> {
                             KafkaProducer producer = producerRecordPair.getLeft();
                             KafkaProducerRecord record = producerRecordPair.getRight();
-                            return producer.rxSend(record);
+                            kafkaMetricRecordSize
+                                    .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
+                            Timer.Sample sample = Timer.start();
+                            return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
                         }))
                 .ignoreElement();
+    }
+
+    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
+        Timer.Sample sample = Timer.start();
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
     }
 }

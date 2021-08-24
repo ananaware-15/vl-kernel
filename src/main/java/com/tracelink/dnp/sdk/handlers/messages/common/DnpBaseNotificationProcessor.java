@@ -36,6 +36,8 @@ import java.util.List;
  */
 public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
 
+    protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
+
     protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
     }

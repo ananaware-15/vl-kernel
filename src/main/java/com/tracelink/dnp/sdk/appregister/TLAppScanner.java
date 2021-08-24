@@ -15,7 +15,6 @@ public class TLAppScanner {
     private final DnpScanner javaScanner;
     private final DnpScanner jsScanner;
     private final ProxyEventsReader proxyEventsReader;
-    private final ModuleContext moduleContext;
 
     /**
      * Construct a new TLAppScanner.
@@ -34,8 +33,7 @@ public class TLAppScanner {
 
         javaScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
         jsScanner = new JsDefinitionReader(moduleContext, logger);
-        proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor);
-        this.moduleContext = moduleContext;
+        proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor, logger);
     }
 
     /**

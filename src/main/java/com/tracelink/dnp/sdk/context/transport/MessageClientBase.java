@@ -277,10 +277,10 @@ public class MessageClientBase {
                             if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
                                 mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
                                 mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                                logger.info("Storing message payload in kafka object Id:"
+                                logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
                                         + mpfKafkaMessageInternal.getS3ObjectId());
                             } else {
-                                logger.info("Not Storing message payload in kafka object Id:"
+                                logger.info("Message size > 1mb. Storing message payload only in S3. object Id:"
                                         + mpfKafkaMessageInternal.getS3ObjectId());
                             }
                             return mpfKafkaMessageInternal;

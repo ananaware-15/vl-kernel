@@ -65,7 +65,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -327,7 +326,7 @@ public class MPFConsumer {
                         .createMPFInternalServerError("Fail to decode MPFKafkaMessageInternal", err)));
     }
 
-    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageWrapper) {
+    private Single<MessageWrapper> retrievePayloadS3(MessageWrapper messageWrapper) {
         messageLogger.info("retrieving message from s3 with object id: "
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
@@ -359,7 +358,7 @@ public class MPFConsumer {
                 && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {
             return retrievePayloadFromKafka(messageWrapper);
         } else {
-            return retrieveS3Object(messageWrapper);
+            return retrievePayloadS3(messageWrapper);
         }
     }
 

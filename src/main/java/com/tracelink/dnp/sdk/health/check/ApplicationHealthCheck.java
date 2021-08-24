@@ -25,8 +25,10 @@ public class ApplicationHealthCheck {
     private final Map<Integer, HealthCheck<?>> healthChecksMap = Maps.newHashMap();
     private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
     private final HealthCheck<Boolean> appHealthChecksManager;
-    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode(),
-            OpaHealthCheck.NAME.hashCode());
+    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
+            TldbHealthCheck.NAME.hashCode(),
+            OpaHealthCheck.NAME.hashCode(),
+            RedisHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,

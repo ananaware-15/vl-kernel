@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
+import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -331,6 +332,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
         }
+        ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         return Completable.complete();
     }
 

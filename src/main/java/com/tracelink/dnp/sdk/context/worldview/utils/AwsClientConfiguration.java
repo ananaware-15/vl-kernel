@@ -77,7 +77,7 @@ public class AwsClientConfiguration {
     public static class AwsClientConfigBuilder {
 
         private ContextLogger contextLogger;
-        private static final int DEFAULT_MAX_ERROR_RETRY = 10;
+        private static final int DEFAULT_MAX_ERROR_RETRY = 3;
         private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
         private static final DefaultCredentialsProvider DEFAULT_CREDENTIALS_PROVIDER = AwsUtils.getDefaultCredentials();
         private static final Region DEFAULT_REGION = Region.US_EAST_1;

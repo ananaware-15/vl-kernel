@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -71,7 +72,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -306,6 +310,33 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testHeadObject() throws Exception {
+        String testKey = "testHeadObject";
+
+        // try calling HEAD on an object that does not exist yet
+        s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey)
+                .isEmpty()
+                .flatMap(isEmpty -> {
+                    Assert.assertTrue(isEmpty);
+                    // now call HEAD on an existing object
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, "test-json-object").toSingle();
+                })
+                .flatMap(headObjectResponse -> {
+                    // verify the response
+                    Assert.assertNotNull(headObjectResponse);
+                    Assert.assertNotNull(headObjectResponse.eTag());
+                    Assert.assertNotNull(headObjectResponse.lastModified());
+                    Assert.assertNotNull(headObjectResponse.contentLength());
+                    Assert.assertNotNull(headObjectResponse.metadata());
+                    for (String key : headObjectResponse.metadata().keySet()) {
+                        Assert.assertTrue(CaseUtils.isCamelCase(key));
+                    }
+                    return Single.just(headObjectResponse);
+                })
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -613,6 +644,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testGeneratePresignedUrlToGetObject_Unauthorized() throws Exception {
 
         String testKey = "testGeneratePresignedUrlToGetObject_Unauthorized";
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.TRANSFER, testKey, testKey.getBytes())
+                .test().awaitCount(1).assertNoErrors();
 
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)

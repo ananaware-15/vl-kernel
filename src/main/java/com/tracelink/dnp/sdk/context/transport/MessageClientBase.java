@@ -67,6 +67,7 @@ public class MessageClientBase {
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
      * The constructor for MessageClientBase
@@ -165,6 +166,7 @@ public class MessageClientBase {
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                 .flatMapCompletable(this::sendKafkaMessage);
+
     }
 
     /**
@@ -272,6 +274,15 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
+                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                                mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
+                                mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+                                logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            } else {
+                                logger.info("Message size > 1mb. Storing message payload only in S3. object Id:"
+                                        + mpfKafkaMessageInternal.getS3ObjectId());
+                            }
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)

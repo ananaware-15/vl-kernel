@@ -9,6 +9,17 @@ import java.util.Set;
 public class CaseUtils {
 
     /**
+     * Check if a string is a camelCase string
+     *
+     * @param input any input string
+     * @return true if it is a camelCase string else false
+     */
+    public static boolean isCamelCase(String input) {
+        String camelCasePattern = "([a-z]+[a-zA-Z0-9]+)+";
+        return StringUtils.isNotEmpty(input) && input.matches(camelCasePattern);
+    }
+
+    /**
      * Converts camelCase to snake_case
      *
      * @param input camelCase string

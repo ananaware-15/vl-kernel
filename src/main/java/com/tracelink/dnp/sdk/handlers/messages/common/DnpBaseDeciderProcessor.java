@@ -37,6 +37,8 @@ import java.util.List;
  */
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
 
+    protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
+
     protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
     }

@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,6 +27,8 @@ public class JsQueryObject {
     private int resultFrom;
     private int resultSize;
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
+    private String[] includeFields;
+    private String[] excludeFields;
 
     /**
      * @param json the json  to be converted.
@@ -120,6 +123,17 @@ public class JsQueryObject {
         if (json.getJsonArray("searchAfter") != null) {
             builder.withSearchAfter(json.getJsonArray("searchAfter").getList().toArray());
         }
+        if (json.getJsonArray("includeFields") != null) {
+            var includeFields = Arrays.stream(json.getJsonArray("includeFields").getList().toArray())
+                    .toArray(String[]::new);
+            builder.withIncludeFields(includeFields);
+        }
+        if (json.getJsonArray("excludeFields") != null) {
+            var excludeFields = Arrays.stream(json.getJsonArray("excludeFields").getList().toArray())
+                    .toArray(String[]::new);
+            builder.withExcludeFields(excludeFields);
+        }
+
         return builder.build();
     }
 
@@ -235,6 +249,36 @@ public class JsQueryObject {
 
     public JsQueryObject withResultSize(int resultSize) {
         this.resultSize = resultSize;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            isArray = true,
+            name = "includeFields",
+            description = "Fields included in the source")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("includeFields")
+    public String[] getIncludeFields() {
+        return includeFields;
+    }
+
+    public JsQueryObject withIncludeFields(String[] includeFields) {
+        this.includeFields = includeFields;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            isArray = true,
+            name = "excludeFields",
+            description = "Fields excluded from the source")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("excludeFields")
+    public String[] getExcludeFields() {
+        return excludeFields;
+    }
+
+    public JsQueryObject withExcludeFields(String[] excludeFields) {
+        this.excludeFields = excludeFields;
         return this;
     }
 

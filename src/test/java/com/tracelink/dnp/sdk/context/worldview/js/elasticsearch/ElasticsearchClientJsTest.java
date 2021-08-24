@@ -77,9 +77,11 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertNull;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
+
 
 @Ignore
 @RunWith(PowerMockRunner.class)
@@ -442,6 +444,80 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void indexAndSearchWithIncludeFieldsTest() throws InterruptedException {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(dnpPlayerPayload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+
+                })
+                .test();
+        Thread.sleep(1000);
+
+        String event = createEvent(List.of(
+                Pair.of("type", "search"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("queryObject", createQueryObjectWithSourceFiltering("dnpPlayer",
+                        "Carlos",
+                        new String[]{"dnpPlayer.age", "dnpPlayer.firstName"},
+                        new String[]{}))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(1, result.get("totalHits"));
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+                    assertEquals("Carlos", result.get("firstDnpPlayerFirstName"));
+                    assertEquals(44, result.get("firstDnpPlayerAge"));
+                    assertNull(result.get("firstDnpPlayerLastName"));
+                })
+                .blockingGet();
+        deleteDoc(dnpPlayerPayloadKey);
+    }
+
+    @Test
+    public void indexAndSearchWithExcludeFieldsTest() throws InterruptedException {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(dnpPlayerPayload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+
+                })
+                .test();
+        Thread.sleep(1000);
+
+        String event = createEvent(List.of(
+                Pair.of("type", "search"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("queryObject", createQueryObjectWithSourceFiltering("dnpPlayer",
+                        "Carlos",
+                        new String[]{},
+                        new String[]{"dnpPlayer.age", "dnpPlayer.firstName"}))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(1, result.get("totalHits"));
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+                    assertEquals("Moya", result.get("firstDnpPlayerLastName"));
+                    assertNull(result.get("firstDnpPlayerAge"));
+                    assertNull(result.get("firstDnpPlayerFirstName"));
+                })
+                .blockingGet();
+        deleteDoc(dnpPlayerPayloadKey);
+    }
+
+    @Test
     public void indexAndSearchNestedQueryTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
@@ -668,8 +744,13 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 Pair.of("queryObject", new JsQueryObject()
                 .withSchemaId("dnpUser"))));
         jsEntity.asyncExecute(event)
-                .test()
-                .assertErrorMessage("Either or both of nestedQueries and queryStringQuery need to be specified");
+                .doOnError(ex -> {
+                    assertThat(ex, is(not(nullValue())));
+                    assertThat(ex.getMessage(), is("Either or both of nestedQueries and queryStringQuery need to be specified"));
+                    assertThat(ex.getStackTrace().length, is(greaterThan(0)));
+                    assertThat(ex, instanceOf(BadRequestException.class));
+                })
+                .test();
     }
 
     private void deleteDoc(String dnpKey) {
@@ -695,6 +776,17 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         return new JsQueryObject()
                 .withSchemaId(schemaId)
                 .withQueryStringQuery(queryStringQuery);
+    }
+
+    private JsQueryObject createQueryObjectWithSourceFiltering(String schemaId,
+                                                               String queryStringQuery,
+                                                               String[] includeFields,
+                                                               String[] excludeFields) {
+        return new JsQueryObject()
+                .withSchemaId(schemaId)
+                .withQueryStringQuery(queryStringQuery)
+                .withIncludeFields(includeFields)
+                .withExcludeFields(excludeFields);
     }
 
     private JsQueryObject createQueryObjectWithNestedQuery(String schemaId,

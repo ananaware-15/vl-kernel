@@ -96,4 +96,13 @@ public class CaseUtilsTest {
         }
     }
 
+    @Test
+    public void checkIfAStringIsACamelCaseString() {
+        String[] inputs = new String[]{"helloWorld", "HelloWorld", "hello-world", "hello_world", "hello world", "", null, "1", "a1"};
+        boolean[] expectedResults = new boolean[]{true, false, false, false, false, false, false, false, true};
+
+        for (int i = 0; i < inputs.length; i++) {
+            Assert.assertEquals(expectedResults[i], CaseUtils.isCamelCase(inputs[i]));
+        }
+    }
 }

@@ -326,10 +326,7 @@ public class MPFConsumer {
                         .createMPFInternalServerError("Fail to decode MPFKafkaMessageInternal", err)));
     }
 
-    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageWrapper) {
-        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+    private Single<MessageWrapper> retrievePayloadS3(MessageWrapper messageWrapper) {
         messageLogger.info("retrieving message from s3 with object id: "
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
@@ -339,7 +336,34 @@ public class MPFConsumer {
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
     }
 
+    private Single<MessageWrapper> retrievePayloadFromKafka(MessageWrapper messageWrapper) {
+        var inputKafkaMessage = messageWrapper.inputKafkaMessage;
+        messageLogger.info("retrieving message from kafka message itself with object id: "
+                + messageWrapper.inputKafkaMessage.getS3ObjectId());
+        var messageInternal = new MessageInternal();
+        messageInternal.setMpfHeaderInternal(inputKafkaMessage.getMpfHeaderInternal());
+        messageInternal.setDnpMessageHeaderInternal(inputKafkaMessage.getDnpMessageHeaderInternal());
+        messageInternal.setPayload(inputKafkaMessage.getPayload());
+        messageInternal.setMpfContextInternal(inputKafkaMessage.getMpfContextInternal());
+        return Single.just(messageWrapper.withInputMessageInternal(messageInternal))
+                .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
+                        .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
+    }
+
+    private Single<MessageWrapper> retrievePayload(MessageWrapper messageWrapper) {
+        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+        if (messageWrapper.inputKafkaMessage.getPayload() != null
+                && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {
+            return retrievePayloadFromKafka(messageWrapper);
+        } else {
+            return retrievePayloadS3(messageWrapper);
+        }
+    }
+
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
+
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
                 .toSingle()
@@ -350,7 +374,7 @@ public class MPFConsumer {
                     return message;
                 })
                 .observeOn(Schedulers.io())
-                .flatMap(this::retrieveS3Object)
+                .flatMap(this::retrievePayload)
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;

@@ -37,21 +37,30 @@ public class RedisHealthCheck extends HealthCheck<String> {
 
         TLRedisClientRegistry.getProvider()
                 .getClient(redisClientConfig)
-                .doOnSuccess(client -> redisClient = client)
-                .doOnSuccess(ign -> initLatch.countDown())
+                .doOnSuccess(this::setRedisClient)
                 .doOnError(ex -> logger.error("Failed to create Redis client", ex))
                 .retry()
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }
 
+    private void setRedisClient(TLRedisClient client) {
+        redisClient = client;
+        logger.info("Acquired Redis client for health check");
+        initLatch.countDown();
+    }
+
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
         return promise -> Try.run(() -> {
+            logger.info("RedisHealthCheck running check");
             if (initLatch.await(2, TimeUnit.SECONDS)) {
+                logger.info("RedisHealthCheck attempting rxPing");
                 redisClient.rxPing(logger)
                         .doOnSuccess(promise::complete)
                         .doOnError(promise::fail)
+                        .doOnSuccess(resp -> logger.info("RedisHealthCheck rxPing success: " + resp))
+                        .doOnError(ex -> logger.error("RedisHealthCheck rxPint failed", ex))
                         .subscribeOn(Schedulers.io())
                         .subscribe();
             } else {

@@ -29,6 +29,7 @@ public class RedisHealthCheck extends HealthCheck<String> {
         super(new HealthCheckConfigs<>()
                 .withName(NAME)
                 .withVertx(vertx.getDelegate())
+                .withMillisecondsFrequency(60000L)
                 .withLogger(logger));
 
         TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()

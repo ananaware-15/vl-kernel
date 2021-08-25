@@ -332,7 +332,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
         }
-        ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
+        if (PropertiesUtils.enableRedisHealthCheck()) {
+            ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
+        }
         return Completable.complete();
     }
 

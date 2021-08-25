@@ -54,14 +54,11 @@ public class RedisHealthCheck extends HealthCheck<String> {
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
         return promise -> Try.run(() -> {
-            logger.info("RedisHealthCheck running check");
-            if (initLatch.await(2, TimeUnit.SECONDS)) {
-                logger.info("RedisHealthCheck attempting rxPing");
+            if (initLatch.await(5, TimeUnit.SECONDS)) {
                 redisClient.rxPing(logger)
+                        .doOnSuccess(resp -> logger.debug("RedisHealthCheck rxPing success: " + resp))
                         .doOnSuccess(promise::complete)
                         .doOnError(promise::fail)
-                        .doOnSuccess(resp -> logger.info("RedisHealthCheck rxPing success: " + resp))
-                        .doOnError(ex -> logger.error("RedisHealthCheck rxPint failed", ex))
                         .subscribeOn(Schedulers.io())
                         .subscribe();
             } else {

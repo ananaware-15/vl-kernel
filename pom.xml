@@ -155,7 +155,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.6.0</version>
+            <version>1.7.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -164,10 +164,6 @@
                 <exclusion>
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-wv-client</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.tracelink</groupId>
-                    <artifactId>lib-redis</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

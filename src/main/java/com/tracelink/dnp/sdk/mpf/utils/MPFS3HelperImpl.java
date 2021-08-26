@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -73,17 +74,13 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                     // TODO: Remove backward compatibility in the next release
                     // This code is for backward compatibility for the kafka messages
                     // that are currently in-flight. This code will be removed in the
-                    // future release to just use the 'mpfKafkaMessageInternal.getS3ObjectId()'
-                    // as the s3ObjectId.
-                    String s3ObjectIdOldFormat = String.format("%s-%s",
-                            mpfKafkaMessageInternal.getMpfContextInternal().getMessageProcessingId(),
-                            mpfKafkaMessageInternal.getMpfContextInternal().getVersion());
-                    if (s3ObjectId.equals(s3ObjectIdOldFormat)) {
-                        contextLogger.debug("Using old s3 object ID format {}", s3ObjectIdOldFormat);
-                        s3ObjectId = s3ObjectIdOldFormat;
-                    }
-                    contextLogger.debug("s3 object ID format {}", s3ObjectId);
+                    // future release to just read the s3 objects from VERSIONED bucket
                     return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, s3ObjectId)
+                            .switchIfEmpty(Maybe.defer(() -> {
+                                contextLogger.error("{} for s3 object id: {} in VERSIONED bucket",
+                                        S3_RETURNED_EMPTY_RESPONSE, s3ObjectId);
+                                return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId);
+                            }))
                             .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
                                     + String.format(" for s3 object id: %s", s3ObjectId))))
                             .flatMap(responseBytes -> {

@@ -228,7 +228,31 @@ public class MPFS3HelperTest {
     }
 
     @Test
+    public void testRetrieveFromS3BackwardCompatibilityFailure() {
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
+                .thenReturn(getMockEmptyMaybeBytes())
+                .thenReturn(getMockEmptyMaybeBytes());
+        MessageInternal messageInternal = createMockMessageInternal();
+
+        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
+        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
+        kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+        kafkaMessageInternal.setS3ObjectId("123456789");
+        kafkaMessageInternal.setS3ObjectVersion("");
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+                .flatMap(Single::just)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertFailure(err -> err.getMessage().contains(S3_RETURNED_EMPTY_RESPONSE));
+    }
+
+    @Test
     public void testRetrieveFromS3BackwardCompatibility() {
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
+                .thenReturn(getMockEmptyMaybeBytes())
+                .thenReturn(getMockMaybeBytes());
         MessageInternal messageInternal = createMockMessageInternal();
 
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();

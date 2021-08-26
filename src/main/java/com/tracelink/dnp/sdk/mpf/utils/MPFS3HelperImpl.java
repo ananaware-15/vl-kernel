@@ -77,7 +77,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                     // future release to just read the s3 objects from VERSIONED bucket
                     return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, s3ObjectId)
                             .switchIfEmpty(Maybe.defer(() -> {
-                                contextLogger.error("{} for s3 object id: {} in VERSIONED bucket",
+                                contextLogger.warn("{} for s3 object id: {} in VERSIONED bucket",
                                         S3_RETURNED_EMPTY_RESPONSE, s3ObjectId);
                                 return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId);
                             }))

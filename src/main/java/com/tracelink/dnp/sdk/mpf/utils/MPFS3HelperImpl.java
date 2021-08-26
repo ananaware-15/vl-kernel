@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -70,7 +71,16 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .flatMap(s3Client -> {
                     String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
-                    return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId)
+                    // TODO: Remove backward compatibility in the next release
+                    // This code is for backward compatibility for the kafka messages
+                    // that are currently in-flight. This code will be removed in the
+                    // future release to just read the s3 objects from VERSIONED bucket
+                    return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, s3ObjectId)
+                            .switchIfEmpty(Maybe.defer(() -> {
+                                contextLogger.warn("{} for s3 object id: {} in VERSIONED bucket",
+                                        S3_RETURNED_EMPTY_RESPONSE, s3ObjectId);
+                                return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId);
+                            }))
                             .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
                                     + String.format(" for s3 object id: %s", s3ObjectId))))
                             .flatMap(responseBytes -> {
@@ -144,8 +154,15 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
+        boolean isUpdate = messageInternal.getMpfContextInternal().getVersion() > 1;
+        if (isUpdate) {
+            return s3Client
+                    .updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, kafkaMessageInternal.getS3ObjectId(),
+                            Json.encode(messageInternal).getBytes())
+                    .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
+        }
         return s3Client
-                .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
+                .putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }

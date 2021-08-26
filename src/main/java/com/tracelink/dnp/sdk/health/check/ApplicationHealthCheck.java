@@ -226,10 +226,7 @@ public class ApplicationHealthCheck {
         var newHealthChecks = Lists.newArrayList(healthChecks);
         newHealthChecks.removeIf(INSTANCE.healthChecksMap.values()::contains);
         newHealthChecks.forEach(hCheck -> INSTANCE.healthChecksMap.put(hCheck.id, hCheck));
-        newHealthChecks.forEach(hCheck -> {
-            hCheck.start();
-            INSTANCE.logger.info("Started application health check [{}]", hCheck.name);
-        });
+        newHealthChecks.forEach(HealthCheck::start);
     }
 
     /**

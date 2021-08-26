@@ -142,6 +142,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+        this.translateClient = context.translateClient;
         this.moduleContext = context.moduleContext;
 
         validateFields(this);

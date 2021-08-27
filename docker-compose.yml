@@ -18,21 +18,21 @@ services:
     hostname: zoo1
     ports:
       - 127.0.0.1:2181:2181
-#  memcached1:
-#    image: memcached:1.6.6
-#    restart: always
-#    hostname: memcached1
-#    ports:
-#      - 127.0.0.1:11211:11211
-#    depends_on:
-#      - zoo1
-#  redis1:
-#    image: redis
-#    restart: always
-#    hostname: redis1
-#    ports:
-#      - 127.0.0.1:6379:6379
-#    command: [ "redis-server", "--appendonly", "yes" ]
+  memcached1:
+    image: memcached:1.6.6
+    restart: always
+    hostname: memcached1
+    ports:
+      - 127.0.0.1:11211:11211
+    depends_on:
+      - zoo1
+    redis1:
+      image: redis
+      restart: always
+      hostname: redis1
+      ports:
+        - 127.0.0.1:6379:6379
+      command: [ "redis-server", "--appendonly", "yes" ]
 #  kafka:
 #    image: 'bitnami/kafka:2.3.0'
 #    ports:

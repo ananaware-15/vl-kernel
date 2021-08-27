@@ -51,7 +51,7 @@ public class ProducerRegistry {
      *
      * @return a Vertx KafkaProducer
      */
-    public Single<KafkaProducer> getKafkaProducer() {
+    public KafkaProducer getKafkaProducer() {
         if (!initialized) {
             throw new IllegalStateException("ProducerRegistry not initialized");
         } else {
@@ -67,9 +67,9 @@ public class ProducerRegistry {
                             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
                             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
                             return kafkaProducer;
-                        });
+                        }).blockingGet();
             } else {
-                return Single.just(kafkaProducer);
+                return kafkaProducer;
             }
         }
     }

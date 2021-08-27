@@ -40,6 +40,8 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.SingleSource;
+import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
@@ -55,7 +57,7 @@ import java.nio.charset.StandardCharsets;
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
-    protected final Single<KafkaProducer> kafkaProducer;
+    protected final KafkaProducer kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
@@ -286,14 +288,11 @@ public class MessageClientBase {
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                        .flatMap(producerRecordPair -> {
-                            KafkaProducer producer = producerRecordPair.getLeft();
-                            KafkaProducerRecord record = producerRecordPair.getRight();
+                        .flatMap(record -> {
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
-                            return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+                            return kafkaProducer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
                         }))
                 .ignoreElement();
     }

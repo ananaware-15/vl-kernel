@@ -101,7 +101,7 @@ public class JavaTestBase extends ContextTestHelper {
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
         ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
+        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 

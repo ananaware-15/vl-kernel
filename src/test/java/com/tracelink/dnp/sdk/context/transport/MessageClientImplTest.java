@@ -166,7 +166,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
 
         producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
+        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 

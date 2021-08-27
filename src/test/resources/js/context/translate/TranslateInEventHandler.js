@@ -70,7 +70,7 @@ function testLocaleAndLanguagePayloadSubstitutionTranslateSuccess(context, event
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
     keys = [k1];
-    const translationResult = context.translate().translate("English","en_GB",payload,keys);
+    const translationResult = context.translate().translate("English","de_DE",payload,keys);
     console.log('* translationResult * ' + translationResult)
     return translationResult;
 }
@@ -130,7 +130,7 @@ function testSolutionIdPayloadSubstitutionTranslateSuccess(context, event) {
         payload.set("unitPrice", unitPrice);
         console.log('** Performing Translation: ');
         keys = [k1];
-        const translationResult = context.translate().translate("solution1","apt","English","en_GB",payload,keys);
+        const translationResult = context.translate().translate("solution1","apt","English","fr_FR",payload,keys);
         console.log('* translationResult * ' + translationResult)
         return translationResult;
 }
@@ -150,7 +150,7 @@ function testAppNamePayloadSubstitutionTranslateSuccess(context, event) {
             payload.set("unitPrice", unitPrice);
             console.log('** Performing Translation: ');
             keys = [k1];
-            const translationResult = context.translate().translate("solution1","apt","English","en_GB",payload,keys);
+            const translationResult = context.translate().translate("solution1","apt","English","de_DE",payload,keys);
             console.log('* translationResult * ' + translationResult)
             return translationResult;
 }

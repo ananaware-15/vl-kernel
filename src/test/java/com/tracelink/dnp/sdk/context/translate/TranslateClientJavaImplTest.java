@@ -218,7 +218,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
-        String v1 = "Your total is £1.63";
+        String v1 = "Your total is 1,63 €";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -237,7 +237,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en_GB",
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"de_DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
     }
@@ -301,7 +301,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testSolutionIdPayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey4);
-        String v1 = "Your total is £1.63";
+        String v1 = "Your total is 1,63 €";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -321,7 +321,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
-                lang1,"en_GB",
+                lang1,"de_DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1,translateResult.get(k1));
     }
@@ -329,7 +329,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testAppNamePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
-        String v1 = "Your total is £1.63";
+        String v1 = "Your total is 1,63 €";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -349,7 +349,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
-                lang1,"en_GB",
+                lang1,"fr_FR",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
     }

@@ -218,7 +218,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
-        String v1 = "Your total is 1,63 €";
+        String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -301,7 +301,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testSolutionIdPayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey4);
-        String v1 = "Your total is 1,63 €";
+        String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -329,7 +329,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testAppNamePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
-        String v1 = "Your total is 1,63 €";
+        String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
 

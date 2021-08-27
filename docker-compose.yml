@@ -26,13 +26,13 @@ services:
       - 127.0.0.1:11211:11211
     depends_on:
       - zoo1
-    redis1:
-      image: redis
-      restart: always
-      hostname: redis1
-      ports:
-        - 127.0.0.1:6379:6379
-      command: [ "redis-server", "--appendonly", "yes" ]
+  redis1:
+    image: redis
+    restart: always
+    hostname: redis1
+    ports:
+      - 127.0.0.1:6379:6379
+    command: [ "redis-server", "--appendonly", "yes" ]
 #  kafka:
 #    image: 'bitnami/kafka:2.3.0'
 #    ports:

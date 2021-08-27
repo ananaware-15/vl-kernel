@@ -60,7 +60,7 @@ public class TranslateClientImpl implements TranslateClient {
 
 
     private static Map<String, String> filterResponse(Map<String, String> redisMap) {
-        return MapUtils.isEmpty(redisMap)
+        return MapUtils.isNotEmpty(redisMap)
                 ? Maps.filterEntries(redisMap, entry -> StringUtils.isNotEmpty(entry.getValue()))
                 : Maps.newConcurrentMap();
     }
@@ -318,7 +318,7 @@ public class TranslateClientImpl implements TranslateClient {
         if (checkIfKeysHaveRootSolnKeys(keys)) {
             resourceMap.putAll(getValuesFromTable(keys,appName,rootSolutionTable,false));
         }
-        resourceMap.putAll(getValuesFromTable(keys,appName,tableName,false));
+        resourceMap.putAll(getValuesFromTable(keys,appName,tableName,true));
         return resourceMap;
     }
 

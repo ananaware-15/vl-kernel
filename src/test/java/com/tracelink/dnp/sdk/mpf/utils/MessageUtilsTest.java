@@ -275,6 +275,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
+    public void testS3ObjectIdForVersioning() {
+        var msgInternal = getMessage();
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 1);
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 2);
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
+        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 4);
+        var kafkaMessageInternal = MessageUtils.createMpfKafkaMessageFromMessageInternal(msgInternal);
+        String s3ObjectId = kafkaMessageInternal.getS3ObjectId();
+        assertEquals(msgInternal.getMpfContextInternal().getMessageProcessingId(), s3ObjectId);
+    }
+
+    @Test
     public void testTimerPublishFact() {
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withOwnerId("OwnerPerson")

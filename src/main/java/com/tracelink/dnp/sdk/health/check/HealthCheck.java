@@ -6,6 +6,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreaker;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.AsyncResult;
@@ -115,7 +117,8 @@ public abstract class HealthCheck<T> {
                                    ? createCheckHandlerWithCircuitBreaker(getCheckCommand())
                                    : createCheckHandler(getCheckCommand());
 
-            this.taskId = vertx.setPeriodic(millisecondsFrequency, executingHandler);
+            logger.info("Health check [{}] starting, frequency [{}] ms", name, millisecondsFrequency);
+            this.taskId = vertx.setPeriodic(millisecondsFrequency, id -> performCheck(id, executingHandler));
         }
     }
 
@@ -133,6 +136,13 @@ public abstract class HealthCheck<T> {
     }
 
     protected abstract Handler<Promise<T>> getCheckCommand();
+
+    private void performCheck(long tid, Handler<Long> executingHandler) {
+        Single.just(tid)
+                .doOnSuccess(executingHandler::handle)
+                .subscribeOn(Schedulers.io())
+                .subscribe();
+    }
 
     private Handler<Long> createCheckHandler(Handler<Promise<T>> checkCommand) {
         return timerId -> {

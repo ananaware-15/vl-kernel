@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -57,15 +58,11 @@ public class TranslateClientImpl implements TranslateClient {
         this.logger = dnpContextBuilder.getLogger();
     }
 
-    private static Single<Map<String, String>> filterResponse(Map<String, String> redisMap) {
-        Map<String, String> finalMap = Maps.newConcurrentMap();
-        if (!redisMap.isEmpty()) {
-            redisMap.entrySet().stream()
-                    .filter(entry -> StringUtils.isNotEmpty(entry.getValue()))
-                    .distinct()
-                    .forEach(realEntry -> finalMap.put(realEntry.getKey(), realEntry.getValue()));
-        }
-        return Single.just(finalMap);
+
+    private static Map<String, String> filterResponse(Map<String, String> redisMap) {
+        return MapUtils.isEmpty(redisMap)
+                ? Maps.filterEntries(redisMap, entry -> StringUtils.isNotEmpty(entry.getValue()))
+                : Maps.newConcurrentMap();
     }
 
     @Override
@@ -246,7 +243,7 @@ public class TranslateClientImpl implements TranslateClient {
 
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,
                 rootSolutionId);
-        if (!payload.isEmpty()) {
+        if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);
         }
@@ -265,7 +262,7 @@ public class TranslateClientImpl implements TranslateClient {
                     String translatedValue = resourceKeyValueMap.containsKey(redisKey)
                             ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
                             : logWarningReturnKey(key);
-                    if (!payload.isEmpty()) {
+                    if (MapUtils.isNotEmpty(payload)) {
                         translatedValue = payloadSubstitution(translatedValue, payload);
                     }
                     return Pair.of(key, translatedValue);
@@ -317,22 +314,20 @@ public class TranslateClientImpl implements TranslateClient {
                                                            String rootSolnId) {
         String tableName = String.format(RESOURCE_REDIS_KEY, solnId);
         Map<String, String> resourceMap = new HashMap<>();
+        String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolnId);
         if (checkIfKeysHaveRootSolnKeys(keys)) {
-            String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolnId);
-            resourceMap.putAll(ScheduledRxUtils.tryFromSingle(getValuesFromRedis(keys, appName,
-                    rootSolutionTable,false))
-                    .onFailure(error ->
-                            logger.error("Error while retrieving multiple key-values {} from redis hash key {}",
-                                    keys, tableName, error))
-                    .getOrElseGet(ign -> new HashMap<>()));
+            resourceMap.putAll(getValuesFromTable(keys,appName,rootSolutionTable,false));
         }
-        resourceMap.putAll(ScheduledRxUtils.tryFromSingle(getValuesFromRedis(keys, appName,
-                tableName, true))
-                .onFailure(error ->
-                        logger.error("Error while retrieving multiple key-values {} from redis hash key {}",
-                                keys, tableName, error))
-                .getOrElseGet(ign -> new HashMap<>()));
+        resourceMap.putAll(getValuesFromTable(keys,appName,tableName,false));
         return resourceMap;
+    }
+
+    private Map<String, String> getValuesFromTable(List<String> keys, String appName,
+                                                   String tableName, boolean isSoln) {
+        return ScheduledRxUtils.tryFromSingle(getValuesFromRedis(keys, appName, tableName, isSoln))
+                .onFailure(error -> logger.error("Error while retrieving key-values {} from redis hash key {}",
+                        keys, tableName, error))
+                .orElse(new HashMap<>());
     }
 
     private boolean checkIfKeysHaveRootSolnKeys(List<String> keys) {
@@ -348,7 +343,7 @@ public class TranslateClientImpl implements TranslateClient {
                 .distinct().collect(Collectors.toList());
         return convertedKeys.isEmpty() ? Single.just(Maps.newHashMap()) :
                 redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys)
-                .flatMap(TranslateClientImpl::filterResponse);
+                .map(TranslateClientImpl::filterResponse);
 
     }
 

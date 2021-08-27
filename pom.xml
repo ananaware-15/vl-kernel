@@ -619,6 +619,7 @@
                     <source>11</source>
                     <target>11</target>
                     <release>11</release>
+                    <encoding>UTF-8</encoding>
                 </configuration>
             </plugin>
             <plugin>
@@ -799,6 +800,7 @@
                             <configuration>
                                 <forkCount>1</forkCount>
                                 <reuseForks>false</reuseForks>
+                                <argLine>-Dfile.encoding=UTF-8</argLine>
                                 <!--suppress UnresolvedMavenProperty - jacoco will set this -->
                                 <argLine>${jacoco.argLine}</argLine>
                             </configuration>

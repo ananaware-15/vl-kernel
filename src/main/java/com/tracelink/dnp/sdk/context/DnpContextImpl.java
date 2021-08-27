@@ -135,6 +135,7 @@ public class DnpContextImpl implements DnpContext {
         this.metricClient = context.metricClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+        this.translateClient = context.translateClient;
 
         validateFields(this);
     }

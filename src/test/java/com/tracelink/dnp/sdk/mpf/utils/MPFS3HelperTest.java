@@ -80,8 +80,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -163,7 +161,6 @@ public class MPFS3HelperTest {
         s3ClientRx = mock(S3ClientRxImpl.class);
 
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
-        when(s3ClientRx.updateUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
 
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeBytes());
 
@@ -215,51 +212,7 @@ public class MPFS3HelperTest {
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
-        kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
-                .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(mi -> messageProcessingId.equals(mi.getMpfContextInternal().getMessageProcessingId()));
-    }
-
-    @Test
-    public void testRetrieveFromS3BackwardCompatibilityFailure() {
-        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
-                .thenReturn(getMockEmptyMaybeBytes())
-                .thenReturn(getMockEmptyMaybeBytes());
-        MessageInternal messageInternal = createMockMessageInternal();
-
-        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-        kafkaMessageInternal.setS3ObjectId("123456789");
-        kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
-                .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertFailure(err -> err.getMessage().contains(S3_RETURNED_EMPTY_RESPONSE));
-    }
-
-    @Test
-    public void testRetrieveFromS3BackwardCompatibility() {
-        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
-                .thenReturn(getMockEmptyMaybeBytes())
-                .thenReturn(getMockMaybeBytes());
-        MessageInternal messageInternal = createMockMessageInternal();
-
-        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-        kafkaMessageInternal.setS3ObjectId("123456789");
         kafkaMessageInternal.setS3ObjectVersion("");
         spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
                 .flatMap(Single::just)
@@ -282,32 +235,6 @@ public class MPFS3HelperTest {
     }
 
     @Test
-    public void testSaveToS3Version1() {
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
-                .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
-        verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(any(), any(), any());
-    }
-
-    @Test
-    public void testSaveToS3Version2() {
-        MessageInternal messageInternal = createMockMessageInternal();
-        messageInternal.getMpfContextInternal().setVersion(2);
-        spiedMpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
-        verify(s3ClientRx, times(1)).updateUnmodeledObjectAsBytes(any(), any(), any());
-    }
-
-    @Test
     public void testRetrieveFromS3Failure() {
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeBytes());
 
@@ -316,7 +243,6 @@ public class MPFS3HelperTest {
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
         spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)

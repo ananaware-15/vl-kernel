@@ -205,7 +205,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                             .doOnError(ex -> logger.warn(
                                     "Failed to find AWS Region associated with TL Region " + tlRegion, ex))
                             .map(awsRegion -> Pair.of(tlRegion, awsRegion)))
-                    .map(tlRegionAndAwsRegion -> {
+                    .flatMap(tlRegionAndAwsRegion -> {
                         String tlRegion = tlRegionAndAwsRegion.getLeft();
                         String awsRegion = tlRegionAndAwsRegion.getRight();
                         String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
@@ -218,9 +218,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                             String message =
                                     "Company is homed in current region, moving on to check for local event routes.";
                             logger.debug(message);
-                            throw new NotFoundException(message);
+                            return Single.error(new NotFoundException(message));
                         } else {
-                            return tlRegion;
+                            return Single.just(tlRegion);
                         }
                     })
                     .map(EventUtils::formatFwdPrefix)
@@ -319,17 +319,17 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             // Check to see if events should be forwarded to Olympus for appName in header
             return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName, logger)
                     .observeOn(Schedulers.io())
-                    .map(isMember -> {
+                    .flatMap(isMember -> {
                         if (isMember) {
                             String olympusEnv = (String) moduleContext.getConfigMap().get(OLYMPUS_ENV_NAME_KEY);
                             if (StringUtils.isEmpty(olympusEnv)) {
-                                logger.warn("App config for Olympus Env not found, defaulting to "
-                                        + DEFAULT_OLYMPUS_ENV);
-                                olympusEnv = DEFAULT_OLYMPUS_ENV;
+                                String message = "App config for Olympus Env not found, please check configuration.";
+                                logger.error(message);
+                                return Single.error(new NotFoundException(message));
                             }
-                            return Pair.of(headerV2, EventUtils.formatFwdPrefix(olympusEnv));
+                            return Single.just(Pair.of(headerV2, EventUtils.formatFwdPrefix(olympusEnv)));
                         } else {
-                            throw new KeyNotFoundException(appName);
+                            return Single.error(new KeyNotFoundException(appName));
                         }
                     })
                     .doOnSuccess(headerAndPrefix ->

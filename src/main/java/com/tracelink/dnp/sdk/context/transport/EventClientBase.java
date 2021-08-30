@@ -26,10 +26,7 @@ import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.*;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Flowable;
@@ -58,7 +55,6 @@ public class EventClientBase {
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTLRegion:v1";
-    private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String REGION_CONFIG_KEY = "region";
     private static final String DEFAULT_REGION = "us-east-1";
 
@@ -457,7 +453,7 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NotFoundException) {
                             // In home region of owner already or owner is Prometheus, bypass NOS lookup
-                            throw new NotFoundException("Bypassing NOS lookup.", ex);
+                            return Single.error(new NotFoundException("Bypassing NOS home region lookup.", ex));
                         } else { // call out to NOS to try to retrieve TL Region and populate Redis
                             return resolveTlRegionPrefixViaNos(headerV2);
                         }
@@ -484,7 +480,7 @@ public class EventClientBase {
         // Set ownerId in new header to Prometheus ID to bypass region check of prefix lookup for NOS call
         HeadersInternalRequestHeaderV2 modifiedHeader =
                 utils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME);
-        modifiedHeader.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
+        modifiedHeader.getContext().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
 
         AtomicReference<String> currentRegion = new AtomicReference<>(
                 (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
@@ -512,7 +508,7 @@ public class EventClientBase {
 
         if (StringUtils.isAnyEmpty(headerTlRegion, currentAwsRegion)) {
             String message = String.format(
-                    "TL Region in NOS response or AWS Region in config is empty. Config: %s, Resp: %s",
+                    "TL Region in NOS response or AWS Region in config is empty. Config: %s, NOS Resp: %s",
                     currentAwsRegion, headerTlRegion);
             logger.warn(message);
             return Single.error(new NotFoundException(message));

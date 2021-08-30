@@ -290,6 +290,13 @@ public class TranslateClientImpl implements TranslateClient {
                 });
     }
 
+    private Try<String> applyTemplate(Handlebars handleBars,String value, Map<String, Object> payload){
+        return Try.of(() -> handleBars.compileInline(value))
+                .mapTry(template -> template.apply(payload))
+                .onFailure(err -> this.dnpContextBuilder.getLogger()
+                        .error("!!! Warning Payload Substitution failed: ", err));
+    }
+
 
     private String payloadSubstitution(String value, Map<String, Object> payload) {
         Handlebars handleBars = new Handlebars();
@@ -297,17 +304,9 @@ public class TranslateClientImpl implements TranslateClient {
         Map<String,Object> defaultPayload = Maps.newHashMap();
         defaultPayload.putAll(payload);
         defaultPayload.put("locale", Locale.getDefault().toString());
-        return Try.of(() -> handleBars.compileInline(value))
-                .mapTry(template -> template.apply(payload))
-                .onFailure(err -> this.dnpContextBuilder.getLogger()
-                        .error("!!! Warning Payload Substitution failed: ", err))
-                .getOrElseGet(ign ->
-                        Try.of(() -> handleBars.compileInline(value))
-                        .mapTry(template -> template.apply(defaultPayload))
-                        .onFailure(err -> this.dnpContextBuilder
-                                .getLogger().error("!!! Warning Payload Substitution failed: ", err))
-                                .orElse(value));
-
+        return applyTemplate(handleBars,value,payload)
+                .recoverWith(throwable -> applyTemplate(handleBars,value,defaultPayload))
+                .orElse(value);
     }
 
     private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId, String appName,

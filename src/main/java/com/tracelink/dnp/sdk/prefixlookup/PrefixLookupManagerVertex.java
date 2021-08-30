@@ -49,7 +49,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
     private static final String DEFAULT_REGION = "us-east-1";
-    private static final String DEFAULT_OLYMPUS_ENV = "olymtest03";
 
     private final String host;
     private final int port;

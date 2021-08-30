@@ -95,7 +95,7 @@ public class MPFTestBaseHelper {
         ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-        when(producerRegistry.getKafkaProducer()).thenReturn(kafkaProducer);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
 
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);

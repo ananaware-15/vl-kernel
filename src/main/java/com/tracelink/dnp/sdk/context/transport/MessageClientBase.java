@@ -57,7 +57,6 @@ import java.nio.charset.StandardCharsets;
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
-    protected final KafkaProducer kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
@@ -84,7 +83,6 @@ public class MessageClientBase {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
-        this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
@@ -292,7 +290,9 @@ public class MessageClientBase {
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
-                            return kafkaProducer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+                            return ProducerRegistry.getInstance().getKafkaProducer()
+                                    .map(producer -> producer.rxSend(record)
+                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
                 .ignoreElement();
     }

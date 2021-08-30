@@ -85,8 +85,8 @@ public class PrefixLookupManagerVertexTest {
     @BeforeClass
     public static void before() throws Exception {
         Vertx vertx = Vertx.vertx();
-//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
-//        redisServer.start();
+        RedisServer redisServer = RedisServer.newRedisServer(PORT);
+        redisServer.start();
 
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
@@ -239,7 +239,7 @@ public class PrefixLookupManagerVertexTest {
 
         List<String> olympusApps = new ArrayList<>();
         olympusApps.add(APP_NAME_1);
-        redisClient.rxSetMultipleSetFields(REDIS_GLOBAL_OLYMPUS_APPS_HASH, olympusApps)
+        redisClient.rxSetMultipleSetFields(REDIS_GLOBAL_OLYMPUS_APPS_HASH, olympusApps, contextLogger)
                 .flatMap(ign -> prefixLookupManager.resolveOlympusPrefix(header, contextLogger))
                 .test()
                 .await()

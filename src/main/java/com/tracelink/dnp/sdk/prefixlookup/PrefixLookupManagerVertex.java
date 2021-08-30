@@ -9,14 +9,12 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
@@ -52,19 +50,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
     private static final String DEFAULT_REGION = "us-east-1";
     private static final String DEFAULT_OLYMPUS_ENV = "olymtest03";
-
-    // TODO replace with env variable
-    private static final Map<String, String> OLYMPUS_ENV_MAPPINGS = Map.ofEntries(
-            Map.entry("developvir", "olympus"),
-            Map.entry("prod", "olympus"),
-            Map.entry("valvir", "olympus"),
-            Map.entry("devtest02", "olymtest02"),
-            Map.entry("plattest02", "olymtest02"),
-            Map.entry("devtest03", "olymtest03"),
-            Map.entry("plattest03", "olymtest03"),
-            Map.entry("devtest04", "olymtest04"),
-            Map.entry("plattest04", "olymtest04")
-    );
 
     private final String host;
     private final int port;

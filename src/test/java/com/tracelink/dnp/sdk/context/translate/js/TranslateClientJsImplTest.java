@@ -16,8 +16,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
-import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -27,7 +25,6 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
@@ -63,7 +60,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .thenReturn(redisClient);
         solutionClient = PowerMockito.mock(SolutionClient.class);
         when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient);
+        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient, dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }

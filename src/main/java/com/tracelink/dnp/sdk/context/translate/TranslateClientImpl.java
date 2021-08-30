@@ -6,6 +6,8 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -13,6 +15,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -23,17 +26,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Locale;
-import java.util.Optional;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:%s";
+    private static final String PROMETHEUS_OWNERID = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String KEY_FORMAT_END = ".i18n";
@@ -43,20 +42,39 @@ public class TranslateClientImpl implements TranslateClient {
     private final ContextLogger logger;
     private HeadersInternalRequestHeaderV2 headerV2;
     private SolutionClient solutionClient;
+    private EventClientRx eventClientRx;
+    private EventClient eventClient;
 
     /**
      * TranslateClientImpl
-     *
-     * @param dnpContextBuilder dnpContextBuilder
+     *  @param dnpContextBuilder dnpContextBuilder
      * @param solutionClient    solutionClient
+     * @param events
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient) {
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient, EventClientRx events) {
         this.dnpContextBuilder = dnpContextBuilder;
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.headerV2 = dnpContextBuilder.getHeader();
         this.solutionClient = solutionClient;
         this.logger = dnpContextBuilder.getLogger();
+        this.eventClientRx = events;
     }
+
+    /**
+     * TranslateClientImpl
+     *  @param dnpContextBuilder dnpContextBuilder
+     * @param solutionClient    solutionClient
+     * @param events
+     */
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient, EventClient events) {
+        this.dnpContextBuilder = dnpContextBuilder;
+        this.redisClient = dnpContextBuilder.getRedisClient();
+        this.headerV2 = dnpContextBuilder.getHeader();
+        this.solutionClient = solutionClient;
+        this.logger = dnpContextBuilder.getLogger();
+        eventClient = events;
+    }
+
 
 
     private static Map<String, String> filterResponse(Map<String, String> redisMap) {
@@ -239,10 +257,21 @@ public class TranslateClientImpl implements TranslateClient {
         String locale = local.isEmpty() ? "default" : local.get();
         String applicationName = appName.isEmpty() ? headerV2.getContext().getAppName() : appName.get();
         String solutionId = solId.isEmpty() ? solutionClient.id() : solId.get();
-        String rootSolutionId = "rootDefault";
+        AtomicReference<String> rootSolutionId = new AtomicReference<>("rootDefault");
+        if (Objects.isNull(eventClient)) {
+            SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
+                    eventClientRx, dnpContextBuilder.getLogger())
+                    .doOnSuccess(rootSolutionId::set)
+                    .doOnError(ign -> dnpContextBuilder.getLogger()
+                            .error("No Root solution found using default value"));
+
+        } else {
+            rootSolutionId.set(SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
+                    eventClient, dnpContextBuilder.getLogger()).orElse("rootDefault"));
+        }
 
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,
-                rootSolutionId);
+                rootSolutionId.get());
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);

@@ -54,7 +54,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .thenReturn(redisClient);
         solutionClient = PowerMockito.mock(SolutionClient.class);
         when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient);
+        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient,
+                dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }

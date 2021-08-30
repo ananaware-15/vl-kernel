@@ -49,6 +49,7 @@ import io.vertx.reactivex.core.Vertx;
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
  */
+@SuppressWarnings("unchecked")
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
@@ -269,7 +270,7 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
-                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                            if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
                                 mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
                                 mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
                                 logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
@@ -286,7 +287,7 @@ public class MessageClientBase {
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
                             return ProducerRegistry.getInstance().getKafkaProducer()
-                                    .map(producer -> producer.rxSend(record)
+                                    .flatMap(producer -> producer.rxSend(record)
                                             .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
                 .ignoreElement();

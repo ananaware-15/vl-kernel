@@ -16,8 +16,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.Map;
-
 /**
  * The class for ProducerRegistry
  */
@@ -52,7 +50,7 @@ public class ProducerRegistry {
      *
      * @return a Vertx KafkaProducer
      */
-    public synchronized Single<KafkaProducer> getKafkaProducer() {
+    public Single<KafkaProducer> getKafkaProducer() {
         if (!initialized) {
             throw new IllegalStateException("ProducerRegistry not initialized");
         } else {

@@ -11,15 +11,9 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import io.reactivex.Completable;
-import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -30,11 +24,17 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -51,8 +51,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -79,13 +77,12 @@ public class MessageClientJsTest extends JsTestBase {
         super.beforeEach();
 
         //noinspection unchecked
-        kafkaProducer = mock(KafkaProducer.class);
-        producerRegistry = spy(ProducerRegistry.getInstance());
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-        mockStatic(ProducerRegistry.class);
+        ProducerRegistry producerRegistry = PowerMockito.mock(ProducerRegistry.class);
+        PowerMockito.mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
+        kafkaProducer = mock(KafkaProducer.class);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
 
-        Whitebox.setInternalState(producerRegistry, "kafkaProducer", kafkaProducer);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -122,7 +119,6 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    @Ignore
     public void testPublishFactFailure() {
         String type = "publishFact";
         Hello hello = new Hello();
@@ -183,7 +179,6 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    @Ignore
     public void testStartMessageProcessingFailure() {
         String type = "startMessageProcessing";
         Hello hello = new Hello();

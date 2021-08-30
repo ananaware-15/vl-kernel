@@ -57,7 +57,7 @@ public class EventClientBase {
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
-    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTlRegion:v1";
+    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTLRegion:v1";
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String REGION_CONFIG_KEY = "region";
     private static final String DEFAULT_REGION = "us-east-1";

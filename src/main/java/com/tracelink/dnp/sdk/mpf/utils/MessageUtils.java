@@ -425,7 +425,7 @@ public class MessageUtils {
      * @return  the generated s3 object id.
      */
     private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
-        return String.format("%s", mpfContextInternal.getMessageProcessingId());
+        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
     }
 
     /**

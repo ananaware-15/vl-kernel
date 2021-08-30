@@ -50,9 +50,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -97,9 +94,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext configModuleContext = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(configModuleContext)
-                .withModuleClassLoader(classLoader).build();
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         init();
     }
 

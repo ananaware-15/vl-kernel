@@ -538,9 +538,12 @@ public class GraalEngine {
                     }
 
                     Value result = context.eval(source);
-                    if (result.isNull()) {
+                    if (result.isException()) {
+                        throw new RuntimeException(JsUtils.jsErrorToException(result));
+                    } else if (result.isNull()) {
                         throw new RuntimeException("Unexpected null eval result");
                     }
+
                     return result;
                 } catch (IOException e) {
                     throw new RuntimeException(e);

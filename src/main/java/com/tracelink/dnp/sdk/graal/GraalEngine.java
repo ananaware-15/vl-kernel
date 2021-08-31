@@ -60,6 +60,7 @@ public class GraalEngine {
     private final Engine engine;
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
+    private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             GraalSource.builder()
@@ -512,26 +513,35 @@ public class GraalEngine {
                             // update the debug window with new code as soon as it is detected
                             Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
                             File tempFile = tempFilePath.toFile();
-                            if (!tempFile.exists() || enableHotReload) {
-                                Files.createDirectories(tempFilePath.getParent());
-                                Files.writeString(tempFilePath,
-                                        script,
-                                        StandardCharsets.UTF_8,
-                                        StandardOpenOption.CREATE,
-                                        StandardOpenOption.WRITE,
-                                        StandardOpenOption.TRUNCATE_EXISTING);
-                            }
 
-                            String contentType = tempFilePath.toString().endsWith(".mjs")
+                            String tempFilePathStr = tempFilePath.toString();
+                            String contentType = tempFilePathStr.endsWith(".mjs")
                                     ? "application/javascript+module"
                                     : "application/javascript";
 
-                            source = Source.newBuilder(JsUtils.LANG, tempFile)
-                                    .mimeType(contentType)
-                                    .name(uri.getPath())
-                                    .build();
-                            loggerJs.info("Created source object from [{}], length [{}]",
-                                    tempFilePath.toString(), source.getLength());
+                            boolean hotReload = enableHotReload
+                                    && (!tempFilePathStr.contains("/node_modules/")
+                                    || tempFilePathStr.contains("/node_modules/@tracelink/"));
+
+                            synchronized (writeFileLock.computeIfAbsent(tempFilePathStr, ign -> new Object())) {
+                                if (!tempFile.exists() || hotReload) {
+                                    Files.createDirectories(tempFilePath.getParent());
+                                    Files.writeString(tempFilePath,
+                                            script,
+                                            StandardCharsets.UTF_8,
+                                            StandardOpenOption.CREATE,
+                                            StandardOpenOption.WRITE,
+                                            StandardOpenOption.TRUNCATE_EXISTING);
+                                }
+
+                                source = Source.newBuilder(JsUtils.LANG, tempFile)
+                                        .mimeType(contentType)
+                                        .name(uri.getPath())
+                                        .build();
+                            }
+
+                            loggerJs.info("Source [{}], hotReload [{}], length [{}]",
+                                    tempFilePath.toString(), hotReload, source.getLength());
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

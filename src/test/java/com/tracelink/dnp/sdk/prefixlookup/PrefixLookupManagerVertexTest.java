@@ -60,7 +60,7 @@ public class PrefixLookupManagerVertexTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
     private static final String REGION_CONFIG_KEY = "region";
-    private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
+    private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
     private static final String OLYMPUS_ENV_NAME = "olymtest04";
     private static final String FWD_EVENT_PREFIX = "forward-event-";
     private static final String AWS_US_EAST_1 = "us-east-1";

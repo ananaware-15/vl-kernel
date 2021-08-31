@@ -47,7 +47,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     private static final String OLYMPUS_ENV_PREFIX = "olym";
     private static final String REGION_CONFIG_KEY = "region";
-    private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
+    private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
     private static final String DEFAULT_REGION = "us-east-1";
 
     private final String host;

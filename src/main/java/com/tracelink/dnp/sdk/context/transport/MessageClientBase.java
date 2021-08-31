@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -36,26 +35,24 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+
+import java.nio.charset.StandardCharsets;
+
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
  */
+@SuppressWarnings("unchecked")
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
-    protected final Single<KafkaProducer> kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
@@ -82,7 +79,6 @@ public class MessageClientBase {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
-        this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
@@ -274,7 +270,7 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
-                            if (messageInternal.getPayload().length() < this.MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+                            if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
                                 mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
                                 mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
                                 logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
@@ -286,14 +282,13 @@ public class MessageClientBase {
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                        .flatMap(producerRecordPair -> {
-                            KafkaProducer producer = producerRecordPair.getLeft();
-                            KafkaProducerRecord record = producerRecordPair.getRight();
+                        .flatMap(record -> {
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
-                            return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+                            return ProducerRegistry.getInstance().getKafkaProducer()
+                                    .flatMap(producer -> producer.rxSend(record)
+                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
                 .ignoreElement();
     }

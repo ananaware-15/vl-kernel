@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -12,12 +11,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import io.reactivex.Completable;
-import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -30,11 +24,17 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -56,7 +56,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, JsonSchemaManager.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
 
@@ -66,6 +66,7 @@ public class MessageClientJsTest extends JsTestBase {
 
     @Mock
     private KafkaProducer<Object, Object> kafkaProducer;
+    private ProducerRegistry producerRegistry;
 
     public MessageClientJsTest() {
         super(scriptLocation);
@@ -76,10 +77,12 @@ public class MessageClientJsTest extends JsTestBase {
         super.beforeEach();
 
         //noinspection unchecked
+        ProducerRegistry producerRegistry = PowerMockito.mock(ProducerRegistry.class);
+        PowerMockito.mockStatic(ProducerRegistry.class);
+        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         kafkaProducer = mock(KafkaProducer.class);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
 
-        MessageClientRx messageClient = dnpContext.transport().messages();
-        Whitebox.setInternalState(messageClient, "kafkaProducer", Single.just(kafkaProducer));
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);

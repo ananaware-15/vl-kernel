@@ -91,14 +91,10 @@ public class PrefixLookupManagerVertexTest {
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
         configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleType("java")
-                .withConfigMap(configs)
-                .build();
 
         contextLogger = UnitTestUtils.createUnitTestLogger(PrefixLookupManagerVertexTest.class);
         prefixLookupManager = PrefixLookupManagerVertex.blockingBuild(
-                SERVERADDR, PORT, vertx, contextLogger, moduleContext);
+                SERVERADDR, PORT, vertx, contextLogger, configs);
 
         TLRedisClientConfig config = new TLRedisClientConfig()
                 .withVertx(vertx)

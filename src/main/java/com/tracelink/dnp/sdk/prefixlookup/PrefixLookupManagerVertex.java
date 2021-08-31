@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -55,19 +54,19 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private final Vertx vertx;
     private final ContextLogger logger;
     private TLRedisClient redisClient;
-    private final ModuleContext moduleContext;
+    private final Map<String, Object> configMap;
     private volatile boolean initialized;
 
-    public static PrefixLookupManagerVertex build(Vertx vertx, ContextLogger logger, ModuleContext moduleContext) {
-        return build(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, logger, moduleContext);
+    public static PrefixLookupManagerVertex build(Vertx vertx, ContextLogger logger, Map<String, Object> configMap) {
+        return build(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, logger, configMap);
     }
 
     public static PrefixLookupManagerVertex build(String host,
                                                   int port,
                                                   Vertx vertx,
                                                   ContextLogger logger,
-                                                  ModuleContext moduleContext) {
-        return new PrefixLookupManagerVertex(host, port, vertx, logger, moduleContext);
+                                                  Map<String, Object> configMap) {
+        return new PrefixLookupManagerVertex(host, port, vertx, logger, configMap);
     }
 
     /**
@@ -77,7 +76,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                                    int port,
                                                    Vertx vertx,
                                                    ContextLogger logger,
-                                                   ModuleContext moduleContext) {
+                                                   Map<String, Object> configMap) {
         TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()
                 .withHost(host)
                 .withPort(port)
@@ -85,28 +84,28 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 .withLogger(logger);
 
         TLRedisClient redisClient = TLRedisClientRegistry.getProvider().getClient(redisClientConfig).blockingGet();
-        return new PrefixLookupManagerVertex(host, port, vertx, logger, moduleContext, redisClient);
+        return new PrefixLookupManagerVertex(host, port, vertx, logger, configMap, redisClient);
     }
 
     private PrefixLookupManagerVertex(String host,
                                       int port,
                                       Vertx vertx,
                                       ContextLogger logger,
-                                      ModuleContext moduleContext) {
-        this(host, port, vertx, logger, moduleContext, null);
+                                      Map<String, Object> configMap) {
+        this(host, port, vertx, logger, configMap, null);
     }
 
     private PrefixLookupManagerVertex(String host,
                                       int port,
                                       Vertx vertx,
                                       ContextLogger logger,
-                                      ModuleContext moduleContext,
+                                      Map<String, Object> configMap,
                                       TLRedisClient redisClient) {
         this.host = host;
         this.port = port;
         this.vertx = vertx;
         this.logger = logger;
-        this.moduleContext = moduleContext;
+        this.configMap = configMap;
         this.redisClient = redisClient;
         this.initialized = Objects.nonNull(redisClient);
     }
@@ -206,7 +205,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     .flatMap(tlRegionAndAwsRegion -> {
                         String tlRegion = tlRegionAndAwsRegion.getLeft();
                         String awsRegion = tlRegionAndAwsRegion.getRight();
-                        String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
+                        String currentAwsRegion = (String) configMap.get(REGION_CONFIG_KEY);
 
                         if (StringUtils.isEmpty(currentAwsRegion)) {
                             logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
@@ -318,7 +317,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName, logger)
                     .flatMap(isMember -> {
                         if (isMember) {
-                            String olympusEnv = (String) moduleContext.getConfigMap().get(OLYMPUS_ENV_NAME_KEY);
+                            String olympusEnv = (String) configMap.get(OLYMPUS_ENV_NAME_KEY);
                             if (StringUtils.isEmpty(olympusEnv)) {
                                 String message = "App config for Olympus Env not found, please check configuration.";
                                 logger.error(message);

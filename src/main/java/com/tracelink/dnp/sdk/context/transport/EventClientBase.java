@@ -60,7 +60,6 @@ public class EventClientBase {
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTLRegion:v1";
     private static final String REGION_CONFIG_KEY = "region";
-    private static final String DEFAULT_REGION = "us-east-1";
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;
@@ -486,13 +485,6 @@ public class EventClientBase {
                 utils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME);
         modifiedHeader.getContext().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
 
-        AtomicReference<String> currentRegion = new AtomicReference<>(
-                (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
-
-        if (StringUtils.isEmpty(currentRegion.get())) {
-            logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
-            currentRegion.set(DEFAULT_REGION);
-        }
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
                 NetworkAdministrationGetTLRegionResponseV1.class, modifiedHeader)
                 .doOnSuccess(resp -> logger.debug("Retrieved TL Region from NOS: " + resp.getTlRegion()))
@@ -517,7 +509,6 @@ public class EventClientBase {
             logger.warn(message);
             return Single.error(new NotFoundException(message));
         }
-
         String tlRegionNotFoundMessage = "Current TL Region not found.";
         return prefixLookupManager.getTlRegionFromRedis(currentAwsRegion, logger)
                 .flatMap(currentTlRegion -> {

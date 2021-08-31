@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import io.reactivex.Single;
@@ -25,7 +26,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
+    private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
     private TranslateClient translateClient;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
@@ -345,8 +346,12 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
+                        dnpContext.transport().events(), contextLogger))
+        .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootDefault", List.of(detailedKey3));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",

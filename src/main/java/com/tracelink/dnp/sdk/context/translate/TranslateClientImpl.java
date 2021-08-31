@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.translate;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.google.common.collect.Maps;
+import com.oracle.truffle.js.runtime.objects.JSObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -21,13 +22,20 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import joptsimple.internal.Strings;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 
-import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
@@ -38,10 +46,9 @@ public class TranslateClientImpl implements TranslateClient {
     private static final String KEY_FORMAT_END = ".i18n";
     private static final String APP_KEY_FORMAT_START = "i18n.app.";
     private final RedisClient redisClient;
-    private final DnpContextBuilder dnpContextBuilder;
     private final ContextLogger logger;
-    private HeadersInternalRequestHeaderV2 headerV2;
-    private SolutionClient solutionClient;
+    private final HeadersInternalRequestHeaderV2 headerV2;
+    private final SolutionClient solutionClient;
     private EventClientRx eventClientRx;
     private EventClient eventClient;
 
@@ -49,10 +56,10 @@ public class TranslateClientImpl implements TranslateClient {
      * TranslateClientImpl
      *  @param dnpContextBuilder dnpContextBuilder
      * @param solutionClient    solutionClient
-     * @param events
+     * @param events rxEventClient
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient, EventClientRx events) {
-        this.dnpContextBuilder = dnpContextBuilder;
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient,
+                               EventClientRx events) {
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.headerV2 = dnpContextBuilder.getHeader();
         this.solutionClient = solutionClient;
@@ -64,18 +71,15 @@ public class TranslateClientImpl implements TranslateClient {
      * TranslateClientImpl
      *  @param dnpContextBuilder dnpContextBuilder
      * @param solutionClient    solutionClient
-     * @param events
+     * @param events nonRxEventClient
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient, EventClient events) {
-        this.dnpContextBuilder = dnpContextBuilder;
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.headerV2 = dnpContextBuilder.getHeader();
         this.solutionClient = solutionClient;
         this.logger = dnpContextBuilder.getLogger();
         eventClient = events;
     }
-
-
 
     private static Map<String, String> filterResponse(Map<String, String> redisMap) {
         return MapUtils.isNotEmpty(redisMap)
@@ -87,14 +91,15 @@ public class TranslateClientImpl implements TranslateClient {
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
-                            type = Arrays.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
-        return applyTranslation(keys, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY,
                 Collections.emptyMap());
     }
 
@@ -102,18 +107,20 @@ public class TranslateClientImpl implements TranslateClient {
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
-                            type = Map.class,
+                            type = JSObject.class,
                             name = "payload Map",
                             description = "payload with substitution values"
-                    ),@JsParameter(
-                    type = Arrays.class,
+                    ),
+                    @JsParameter(
+                    type = String.class,
+                    isArray = true,
                     name = "keys",
                     description = "resource Keys"
             )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY,
                 payload);
     }
 
@@ -131,15 +138,16 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "Target Locale"
                     ),
                     @JsParameter(
-                            type = Arrays.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, String... keys) {
-        return applyTranslation(keys, Optional.empty(), Optional.ofNullable(language),
-                Optional.empty(), Optional.ofNullable(locale), Collections.emptyMap());
+        return applyTranslation(keys, Strings.EMPTY, language,
+                Strings.EMPTY, locale, Collections.emptyMap());
     }
 
     @Override
@@ -156,20 +164,21 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "Target locale"
                     ),
                     @JsParameter(
-                            type = Map.class,
+                            type = JSObject.class,
                             name = "payload",
                             description = "payload with substitution values"
                     ),
                     @JsParameter(
-                            type = Arrays.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, Optional.empty(), Optional.ofNullable(language),
-                Optional.empty(), Optional.ofNullable(locale), payload);
+        return applyTranslation(keys, Strings.EMPTY, language,
+                Strings.EMPTY, locale, payload);
     }
 
     @Override
@@ -196,7 +205,8 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "Target locale"
                     ),
                     @JsParameter(
-                            type = Arrays.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
@@ -204,8 +214,8 @@ public class TranslateClientImpl implements TranslateClient {
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          String... keys) {
-        return applyTranslation(keys, Optional.ofNullable(applicationName), Optional.ofNullable(language),
-                Optional.ofNullable(solutionId), Optional.ofNullable(locale), Collections.emptyMap());
+        return applyTranslation(keys, applicationName, language,
+                solutionId, locale, Collections.emptyMap());
     }
 
 
@@ -246,38 +256,35 @@ public class TranslateClientImpl implements TranslateClient {
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, Optional.ofNullable(applicationName), Optional.ofNullable(language),
-                Optional.ofNullable(solutionId), Optional.ofNullable(locale), payload);
+        return applyTranslation(keys, applicationName, language,
+                solutionId, locale, payload);
     }
 
-    private Map<String, String> applyTranslation(String[] keys, Optional<String> appName, Optional<String> lang,
-                                                 Optional<String> solId, Optional<String> local,
+    private Map<String, String> applyTranslation(String[] keys, String appName, String lang,
+                                                 String solId, String local,
                                                  Map<String, Object> payload) {
-        String language = lang.isEmpty() ? headerV2.getLocalizationCode() : lang.get();
-        String locale = local.isEmpty() ? "default" : local.get();
-        String applicationName = appName.isEmpty() ? headerV2.getContext().getAppName() : appName.get();
-        String solutionId = solId.isEmpty() ? solutionClient.id() : solId.get();
-        AtomicReference<String> rootSolutionId = new AtomicReference<>("rootDefault");
+        String language = StringUtils.defaultIfEmpty(lang, headerV2.getLocalizationCode());
+        String locale = StringUtils.defaultIfEmpty(local,"default");
+        String applicationName = StringUtils.defaultIfEmpty(appName, headerV2.getContext().getAppName());
+        String solutionId = StringUtils.defaultIfEmpty(solId, solutionClient.id());
+        String rootSolutionId;
         if (Objects.isNull(eventClient)) {
-            SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
-                    eventClientRx, dnpContextBuilder.getLogger())
-                    .doOnSuccess(rootSolutionId::set)
-                    .doOnError(ign -> dnpContextBuilder.getLogger()
-                            .error("No Root solution found using default value"));
-
+            rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
+                    PROMETHEUS_OWNERID, PROMETHEUS_OWNERID, eventClientRx, logger))
+                    .onFailure(error -> logger.error("No Root solution found using default value", error))
+                    .orElse("rootDefault");
         } else {
-            rootSolutionId.set(SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
-                    eventClient, dnpContextBuilder.getLogger()).orElse("rootDefault"));
+            rootSolutionId = SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
+                    eventClient, logger).orElse("rootDefault");
         }
 
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,
-                rootSolutionId.get());
+                rootSolutionId);
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);
         }
-        return Try
-                .ofNullable(getTranslations(keys, resourceKeyValueMap, language,applicationName,payload))
+        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, language, applicationName, payload))
                 .getOrElseGet(ign -> new HashMap<>());
     }
 
@@ -319,11 +326,11 @@ public class TranslateClientImpl implements TranslateClient {
                 });
     }
 
-    private Try<String> applyTemplate(Handlebars handleBars,String value, Map<String, Object> payload){
+    private Try<String> applyTemplate(Handlebars handleBars,String value, Map<String, Object> payload) {
         return Try.of(() -> handleBars.compileInline(value))
                 .mapTry(template -> template.apply(payload))
-                .onFailure(err -> this.dnpContextBuilder.getLogger()
-                        .error("!!! Warning Payload Substitution failed: ", err));
+                .onFailure(err -> logger
+                        .error("Warning Payload Substitution failed: ", err));
     }
 
 
@@ -372,7 +379,6 @@ public class TranslateClientImpl implements TranslateClient {
         return convertedKeys.isEmpty() ? Single.just(Maps.newHashMap()) :
                 redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys)
                 .map(TranslateClientImpl::filterResponse);
-
     }
 
 

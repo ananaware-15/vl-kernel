@@ -5,6 +5,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -39,6 +40,8 @@ import static org.mockito.Mockito.when;
 @PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJsImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/translate/TranslateInEventHandler.js";
+    private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
+
     public TranslateClientJsImplTest() {
         super(scriptLocation);
     }
@@ -416,8 +419,12 @@ public class TranslateClientJsImplTest extends JsTestBase {
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootDefault", List.of(detailedKey3));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                        List.of(detailedKey3));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 

@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -275,7 +276,7 @@ public class DnpContextJs implements TLContext {
     @JsFunction(description = "Returns the Translate client.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = TranslateClient.class,
+                    type = TranslateClientImpl.class,
                     description = "The translate client instance."))
     @HostAccess.Export
     public TranslateClient translate() {

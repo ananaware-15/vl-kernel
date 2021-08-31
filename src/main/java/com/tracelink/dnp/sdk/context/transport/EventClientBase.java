@@ -47,7 +47,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class EventClientBase {
 

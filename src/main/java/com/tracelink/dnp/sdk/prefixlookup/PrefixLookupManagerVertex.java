@@ -198,7 +198,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         } else {
             // Check home region routing table first to find home AWS Region of company
             return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId, logger)
-                    .observeOn(Schedulers.io())
                     // Check TL Region -> AWS Region mapping table to find associated AWS Region
                     .flatMap(tlRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, tlRegion, logger)
                             .doOnError(ex -> logger.warn(
@@ -317,7 +316,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         } else {
             // Check to see if events should be forwarded to Olympus for appName in header
             return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName, logger)
-                    .observeOn(Schedulers.io())
                     .flatMap(isMember -> {
                         if (isMember) {
                             String olympusEnv = (String) moduleContext.getConfigMap().get(OLYMPUS_ENV_NAME_KEY);

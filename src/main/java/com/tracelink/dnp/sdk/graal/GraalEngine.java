@@ -522,13 +522,26 @@ public class GraalEngine {
                                         StandardOpenOption.TRUNCATE_EXISTING);
                             }
 
-                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
+                            String contentType = tempFilePath.toString().endsWith(".mjs")
+                                    ? "application/javascript+module"
+                                    : "application/javascript";
+
+                            source = Source.newBuilder(JsUtils.LANG, tempFile)
+                                    .mimeType(contentType)
+                                    .name(uri.getPath())
+                                    .build();
+                            loggerJs.info("Created source object from [{}], length [{}]",
+                                    tempFilePath.toString(), source.getLength());
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
                     }
 
-                    return context.eval(source);
+                    Value result = context.eval(source);
+                    if (result.isNull()) {
+                        throw new RuntimeException("Unexpected null eval result");
+                    }
+                    return result;
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }

@@ -53,7 +53,7 @@ public class SolutionIdCache {
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
                             .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                    .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
+                    .onFailure(ex -> logger.warn("Failed to retrieve Solution ID", ex));
         }
     }
 

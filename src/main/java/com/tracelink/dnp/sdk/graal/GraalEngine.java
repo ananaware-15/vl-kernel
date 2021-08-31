@@ -519,6 +519,8 @@ public class GraalEngine {
                                     ? "application/javascript+module"
                                     : "application/javascript";
 
+                            // If hot reload is enabled we want to disable hot reload for anything in
+                            // node_modules unless it is a TraceLink module
                             boolean hotReload = enableHotReload
                                     && (!tempFilePathStr.contains("/node_modules/")
                                     || tempFilePathStr.contains("/node_modules/@tracelink/"));
@@ -539,9 +541,6 @@ public class GraalEngine {
                                         .name(uri.getPath())
                                         .build();
                             }
-
-                            loggerJs.info("Source [{}], hotReload [{}], length [{}]",
-                                    tempFilePath.toString(), hotReload, source.getLength());
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

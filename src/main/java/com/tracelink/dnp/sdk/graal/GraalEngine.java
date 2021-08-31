@@ -357,7 +357,9 @@ public class GraalEngine {
         hostAccess = hostAccessBuilder.build();
 
         final var logHandler = new TlLogHandler(contextLogger);
-        Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);
+        Engine.Builder builder = Engine.newBuilder()
+                .logHandler(logHandler)
+                .option("engine.WarnInterpreterOnly", "false");
         if (MapUtils.isNotEmpty(debugOptions)) {
             builder.options(debugOptions);
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);

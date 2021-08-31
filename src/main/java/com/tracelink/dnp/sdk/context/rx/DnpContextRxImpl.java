@@ -142,8 +142,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.redisClient = context.redisClient;
         this.moduleContext = context.moduleContext;
 
-        configurationClient.mapTo(Map.class);
-
         validateFields(this);
     }
 

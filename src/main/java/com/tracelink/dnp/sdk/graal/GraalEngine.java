@@ -358,7 +358,9 @@ public class GraalEngine {
         hostAccess = hostAccessBuilder.build();
 
         final var logHandler = new TlLogHandler(contextLogger);
-        Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);
+        Engine.Builder builder = Engine.newBuilder()
+                .logHandler(logHandler)
+                .option("engine.WarnInterpreterOnly", "false");
         if (MapUtils.isNotEmpty(debugOptions)) {
             builder.options(debugOptions);
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
@@ -415,7 +417,7 @@ public class GraalEngine {
         builder.engine(engine);
 
         // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", "2020");
+        builder.option("js.ecmascript-version", "2021");
         builder.option("js.foreign-object-prototype", "true");
 
         // Set any custom options

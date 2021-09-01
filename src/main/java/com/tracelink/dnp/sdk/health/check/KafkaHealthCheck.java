@@ -9,20 +9,18 @@ package com.tracelink.dnp.sdk.health.check;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
-import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import io.reactivex.Flowable;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.reactivex.core.Vertx;
 
 /**
+ * Checks the health of Kafka.
  * Created by alyman on 31Aug2021
  */
 public class KafkaHealthCheck extends HealthCheck<String> {

@@ -90,7 +90,9 @@ public class TLMessagePipeline {
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
                 .withTopicsToPoll(kafkaTopics)
-                .withDeadletterQueueTopicName(deadletterQueueTopicName);
+                .withDeadletterQueueTopicName(deadletterQueueTopicName)
+                .withShouldConsumerNotPauseForFailedHealthCheck(config.getAdditionalProperties()
+                        .containsKey("shouldConsumerNotPauseForFailedHealthCheck"));
     }
 
     /**

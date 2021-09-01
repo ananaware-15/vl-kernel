@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
@@ -334,6 +335,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
         if (PropertiesUtils.enableRedisHealthCheck()) {
             ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
+        }
+        if (PropertiesUtils.enableKafkaHealthCheck()) {
+            ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));
         }
         return Completable.complete();
     }

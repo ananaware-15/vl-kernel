@@ -1,0 +1,182 @@
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testBasicTranslateOperations(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    const k1 = "i18n.solution.incident.welcomeMessage.i18n";
+    let k2 = "i18n.solution.incident.farewellMessage.i18n";
+    console.log('** Performing Translation: ');
+    keys = [k1, k2];
+    const translationResult = context.translate().translate(keys);
+    console.log('* translationResult * ' + translationResult);
+    return {
+        [k1]: translationResult[k1],
+        [k2]: translationResult[k2],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testPayloadSubstitutionSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.welcomeMessage.i18n";
+    let k2 = "i18n.solution.incident.farewellMessage.i18n";
+    let payload = new Map();
+    payload.set("name", "libsdk");
+    payload.set("ID", 1244);
+
+    console.log('** Performing Translation: ');
+    keys = [k1, k2];
+    const translationResult = context.translate().translate(payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        [k2]: translationResult[k2],
+        result: translationResult
+    }
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testLocaleAndLanguageKeysOnlyTranslateSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.currency.i18n";
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("English", "en-GB", keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    }
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testLocaleAndLanguagePayloadSubstitutionTranslateSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.currency.i18n";
+    let unitPrice = 1.63;
+    let payload = new Map();
+    payload.set("unitPrice", unitPrice);
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("English", "de_DE", payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.currency.i18n";
+    let unitPrice = 1.63;
+    let payload = new Map();
+    payload.set("unitPrice", unitPrice);
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("English", "en-GB", payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testPayloadSubstitutionTranslateFailure(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.currency.i18n";
+    let unitPrice = 1.63;
+    let payload = new Map();
+    payload.set("unitPrice", unitPrice);
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("English", "en_GB", payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testSolutionIdPayloadSubstitutionTranslateSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.apt.incidentName.i18n";
+    let unitPrice = 1.63;
+    let payload = new Map();
+    payload.set("unitPrice", unitPrice);
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("solution1", "apt", "English", "fr_FR", payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testAppNamePayloadSubstitutionTranslateSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.app.apt.incident.currency.i18n";
+    let unitPrice = 1.63;
+    let payload = new Map();
+    payload.set("unitPrice", unitPrice);
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("solution1", "apt", "English", "de_DE", payload, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        result: translationResult
+    };
+}

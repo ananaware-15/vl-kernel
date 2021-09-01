@@ -60,6 +60,7 @@ public class GraalEngine {
     private final Engine engine;
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
+    private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             GraalSource.builder()
@@ -357,7 +358,9 @@ public class GraalEngine {
         hostAccess = hostAccessBuilder.build();
 
         final var logHandler = new TlLogHandler(contextLogger);
-        Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);
+        Engine.Builder builder = Engine.newBuilder()
+                .logHandler(logHandler)
+                .option("engine.WarnInterpreterOnly", "false");
         if (MapUtils.isNotEmpty(debugOptions)) {
             builder.options(debugOptions);
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
@@ -414,7 +417,7 @@ public class GraalEngine {
         builder.engine(engine);
 
         // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", "2020");
+        builder.option("js.ecmascript-version", "2021");
         builder.option("js.foreign-object-prototype", "true");
 
         // Set any custom options
@@ -512,23 +515,47 @@ public class GraalEngine {
                             // update the debug window with new code as soon as it is detected
                             Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
                             File tempFile = tempFilePath.toFile();
-                            if (!tempFile.exists() || enableHotReload) {
-                                Files.createDirectories(tempFilePath.getParent());
-                                Files.writeString(tempFilePath,
-                                        script,
-                                        StandardCharsets.UTF_8,
-                                        StandardOpenOption.CREATE,
-                                        StandardOpenOption.WRITE,
-                                        StandardOpenOption.TRUNCATE_EXISTING);
-                            }
 
-                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
+                            String tempFilePathStr = tempFilePath.toString();
+                            String contentType = tempFilePathStr.endsWith(".mjs")
+                                    ? "application/javascript+module"
+                                    : "application/javascript";
+
+                            // If hot reload is enabled we want to disable hot reload for anything in
+                            // node_modules unless it is a TraceLink module
+                            boolean hotReload = enableHotReload
+                                    && (!tempFilePathStr.contains("/node_modules/")
+                                    || tempFilePathStr.contains("/node_modules/@tracelink/"));
+
+                            synchronized (writeFileLock.computeIfAbsent(tempFilePathStr, ign -> new Object())) {
+                                if (!tempFile.exists() || hotReload) {
+                                    Files.createDirectories(tempFilePath.getParent());
+                                    Files.writeString(tempFilePath,
+                                            script,
+                                            StandardCharsets.UTF_8,
+                                            StandardOpenOption.CREATE,
+                                            StandardOpenOption.WRITE,
+                                            StandardOpenOption.TRUNCATE_EXISTING);
+                                }
+
+                                source = Source.newBuilder(JsUtils.LANG, tempFile)
+                                        .mimeType(contentType)
+                                        .name(uri.getPath())
+                                        .build();
+                            }
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
                     }
 
-                    return context.eval(source);
+                    Value result = context.eval(source);
+                    if (result.isException()) {
+                        throw new RuntimeException(JsUtils.jsErrorToException(result));
+                    } else if (result.isNull()) {
+                        throw new RuntimeException("Unexpected null eval result");
+                    }
+
+                    return result;
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }

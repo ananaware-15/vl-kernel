@@ -231,7 +231,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void timerPublishFactSuccessTest() {
-        init();
         TLObject tlObject = new HelloRequest();
         TimerFactHolder factHolder = new TimerFactHolder(
                 messageClientRx, MPFBaseUtil.ACTIVITY_MESSAGE_TYPE,

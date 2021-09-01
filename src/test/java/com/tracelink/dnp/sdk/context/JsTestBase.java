@@ -87,17 +87,18 @@ public class JsTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         moduleContext = buildModuleContext();
 
-        dnpContext = (DnpContextRx) DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+        dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx)
                 .withPrefixLookupManager(prefixLookupManager)
+                .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withPolicyVerifier(mock(PolicyVerifier.class))
+                .withPolicyVerifier(mock(PolicyVerifier.class));
+        dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);

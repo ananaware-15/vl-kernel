@@ -55,8 +55,6 @@ import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -97,8 +95,11 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -304,7 +305,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
 
         // Verify health check has happened at least once
-        Mockito.verify(dnpContextJsSpy.get(), Mockito.atLeastOnce()).solution();
+        var cache = dnpContextJsSpy.get().instanceCache().getCache();
+        assertThat(cache.get("onHealthCheck"), is(notNullValue()));
+        assertThat(cache.get("onHealthCheck"), is(instanceOf(Long.class)));
+        assertThat((long) cache.get("onHealthCheck"), is(greaterThan(0L)));
 
         // Test onConfigChange
         Map<String, Object> config = Map.of(

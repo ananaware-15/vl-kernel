@@ -1,6 +1,6 @@
 {
   "region": "us-east-1",
-  "maxErrorRetry": 10,
+  "maxErrorRetry": 3,
   "connectionTimeout": 5000,
   "baseDelay": 100,
   "throttledBaseDelay": 500,
@@ -39,25 +39,31 @@
           "quarantine"
         ],
         "s3Category": "QuarantineS3"
+      },
+      {
+        "bucketList": [
+          "versioned"
+        ],
+        "s3Category": "VersionedS3"
       }
     ],
     "configuredBuckets": [
       {
-        "bucket": "platinum-olymtest01-dnp-dynamic",
+        "bucket": "devkubvir-devtest03-dnp-dynamic",
         "bucketName": "dynamic",
         "clientSideEncryption": true,
         "defaultBucket": true,
         "serverSideEncryption": false
       },
       {
-        "bucket": "platinum-olymtest01-dnp-ephemeral",
+        "bucket": "devkubvir-devtest03-dnp-ephemeral",
         "bucketName": "ephemeral",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-archive",
+        "bucket": "devkubvir-devtest03-dnp-archive",
         "bucketName": "archive",
         "clientSideEncryption": false,
         "defaultBucket": false,
@@ -65,22 +71,29 @@
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-static",
+        "bucket": "devkubvir-devtest03-dnp-static",
         "bucketName": "static",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-transfer",
+        "bucket": "devkubvir-devtest03-dnp-transfer",
         "bucketName": "transfer",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-quarantine",
+        "bucket": "devkubvir-devtest03-dnp-quarantine",
         "bucketName": "quarantine",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-versioned",
+        "bucketName": "versioned",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true

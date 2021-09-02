@@ -86,6 +86,10 @@ public class PropertiesUtils {
         return System.getProperty("localSolutionId", "localId");
     }
 
+    public static boolean enableRedisHealthCheck() {
+        return !isLocal() || getBooleanProperty("enableRedisHealthCheck", "false");
+    }
+
     @SuppressWarnings("SameParameterValue")
     private static boolean getBooleanProperty(String key, String def) {
         return BooleanUtils.toBoolean(System.getProperty(key, def));

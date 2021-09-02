@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 public class TLAwsClientBuilder {
 
     private ContextLogger contextLogger;
-    private static final int DEFAULT_MAX_ERROR_RETRY = 10;
+    private static final int DEFAULT_MAX_ERROR_RETRY = 3;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
     private static final Region DEFAULT_REGION = Region.US_EAST_1;

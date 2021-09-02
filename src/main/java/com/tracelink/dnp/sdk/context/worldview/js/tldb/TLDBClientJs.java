@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -86,7 +87,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getOne(String value, TLDBReadContext readContext) {
@@ -114,7 +116,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value insertOne(String value, TLDBWriteContext writeContext) {
@@ -148,7 +151,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
@@ -176,7 +180,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value saveOne(String value, TLDBWriteContext writeContext) {
@@ -210,7 +215,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
@@ -238,7 +244,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewDeleteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
     public Value deleteOne(String value, TLDBWriteContext writeContext) {
@@ -266,7 +273,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getOneLatest(String value, TLDBReadContext readContext) {
@@ -300,7 +308,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value scan(String value, int count, TLDBReadContext readContext) {
@@ -334,7 +343,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value scanLatest(String value, int count, TLDBReadContext readContext) {
@@ -362,7 +372,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value query(JsonObject query, TLDBReadContext readContext) {
@@ -394,7 +405,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value queryLatest(JsonObject query, TLDBReadContext readContext) {
@@ -426,7 +438,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getMany(List<String> keys, TLDBReadContext readContext) {
@@ -455,7 +468,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getManyLatest(List<String> keys, TLDBReadContext readContext) {
@@ -484,7 +498,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value insertMany(List<String> values, TLDBWriteContext writeContext) {
@@ -513,7 +528,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
@@ -542,7 +558,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewDeleteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
     public Value deleteMany(List<String> keys, TLDBWriteContext writeContext) {
@@ -570,7 +587,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext writeContext) {
@@ -621,7 +639,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getById(String id, Set<String> schemaIds, TLDBReadContext context) {
@@ -662,7 +681,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getByIdAfterTransaction(String id, Set<String> schemaIds, long dbTxId, TLDBReadContext context) {
@@ -697,7 +717,8 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getByIdLatest(String id, Set<String> schemaIds, TLDBReadContext context) {

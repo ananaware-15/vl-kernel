@@ -12,19 +12,24 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+
 import org.junit.After;
 import org.junit.Before;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
@@ -42,14 +47,12 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
+    private static final ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
 
     @Before
     public void init() {
         initMocks();
-
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
+        initMetricsMocks();
     }
 
     static void initMocks() {
@@ -105,6 +108,16 @@ public class MPFTestBaseHelper {
         Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
+    }
+
+    static void initMetricsMocks() {
+        MetricTestUtils.setupRegistry();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
+        MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
+        MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, "summary");
     }
 
     public static void mockTlMessagePipelineManagerStart() {

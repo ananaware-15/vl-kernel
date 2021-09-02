@@ -104,8 +104,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
 
         // Build module Context
-        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+        moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
         if (config.size() > 0) {
@@ -147,7 +146,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.fromAction(() -> {
             TitleBanner.logConfigChange(baseLogger, moduleContext.getConfigMap(), configMap);
 
-            moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+            moduleContext.setConfigMap(configMap);
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         });
     }
@@ -291,11 +290,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                redisAddr, redisPort, vertx, baseLogger)
-                .build())
-                .flatMap(manager -> manager.initializeRedisClient(baseLogger)
-                        .subscribeOn(Schedulers.io()));
+        return Single.fromCallable(() ->
+                PrefixLookupManagerVertex.build(vertx, baseLogger, moduleContext.getConfigMap()))
+                .flatMap(manager -> manager.initializeRedisClient().subscribeOn(Schedulers.io()));
     }
 
 

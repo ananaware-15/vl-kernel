@@ -44,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -460,5 +461,16 @@ public class MessageUtils {
      */
     public static String censorAuthZToken(String s3Message) {
         return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
+    }
+
+    /**
+     * Creates a context logger for the given module context and class name
+     * @param moduleContext module context
+     * @param className Name of the class
+     * @return ContextLogger instance
+     */
+    public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
+        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+            GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
     }
 }

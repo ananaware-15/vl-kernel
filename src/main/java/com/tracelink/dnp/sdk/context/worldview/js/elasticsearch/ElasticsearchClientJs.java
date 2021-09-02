@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -39,7 +40,8 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsBulkResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
                     description = "Bulk response for index action"))
     @HostAccess.Export
     public Value index(String esIndexType, List<String> payload) {
@@ -65,7 +67,8 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsBulkResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
                     description = "Bulk response for update action"))
     @HostAccess.Export
     public Value update(String esIndexType, List<String> payload) {
@@ -91,7 +94,8 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsBulkResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
                     description = "Bulk response for create action"))
     @HostAccess.Export
     public Value create(String esIndexType, List<String> payload) {
@@ -117,7 +121,8 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsBulkResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
                     description = "Bulk response for delete action"))
     @HostAccess.Export
     public Value delete(String esIndexType, List<String> keys) {
@@ -144,7 +149,8 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsMultiGetResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsMultiGetResponse.class,
                     description = "MultiGet response for get action"))
     @HostAccess.Export
     public Value get(String esIndexType, List<String> keys) {
@@ -172,7 +178,8 @@ public class ElasticsearchClientJs {
                             name = "queryObject",
                             description = "Query objects contains search parameters")
             },
-            returnType = @JsReturnType(type = JsSearchResponse.class,
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
     public Value search(String esIndexType, JsonObject queryObject) throws BadRequestException {

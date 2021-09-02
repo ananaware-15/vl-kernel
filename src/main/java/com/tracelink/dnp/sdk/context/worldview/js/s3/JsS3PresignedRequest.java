@@ -2,17 +2,21 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
 
+@JsClass(displayName = "S3PresignedRequest", description = "")
 public class JsS3PresignedRequest {
 
     // mandatory fields for generating a presigned url
     protected String s3Type;
     protected String keyRelative;
     protected int signatureValidityInMins;
+    protected String versionId;
+    protected JsS3PresignedUrlParams urlParams;
 
     /**
      * @param json the json to be converted.
@@ -58,6 +62,32 @@ public class JsS3PresignedRequest {
 
     public JsS3PresignedRequest withSignatureValidityInMins(int signatureValidityInMins) {
         this.signatureValidityInMins = signatureValidityInMins;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "versionId",
+            description = "The versionId of the object")
+    @JsonProperty("versionId")
+    public String getVersionId() {
+        return versionId;
+    }
+
+    public JsS3PresignedRequest withVersionId(String signatureValidityInMins) {
+        this.versionId = versionId;
+        return this;
+    }
+
+    @JsProperty(type = JsS3PresignedUrlParams.class,
+            name = "urlParams",
+            description = "The urlParams")
+    @JsonProperty("urlParams")
+    public JsS3PresignedUrlParams getUrlParams() {
+        return urlParams;
+    }
+
+    public JsS3PresignedRequest withUrlParams(JsS3PresignedUrlParams urlParams) {
+        this.urlParams = urlParams;
         return this;
     }
 }

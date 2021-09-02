@@ -12,6 +12,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
+
+import java.util.Map;
 
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.is;
@@ -35,7 +38,7 @@ public class RedisClientHolderTest {
         PowerMockito.when(RedisEnvironment.getRedisPort()).thenReturn(42);
     }
 
-    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @SuppressWarnings("InstantiationOfUtilityClass")
     @Test
     public void testGetInstance() {
         RedisClient client0 = RedisClientHolder.getInstance(vertx);
@@ -46,8 +49,8 @@ public class RedisClientHolderTest {
 
         assertThat(client0, is(client1));
 
-        // RedisEnvironment.getRedisAddr() should only have been called once
-        PowerMockito.verifyStatic(RedisEnvironment.class);
-        RedisEnvironment.getRedisAddr();
+        // Internal map should only have 1 entry
+        Map<?, ?> instanceMap = Whitebox.getInternalState(new RedisClientHolder(), "INSTANCE_MAP", RedisClientHolder.class);
+        assertThat(instanceMap.size(), is(1));
     }
 }

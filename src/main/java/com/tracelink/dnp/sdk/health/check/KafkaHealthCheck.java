@@ -86,7 +86,7 @@ public class KafkaHealthCheck extends HealthCheck<String> {
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS)) {
                 kafkaClient.listAllTopicNames()
-                        .doOnSuccess(resp -> logger.debug("KafkaHealthCheck listAllTopicNames success is null: " + (null == resp)))
+                        .doOnSuccess(resp -> logger.debug("KafkaHealthCheck listAllTopicNames success"))
                         .doOnSuccess(resp -> promise.complete("success"))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())

@@ -149,7 +149,7 @@ public class JsUtilsTest extends JsTestBase {
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         var contextRef = ContextPoolHelper.borrowContext();
-        String message = "Expected";
+        String message = "This\nerror\nis\n{expected}";
         Throwable throwable = new BadRequestException(message);
         try {
             Value value = JsUtils.javaExceptionToError(contextRef.data(), logger, throwable);

@@ -42,10 +42,11 @@ public class JsUtils {
             + "function createError() {\n"
             + "    let err;\n"
             + "    try {\n"
-            + "        err = new Errors.#NAME#(`#MESSAGE#`);\n"
+            + "        err = new Errors.#NAME#();\n"
             + "    } catch {\n"
-            + "        err = new Error(`#MESSAGE#`);\n"
+            + "        err = new Error();\n"
             + "    }\n"
+            + "    err.message = `#MESSAGE#`;\n"
             + "    err.stack = `#STACK#`;\n"
             + "    return err;\n"
             + "}";
@@ -53,8 +54,9 @@ public class JsUtils {
     // Source template for creating a generic JavaScript Error
     private static final String ERROR_TEMPLATE = ""
             + "let err;\n"
-            + "err = new Error(`#MESSAGE#`);\n"
+            + "err = new Error();\n"
             + "err.name = '#NAME#';\n"
+            + "err.message = `#MESSAGE#`;\n"
             + "err.stack = `#STACK#`;\n"
             + "err;";
 
@@ -146,8 +148,8 @@ public class JsUtils {
 
         try {
             String sourceCode = SOURCE_TEMPLATE
-                    .replaceAll("#NAME#", jsError.getName().replace("Exception", "Error"))
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replace("#MESSAGE#", jsError.getMessage())
                     .replace("#STACK#", jsError.getStack());
 
             GraalSource source = toUncachedSource(sourceCode, "createError");
@@ -156,16 +158,16 @@ public class JsUtils {
         } catch (Exception exception) {
             logger.warn("Failed to create detailed JS Error", exception);
 
-            // Most likely failed because '@tracelink/lib-commons/errors' was not found,
-            // so instead create a generic Error
-            String varname = "err" + ERROR_COUNT.incrementAndGet();
-            String errSource = ERROR_TEMPLATE
-                    .replaceAll("err", varname)
-                    .replace("#NAME#", ex.getClass().getName())
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
-                    .replace("#STACK#", jsError.getStack());
-
             try {
+                // Most likely failed because '@tracelink/lib-commons/errors' was not found,
+                // so instead create a generic Error
+                String varname = "err" + ERROR_COUNT.incrementAndGet();
+                String errSource = ERROR_TEMPLATE
+                        .replaceAll("err", varname)
+                        .replace("#NAME#", ex.getClass().getName())
+                        .replace("#MESSAGE#", jsError.getMessage())
+                        .replace("#STACK#", jsError.getStack());
+
                 value = context.getContext().eval(JsUtils.LANG, errSource);
             } catch (Exception exception2) {
                 logger.warn("Failed to create JS Error", exception2);

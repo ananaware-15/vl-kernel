@@ -509,10 +509,11 @@ public class EventUtils {
      *         Otherwise throws a ServiceUnavailableException.
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
-        if (ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())) {
+        int healthCheckId = moduleContext.moduleHash();
+        if (ApplicationHealthCheck.isHealthy(healthCheckId)) {
             return Try.success(input);
         } else {
-            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons();
+            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(healthCheckId);
             defaultLogger.warn("The following Health Checks are not healthy: {}", failedHC);
             var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
             return Try.failure(

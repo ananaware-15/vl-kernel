@@ -98,9 +98,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext configModuleContext = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(configModuleContext)
-                .withModuleClassLoader(classLoader).build();
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         init();
     }
 

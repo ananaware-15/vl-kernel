@@ -146,7 +146,7 @@ public class S3ClientTestBaseAC {
         moduleContextConfig.put("aws", s3config);
 
         //create the module context
-        moduleContext = ModuleContext.fromConfig(moduleContextConfig);
+        moduleContext = ModuleContext.builder(moduleContextConfig).build();
         //create ContextLogger
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration

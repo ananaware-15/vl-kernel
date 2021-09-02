@@ -179,7 +179,7 @@ public class DnpEventProcessorBuilderTest {
             jsonObject.put("manifestId", "manifest1");
         }
 
-        return ModuleContext.fromConfig(jsonObject);
+        return ModuleContext.builder(jsonObject).build();
     }
 
     public static class MyDnpEventHandler

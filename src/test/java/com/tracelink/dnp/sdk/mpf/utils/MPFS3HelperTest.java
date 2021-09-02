@@ -50,7 +50,6 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -74,7 +73,6 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
-import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -153,7 +151,7 @@ public class MPFS3HelperTest {
     @Before
     public void beforeEach() throws Exception {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(config).build();
         contextLogger = mock(ContextLogger.class);
         vertx = mock(Vertx.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
@@ -275,7 +273,7 @@ public class MPFS3HelperTest {
     public void testRealRetrieveFromS3() {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContext = ModuleContext.builder(config).build();
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
@@ -302,7 +300,7 @@ public class MPFS3HelperTest {
     public void testRealSaveToS3() {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContext = ModuleContext.builder(config).build();
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 

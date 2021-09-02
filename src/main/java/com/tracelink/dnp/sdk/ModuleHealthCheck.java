@@ -5,32 +5,41 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.json.JsonObject;
 
 import java.net.InetAddress;
+import java.util.function.Supplier;
 
 class ModuleHealthCheck extends HealthCheck<Void> {
-    protected final TLContext context;
-    protected final TLApplicationModuleHolder holder;
-    protected final ModuleContext moduleContext;
+    private final ModuleContext moduleContext;
+    private final TLApplicationModuleHolder holder;
+    private final Supplier<Maybe<TLContext>> contextCreator;
 
     /**
-     * @param configs the configurations for this HealthCheck.
+     * Construct ModuleHealthCheck.
+     *
+     * @param configs        - Configuration for this HealthCheck
+     * @param moduleContext  - Module context
+     * @param holder         - Application module holder (has the health check callback)
+     * @param contextCreator - Callback to create the TL Context
      */
     ModuleHealthCheck(HealthCheckConfigs<?> configs,
-                      TLContext context,
                       ModuleContext moduleContext,
-                      TLApplicationModuleHolder holder) {
+                      TLApplicationModuleHolder holder,
+                      Supplier<Maybe<TLContext>> contextCreator) {
         super(configs);
-        this.context = context;
         this.moduleContext = moduleContext;
         this.holder = holder;
+        this.contextCreator = contextCreator;
     }
 
     /**
      * Gets the health check status.
+     *
      * @return Json Object containing the health check status information.
      */
     @Override
@@ -50,9 +59,11 @@ class ModuleHealthCheck extends HealthCheck<Void> {
 
     @Override
     protected Handler<Promise<Void>> getCheckCommand() {
-        return voidPromise -> holder.onHealthCheck(this.context)
+        return voidPromise -> contextCreator.get()
+                .flatMapCompletable(holder::onHealthCheck)
                 .doOnComplete(voidPromise::complete)
                 .doOnError(voidPromise::fail)
+                .subscribeOn(Schedulers.io())
                 .subscribe();
     }
 }

@@ -104,8 +104,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
 
         // Build module Context
-        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+        moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
         if (config.size() > 0) {
@@ -147,7 +146,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.fromAction(() -> {
             TitleBanner.logConfigChange(baseLogger, moduleContext.getConfigMap(), configMap);
 
-            moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+            moduleContext.setConfigMap(configMap);
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         });
     }

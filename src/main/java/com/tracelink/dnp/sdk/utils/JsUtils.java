@@ -20,7 +20,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,7 +32,6 @@ public class JsUtils {
     public static final String LANG = "js";
     public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
-    private static final AtomicLong ERROR_COUNT = new AtomicLong(0L);
 
     // Source code template for creating an Error using the Tracelink common library errors
     private static final String SOURCE_TEMPLATE = ""
@@ -53,12 +51,13 @@ public class JsUtils {
 
     // Source template for creating a generic JavaScript Error
     private static final String ERROR_TEMPLATE = ""
-            + "let err;\n"
-            + "err = new Error();\n"
-            + "err.name = '#NAME#';\n"
-            + "err.message = `#MESSAGE#`;\n"
-            + "err.stack = `#STACK#`;\n"
-            + "err;";
+            + "function createError() {\n"
+            + "    let err = new Error();\n"
+            + "    err.name = `#NAME#`;\n"
+            + "    err.message = `#MESSAGE#`;\n"
+            + "    err.stack = `#STACK#`;\n"
+            + "    return err;\n"
+            + "}";
 
     /**
      * Load opus-module-def.yml file.
@@ -100,8 +99,8 @@ public class JsUtils {
      * @return Throwable
      */
     public static Throwable jsErrorToException(Value value) {
-        String name = value.getMember("name").asString();
-        String message = value.getMember("message").asString();
+        String name = Try.ofNullable(value.getMember("name")).map(Value::asString).orElse("Error");
+        String message = Try.ofNullable(value.getMember("message")).map(Value::asString).orElse("Unknown error");
         Throwable throwable = ErrorHandlingUtils.mapException(name, message)
                 .orElse(new BadRequestException(StringUtils.defaultIfEmpty(message, name)));
 
@@ -161,14 +160,14 @@ public class JsUtils {
             try {
                 // Most likely failed because '@tracelink/lib-commons/errors' was not found,
                 // so instead create a generic Error
-                String varname = "err" + ERROR_COUNT.incrementAndGet();
                 String errSource = ERROR_TEMPLATE
-                        .replaceAll("err", varname)
                         .replace("#NAME#", ex.getClass().getName())
                         .replace("#MESSAGE#", jsError.getMessage())
                         .replace("#STACK#", jsError.getStack());
 
-                value = context.getContext().eval(JsUtils.LANG, errSource);
+                GraalSource source = toUncachedSource(errSource, "createError");
+                Value mainFile = context.eval(source);
+                value = mainFile.getMember("createError").execute();
             } catch (Exception exception2) {
                 logger.warn("Failed to create JS Error", exception2);
 

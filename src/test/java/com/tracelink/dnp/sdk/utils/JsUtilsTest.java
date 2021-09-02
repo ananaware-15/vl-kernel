@@ -145,7 +145,7 @@ public class JsUtilsTest extends JsTestBase {
         // letting us test backwards compatibility
         PowerMockito.mockStatic(JsUtils.class);
         PowerMockito.when(JsUtils.javaExceptionToError(any(), any(), any())).thenCallRealMethod();
-        PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString())).thenReturn(null);
+        PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString())).thenReturn(null).thenCallRealMethod();
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         var contextRef = ContextPoolHelper.borrowContext();

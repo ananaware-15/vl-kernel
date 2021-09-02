@@ -81,7 +81,7 @@ public class S3ClientRxFactoryTest {
         moduleContextConfig.put("aws", s3config);
 
         //create the module context
-        moduleContextMock = ModuleContext.fromConfig(moduleContextConfig);
+        moduleContextMock = ModuleContext.builder(moduleContextConfig).build();
         dnpContextMock = mock(DnpContextRx.class);
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);

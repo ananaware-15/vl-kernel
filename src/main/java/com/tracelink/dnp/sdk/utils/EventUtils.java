@@ -62,6 +62,7 @@ public class EventUtils {
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
+    private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
@@ -521,6 +522,16 @@ public class EventUtils {
                             + " service is unavailable at this time. Please try again later. "
                             + "Failed health checks " + failedHCNames));
         }
+    }
+
+    /**
+     * Prepend the Forwarding prefix to a specified suffix to create an event prefix.
+     *
+     * @param suffix - suffix
+     * @return Forwarding event prefix
+     */
+    public static String formatFwdPrefix(String suffix) {
+        return FORWARD_EVENT_PREFIX + suffix + ":";
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {

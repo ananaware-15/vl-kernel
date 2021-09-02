@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -132,6 +133,28 @@ public class CallStackUtils {
     }
 
     /**
+     * Create a default stack for startup context
+     *
+     * @param context - Module context
+     * @param logger  - Context logger
+     * @return a map of the call stack
+     */
+    public static Map<String, Object> buildCallStackStartup(ModuleContext context, ContextLogger logger) {
+        return new CallStackUtils(context, logger).buildCallStackStartup();
+    }
+
+    private Map<String, Object> buildCallStackStartup() {
+        Map<String, Object> stack = Maps.newHashMap();
+        // Event entry:  env|appName|moduleName|event
+        String entry = buildStartupEventEntry();
+        int idx = stack.size();
+        stack.put(String.valueOf(idx), entry);
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+                idx, entry, Json.encode(stack)));
+        return stack;
+    }
+
+    /**
      * Build the call stack from the headers.
      *
      * @param headers - Internal request header
@@ -160,6 +183,14 @@ public class CallStackUtils {
                 context.getAppName(),
                 context.getModuleName(),
                 headers.getEventName());
+    }
+
+    private String buildStartupEventEntry() {
+        return String.join(STACK_DELIMITER,
+                ENVIRONMENT,
+                context.getAppName(),
+                context.getModuleName(),
+                String.join(":", context.getAppName(), "onStart", "v1"));
     }
 
     private CallStackEntry toCSElement(String element) {

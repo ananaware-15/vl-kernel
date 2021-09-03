@@ -190,6 +190,9 @@ public class ApplicationHealthCheck {
     }
 
     /**
+     * Get the list of failed health checks names and reasons.
+     *
+     * @param healthCheckId - The health check ID
      * @return a list of failed health checks names and reasons
      */
     public static List<Pair<String, String>> getFailedHealthChecksNamesAndReasons(int healthCheckId) {

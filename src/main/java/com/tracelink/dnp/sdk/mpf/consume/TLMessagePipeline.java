@@ -83,10 +83,10 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
-        try{
+        try {
             this.bypassHealthCheckPause = (boolean) moduleContext.getConfigMap()
                     .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY);
-        } catch (ClassCastException ex){
+        } catch (ClassCastException ex) {
             this.bypassHealthCheckPause = BYPASS_HEALTH_CHECK_PAUSE_DEFAULT;
         }
     }
@@ -176,17 +176,19 @@ public class TLMessagePipeline {
     }
 
     private void startHealthCheckTimer() {
-        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck()
-                .getMilliSecondFrequency(), id -> {
-            boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
-            if(areConsumersPaused && didHealthChecksPass) {
-                resumeAllConsumers()
-                        .doOnComplete(() -> contextLogger.info("Resumed MPF consumers after health checks passed."));
-            } else if(!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
-                pauseAllConsumers()
-                        .doOnComplete(() -> contextLogger.warn("Paused MPF consumers due to failed health check."));
-            }
-        });
+        this.healthCheckTimerId =
+                vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(), id -> {
+                    boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
+                    if (areConsumersPaused && didHealthChecksPass) {
+                        resumeAllConsumers()
+                                .doOnComplete(() ->
+                                        contextLogger.info("Resumed MPF consumers after health checks passed."));
+                    } else if (!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
+                        pauseAllConsumers()
+                                .doOnComplete(() ->
+                                        contextLogger.warn("Paused MPF consumers due to failed health check."));
+                    }
+                });
     }
 
     private void stopHealthCheckTimer() {

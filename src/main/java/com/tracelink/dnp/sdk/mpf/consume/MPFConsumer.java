@@ -323,6 +323,8 @@ public class MPFConsumer {
 
     /**
      * Pauses message observation until resumed with resumeMessageObservation.
+     *
+     * @return Completable
      */
     public synchronized Completable pauseMessageObservation() {
         if (consumerPauseCount.getAndIncrement() == 0) {
@@ -333,9 +335,11 @@ public class MPFConsumer {
 
     /**
      * Allows message observation to resume.
+     *
+     * @return Completable
      */
     public synchronized Completable resumeMessageObservation() {
-        if (consumerPauseCount.get() > 0 && consumerPauseCount.decrementAndGet() == 0){
+        if (consumerPauseCount.get() > 0 && consumerPauseCount.decrementAndGet() == 0) {
             kafkaConsumer.resume();
         }
         return Completable.complete();

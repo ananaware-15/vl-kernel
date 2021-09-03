@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -49,6 +50,9 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
@@ -63,6 +67,7 @@ public class EventUtils {
     public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
+    final Pattern pattern = Pattern.compile(".i18n.(.)*i18n", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private final DnpContextBuilder builder;
@@ -554,6 +559,27 @@ public class EventUtils {
         }
     }
 
+    /**
+     * @param payload       the response payload.
+     * @param solutionId    solutionId associated with the request.
+     * @param header        headers to construct translate client.
+     *                      
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public String translatePayload(String payload, String solutionId, HeadersInternalRequestHeaderV2 header) {
+        Matcher matcher = pattern.matcher(payload);
+        if (matcher.find()) {
+            String[] finalKeys = StringUtils.split(matcher.group()," ");
+            TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
+                    solutionId, builder.getLogger(), new EventClientRxImpl(builder));
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+                    translatedMap.values().toArray(new String[0]));
+        } else {
+            return payload;
+        }
+    }
+    
     public static class FromMethodInfo {
 
         private final String environment;

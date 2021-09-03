@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -44,7 +45,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
-    private SolutionClient solutionClient;
+    private SolutionClientImpl solutionClient;
 
     @Before
     public void beforeEach()
@@ -53,9 +54,9 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClient.class);
+        solutionClient = PowerMockito.mock(SolutionClientImpl.class);
         when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient,
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);

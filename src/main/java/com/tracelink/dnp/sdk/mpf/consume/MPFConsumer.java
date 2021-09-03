@@ -329,8 +329,7 @@ public class MPFConsumer {
                 contextLogger.info("Consumer paused due to failed health checks: {}",
                         failedHealthChecksNamesAndReasons);
             }
-            else if (!isPausedForHealthChecks && !config.shouldConsumerNotPauseForFailedHealthCheck
-                    && failedHealthChecksNamesAndReasons.size() > 0) {
+            else if (!isPausedForHealthChecks && failedHealthChecksNamesAndReasons.size() > 0){
                 kafkaConsumer.pause();
                 isPausedForHealthChecks = true;
                 contextLogger.info("Consumer resumed with no health checks failing.");
@@ -784,7 +783,6 @@ public class MPFConsumer {
         private String consumerGroupName;
         private Set<String> topicsToPoll;
         private String deadletterQueueTopicName;
-        private boolean shouldConsumerNotPauseForFailedHealthCheck;
 
         public String getDeadletterQueueTopicName() {
             return deadletterQueueTopicName;
@@ -839,16 +837,6 @@ public class MPFConsumer {
 
         public MPFConsumerConfig withTopicsToPoll(Set<String> topicsToPoll) {
             this.topicsToPoll = topicsToPoll;
-            return this;
-        }
-
-        public boolean getShouldConsumerNotPauseForFailedHealthCheck() {
-            return shouldConsumerNotPauseForFailedHealthCheck;
-        }
-
-        public MPFConsumerConfig withShouldConsumerNotPauseForFailedHealthCheck(
-                boolean shouldConsumerNotPauseForFailedHealthCheck) {
-            this.shouldConsumerNotPauseForFailedHealthCheck = shouldConsumerNotPauseForFailedHealthCheck;
             return this;
         }
 

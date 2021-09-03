@@ -29,7 +29,6 @@ public class KafkaHealthCheck extends HealthCheck<String> {
     private TLKafkaClient kafkaClient;
     private static final String KAFKA_INFO = "KAFKA_INFO";
     private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
-    private static RedisWrapper redisWrapper;
 
     /**
      * Constructor for kafka health check.
@@ -38,36 +37,13 @@ public class KafkaHealthCheck extends HealthCheck<String> {
      * @param logger - Context logger
      */
     public KafkaHealthCheck(Vertx vertx, ContextLogger logger) {
-        super(getHealthCheckConfigs(vertx, logger));
-
-        redisWrapper = new RedisWrapper(vertx);
-        initKafkaClient(logger);
-    }
-
-    /**
-     * Test constructor for kafka health check.
-     *
-     * @param vertx  - Vertx instance
-     * @param logger - Context logger
-     * @param testRedisWrapper - test redis wrapper
-     */
-    public KafkaHealthCheck(Vertx vertx, ContextLogger logger, RedisWrapper testRedisWrapper) {
-        super(getHealthCheckConfigs(vertx, logger));
-
-        redisWrapper = testRedisWrapper;
-        initKafkaClient(logger);
-    }
-
-    private static HealthCheckConfigs<?> getHealthCheckConfigs(Vertx vertx, ContextLogger logger) {
-        return new HealthCheckConfigs<>()
+        super(new HealthCheckConfigs<>()
                 .withName(NAME)
                 .withVertx(vertx.getDelegate())
                 .withMillisecondsFrequency(60000L)
-                .withLogger(logger);
-    }
+                .withLogger(logger));
 
-    private void initKafkaClient(ContextLogger logger) {
-        redisWrapper.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
+        new RedisWrapper(vertx).rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                 .doOnSuccess(bootstrapAddress -> setKafkaClient(new TLKafkaClient(bootstrapAddress)))
                 .doOnError(ex -> logger.error("Failed to create kafka client", ex))
                 .retry()

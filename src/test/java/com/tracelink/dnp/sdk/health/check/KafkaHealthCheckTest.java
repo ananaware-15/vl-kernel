@@ -52,7 +52,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({DefaultMetricRegistry.class, TLKafkaClient.class, AdminClient.class, KafkaHealthCheck.class})
+@PrepareForTest({DefaultMetricRegistry.class, TLKafkaClient.class, AdminClient.class, KafkaHealthCheck.class, RedisWrapper.class})
 public class KafkaHealthCheckTest {
     private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(RedisHealthCheckTest.class);
     private static Vertx vertx;
@@ -73,11 +73,12 @@ public class KafkaHealthCheckTest {
         kafkaClient = mock(TLKafkaClient.class);
         PowerMockito.whenNew(TLKafkaClient.class).withAnyArguments().thenReturn(kafkaClient);
         RedisWrapper redisWrapper = mock(RedisWrapper.class);
+        PowerMockito.whenNew(RedisWrapper.class).withAnyArguments().thenReturn(redisWrapper);
         when(redisWrapper.rxGetHashFieldValue(anyString(), anyString()))
                 .thenReturn(Single.just("testaddress"));
         PowerMockito.when(AdminClient.create(ArgumentMatchers.any(Properties.class)))
                 .thenReturn(mock(AdminClient.class));
-        kafkaHealthCheck = new KafkaHealthCheck(vertx, LOGGER, redisWrapper);
+        kafkaHealthCheck = new KafkaHealthCheck(vertx, LOGGER);
     }
 
     @Test

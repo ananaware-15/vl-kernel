@@ -65,6 +65,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -86,6 +87,7 @@ public class MPFConsumer {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
+    private volatile AtomicInteger consumerPauseCount = new AtomicInteger(0);
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
@@ -297,9 +299,12 @@ public class MPFConsumer {
     }
 
     private synchronized void mpfStartProcess() {
-        if (!processing) {
+        if (consumerPauseCount.get() > 0) {
+            throw new IllegalStateException("Message processing should be paused");
+        } else if (!processing) {
             processing = true;
             kafkaConsumer.pause();
+            consumerPauseCount.incrementAndGet();
         } else {
             throw new IllegalStateException("old message process is not completed");
         }
@@ -308,11 +313,29 @@ public class MPFConsumer {
     private synchronized void mpfEndProcess() {
         if (processing) {
             processing = false;
-            if (!shuttingdown) {
+            if (!shuttingdown && consumerPauseCount.decrementAndGet() == 0) {
                 kafkaConsumer.resume();
             }
         } else {
             throw new IllegalStateException("message process not started");
+        }
+    }
+
+    /**
+     * Pauses message observation until resumed with resumeMessageObservation.
+     */
+    public synchronized void pauseMessageObservation() {
+        if (consumerPauseCount.getAndIncrement() == 0) {
+            kafkaConsumer.pause();
+        }
+    }
+
+    /**
+     * Allows message observation to resume.
+     */
+    public synchronized void resumeMessageObservation() {
+        if (consumerPauseCount.decrementAndGet() == 0){
+            kafkaConsumer.resume();
         }
     }
 

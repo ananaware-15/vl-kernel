@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
@@ -43,7 +45,13 @@ public class KafkaHealthCheck extends HealthCheck<String> {
                 .withMillisecondsFrequency(60000L)
                 .withLogger(logger));
 
-        new RedisWrapper(vertx).rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
+        TLRedisClientConfig redisClientConfig = new TLRedisClientConfig()
+                .withVertx(vertx)
+                .withLogger(logger);
+
+        TLRedisClientRegistry.getProvider()
+                .getClient(redisClientConfig)
+                .flatMap(client -> client.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS))
                 .doOnSuccess(bootstrapAddress -> setKafkaClient(new TLKafkaClient(bootstrapAddress)))
                 .doOnError(ex -> logger.error("Failed to create kafka client", ex))
                 .retry()

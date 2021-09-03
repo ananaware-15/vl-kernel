@@ -28,7 +28,8 @@ public class ApplicationHealthCheck {
     private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
             TldbHealthCheck.NAME.hashCode(),
             OpaHealthCheck.NAME.hashCode(),
-            RedisHealthCheck.NAME.hashCode());
+            RedisHealthCheck.NAME.hashCode(),
+            KafkaHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,

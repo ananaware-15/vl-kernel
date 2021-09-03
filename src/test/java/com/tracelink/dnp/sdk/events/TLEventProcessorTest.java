@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -97,6 +98,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
+    private static Vertx vertx;
     private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
     private VaultKeyLoader vaultKeyLoader;
 
@@ -109,6 +111,13 @@ public class TLEventProcessorTest {
         System.out.println("**** Begin Test " + TLEventProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
+        vertx = mock(Vertx.class);
+        PowerMockito.when(vertx.getDelegate()).thenReturn(delegate);
+        VertxUtils.getInstance().init(vertx);
+
+        MetricTestUtils.setupRegistry();
     }
 
     @AfterClass
@@ -119,8 +128,7 @@ public class TLEventProcessorTest {
     }
 
     @Before
-    public void setUp()
-            throws Exception {
+    public void setUp() throws Exception {
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
         PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
@@ -141,7 +149,6 @@ public class TLEventProcessorTest {
         moduleConfigMap.put("key2", "");
         moduleConfigMap.put("key3", null);
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood handler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -157,7 +164,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerBad badHandler = new TLEventHandlerBad();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -185,7 +191,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationSuccess() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -346,7 +351,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNullEventFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -396,7 +400,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNoHeaderFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -454,7 +457,6 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextBadHeaderFailure() {
-        Vertx vertx = mock(Vertx.class);
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
@@ -526,7 +528,6 @@ public class TLEventProcessorTest {
                 "\"initialOwner\":\"me\"}";
         JsonObject configObj = new JsonObject(configJson);
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
@@ -627,7 +628,6 @@ public class TLEventProcessorTest {
                                 HelloResponse.class.getSimpleName(),
                                 List.of(new Rule("res", "$.message"), new Rule("hi", "$.hello[*].strValue")))));
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.eventClient;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -158,6 +159,7 @@ public class TLEventBusClientTest {
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
+        VertxUtils.getInstance().init(vertx);
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         //Clearing the Static class INSTANCE's in case it was already initialized.

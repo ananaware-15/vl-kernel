@@ -515,7 +515,10 @@ public class EventUtils {
             return Try.success(input);
         } else {
             var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(healthCheckId);
-            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHC);
+            var failedHCToLog = failedHC.stream()
+                    .map(pair -> pair.getLeft() + ": '" + pair.getRight() + "'")
+                    .collect(Collectors.toList());
+            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHCToLog);
             var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
             return Try.failure(
                     new ServiceTemporaryUnavailableException("The " + moduleContext.getAppName()

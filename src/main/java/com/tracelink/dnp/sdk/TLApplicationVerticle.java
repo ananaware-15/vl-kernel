@@ -336,7 +336,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (PropertiesUtils.enableRedisHealthCheck()) {
             ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
-        if (PropertiesUtils.enableKafkaHealthCheck()) {
+        if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
+                .enableKafkaHealthCheck()) {
             ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));
         }
         return Completable.complete();

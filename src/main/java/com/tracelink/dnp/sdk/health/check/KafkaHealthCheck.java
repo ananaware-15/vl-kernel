@@ -83,11 +83,10 @@ public class KafkaHealthCheck extends HealthCheck<String> {
 
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
-        logger.info("KafkaHealthCheck WE GOT IN THE METHODDDD!!");
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS)) {
                 kafkaClient.listAllTopicNames()
-                        .doOnSuccess(resp -> logger.info("KafkaHealthCheck listAllTopicNames success"))
+                        .doOnSuccess(resp -> logger.debug("KafkaHealthCheck listAllTopicNames success"))
                         .doOnSuccess(resp -> promise.complete("success"))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())

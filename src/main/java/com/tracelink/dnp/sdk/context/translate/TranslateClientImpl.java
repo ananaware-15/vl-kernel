@@ -5,7 +5,6 @@ import com.github.jknack.handlebars.helper.StringHelpers;
 import com.google.common.collect.Maps;
 import com.oracle.truffle.js.runtime.objects.JSObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -17,7 +16,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -48,35 +49,53 @@ public class TranslateClientImpl implements TranslateClient {
     private final RedisClient redisClient;
     private final ContextLogger logger;
     private final HeadersInternalRequestHeaderV2 headerV2;
-    private final SolutionClient solutionClient;
+    private final String solutionId;
     private EventClientRx eventClientRx;
     private EventClient eventClient;
 
     /**
      * TranslateClientImpl
      *  @param dnpContextBuilder dnpContextBuilder
-     * @param solutionClient    solutionClient
+     * @param solutionId solutionId
      * @param events rxEventClient
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient,
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
                                EventClientRx events) {
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.headerV2 = dnpContextBuilder.getHeader();
-        this.solutionClient = solutionClient;
+        this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
         this.eventClientRx = events;
     }
 
     /**
      * TranslateClientImpl
+     *
+     * @param redisClient                    redisClient
+     * @param headersInternalRequestHeaderV2 headers
+     * @param contextLogger                  logger
+     * @param solutionId                     solutionId
+     * @param events                         rxEventClient
+     */
+    public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
+                               String solutionId, ContextLogger contextLogger, EventClientRx events) {
+        this.redisClient = redisClient;
+        this.headerV2 = headersInternalRequestHeaderV2;
+        this.solutionId = solutionId;
+        this.logger = contextLogger;
+        this.eventClientRx = events;
+    }
+
+    /**
+     * TranslateClientImpl
      *  @param dnpContextBuilder dnpContextBuilder
-     * @param solutionClient    solutionClient
+     * @param solutionId    solutionClient
      * @param events nonRxEventClient
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClient solutionClient, EventClient events) {
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId, EventClient events) {
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.headerV2 = dnpContextBuilder.getHeader();
-        this.solutionClient = solutionClient;
+        this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
         eventClient = events;
     }
@@ -107,7 +126,7 @@ public class TranslateClientImpl implements TranslateClient {
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
                     @JsParameter(
-                            type = JSObject.class,
+                            type = GenericTLObject.class,
                             name = "payload Map",
                             description = "payload with substitution values"
                     ),
@@ -266,16 +285,16 @@ public class TranslateClientImpl implements TranslateClient {
         String language = StringUtils.defaultIfEmpty(lang, headerV2.getLocalizationCode());
         String locale = StringUtils.defaultIfEmpty(local,"default");
         String applicationName = StringUtils.defaultIfEmpty(appName, headerV2.getContext().getAppName());
-        String solutionId = StringUtils.defaultIfEmpty(solId, solutionClient.id());
+        String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         String rootSolutionId;
         if (Objects.isNull(eventClient)) {
             rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
-                    PROMETHEUS_OWNERID, PROMETHEUS_OWNERID, eventClientRx, logger))
+                    GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, eventClientRx, logger))
                     .onFailure(error -> logger.error("No Root solution found using default value", error))
                     .orElse("rootDefault");
         } else {
-            rootSolutionId = SolutionIdCache.getSolutionId(applicationName, PROMETHEUS_OWNERID, PROMETHEUS_OWNERID,
-                    eventClient, logger).orElse("rootDefault");
+            rootSolutionId = SolutionIdCache.getSolutionId(applicationName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                    GlobalConstants.PROMETHEUS_OWNER_ID, eventClient, logger).orElse("rootDefault");
         }
 
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,

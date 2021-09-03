@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -37,6 +38,12 @@ public class TLMessagePipeline {
     private int numberOfConsumers;
     private long shutdownCheckMaxWaitingTime;
     private TLMessageHandlerRegistry messageHandlerRegistry;
+
+    private long healthCheckTimerId;
+    private boolean areConsumersPaused;
+    private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
+    private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
+    private boolean bypassHealthCheckPause;
 
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
@@ -66,6 +73,7 @@ public class TLMessagePipeline {
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.name = config.getMessagePipelineName();
+        this.areConsumersPaused = false;
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
@@ -75,6 +83,12 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
+        try{
+            this.bypassHealthCheckPause = (boolean) moduleContext.getConfigMap()
+                    .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY);
+        } catch (ClassCastException ex){
+            this.bypassHealthCheckPause = BYPASS_HEALTH_CHECK_PAUSE_DEFAULT;
+        }
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -132,7 +146,7 @@ public class TLMessagePipeline {
                 .map(MPFConsumer::startPoll)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerStarts);
+        return Completable.merge(consumerStarts).doOnComplete(this::startHealthCheckTimer);
     }
 
 
@@ -142,7 +156,41 @@ public class TLMessagePipeline {
                 .map(MPFConsumer::stopPoll)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerStops);
+        return Completable.merge(consumerStops).doOnComplete(this::stopHealthCheckTimer);
+    }
+
+    private Completable resumeAllConsumers() {
+        List<Completable> consumerResumes = mpfConsumers.stream()
+                .map(MPFConsumer::resumeMessageObservation)
+                .collect(Collectors.toList());
+
+        return Completable.merge(consumerResumes);
+    }
+
+    private Completable pauseAllConsumers() {
+        List<Completable> consumerPauses = mpfConsumers.stream()
+                .map(MPFConsumer::pauseMessageObservation)
+                .collect(Collectors.toList());
+
+        return Completable.merge(consumerPauses);
+    }
+
+    private void startHealthCheckTimer() {
+        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck()
+                .getMilliSecondFrequency(), id -> {
+            boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
+            if(areConsumersPaused && didHealthChecksPass) {
+                resumeAllConsumers()
+                        .doOnComplete(() -> contextLogger.info("Resumed MPF consumers after health checks passed."));
+            } else if(!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
+                pauseAllConsumers()
+                        .doOnComplete(() -> contextLogger.warn("Paused MPF consumers due to failed health check."));
+            }
+        });
+    }
+
+    private void stopHealthCheckTimer() {
+        vertx.cancelTimer(this.healthCheckTimerId);
     }
 
 

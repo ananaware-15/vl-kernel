@@ -324,19 +324,21 @@ public class MPFConsumer {
     /**
      * Pauses message observation until resumed with resumeMessageObservation.
      */
-    public synchronized void pauseMessageObservation() {
+    public synchronized Completable pauseMessageObservation() {
         if (consumerPauseCount.getAndIncrement() == 0) {
             kafkaConsumer.pause();
         }
+        return Completable.complete();
     }
 
     /**
      * Allows message observation to resume.
      */
-    public synchronized void resumeMessageObservation() {
-        if (consumerPauseCount.decrementAndGet() == 0){
+    public synchronized Completable resumeMessageObservation() {
+        if (consumerPauseCount.get() > 0 && consumerPauseCount.decrementAndGet() == 0){
             kafkaConsumer.resume();
         }
+        return Completable.complete();
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {

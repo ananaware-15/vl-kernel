@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -87,7 +86,6 @@ public class MPFConsumer {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
-    private boolean isPausedForHealthChecks = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
@@ -163,7 +161,6 @@ public class MPFConsumer {
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
                                 .andThen(createKafkaProducer(bootstrapServerAddress))
-                                .andThen(pollHealthCheckFailures())
                 );
     }
 
@@ -317,26 +314,6 @@ public class MPFConsumer {
         } else {
             throw new IllegalStateException("message process not started");
         }
-    }
-
-    private Completable pollHealthCheckFailures() {
-        vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(), id -> {
-            List<Pair<String, String>> failedHealthChecksNamesAndReasons =
-                    ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons();
-            if (isPausedForHealthChecks && failedHealthChecksNamesAndReasons.size() == 0) {
-                kafkaConsumer.resume();
-                isPausedForHealthChecks = false;
-                contextLogger.info("Consumer paused due to failed health checks: {}",
-                        failedHealthChecksNamesAndReasons);
-            }
-            else if (!isPausedForHealthChecks && failedHealthChecksNamesAndReasons.size() > 0){
-                kafkaConsumer.pause();
-                isPausedForHealthChecks = true;
-                contextLogger.info("Consumer resumed with no health checks failing.");
-            }
-        });
-
-        return Completable.complete();
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {

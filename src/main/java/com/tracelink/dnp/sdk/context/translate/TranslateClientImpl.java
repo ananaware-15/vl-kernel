@@ -39,7 +39,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
-    private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:%s";
+    private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
     private static final String PROMETHEUS_OWNERID = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";

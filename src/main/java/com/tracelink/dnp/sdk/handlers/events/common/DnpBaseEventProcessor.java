@@ -152,11 +152,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable onConfigChange(Map<String, Object> configMap) {
         return Completable.fromAction(() -> {
-            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
-
             this.moduleConfig = JsonObject.of(configMap);
-            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
             this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
             this.handlerEnforcement = isEnableHandlerEnforcement();
         });

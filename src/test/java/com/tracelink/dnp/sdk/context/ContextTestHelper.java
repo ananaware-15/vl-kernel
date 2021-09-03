@@ -45,8 +45,6 @@ import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -401,7 +399,7 @@ public class ContextTestHelper {
         config.put("deployedAt", ".");
         config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
 
-        return ModuleContext.fromConfig(config);
+        return ModuleContext.builder(config).build();
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {

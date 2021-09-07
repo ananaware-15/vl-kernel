@@ -7,6 +7,10 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -40,6 +44,7 @@ import io.vertx.reactivex.core.Vertx;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -52,7 +57,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({DefaultMetricRegistry.class, TLKafkaClient.class, AdminClient.class, KafkaHealthCheck.class, RedisWrapper.class})
+@PrepareForTest({DefaultMetricRegistry.class, TLKafkaClient.class, AdminClient.class, TLRedisClientRegistry.class, KafkaHealthCheck.class})
 public class KafkaHealthCheckTest {
     private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(RedisHealthCheckTest.class);
     private static Vertx vertx;
@@ -72,9 +77,13 @@ public class KafkaHealthCheckTest {
 
         kafkaClient = mock(TLKafkaClient.class);
         PowerMockito.whenNew(TLKafkaClient.class).withAnyArguments().thenReturn(kafkaClient);
-        RedisWrapper redisWrapper = mock(RedisWrapper.class);
-        PowerMockito.whenNew(RedisWrapper.class).withAnyArguments().thenReturn(redisWrapper);
-        when(redisWrapper.rxGetHashFieldValue(anyString(), anyString()))
+        TLRedisClient redisClient = PowerMockito.mock(TLRedisClient.class);
+        TLRedisClientProvider clientProvider = PowerMockito.mock(TLRedisClientProvider.class);
+        PowerMockito.when(clientProvider.getClient(any(TLRedisClientConfig.class))).thenReturn(Single.just(redisClient));
+
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        PowerMockito.when(TLRedisClientRegistry.getProvider()).thenReturn(clientProvider);
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
                 .thenReturn(Single.just("testaddress"));
         PowerMockito.when(AdminClient.create(ArgumentMatchers.any(Properties.class)))
                 .thenReturn(mock(AdminClient.class));

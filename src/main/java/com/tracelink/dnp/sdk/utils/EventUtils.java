@@ -62,6 +62,7 @@ public class EventUtils {
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
+    private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
@@ -509,17 +510,31 @@ public class EventUtils {
      *         Otherwise throws a ServiceUnavailableException.
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
-        if (ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())) {
+        int healthCheckId = moduleContext.moduleHash();
+        if (ApplicationHealthCheck.isHealthy(healthCheckId)) {
             return Try.success(input);
         } else {
-            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons();
-            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHC);
+            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(healthCheckId);
+            var failedHCToLog = failedHC.stream()
+                    .map(pair -> pair.getLeft() + ": '" + pair.getRight() + "'")
+                    .collect(Collectors.toList());
+            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHCToLog);
             var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
             return Try.failure(
                     new ServiceTemporaryUnavailableException("The " + moduleContext.getAppName()
                             + " service is unavailable at this time. Please try again later. "
                             + "Failed health checks " + failedHCNames));
         }
+    }
+
+    /**
+     * Prepend the Forwarding prefix to a specified suffix to create an event prefix.
+     *
+     * @param suffix - suffix
+     * @return Forwarding event prefix
+     */
+    public static String formatFwdPrefix(String suffix) {
+        return FORWARD_EVENT_PREFIX + suffix + ":";
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {

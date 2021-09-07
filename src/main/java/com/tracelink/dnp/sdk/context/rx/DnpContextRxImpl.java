@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -95,6 +96,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private final InstanceCacheClient instanceCacheClient;
+    private TranslateClient translateClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
@@ -140,6 +142,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+        this.translateClient = context.translateClient;
         this.moduleContext = context.moduleContext;
 
         validateFields(this);
@@ -164,6 +167,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         .map(solutionClient -> {
             this.solutionClient = solutionClient;
             this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
+            this.translateClient = new TranslateClientImpl(builder, solutionClient, transportClient.events());
             return this;
         })
         .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
@@ -451,7 +455,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public TranslateClient translate() {
-        return null;
+        return translateClient;
     }
 
     public ModuleContext getModuleContext() {

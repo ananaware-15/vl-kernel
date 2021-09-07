@@ -173,11 +173,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
 
     private Completable onConfigChange(Map<String, Object> configMap) {
         return Completable.fromAction(() -> {
-            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
-
             this.moduleConfigMap = Map.copyOf(configMap);
-            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
             this.businessContextCfg = parseBusinessContextConfiguration(configMap);
         });
     }

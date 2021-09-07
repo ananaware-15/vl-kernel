@@ -155,7 +155,7 @@ public class BaseElasticsearchClientTest {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+        defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 ownerWvAccessControlsMock,
@@ -163,7 +163,7 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient);
+                solutionClient));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
 

@@ -320,7 +320,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
@@ -351,7 +351,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                         dnpContext.transport().events(), contextLogger))
         .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                 List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));

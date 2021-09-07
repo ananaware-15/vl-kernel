@@ -386,7 +386,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
@@ -424,7 +424,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                         List.of(detailedKey3));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);

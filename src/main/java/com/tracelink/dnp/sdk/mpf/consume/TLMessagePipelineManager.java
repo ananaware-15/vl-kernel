@@ -66,6 +66,10 @@ public class TLMessagePipelineManager {
         return started;
     }
 
+    public boolean hasMessagePipelines() {
+        return !messagePipelines.isEmpty();
+    }
+
     /**
      * The method to start TLMessagePipelineManager
      *

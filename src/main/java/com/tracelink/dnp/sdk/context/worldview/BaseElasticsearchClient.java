@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
@@ -18,6 +20,7 @@ import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import io.reactivex.Completable;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -69,8 +72,11 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       DnpHeaderData dnpHeaderData,
                                       SchemaValidator schemaValidator,
                                       WvAccessControls wvAccessControls,
-                                      WorldviewMetricRegistry worldviewMetricRegistry) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+                                      WorldviewMetricRegistry worldviewMetricRegistry,
+                                      RedisClient redisClient,
+                                      SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
     }
 
     /**
@@ -79,7 +85,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * the Elasticsearch unique identifier (eg. the _id)
      *
      * @param indexName the name of the index
-     * @param doc the doc to index
+     * @param doc       the doc to index
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
@@ -331,14 +337,23 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (jsonObject.isFailure()) {
             throw new Exception("Failed to convert string input to json object", jsonObject.getCause());
         }
+
+        String schemaId;
+        int schemaVersion;
+
         if (!jsonObject.get().containsKey(SCHEMA_ID)) {
             throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
+        } else {
+            schemaId = jsonObject.get().getString(SCHEMA_ID);
         }
+
         if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
             throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
+        } else {
+            schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
         }
-        return schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
-                jsonObject.get().getInteger(SCHEMA_VERSION));
+        loadLatestSchemaFromRedis(schemaId).blockingGet();
+        return schemaValidator.getSchema(schemaId, schemaVersion);
     }
 
     /**
@@ -740,5 +755,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         GetAliasesResponse getAliasesResponse = restHighLevelClient.indices()
                 .getAlias(getAliasesRequest, RequestOptions.DEFAULT);
         return getAliasesResponse.getAliases().keySet();
+    }
+
+    /**
+     * load latest schema from redis to schema validator
+     *
+     * @param schemaId schemaId
+     * @return schema
+     */
+    protected Completable loadLatestSchemaFromRedis(String schemaId) throws Exception {
+        return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+                .doOnSuccess(customization -> {
+                    contextLogger.info("BaseElasticsearchClient: fetched and loaded latest schemas from Redis");
+                })
+                .doOnError(e -> {
+                    contextLogger.error("BaseElasticsearchClient: failed to fetch latest schemas from Redis", e);
+                }).ignoreElement();
     }
 }

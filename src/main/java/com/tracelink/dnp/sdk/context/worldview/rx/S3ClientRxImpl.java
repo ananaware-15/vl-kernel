@@ -130,8 +130,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -1553,19 +1553,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<DeleteObjectResponse> deleteUnmodeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {
         return deleteUnmodeledObjectInternalV2(s3TypeEnum, keyRelative, null);
-    }
-
-    /**
-     * Get solutionId from solutionClientRx
-     *
-     * @return solutionId
-     * @throws WvClientException if solutionClientRx is null
-     */
-    private String getSolutionId() throws WvClientException {
-        if (solutionClient == null) {
-            throw new WvClientException("SolutionClient passed to S3ClientRx is null");
-        }
-        return solutionClient.id();
     }
 
 }

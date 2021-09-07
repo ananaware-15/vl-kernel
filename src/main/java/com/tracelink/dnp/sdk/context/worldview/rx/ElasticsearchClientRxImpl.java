@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -54,13 +56,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     /**
      * Constructor
-     * @param contextLogger the contextLogger
-     * @param dnpHeaderData the dnpHeaderData
-     * @param schemaValidator the schemaValidator to use
-     * @param wvAccessControls access control wrapper object
-     * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
-     * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
+     *
+     * @param contextLogger           the contextLogger
+     * @param dnpHeaderData           the dnpHeaderData
+     * @param schemaValidator         the schemaValidator to use
+     * @param wvAccessControls        access control wrapper object
+     * @param restHighLevelClientRx   restHighLevelClientRx used to communicate with ES
+     * @param restHighLevelClient     non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
+     * @param redisClient             redisClient instance
+     * @param solutionClient          solutionClient instance
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
@@ -68,8 +73,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                     WorldviewMetricRegistry worldviewMetricRegistry) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+                                     WorldviewMetricRegistry worldviewMetricRegistry,
+                                     RedisClient redisClient,
+                                     SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
     }

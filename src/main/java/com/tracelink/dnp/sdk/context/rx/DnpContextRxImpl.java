@@ -227,6 +227,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                 logger,
                                                 moduleContext,
                                                 tokenClient,
+                                                redisClient,
                                                 this)),
                                 memcachedClientRx))
                 .flatMapMaybe(pair -> {
@@ -373,6 +374,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             ContextLogger logger,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContextRx dnpContextRx) {
         return new ElasticsearchClientRxFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -381,7 +383,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContextRx.log())).createClient();
+                        dnpContextRx.log()),
+                redisClient,
+                dnpContextRx.solution()).createClient();
 
     }
 

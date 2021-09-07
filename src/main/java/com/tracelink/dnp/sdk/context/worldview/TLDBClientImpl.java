@@ -33,6 +33,8 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -89,7 +91,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      */
     public TLDBClientImpl initProcessorChain() {
         getContextLogger().info("TLDBClient: initializing ProcessorChain.");
-        tlCustomizationCache = TLCustomizationCache.getInstance();
+        tlCustomizationCache = new TLCustomizationCache(new SchemaValidator(SchemaType.TLDB));
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
         getContextLogger().info("TLDBClient: ProcessorChain initialization is done.");

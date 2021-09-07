@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.elasticsearch.action.DocWriteRequest;
@@ -42,14 +44,19 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * @param wvAccessControls access control wrapper object
      * @param restHighLevelClient restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
+     * @param redisClient             redisClient instance
+     * @param solutionClient          solutionClient instance
      */
     public ElasticsearchClientImpl(ContextLogger contextLogger,
                                    DnpHeaderData dnpHeaderData,
                                    SchemaValidator schemaValidator,
                                    WvAccessControls wvAccessControls,
                                    RestHighLevelClient restHighLevelClient,
-                                   WorldviewMetricRegistry worldviewMetricRegistry) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+                                   WorldviewMetricRegistry worldviewMetricRegistry,
+                                   RedisClient redisClient,
+                                   SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
         this.restHighLevelClient = restHighLevelClient;
     }
 

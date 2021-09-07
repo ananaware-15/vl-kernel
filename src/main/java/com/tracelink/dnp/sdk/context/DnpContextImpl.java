@@ -214,6 +214,7 @@ public class DnpContextImpl implements DnpContext {
                                                       logger,
                                                       moduleContext,
                                                       tokenClient,
+                                                      redisClient,
                                                       this)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
@@ -362,6 +363,7 @@ public class DnpContextImpl implements DnpContext {
             ContextLogger logger,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
         return new ElasticsearchClientFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -370,7 +372,9 @@ public class DnpContextImpl implements DnpContext {
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContext.log())).createClient();
+                        dnpContext.log()),
+                redisClient,
+                dnpContext.solution()).createClient();
     }
 
     @Override

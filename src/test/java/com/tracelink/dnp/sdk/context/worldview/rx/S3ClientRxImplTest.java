@@ -2239,6 +2239,54 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out3[0]);          // expecting list objects result
         Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err3[0]);
+
+        // when maxKeysToList is not set in S3Options
+        S3Options s3Options4 = S3Options.builder().build();
+        final Object[] out4 = {null};
+        final Throwable[] err4 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options4)
+                .doOnSuccess(response -> {
+                    out4[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err4[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out4[0]);          // expecting list objects result
+        Assert.assertEquals(((ListObjectsV2Response) out4[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertNull(err4[0]);
+
+        // when maxKeysToList in S3Options is set an invalid value
+        S3Options s3Options5 = S3Options.builder().withMaxKeysToList(-1).build();
+        final Object[] out5 = {null};
+        final Throwable[] err5 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options5)
+                .doOnSuccess(response -> {
+                    out5[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err5[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out5[0]);
+        Assert.assertNotNull(err5[0]);  // expecting to throw exception
+        Assert.assertTrue(err5[0].getMessage().contains("Invalid maxKeysToList passed in S3Options"));
+
+        // when maxKeysToList in S3Options is set an invalid value
+        S3Options s3Options6 = S3Options.builder().withMaxKeysToList(1001).build();
+        final Object[] out6 = {null};
+        final Throwable[] err6 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options6)
+                .doOnSuccess(response -> {
+                    out6[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err6[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out6[0]);
+        Assert.assertNotNull(err6[0]);  // expecting to throw exception
+        Assert.assertTrue(err6[0].getMessage().contains("Invalid maxKeysToList passed in S3Options"));
     }
 
     @Test

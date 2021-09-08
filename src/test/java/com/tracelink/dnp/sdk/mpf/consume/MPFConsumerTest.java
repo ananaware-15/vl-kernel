@@ -33,6 +33,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -57,6 +58,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -123,6 +125,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -137,6 +140,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -150,6 +154,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -159,6 +164,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
@@ -178,12 +184,14 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
-        TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
+        TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
+        ApplicationHealthCheck.class, TLMessagePipeline.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
     public static final int TIME_TO_SLEEP = 5000;
     public static final long TIME_TO_AWAIT = 6L;
+    private static final int NUMBER_OF_CONSUMERS = 1;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -211,6 +219,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static Producer producer;
     private static MPFConsumer mpfConsumer;
     private static MPFConsumer spiedMpfConsumer;
+    private static TLMessagePipeline messagePipeline;
+    private static TLMessagePipeline spiedMessagePipeline;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
 
@@ -298,6 +308,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         ModuleContext configModuleContext = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
+        moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
 
@@ -305,6 +316,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
+        mockStatic(ApplicationHealthCheck.class);
+        Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
@@ -442,6 +456,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         mpfConsumer = new MPFConsumer(vertx, moduleContext, handlerRegistry, contextLogger, consumerConfig,
                 contextReqs);
         spiedMpfConsumer = spy(mpfConsumer);
+
+        MessagePipeline messagePipelineConfig = getMockMessagePipeline().withNumberOfConsumers(NUMBER_OF_CONSUMERS);
+
+        messagePipeline = new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
+                handlerRegistry, contextLogger, contextReqs);
+        spiedMessagePipeline = spy(messagePipeline);
     }
 
     @Test
@@ -481,6 +501,148 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .assertResult()
                 .await();
         assertTrue(spiedMpfConsumer.isShuttingdown());
+    }
+
+    @Test
+    public void healthCheckSuccessTest() throws Exception {
+        whenNew(MPFConsumer.class).withAnyArguments().thenReturn(spiedMpfConsumer);
+
+        spiedMessagePipeline.start()
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+
+        spiedMessagePipeline.shutdown();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
+        ApplicationHealthCheck.isHealthy();
+        verify(spiedMpfConsumer, never()).resumeMessageObservation();
+        verify(spiedMpfConsumer, never()).pauseMessageObservation();
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, atLeastOnce())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
+        verify(kafkaProducer, times(1)).rxInitTransactions();
+        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+    }
+
+    @Test
+    public void healthCheckFailureTest() throws Exception {
+        whenNew(MPFConsumer.class).withAnyArguments().thenReturn(spiedMpfConsumer);
+
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+
+        spiedMessagePipeline.start()
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        verify(spiedMpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageObservation();
+        verify(spiedMpfConsumer, never()).resumeMessageObservation();
+
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        verify(spiedMpfConsumer, times(NUMBER_OF_CONSUMERS)).resumeMessageObservation();
+
+        spiedMessagePipeline.shutdown();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeast(2)).resume();
+        verify(kafkaConsumer, atLeast(2)).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, atLeastOnce())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
+        verify(kafkaProducer, times(1)).rxInitTransactions();
+        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+    }
+
+    @Test
+    public void healthCheckFailureBypassTest() throws Exception {
+        whenNew(MPFConsumer.class).withAnyArguments().thenReturn(spiedMpfConsumer);
+
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
+
+        spiedMessagePipeline.start()
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+
+        spiedMessagePipeline.shutdown();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
+        ApplicationHealthCheck.isHealthy();
+        verify(spiedMpfConsumer, never()).resumeMessageObservation();
+        verify(spiedMpfConsumer, never()).pauseMessageObservation();
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, atLeastOnce())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
+        verify(kafkaProducer, times(1)).rxInitTransactions();
+        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+    }
+
+    @Test
+    public void healthCheckFailureNoRecoveryTest() throws Exception {
+        whenNew(MPFConsumer.class).withAnyArguments().thenReturn(spiedMpfConsumer);
+
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+
+        spiedMessagePipeline.start()
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+
+        spiedMessagePipeline.shutdown();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(spiedMpfConsumer, never()).resumeMessageObservation();
+        verify(spiedMpfConsumer, times(1)).pauseMessageObservation();
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class));
+        verify(kafkaProducer, times(1)).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test

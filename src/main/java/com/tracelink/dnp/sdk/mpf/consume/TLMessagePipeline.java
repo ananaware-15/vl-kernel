@@ -43,7 +43,6 @@ public class TLMessagePipeline {
     private boolean areConsumersPaused;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
-    private boolean bypassHealthCheckPause;
 
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
@@ -83,12 +82,6 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
-        try {
-            this.bypassHealthCheckPause = (boolean) moduleContext.getConfigMap()
-                    .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY);
-        } catch (ClassCastException ex) {
-            this.bypassHealthCheckPause = BYPASS_HEALTH_CHECK_PAUSE_DEFAULT;
-        }
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -120,6 +113,7 @@ public class TLMessagePipeline {
                     consumerConfig, contextReqs));
         }
 
+        startHealthCheckTimer();
         return startPolls();
     }
 
@@ -146,7 +140,7 @@ public class TLMessagePipeline {
                 .map(MPFConsumer::startPoll)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerStarts).doOnComplete(this::startHealthCheckTimer);
+        return Completable.merge(consumerStarts);
     }
 
 
@@ -159,42 +153,63 @@ public class TLMessagePipeline {
         return Completable.merge(consumerStops).doOnComplete(this::stopHealthCheckTimer);
     }
 
-    private Completable resumeAllConsumers() {
+    private void resumeAllConsumers() {
         List<Completable> consumerResumes = mpfConsumers.stream()
                 .map(MPFConsumer::resumeMessageObservation)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerResumes);
+        Completable.merge(consumerResumes).subscribe(() -> {
+            areConsumersPaused = false;
+            contextLogger.info("Resumed MPF consumers after health checks passed.");
+        });
     }
 
-    private Completable pauseAllConsumers() {
+    private void pauseAllConsumers() {
         List<Completable> consumerPauses = mpfConsumers.stream()
                 .map(MPFConsumer::pauseMessageObservation)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerPauses);
+        Completable.merge(consumerPauses).subscribe(() -> {
+            areConsumersPaused = true;
+            contextLogger.warn("Paused MPF consumers due to failed health check.");
+        });
     }
 
     private void startHealthCheckTimer() {
-        this.healthCheckTimerId =
-                vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(), id -> {
-                    boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
-                    if (areConsumersPaused && didHealthChecksPass) {
-                        resumeAllConsumers()
-                                .doOnComplete(() ->
-                                        contextLogger.info("Resumed MPF consumers after health checks passed."));
-                    } else if (!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
-                        pauseAllConsumers()
-                                .doOnComplete(() ->
-                                        contextLogger.warn("Paused MPF consumers due to failed health check."));
-                    }
-                });
+        checkApplicationHealthCheck();
+        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
+                id -> checkApplicationHealthCheck());
+        contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
+                healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
     }
 
     private void stopHealthCheckTimer() {
         vertx.cancelTimer(this.healthCheckTimerId);
     }
 
+    private void checkApplicationHealthCheck() {
+        boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
+        boolean bypassHealthCheckPause = getBypassHealthCheckConfigValue();
+        contextLogger.debug("App is {}healthy, consumers are {}, and bypass is {}",
+                didHealthChecksPass ? "" : "not ", areConsumersPaused ? "paused" : "running",
+                bypassHealthCheckPause);
+        if (areConsumersPaused && didHealthChecksPass) {
+            resumeAllConsumers();
+        } else if (!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
+            pauseAllConsumers();
+        }
+    }
+
+    private boolean getBypassHealthCheckConfigValue() {
+        boolean bypassHealthCheckConfigValue;
+        try {
+            bypassHealthCheckConfigValue = (boolean) moduleContext.getConfigMap()
+                    .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY);
+        } catch (ClassCastException ex) {
+            bypassHealthCheckConfigValue = BYPASS_HEALTH_CHECK_PAUSE_DEFAULT;
+        }
+        return bypassHealthCheckConfigValue;
+    }
 
     public String getName() {
         return name;

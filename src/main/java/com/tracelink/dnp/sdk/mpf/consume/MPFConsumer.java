@@ -201,6 +201,9 @@ public class MPFConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
+            if (consumerPauseCount.get() > 0) {
+                kafkaConsumer.pause();
+            }
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
@@ -327,7 +330,7 @@ public class MPFConsumer {
      * @return Completable
      */
     public synchronized Completable pauseMessageObservation() {
-        if (consumerPauseCount.getAndIncrement() == 0) {
+        if (consumerPauseCount.getAndIncrement() == 0 && kafkaConsumer != null) {
             kafkaConsumer.pause();
         }
         return Completable.complete();

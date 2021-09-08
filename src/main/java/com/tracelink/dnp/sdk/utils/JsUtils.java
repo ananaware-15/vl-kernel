@@ -174,8 +174,8 @@ public class JsUtils {
                 // Creating a JS Error failed too - just create a generic object
                 Map<String, Object> map = Map.of(
                         "name", ex.getClass().getName(),
-                        "message", jsError.getMessage(),
-                        "stack", jsError.getStack());
+                        "message", StringUtils.defaultString(jsError.getMessage()),
+                        "stack", StringUtils.defaultString(jsError.getStack()));
 
                 value = Value.asValue(ProxyObject.fromMap(map));
             }

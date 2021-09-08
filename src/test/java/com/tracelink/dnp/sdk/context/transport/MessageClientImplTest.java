@@ -32,8 +32,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
@@ -48,21 +53,13 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import io.reactivex.Completable;
-import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
-
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -137,7 +134,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         init();
 
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(config).build();
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 

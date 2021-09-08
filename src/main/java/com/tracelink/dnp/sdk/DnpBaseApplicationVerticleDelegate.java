@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -71,6 +72,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withContextualOwner(ownerId)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
@@ -527,8 +529,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withModuleContext(parent.moduleContext)
                     .withVertx(parent.getVertx())
                     .withLogger(defaultLogger);
-            ModuleHealthCheck moduleHealthCheck =
-                    new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
+
+            ModuleContext moduleContext = parent.moduleContext;
+            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(
+                    configs,
+                    parent.moduleContext,
+                    moduleHolder,
+                    () -> createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap())));
             ApplicationHealthCheck.register(moduleHealthCheck);
             moduleHealthChecks.add(moduleHealthCheck);
         });

@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
@@ -81,12 +82,21 @@ public class ModuleContext {
     }
 
     /**
-     * Create a new ModuleContext from the given configuration.
+     * Create an empty builder.
+     *
+     * @return ModuleContextBuilder
+     */
+    public static ModuleContextBuilder builder() {
+        return new ModuleContextBuilder();
+    }
+
+    /**
+     * Create a builder preconfigured with the given configuration.
      *
      * @param config - Module configuration
-     * @return Module context
+     * @return ModuleContextBuilder
      */
-    public static ModuleContext fromConfig(JsonObject config) {
+    public static ModuleContextBuilder builder(JsonObject config) {
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
@@ -104,17 +114,7 @@ public class ModuleContext {
                 .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
                         .map(JsonObject::encode)
                         .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                        .orElse(Maps.newHashMap()))
-                .build();
-    }
-
-    /**
-     * Create an empty builder.
-     *
-     * @return ModuleContextBuilder
-     */
-    public static ModuleContextBuilder builder() {
-        return new ModuleContextBuilder();
+                        .orElse(Maps.newHashMap()));
     }
 
     /**
@@ -201,6 +201,19 @@ public class ModuleContext {
 
     public Map<String, Object> getConfigMap() {
         return configMap;
+    }
+
+    /**
+     * Set a new configuration.
+     *
+     * @param configMap - New configuration
+     */
+    public void setConfigMap(Map<String, Object> configMap) {
+        // Overwrite existing keys with new values, and add new keys
+        this.configMap.putAll(configMap);
+
+        // Remove keys that no longer exist
+        CollectionUtils.removeAll(this.configMap.keySet(), configMap.keySet()).forEach(this.configMap::remove);
     }
 
     public ModuleHealthCheckConfig getModuleHealthcheck() {

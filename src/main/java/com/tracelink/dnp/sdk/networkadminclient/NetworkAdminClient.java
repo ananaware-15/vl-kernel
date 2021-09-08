@@ -32,7 +32,7 @@ public class NetworkAdminClient {
                                                    NetworkAdministrationGetSolutionIdResponseV1.class))
                   .peek(resp -> logger.debug("Received response from NOS: {}", resp))
                   .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
-                  .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
+                  .onFailure(ex -> logger.warn("Failed to retrieve Solution ID", ex));
     }
 
     /**
@@ -54,7 +54,7 @@ public class NetworkAdminClient {
                                                         NetworkAdministrationGetSolutionIdResponseV1.class))
                      .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp.toString()))
                      .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
-                     .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
+                     .doOnError(ex -> logger.warn("Failed to retrieve Solution ID", ex));
     }
 
     private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName, String ownerId) {

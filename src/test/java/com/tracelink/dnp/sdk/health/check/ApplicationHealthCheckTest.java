@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -15,7 +16,9 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.junit.BeforeClass;
 import org.junit.Test;
+import org.powermock.api.mockito.PowerMockito;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -25,6 +28,14 @@ public class ApplicationHealthCheckTest {
     private final Long updateFrequency = 100L;
     private final String failureReason = "Because I want it to fail";
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+
+    @BeforeClass
+    public static void beforeAll() {
+        Vertx delegate = PowerMockito.mock(Vertx.class);
+        io.vertx.reactivex.core.Vertx vertx = PowerMockito.mock(io.vertx.reactivex.core.Vertx.class);
+        PowerMockito.when(vertx.getDelegate()).thenReturn(delegate);
+        VertxUtils.getInstance().init(vertx);
+    }
 
     @Test
     public void isHealthy() {

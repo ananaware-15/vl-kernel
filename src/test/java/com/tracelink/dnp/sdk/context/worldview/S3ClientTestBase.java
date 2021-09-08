@@ -20,7 +20,6 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -170,7 +169,7 @@ public class S3ClientTestBase {
         moduleContextConfig.put("aws", s3config);
 
         //create the module context
-        moduleContext = ModuleContext.fromConfig(moduleContextConfig);
+        moduleContext = ModuleContext.builder(moduleContextConfig).build();
         //create ContextLogger
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration

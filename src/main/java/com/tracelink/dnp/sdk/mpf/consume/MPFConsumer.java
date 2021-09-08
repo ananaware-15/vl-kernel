@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -38,9 +37,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
-
-import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -51,7 +49,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
@@ -134,8 +131,6 @@ public class MPFConsumer {
         kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MPFConsumer.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MPFConsumer.class, "kafka.throttle.time");
-
-        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private void buildConsumerMetrics() {
@@ -164,17 +159,6 @@ public class MPFConsumer {
                         createKafkaConsumer(bootstrapServerAddress)
                                 .andThen(createKafkaProducer(bootstrapServerAddress))
                 );
-    }
-
-    protected Completable onConfigChange(Map<String, Object> configMap) {
-        return Completable.fromAction(() -> {
-            contextLogger.info("{} onConfigChange : new  : {}", this.getClass().getName(),
-                    io.vertx.core.json.Json.encode(configMap));
-            contextLogger.info("{} onConfigChange : prev : {}", this.getClass().getName(),
-                    io.vertx.core.json.Json.encode(moduleContext.getConfigMap()));
-
-            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
-        });
     }
 
     private Completable createKafkaConsumer(String bootstrapServerAddress) {

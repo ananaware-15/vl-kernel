@@ -155,7 +155,7 @@ public class JsUtilsTest extends JsTestBase {
             assertThat(value, is(notNullValue()));
             assertThat(value.getMember("name").asString(), is(BadRequestException.class.getName()));
             assertThat(value.getMember("message").asString(), is(message));
-            assertThat(value.getMember("stack").asString(), startsWith(BadRequestException.class.getSimpleName() + ": " + message));
+            assertThat(value.getMember("stack").asString(), startsWith(BadRequestException.class.getSimpleName() + ": " + message.replaceAll("\n", " ")));
         } finally {
             contextRef.release();
         }

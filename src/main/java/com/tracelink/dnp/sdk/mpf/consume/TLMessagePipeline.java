@@ -124,6 +124,7 @@ public class TLMessagePipeline {
      */
     public Completable shutdown() {
 
+        stopHealthCheckTimer();
         return stopPolls()
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
@@ -150,7 +151,7 @@ public class TLMessagePipeline {
                 .map(MPFConsumer::stopPoll)
                 .collect(Collectors.toList());
 
-        return Completable.merge(consumerStops).doOnComplete(this::stopHealthCheckTimer);
+        return Completable.merge(consumerStops);
     }
 
     private void resumeAllConsumers() {
@@ -190,13 +191,14 @@ public class TLMessagePipeline {
     private void checkApplicationHealthCheck() {
         boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
         boolean bypassHealthCheckPause = getBypassHealthCheckConfigValue();
-        contextLogger.debug("App is {}healthy, consumers are {}, and bypass is {}",
-                didHealthChecksPass ? "" : "not ", areConsumersPaused ? "paused" : "running",
-                bypassHealthCheckPause);
         if (areConsumersPaused && didHealthChecksPass) {
             resumeAllConsumers();
-        } else if (!areConsumersPaused && !didHealthChecksPass && !bypassHealthCheckPause) {
-            pauseAllConsumers();
+        } else if (!areConsumersPaused && !didHealthChecksPass) {
+            if (!bypassHealthCheckPause) {
+                pauseAllConsumers();
+            } else {
+                contextLogger.info("Health check is failing, but message processing pause is bypassed");
+            }
         }
     }
 

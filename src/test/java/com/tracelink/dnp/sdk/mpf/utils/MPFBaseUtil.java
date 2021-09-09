@@ -118,7 +118,7 @@ public class MPFBaseUtil {
             + "  \"required\" : [ \"result\" ]\n"
             + "}";
 
-    public static final long HEALTH_CHECK_FREQUENCY = CONSUMER_POLL_INTERVAL_MS * 2;
+    public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
 
     /**************
      * Helper methods
@@ -132,7 +132,7 @@ public class MPFBaseUtil {
         moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
         moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
         moduleConfigMap.put("moduleHealthcheck", new ModuleHealthCheckConfig()
-                .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY));
+                .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY_MS));
         defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
         defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
         defaultConfigMap.put("provider", MOCK_PROVIDER);

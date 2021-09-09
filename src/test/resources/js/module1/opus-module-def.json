@@ -1,0 +1,103 @@
+{
+  "handlersInformation": {
+    "eventHandlers": [
+      {
+        "input": "demo:hello-world:v1",
+        "output": "demo:hello-world-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.EventHandler"
+      },
+      {
+        "input": "demo:hello-world:v1",
+        "output": "demo:hello-world-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.EventHandler"
+      },
+      {
+        "input": "nonrx:foo-bar:v1",
+        "output": "nonrx:foo-bar-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.legacy.EventHandler"
+      },
+      {
+        "input": "rx:foo-bar:v1",
+        "output": "rx:foo-bar-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.legacy.EventHandlerRx"
+      }
+    ],
+    "messageHandlers": [
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.ActivityHandler",
+        "handlerType": "activity",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.DeciderHandler",
+        "handlerType": "decider",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.NotificationHandler",
+        "handlerType": "notification",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.ActivityHandler",
+        "handlerType": "activity",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.DeciderHandler",
+        "handlerType": "decider",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.NotificationHandler",
+        "handlerType": "notification",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler"
+        ]
+      }
+    ],
+    "conditionEventHandlers": [
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.ConditionHandler",
+        "defaultSubscription": true
+      }
+    ],
+    "transitionEventHandlers": [
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.TransitionHandler",
+        "defaultSubscription": true
+      }
+    ]
+  },
+  "moduleInformation": {
+    "moduleFileName": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.AppModule"
+  }
+}

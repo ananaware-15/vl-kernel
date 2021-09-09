@@ -115,7 +115,6 @@ public class JsUtilsTest extends JsTestBase {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module2"))
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is(DEFAULT_JS_APP_MODULE));
                     assertThat(moduleDefinition.getModuleInformation().getUses(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getUses().getTypes().size(), is(0));
                     assertThat(moduleDefinition.getModuleInformation().getUses().getRelationships().size(), is(0));

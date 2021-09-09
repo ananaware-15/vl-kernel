@@ -1,0 +1,24 @@
+{
+  "handlersInformation": {
+    "eventHandlers": [],
+    "messageHandlers": [
+      {
+        "messageType": "applicationId:objectTypeId:logicalMessageTopicId:name",
+        "messageService": "applicationId:name:messagePipelineId:messageServiceType",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.NotificationHandler",
+        "handlerType": "notification"
+      },
+      {
+        "messageType": "applicationId:objectTypeId:logicalMessageTopicId:name",
+        "messageService": "applicationId:name:messagePipelineId:messageServiceType",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.NotificationHandler",
+        "handlerType": "notification"
+      }
+    ],
+    "conditionEventHandlers": [],
+    "transitionEventHandlers": []
+  },
+  "moduleInformation": {
+    "moduleFileName": ""
+  }
+}

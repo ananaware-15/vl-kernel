@@ -1,13 +1,17 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import com.google.common.collect.Lists;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
+
+import java.util.List;
 
 public class EventHandler {
     private String input;
     private String output;
     private String handler;
     private String[] enforcementPoints = new String[0];
+    private List<String> extendedTypeNames = Lists.newArrayList();
 
     EventHandler() {
     }
@@ -44,6 +48,14 @@ public class EventHandler {
         this.enforcementPoints = enforcementPoints;
     }
 
+    public List<String> getExtendedTypeNames() {
+        return extendedTypeNames;
+    }
+
+    public void setExtendedTypeNames(List<String> extendedTypeNames) {
+        this.extendedTypeNames = extendedTypeNames;
+    }
+
     @Override
     public boolean equals(Object obj) {
         if (this == obj) {
@@ -60,6 +72,7 @@ public class EventHandler {
                 .append(output, that.output)
                 .append(handler, that.handler)
                 .append(enforcementPoints, that.enforcementPoints)
+                .append(extendedTypeNames, that.extendedTypeNames)
                 .isEquals();
     }
 
@@ -70,6 +83,7 @@ public class EventHandler {
                 .append(output)
                 .append(handler)
                 .append(enforcementPoints)
+                .append(extendedTypeNames)
                 .toHashCode();
     }
 }

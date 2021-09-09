@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 public class MessageHandler {
+    @JsonIgnore
     private static final Map<String, MessageHandlerType> SUPPORTED_HANDLER_TYPES = Map.of(
             "activity", MessageHandlerType.ACTIVITY_JS,
             "decider", MessageHandlerType.DECIDER_JS,
@@ -20,6 +22,7 @@ public class MessageHandler {
     private String handler;
     private String handlerType;
     private String[] enforcementPoints = new String[0];
+    private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
@@ -53,14 +56,7 @@ public class MessageHandler {
         return handlerType;
     }
 
-    /**
-     * @param handlerType the handler type.
-     */
     public void setHandlerType(String handlerType) {
-        if (!SUPPORTED_HANDLER_TYPES.containsKey(handlerType)) {
-            throw new IllegalArgumentException("The handler type " + handlerType + "is not supported. "
-                    + "Supported types are " + SUPPORTED_HANDLER_TYPES.keySet());
-        }
         this.handlerType = handlerType;
     }
 
@@ -74,6 +70,14 @@ public class MessageHandler {
 
     public void setEnforcementPoints(String[] enforcementPoints) {
         this.enforcementPoints = enforcementPoints;
+    }
+
+    public List<String> getExtendedTypeNames() {
+        return extendedTypeNames;
+    }
+
+    public void setExtendedTypeNames(List<String> extendedTypeNames) {
+        this.extendedTypeNames = extendedTypeNames;
     }
 
     public List<Transition> getTransitions() {
@@ -138,6 +142,7 @@ public class MessageHandler {
                 .append(handler, that.handler)
                 .append(handlerType, that.handlerType)
                 .append(enforcementPoints, that.enforcementPoints)
+                .append(extendedTypeNames, that.extendedTypeNames)
                 .append(transitions, that.transitions)
                 .isEquals();
     }
@@ -150,6 +155,7 @@ public class MessageHandler {
                 .append(handler)
                 .append(handlerType)
                 .append(enforcementPoints)
+                .append(extendedTypeNames)
                 .append(transitions)
                 .toHashCode();
     }

@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.models.js;
 
-
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.models.ProxyEvent;
 
 import java.util.List;
 
 public class HandlersInformation {
     private List<EventHandler> eventHandlers = Lists.newArrayList();
+    private List<ProxyEvent> proxyEventHandlers = Lists.newArrayList();
     private List<MessageHandler> messageHandlers = Lists.newArrayList();
     private List<ConditionEventHandlerInfo> conditionEventHandlers = Lists.newArrayList();
     private List<TransitionEventHandlerInfo> transitionEventHandlers = Lists.newArrayList();
@@ -20,6 +21,14 @@ public class HandlersInformation {
 
     public void setEventHandlers(List<EventHandler> eventHandlers) {
         this.eventHandlers = eventHandlers;
+    }
+
+    public List<ProxyEvent> getProxyEventHandlers() {
+        return proxyEventHandlers;
+    }
+
+    public void setProxyEventHandlers(List<ProxyEvent> proxyEventHandlers) {
+        this.proxyEventHandlers = proxyEventHandlers;
     }
 
     public List<MessageHandler> getMessageHandlers() {

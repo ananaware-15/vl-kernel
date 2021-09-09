@@ -1,0 +1,110 @@
+package com.tracelink.dnp.sdk.appregister;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.js.HandlersInformation;
+import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.js.ModuleInformation;
+import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+abstract class OpusDefinitionReader implements DnpScanner {
+
+    protected final ContextLogger logger;
+    private final OpusModuleDefinition moduleDefinition;
+
+    OpusDefinitionReader(OpusModuleDefinition moduleDefinition, ContextLogger logger) {
+        this.moduleDefinition = moduleDefinition;
+        this.logger = logger;
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findApplicationModules() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getModuleInformation)
+                .map(this::createScanRecord)
+                .filter(Objects::nonNull)
+                .map(Collections::singletonList)
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findEventHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findMessageHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getMessageHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findConditionHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getConditionEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findTransitionHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getTransitionEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    protected abstract ScanRecord createScanRecord(ModuleInformation moduleInformation);
+
+    protected abstract ScanRecord createScanRecord(EventHandler eventHandler);
+
+    protected abstract ScanRecord createScanRecord(MessageHandler messageHandler);
+
+    protected abstract ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler);
+
+    protected abstract ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler);
+}

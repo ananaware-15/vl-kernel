@@ -1,0 +1,61 @@
+{
+  "handlersInformation": {
+    "eventHandlers": [
+      {
+        "input": "demo:hello-world:v1",
+        "output": "demo:hello-world-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.EventHandler"
+      }
+    ],
+    "messageHandlers": [
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.ActivityHandler",
+        "handlerType": "activity",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.DeciderHandler",
+        "handlerType": "decider",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx"
+        ]
+      },
+      {
+        "messageType": "foo:message-type:v1",
+        "messageService": "foo:message-service",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.NotificationHandler",
+        "handlerType": "notification",
+        "extendedTypeNames": [
+          "com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx"
+        ]
+      }
+    ],
+    "conditionEventHandlers": [
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.ConditionHandler",
+        "defaultSubscription": true
+      }
+    ],
+    "transitionEventHandlers": [
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.TransitionHandler",
+        "defaultSubscription": true
+      }
+    ]
+  },
+  "moduleInformation": {
+    "moduleFileName": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.AppModule"
+  }
+}

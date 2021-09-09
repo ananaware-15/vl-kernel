@@ -98,8 +98,11 @@ public class TLAppScannerResultsHelperTest {
     }
 
     private ModuleContext createModuleContext() {
-        String dir = JsUtils.getJarResourceFullPath("js/module1");
-        return ModuleContext.builder().withDeployedAt(dir).build();
+        String javaDir = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases";
+        String jsDir = JsUtils.getJarResourceFullPath("js/module1");
+        ModuleContext moduleContext = PowerMockito.mock(ModuleContext.class);
+        PowerMockito.when(moduleContext.getDeployedAt()).thenReturn(javaDir).thenReturn(jsDir);
+        return moduleContext;
     }
 
     private AnnotationProcessor createAnnotationProcessor() {

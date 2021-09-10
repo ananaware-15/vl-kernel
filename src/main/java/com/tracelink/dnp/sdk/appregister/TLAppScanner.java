@@ -8,11 +8,12 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.ListUtils;
+import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class TLAppScanner {
 
@@ -49,34 +50,36 @@ public class TLAppScanner {
      */
     public Single<TLAppScannerResults> performScan() {
         Single<List<ScanRecord>> appModules = Single.zip(
-                javaScanner.findApplicationModules(),
                 javaReader.findApplicationModules(),
                 jsReader.findApplicationModules(),
-                TLAppScanner::union);
+                TLAppScanner::union)
+                .flatMap(list -> compatibilitySupport(list, javaScanner::findApplicationModules));
 
         Single<List<ScanRecord>> eventHandlers = Single.zip(
                 javaReader.findEventHandlers(),
                 jsReader.findEventHandlers(),
-                TLAppScanner::union);
+                TLAppScanner::union)
+                .flatMap(list -> compatibilitySupport(list, javaScanner::findEventHandlers));
 
         Single<List<ScanRecord>> proxyEventHandlers = proxyEventsReader.findProxyEventHandlers();
 
         Single<List<ScanRecord>> messageHandlers = Single.zip(
-                javaScanner.findMessageHandlers(),
                 javaReader.findMessageHandlers(),
                 jsReader.findMessageHandlers(),
-                TLAppScanner::union);
+                TLAppScanner::union)
+                .flatMap(list -> compatibilitySupport(list, javaScanner::findMessageHandlers));
 
         Single<List<ScanRecord>> conditionHandlers = Single.zip(
                 javaReader.findConditionHandlers(),
                 jsReader.findConditionHandlers(),
-                TLAppScanner::union);
+                TLAppScanner::union)
+                .flatMap(list -> compatibilitySupport(list, javaScanner::findConditionHandlers));
 
         Single<List<ScanRecord>> transitionHandlers = Single.zip(
-                javaScanner.findTransitionHandlers(),
                 javaReader.findTransitionHandlers(),
                 jsReader.findTransitionHandlers(),
-                TLAppScanner::union);
+                TLAppScanner::union)
+                .flatMap(list -> compatibilitySupport(list, javaScanner::findTransitionHandlers));
 
         return Single.zip(appModules, eventHandlers, proxyEventHandlers, messageHandlers,
                 conditionHandlers, transitionHandlers,
@@ -88,6 +91,14 @@ public class TLAppScanner {
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions))
                 .subscribeOn(Schedulers.io());
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    private Single<List<ScanRecord>> compatibilitySupport(List<ScanRecord> records,
+                                                          Supplier<Single<List<ScanRecord>>> supplyIfEmtpy) {
+        return Single.just(records)
+                .filter(CollectionUtils::isNotEmpty)
+                .switchIfEmpty(supplyIfEmtpy.get());
     }
 
     @SafeVarargs

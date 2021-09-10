@@ -3,10 +3,14 @@ handlersInformation:
     - input: "qe:hello-request:v1"
       output: "qe:hello-response:v1"
       handler: /handlers/hello-world-handler.js
-
     - input: "qe:hello-request2:v1"
       output: "qe:hello-response2:v1"
       handler: /handlers/hello-world-handler-2.js
+  proxyHandlers:
+    - input: "foo:bar:v1"
+      output: "foo:bar-response:v1"
+      targetEvent: "demo:hello-request:v1"
+      targetAppName: "demo"
   messageHandlers:
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'

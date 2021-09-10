@@ -12,6 +12,14 @@
         "handler": "com.tracelink.dnp.sdk.eventClient.testClasses.TestEventHandler"
       }
     ],
+    "proxyHandlers": [
+      {
+        "input": "foo:bar:v1",
+        "output": "foo:bar-response:v1",
+        "targetEvent": "demo:hello-request:v1",
+        "targetAppName": "demo"
+      }
+    ],
     "messageHandlers": [],
     "conditionEventHandlers": [],
     "transitionEventHandlers": []

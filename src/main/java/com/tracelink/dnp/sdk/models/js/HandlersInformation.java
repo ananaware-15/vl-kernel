@@ -7,7 +7,7 @@ import java.util.List;
 
 public class HandlersInformation {
     private List<EventHandler> eventHandlers = Lists.newArrayList();
-    private List<ProxyEvent> proxyEventHandlers = Lists.newArrayList();
+    private List<ProxyEvent> proxyHandlers = Lists.newArrayList();
     private List<MessageHandler> messageHandlers = Lists.newArrayList();
     private List<ConditionEventHandlerInfo> conditionEventHandlers = Lists.newArrayList();
     private List<TransitionEventHandlerInfo> transitionEventHandlers = Lists.newArrayList();
@@ -23,12 +23,12 @@ public class HandlersInformation {
         this.eventHandlers = eventHandlers;
     }
 
-    public List<ProxyEvent> getProxyEventHandlers() {
-        return proxyEventHandlers;
+    public List<ProxyEvent> getProxyHandlers() {
+        return proxyHandlers;
     }
 
-    public void setProxyEventHandlers(List<ProxyEvent> proxyEventHandlers) {
-        this.proxyEventHandlers = proxyEventHandlers;
+    public void setProxyHandlers(List<ProxyEvent> proxyHandlers) {
+        this.proxyHandlers = proxyHandlers;
     }
 
     public List<MessageHandler> getMessageHandlers() {

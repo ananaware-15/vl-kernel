@@ -54,7 +54,7 @@ public class TLAppScannerResultsHelperTest {
                     // Make sure all classes have been found
                     assertThat(results.getAppModules().size(), is(2));
                     assertThat(results.getEventHandlers().size(), is(6));
-                    assertThat(results.getProxyHandlers().size(), is(3));
+                    assertThat(results.getProxyHandlers().size(), is(4));
                     assertThat(results.getMessageHandlers().size(), is(7));
                     assertThat(results.getConditionHandlers().size(), is(2));
                     assertThat(results.getTransitionHandlers().size(), is(2));
@@ -79,7 +79,7 @@ public class TLAppScannerResultsHelperTest {
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
                     assertThat(dnpRx.getAppModules().size(), is(1));
                     assertThat(dnpRx.getEventHandlers().size(), is(1));
-                    assertThat(dnpRx.getProxyHandlers().size(), is(3));
+                    assertThat(dnpRx.getProxyHandlers().size(), is(4));
                     assertThat(dnpRx.getMessageHandlers().size(), is(3));
                     assertThat(dnpRx.getConditionHandlers().size(), is(1));
                     assertThat(dnpRx.getTransitionHandlers().size(), is(1));

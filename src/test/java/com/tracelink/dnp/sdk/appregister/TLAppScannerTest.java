@@ -53,11 +53,10 @@ public class TLAppScannerTest {
                 .doOnSuccess(results -> {
                     assertThat(results.getAppModules().size(), is(1));
                     assertThat(results.getEventHandlers().size(), is(2));
+                    assertThat(results.getProxyHandlers().size(), is(0));
                     assertThat(results.getMessageHandlers().size(), is(0));
                     assertThat(results.getConditionHandlers().size(), is(0));
                     assertThat(results.getTransitionHandlers().size(), is(0));
-                    // Should read proxy-events.yml from resources
-                    assertThat(results.getProxyHandlers().size(), is(1));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -78,11 +77,10 @@ public class TLAppScannerTest {
                 .doOnSuccess(results -> {
                     assertThat(results.getAppModules().size(), is(1));
                     assertThat(results.getEventHandlers().size(), is(1));
+                    assertThat(results.getProxyHandlers().size(), is(0));
                     assertThat(results.getMessageHandlers().size(), is(3));
                     assertThat(results.getConditionHandlers().size(), is(0));
                     assertThat(results.getTransitionHandlers().size(), is(0));
-                    // Should read proxy-events.yml from resources
-                    assertThat(results.getProxyHandlers().size(), is(1));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -103,11 +101,10 @@ public class TLAppScannerTest {
                 .doOnSuccess(results -> {
                     assertThat(results.getAppModules().size(), is(1));
                     assertThat(results.getEventHandlers().size(), is(1));
+                    assertThat(results.getProxyHandlers().size(), is(2));
                     assertThat(results.getMessageHandlers().size(), is(3));
                     assertThat(results.getConditionHandlers().size(), is(1));
                     assertThat(results.getTransitionHandlers().size(), is(1));
-                    // Should read proxy-events.yml from file in dnprx directory
-                    assertThat(results.getProxyHandlers().size(), is(2));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

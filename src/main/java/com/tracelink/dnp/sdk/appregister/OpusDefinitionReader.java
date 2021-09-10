@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.models.js.HandlersInformation;
@@ -54,6 +55,21 @@ abstract class OpusDefinitionReader implements DnpScanner {
     }
 
     @Override
+    public Single<List<ScanRecord>> findProxyHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getProxyHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
+    @Override
     public Single<List<ScanRecord>> findMessageHandlers() {
         return Try.ofNullable(moduleDefinition)
                 .mapNullable(OpusModuleDefinition::getHandlersInformation)
@@ -96,6 +112,10 @@ abstract class OpusDefinitionReader implements DnpScanner {
                         .collect(Collectors.toList()))
                 .recover(ex -> Collections.emptyList())
                 .toSingle();
+    }
+
+    protected ScanRecord createScanRecord(ProxyEvent proxyEvent) {
+        return new ProxyEventScanRecord(proxyEvent);
     }
 
     protected abstract ScanRecord createScanRecord(ModuleInformation moduleInformation);

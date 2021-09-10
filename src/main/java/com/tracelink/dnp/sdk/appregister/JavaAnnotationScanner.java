@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -47,6 +48,11 @@ class JavaAnnotationScanner implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
         return findAnnotatedClasses(TLHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findProxyHandlers() {
+        return Single.just(Lists.newArrayList());
     }
 
     @Override

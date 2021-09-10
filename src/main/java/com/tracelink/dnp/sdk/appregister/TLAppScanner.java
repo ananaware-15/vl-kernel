@@ -20,7 +20,6 @@ public class TLAppScanner {
     private final DnpScanner javaScanner;   // Needed until all apps update to Maven plugin 3.8.0
     private final DnpScanner javaReader;
     private final DnpScanner jsReader;
-    private final ProxyEventsReader proxyEventsReader;
 
     /**
      * Construct a new TLAppScanner.
@@ -40,7 +39,6 @@ public class TLAppScanner {
         javaScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
         javaReader = new JavaDefinitionReader(moduleContext, logger);
         jsReader = new JsDefinitionReader(moduleContext, logger);
-        proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor, logger);
     }
 
     /**
@@ -61,7 +59,10 @@ public class TLAppScanner {
                 TLAppScanner::union)
                 .flatMap(list -> compatibilitySupport(list, javaScanner::findEventHandlers));
 
-        Single<List<ScanRecord>> proxyEventHandlers = proxyEventsReader.findProxyEventHandlers();
+        Single<List<ScanRecord>> proxyHandlers = Single.zip(
+                javaReader.findProxyHandlers(),
+                jsReader.findProxyHandlers(),
+                TLAppScanner::union);
 
         Single<List<ScanRecord>> messageHandlers = Single.zip(
                 javaReader.findMessageHandlers(),
@@ -81,7 +82,7 @@ public class TLAppScanner {
                 TLAppScanner::union)
                 .flatMap(list -> compatibilitySupport(list, javaScanner::findTransitionHandlers));
 
-        return Single.zip(appModules, eventHandlers, proxyEventHandlers, messageHandlers,
+        return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
                 conditionHandlers, transitionHandlers,
                 (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
                         .withAppModules(modules)

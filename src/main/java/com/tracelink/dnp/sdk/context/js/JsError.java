@@ -11,6 +11,7 @@ import org.apache.commons.collections4.MapUtils;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
@@ -33,8 +34,24 @@ public class JsError {
     public JsError(Throwable ex) {
         this.id = JsPromiseBase.SIG;
         this.name = (ex instanceof DnpException) ? ex.getClass().getSimpleName() : ex.getClass().getName();
-        this.message = ex.getMessage();
-        this.stack = name + ": " + message + "\n" + Arrays.stream(ex.getStackTrace())
+        this.message = Optional.ofNullable(ex.getMessage())
+                .map(msg -> msg.replaceAll("\\$(\\{[a-zA-Z0-9]*})", "$1"))
+                .orElse(EMPTY);
+        this.stack = buildStack(name, message, ex);
+    }
+
+    private static String buildStack(String name, String message, Throwable ex) {
+        // Only include the first 100 characters of the message in the stack text
+        String msg = message.substring(0, Math.min(100, message.length()));
+        if (message.length() > msg.length()) {
+            msg += "...";
+        }
+
+        // Strip out string formatting characters
+        msg = msg.replaceAll("\n", " ").replaceAll("\t", " ");
+
+        // Build stack string
+        return name + ": " + msg + "\n" + Arrays.stream(ex.getStackTrace())
                 .filter(element -> !"java.base".equals(element.getModuleName()))
                 .filter(element -> !element.getClassName().startsWith("io.reactivex"))
                 .limit(10)

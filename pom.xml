@@ -155,7 +155,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.8.0-SNAPSHOT</version>
+            <version>1.8.0-integration-multi-region-plattest03-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

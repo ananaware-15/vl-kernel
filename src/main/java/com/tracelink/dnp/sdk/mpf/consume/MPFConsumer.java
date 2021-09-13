@@ -56,13 +56,13 @@ import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -84,7 +84,8 @@ public class MPFConsumer {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
-    private volatile AtomicInteger consumerPauseCount = new AtomicInteger(0);
+    private volatile boolean isConsumerPausedDueToHealthCheck = false;
+    private long pollWhileConsumerIsPausedTimerId;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
@@ -185,9 +186,15 @@ public class MPFConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
-            if (consumerPauseCount.get() > 0) {
+            if (isConsumerPausedDueToHealthCheck) {
                 kafkaConsumer.pause();
             }
+            pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs(), (id) -> {
+                if (isConsumerPausedDueToHealthCheck && !processing) {
+                    kafkaConsumer.poll(Duration.ZERO);
+                    contextLogger.debug("Polling while paused for consumer group to stay alive");
+                }
+            });
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
@@ -247,6 +254,7 @@ public class MPFConsumer {
      */
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
+            vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingdown = true;
             if (processing) {
                 stop();
@@ -286,12 +294,11 @@ public class MPFConsumer {
     }
 
     private synchronized void mpfStartProcess() {
-        if (consumerPauseCount.get() > 0) {
+        if (isConsumerPausedDueToHealthCheck) {
             throw new IllegalStateException("Message processing should be paused");
         } else if (!processing) {
             processing = true;
             kafkaConsumer.pause();
-            consumerPauseCount.incrementAndGet();
         } else {
             throw new IllegalStateException("old message process is not completed");
         }
@@ -300,7 +307,7 @@ public class MPFConsumer {
     private synchronized void mpfEndProcess() {
         if (processing) {
             processing = false;
-            if (!shuttingdown && consumerPauseCount.decrementAndGet() == 0) {
+            if (!shuttingdown && !isConsumerPausedDueToHealthCheck) {
                 kafkaConsumer.resume();
             }
         } else {
@@ -311,25 +318,27 @@ public class MPFConsumer {
     /**
      * Pauses message observation until resumed with resumeMessageObservation.
      *
-     * @return Completable
+     * @return True if message processing is now paused. False otherwise.
      */
-    public synchronized Completable pauseMessageObservation() {
-        if (consumerPauseCount.getAndIncrement() == 0 && kafkaConsumer != null) {
+    public synchronized boolean pauseMessageObservation() {
+        if (!isConsumerPausedDueToHealthCheck && kafkaConsumer != null) {
             kafkaConsumer.pause();
+            isConsumerPausedDueToHealthCheck = true;
         }
-        return Completable.complete();
+        return isConsumerPausedDueToHealthCheck;
     }
 
     /**
      * Allows message observation to resume.
      *
-     * @return Completable
+     * @return True if message observation is now resumed. False otherwise.
      */
-    public synchronized Completable resumeMessageObservation() {
-        if (consumerPauseCount.get() > 0 && consumerPauseCount.decrementAndGet() == 0) {
+    public synchronized boolean resumeMessageObservation() {
+        if (kafkaConsumer != null && isConsumerPausedDueToHealthCheck && !processing) {
             kafkaConsumer.resume();
+            isConsumerPausedDueToHealthCheck = false;
         }
-        return Completable.complete();
+        return !isConsumerPausedDueToHealthCheck;
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {

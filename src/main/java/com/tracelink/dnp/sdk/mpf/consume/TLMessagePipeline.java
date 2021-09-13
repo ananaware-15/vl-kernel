@@ -39,8 +39,8 @@ public class TLMessagePipeline {
     private long shutdownCheckMaxWaitingTime;
     private TLMessageHandlerRegistry messageHandlerRegistry;
 
+    private long numberOfPausedConsumers;
     private long healthCheckTimerId;
-    private boolean areConsumersPaused;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
@@ -72,7 +72,6 @@ public class TLMessagePipeline {
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.name = config.getMessagePipelineName();
-        this.areConsumersPaused = false;
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
@@ -82,6 +81,7 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
+        this.numberOfPausedConsumers = 0;
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -124,11 +124,11 @@ public class TLMessagePipeline {
      */
     public Completable shutdown() {
 
-        stopHealthCheckTimer();
         return stopPolls()
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
                     contextLogger.info("Successfully shutdown the message pipeline.");
+                    stopHealthCheckTimer();
                 })
                 .doOnError(err -> {
                     contextLogger.error("Fail to shutdown the message pipeline", err);
@@ -155,25 +155,24 @@ public class TLMessagePipeline {
     }
 
     private void resumeAllConsumers() {
-        List<Completable> consumerResumes = mpfConsumers.stream()
+        List<Boolean> consumerResumes = mpfConsumers.stream()
                 .map(MPFConsumer::resumeMessageObservation)
                 .collect(Collectors.toList());
 
-        Completable.merge(consumerResumes).subscribe(() -> {
-            areConsumersPaused = false;
-            contextLogger.info("Resumed MPF consumers after health checks passed.");
-        });
+        long numberOfResumedConsumers = consumerResumes.stream().filter(didResume -> didResume).count();
+        numberOfPausedConsumers = numberOfConsumers - numberOfPausedConsumers;
+        contextLogger.info("{} MPF consumer{} now resumed after health checks passed.",
+                numberOfResumedConsumers, numberOfResumedConsumers == 1 ? " is" : "s are");
     }
 
     private void pauseAllConsumers() {
-        List<Completable> consumerPauses = mpfConsumers.stream()
+        List<Boolean> consumerPauses = mpfConsumers.stream()
                 .map(MPFConsumer::pauseMessageObservation)
                 .collect(Collectors.toList());
 
-        Completable.merge(consumerPauses).subscribe(() -> {
-            areConsumersPaused = true;
-            contextLogger.warn("Paused MPF consumers due to failed health check.");
-        });
+        numberOfPausedConsumers = consumerPauses.stream().filter(isPaused -> isPaused).count();
+        contextLogger.warn("{} MPF consumer{} now paused due to failed health check.",
+                numberOfPausedConsumers, numberOfPausedConsumers == 1 ? " is" : "s are");
     }
 
     private void startHealthCheckTimer() {
@@ -186,16 +185,19 @@ public class TLMessagePipeline {
 
     private void stopHealthCheckTimer() {
         vertx.cancelTimer(this.healthCheckTimerId);
+        contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
     }
 
     private void checkApplicationHealthCheck() {
-        boolean didHealthChecksPass = ApplicationHealthCheck.isHealthy();
-        boolean bypassHealthCheckPause = getBypassHealthCheckConfigValue();
-        if (areConsumersPaused && didHealthChecksPass) {
-            resumeAllConsumers();
-        } else if (!areConsumersPaused && !didHealthChecksPass) {
-            if (!bypassHealthCheckPause) {
-                pauseAllConsumers();
+        if (ApplicationHealthCheck.isHealthy()) {
+            if (numberOfPausedConsumers > 0) {
+                resumeAllConsumers();
+            }
+        } else {
+            if (!getBypassHealthCheckConfigValue()) {
+                if (numberOfPausedConsumers < numberOfConsumers) {
+                    pauseAllConsumers();
+                }
             } else {
                 contextLogger.info("Health check is failing, but message processing pause is bypassed");
             }

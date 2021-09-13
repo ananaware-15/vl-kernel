@@ -232,8 +232,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         mpfConsumer = mock(MPFConsumer.class);
         when(mpfConsumer.startPoll()).thenReturn(Completable.complete());
-        when(mpfConsumer.resumeMessageObservation()).thenReturn(Completable.complete());
-        when(mpfConsumer.pauseMessageObservation()).thenReturn(Completable.complete());
+        when(mpfConsumer.resumeMessageObservation()).thenReturn(true);
+        when(mpfConsumer.pauseMessageObservation()).thenReturn(true);
         when(mpfConsumer.stopPoll()).thenReturn(Completable.complete());
         whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
 

@@ -39,7 +39,7 @@ public class TLMessagePipeline {
     private long shutdownCheckMaxWaitingTime;
     private TLMessageHandlerRegistry messageHandlerRegistry;
 
-    private long numberOfPausedConsumers;
+    private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
@@ -81,7 +81,7 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
-        this.numberOfPausedConsumers = 0;
+        this.areConsumersPaused = false;
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -155,24 +155,15 @@ public class TLMessagePipeline {
     }
 
     private void resumeAllConsumers() {
-        List<Boolean> consumerResumes = mpfConsumers.stream()
-                .map(MPFConsumer::resumeMessageObservation)
-                .collect(Collectors.toList());
-
-        long numberOfResumedConsumers = consumerResumes.stream().filter(didResume -> didResume).count();
-        numberOfPausedConsumers = numberOfConsumers - numberOfPausedConsumers;
-        contextLogger.info("{} MPF consumer{} now resumed after health checks passed.",
-                numberOfResumedConsumers, numberOfResumedConsumers == 1 ? " is" : "s are");
+        mpfConsumers.forEach(MPFConsumer::resumeMessageConsumption);
+        this.areConsumersPaused = false;
+        contextLogger.info("Resumed message consumption after health checks passed.");
     }
 
     private void pauseAllConsumers() {
-        List<Boolean> consumerPauses = mpfConsumers.stream()
-                .map(MPFConsumer::pauseMessageObservation)
-                .collect(Collectors.toList());
-
-        numberOfPausedConsumers = consumerPauses.stream().filter(isPaused -> isPaused).count();
-        contextLogger.warn("{} MPF consumer{} now paused due to failed health check.",
-                numberOfPausedConsumers, numberOfPausedConsumers == 1 ? " is" : "s are");
+        mpfConsumers.forEach(MPFConsumer::pauseMessageConsumption);
+        this.areConsumersPaused = true;
+        contextLogger.warn("Paused message consumption due to failed health check.");
     }
 
     private void startHealthCheckTimer() {
@@ -190,29 +181,23 @@ public class TLMessagePipeline {
 
     private void checkApplicationHealthCheck() {
         if (ApplicationHealthCheck.isHealthy()) {
-            if (numberOfPausedConsumers > 0) {
+            if (areConsumersPaused) {
                 resumeAllConsumers();
             }
         } else {
-            if (!getBypassHealthCheckConfigValue()) {
-                if (numberOfPausedConsumers < numberOfConsumers) {
+            if (!areConsumersPaused) {
+                if (!getBypassHealthCheckConfigValue()) {
                     pauseAllConsumers();
+                } else {
+                    contextLogger.info("Health check is failing, but message processing pause is bypassed");
                 }
-            } else {
-                contextLogger.info("Health check is failing, but message processing pause is bypassed");
             }
         }
     }
 
     private boolean getBypassHealthCheckConfigValue() {
-        boolean bypassHealthCheckConfigValue;
-        try {
-            bypassHealthCheckConfigValue = (boolean) moduleContext.getConfigMap()
-                    .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY);
-        } catch (ClassCastException ex) {
-            bypassHealthCheckConfigValue = BYPASS_HEALTH_CHECK_PAUSE_DEFAULT;
-        }
-        return bypassHealthCheckConfigValue;
+        return (boolean) moduleContext.getConfigMap()
+                .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
     }
 
     public String getName() {

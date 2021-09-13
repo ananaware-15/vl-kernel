@@ -73,11 +73,11 @@ import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
- * Test class for MPFConsumer.
+ * Test class for TLMessagePipeline.
  * <p>
- * Create 30JUN2020
+ * Create 13Sep2021
  *
- * @author jlaske
+ * @author jpowell
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, PrefixLookupManagerVertex.class, JsonSchemaManager.class,
@@ -232,8 +232,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         mpfConsumer = mock(MPFConsumer.class);
         when(mpfConsumer.startPoll()).thenReturn(Completable.complete());
-        when(mpfConsumer.resumeMessageObservation()).thenReturn(true);
-        when(mpfConsumer.pauseMessageObservation()).thenReturn(true);
         when(mpfConsumer.stopPoll()).thenReturn(Completable.complete());
         whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
 
@@ -256,8 +254,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
-        verify(mpfConsumer, never()).resumeMessageObservation();
-        verify(mpfConsumer, never()).pauseMessageObservation();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
@@ -267,8 +265,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageObservation();
-        verify(mpfConsumer, never()).resumeMessageObservation();
+        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageConsumption();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
@@ -277,8 +275,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(TIME_TO_SLEEP);
 
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).resumeMessageObservation();
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageObservation();
+        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).resumeMessageConsumption();
+        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageConsumption();
     }
 
     @Test
@@ -296,8 +294,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
-        verify(mpfConsumer, never()).resumeMessageObservation();
-        verify(mpfConsumer, never()).pauseMessageObservation();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
@@ -312,8 +310,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(TIME_TO_SLEEP);
 
-        verify(mpfConsumer, never()).resumeMessageObservation();
-        verify(mpfConsumer, times(1)).pauseMessageObservation();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(1)).pauseMessageConsumption();
     }
 }
 

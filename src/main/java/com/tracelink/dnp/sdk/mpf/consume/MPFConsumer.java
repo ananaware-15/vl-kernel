@@ -190,7 +190,8 @@ public class MPFConsumer {
             if (isConsumerPausedDueToHealthCheck.get()) {
                 kafkaConsumer.pause();
             }
-            pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs(), (id) -> {
+            long pollWhileConsumerIsPausedTimeIntervalMs = kafkaConsumerConfig.getMaxPollIntervalMs() / 2;
+            pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(pollWhileConsumerIsPausedTimeIntervalMs, (id) -> {
                 if (isConsumerPausedDueToHealthCheck.get() && !processing) {
                     kafkaConsumer.poll(Duration.ZERO);
                     contextLogger.debug("Polling while paused to prevent consumer poll timeout expiration");

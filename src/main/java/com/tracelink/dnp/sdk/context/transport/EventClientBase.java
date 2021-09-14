@@ -16,8 +16,8 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTLRegionResponseV1;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTLRegionV1;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
@@ -476,8 +476,8 @@ public class EventClientBase {
             HeadersInternalRequestHeaderV2 headerV2) {
 
         String ownerId = headerV2.getContext().getOwnerId();
-        NetworkAdministrationGetTLRegionV1 request = new NetworkAdministrationGetTLRegionV1()
-                .withNetworkNodeId(ownerId);
+        NetworkAdministrationGetTlRegionV1 request = new NetworkAdministrationGetTlRegionV1()
+                .withCompanyId(ownerId);
 
         // Set ownerId in new header to Prometheus ID to bypass region check of prefix lookup for NOS call
         HeadersInternalRequestHeaderV2 modifiedHeader =
@@ -485,18 +485,18 @@ public class EventClientBase {
         modifiedHeader.getContext().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
 
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
-                NetworkAdministrationGetTLRegionResponseV1.class, modifiedHeader)
+                NetworkAdministrationGetTlRegionResponseV1.class, modifiedHeader)
                 .doOnSuccess(resp -> logger.debug("Retrieved TL Region from NOS: " + resp.getTlRegion()))
                 .flatMap(this::checkIfCurrentRegion)
-                .map(NetworkAdministrationGetTLRegionResponseV1::getTlRegion)
+                .map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
                 .map(EventUtils::formatFwdPrefix)
                 .map(prefix -> Pair.of(headerV2, prefix))
                 .doOnError(ex -> logger.debug(
                         "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
     }
 
-    private Single<NetworkAdministrationGetTLRegionResponseV1> checkIfCurrentRegion(
-            NetworkAdministrationGetTLRegionResponseV1 response) {
+    private Single<NetworkAdministrationGetTlRegionResponseV1> checkIfCurrentRegion(
+            NetworkAdministrationGetTlRegionResponseV1 response) {
 
         String headerTlRegion = response.getTlRegion();
         String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);

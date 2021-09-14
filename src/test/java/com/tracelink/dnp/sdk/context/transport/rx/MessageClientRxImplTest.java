@@ -234,8 +234,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                 3, TimeUnit.HOURS)
-                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
-                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .assertResult();
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
@@ -247,8 +245,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                 3, TimeUnit.MINUTES)
-                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
-                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .assertResult();
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));

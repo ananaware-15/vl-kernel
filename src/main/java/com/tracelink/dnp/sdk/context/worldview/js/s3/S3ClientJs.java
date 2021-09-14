@@ -1233,6 +1233,32 @@ public class S3ClientJs {
     }
 
     /**
+     * Put an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @param data        - Data to upload
+     * @return The S3 object
+     */
+    @JsFunction(description = "Put an S3 object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "ArrayBuffer to upload")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "A JSON response that contains status code and http header"))
+    @HostAccess.Export
+    public Value putPresignedObjectBytes(String presignedUrl, Buffer data) {
+        var result = delegate.putPresignedObjectBytes(presignedUrl, data.getBytes())
+                .map(JsPutPresignedObjectBytesResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Create an S3 multipart upload response.
      *
      * @param s3Type      - S3 compartment type

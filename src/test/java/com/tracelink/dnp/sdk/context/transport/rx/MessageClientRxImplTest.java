@@ -217,10 +217,36 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void submitRecurringMessageTimerSuccessTest() {
+    public void submitRecurringMessageTimerSuccessTest_days() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
                 3, TimeUnit.DAYS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest_Hours() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.HOURS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest_Minutes() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.MINUTES)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
@@ -295,12 +321,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                5, TimeUnit.HOURS)
+                5, TimeUnit.SECONDS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .assertFailure(error -> error.getMessage()
-                        .equals("Message Timer recur interval type cannot be smaller than days."));
+                        .equals("Message Timer recur interval type only supports days, hours and minutes."));
     }
 
     @Test

@@ -318,8 +318,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
                 5, TimeUnit.SECONDS)
-                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
-                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .assertFailure(error -> error.getMessage()
                         .equals("Message Timer recur interval type only supports days, hours and minutes."));

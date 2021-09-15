@@ -600,7 +600,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Single.fromCallable(() -> {
                             PutObjectRequest.Builder putObjectRequestBuilder =
                                     PutObjectRequest.builder()
-                                            //.serverSideEncryption(ServerSideEncryption.AES256)
+                                            .serverSideEncryption(ServerSideEncryption.AES256)
                                             .bucket(bucket)
                                             .key(fullKey);
 

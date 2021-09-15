@@ -992,6 +992,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         var action =
                 Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl))
+                        .headers("x-amz-server-side-encryption", ServerSideEncryption.AES256.toString())
                         .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes)).build())
                         .flatMap(request -> {
                             CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()

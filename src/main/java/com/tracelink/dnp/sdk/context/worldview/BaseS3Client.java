@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPi
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
@@ -1563,13 +1564,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-        return writeRequestProcessorChain.handle(pack)
+        Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
                     contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
                     contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
                 });
+
+        return wrapInMetricsSingle(contextPackSingle, S3MetricsEnum.HANDLE_PROCESSOR_CHAIN);
     }
 
     /**
@@ -1717,7 +1720,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new WvClientException(message);
         }
 
-        return this.messageClientRx.publishFact(
+        Completable publishFactCompletable = this.messageClientRx.publishFact(
                 ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
                 .doOnComplete(() -> {
                     contextLogger.info("Successfully published fact message");
@@ -1725,6 +1728,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .doOnError(e -> {
                     contextLogger.error("Failed to publish fact message", e);
                 });
+
+        return wrapInMetricsCompletable(publishFactCompletable, S3MetricsEnum.PUBLISH_FACT_MESSAGE);
     }
 
     /**

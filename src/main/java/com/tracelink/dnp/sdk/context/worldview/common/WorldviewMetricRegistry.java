@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
@@ -37,6 +38,9 @@ public class WorldviewMetricRegistry {
      */
     public Try<Counter> getCounter(WorldviewMetricsEnum metricEnum) {
         return Try.of(() -> {
+            if (metricEnum == null) {
+                throw new BadRequestException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
+            }
             if (!this.counters.containsKey(metricEnum)) {
                 counters.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
                         .counter(cls, metricEnum + "_COUNTER"));
@@ -53,12 +57,37 @@ public class WorldviewMetricRegistry {
      */
     public Try<Timer> getTimer(WorldviewMetricsEnum metricEnum) {
         return Try.of(() -> {
+            if (metricEnum == null) {
+                throw new BadRequestException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
+            }
             if (!this.timers.containsKey(metricEnum)) {
                 timers.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
                         .timer(cls, metricEnum + "_TIMER"));
             }
             return this.timers.get(metricEnum);
         });
+    }
+
+    /**
+     * Gets the counter that track errors
+     *
+     * @param metricEnum metric enum for which error counter is needed
+     * @return an instance of {@link Counter}
+     */
+    public Try<Counter> getErrorCounter(WorldviewMetricsEnum metricEnum) {
+        WorldviewMetricsEnum errorEnum = metricEnum.getFailureEnum();
+        return getCounter(errorEnum);
+    }
+
+
+    /**
+     * Gets the timer that track errors
+     *
+     * @param metricEnum metric enum for which error timer is needed
+     * @return an instance of {@link Counter}
+     */
+    public Try<Timer> getErrorTimer(WorldviewMetricsEnum metricEnum) {
+        return getTimer(metricEnum.getFailureEnum());
     }
 
 }

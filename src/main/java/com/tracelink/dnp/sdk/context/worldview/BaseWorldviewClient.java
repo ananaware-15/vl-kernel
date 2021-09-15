@@ -6,10 +6,14 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 public abstract class BaseWorldviewClient {
 
@@ -65,11 +69,11 @@ public abstract class BaseWorldviewClient {
      * @return Maybe T
      */
     protected <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, WorldviewMetricsEnum metric) {
-        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Maybe.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -82,11 +86,11 @@ public abstract class BaseWorldviewClient {
      * @return Single T
      */
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
-        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -98,11 +102,66 @@ public abstract class BaseWorldviewClient {
      * @return Completable
      */
     protected Completable wrapInMetricsCompletable(Completable action, WorldviewMetricsEnum metric) {
-        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Single.fromCallable(Timer::start)
                 .flatMapCompletable(sample ->
                         action.doOnEvent(ex -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
+
+    /**
+     * method to record counter metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex         exception
+     */
+    protected void recordCounterMetricData(WorldviewMetricsEnum metricEnum, Throwable ex) {
+        worldviewMetricRegistry.getCounter(metricEnum).get().increment();
+
+        // record success and failure metrics
+        WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
+        WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
+        if (ex == null) {
+            // success
+            if (Objects.nonNull(successEnum)) {
+                worldviewMetricRegistry.getCounter(successEnum).get().increment();
+            }
+        } else {
+            // failure
+            if (Objects.nonNull(failureEnum)) {
+                worldviewMetricRegistry.getCounter(failureEnum).get().increment();
+            }
+        }
+    }
+
+    /**
+     * method to record timer metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param sample     timer sample
+     * @param ex         exception
+     */
+    protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex) {
+        long t = sample.stop(worldviewMetricRegistry.getTimer(metricEnum).get());
+        worldviewMetricRegistry.getCounter(metricEnum).get().increment();
+
+        // record success and failure metrics
+        WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
+        WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
+        if (ex == null) {
+            // success
+            if (Objects.nonNull(successEnum)) {
+                worldviewMetricRegistry.getTimer(successEnum).get().record(t, TimeUnit.NANOSECONDS);
+                worldviewMetricRegistry.getCounter(successEnum).get().increment();
+            }
+        } else {
+            // failure
+            if (Objects.nonNull(failureEnum)) {
+                worldviewMetricRegistry.getTimer(successEnum).get().record(t, TimeUnit.NANOSECONDS);
+                worldviewMetricRegistry.getCounter(failureEnum).get().increment();
+            }
+        }
+    }
+
 }

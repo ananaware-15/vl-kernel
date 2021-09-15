@@ -224,11 +224,33 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void submitRecurringMessageTimerSuccessTest() {
+    public void submitRecurringMessageTimerSuccessTest_Days() {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                 3, TimeUnit.DAYS);
+
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest_Hours() {
+        TLObject tlObject = new HelloRequest();
+
+        spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.HOURS);
+
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest_Minutes() {
+        TLObject tlObject = new HelloRequest();
+
+        spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.MINUTES);
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
@@ -276,12 +298,12 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                    5, TimeUnit.HOURS)
+                    5, TimeUnit.SECONDS)
                     .orElseThrow(e -> e);
 
             fail("Error scenario did not produce an error.");
         } catch (IllegalArgumentException e) {
-            assertEquals("Message Timer recur interval type cannot be smaller than days.", e.getMessage());
+            assertEquals("Message Timer recur interval type only supports days, hours and minutes.", e.getMessage());
         }
 
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));

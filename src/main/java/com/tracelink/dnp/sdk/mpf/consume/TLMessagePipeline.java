@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -37,6 +38,11 @@ public class TLMessagePipeline {
     private int numberOfConsumers;
     private long shutdownCheckMaxWaitingTime;
     private TLMessageHandlerRegistry messageHandlerRegistry;
+
+    private boolean areConsumersPaused;
+    private long healthCheckTimerId;
+    private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
+    private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
@@ -75,6 +81,7 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
+        this.areConsumersPaused = false;
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -106,6 +113,7 @@ public class TLMessagePipeline {
                     consumerConfig, contextReqs));
         }
 
+        startHealthCheckTimer();
         return startPolls();
     }
 
@@ -120,6 +128,7 @@ public class TLMessagePipeline {
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
                     contextLogger.info("Successfully shutdown the message pipeline.");
+                    stopHealthCheckTimer();
                 })
                 .doOnError(err -> {
                     contextLogger.error("Fail to shutdown the message pipeline", err);
@@ -145,6 +154,51 @@ public class TLMessagePipeline {
         return Completable.merge(consumerStops);
     }
 
+    private void resumeAllConsumers() {
+        mpfConsumers.forEach(MPFConsumer::resumeMessageConsumption);
+        this.areConsumersPaused = false;
+        contextLogger.info("Resumed message consumption after health checks passed.");
+    }
+
+    private void pauseAllConsumers() {
+        mpfConsumers.forEach(MPFConsumer::pauseMessageConsumption);
+        this.areConsumersPaused = true;
+        contextLogger.warn("Paused message consumption due to failed health check.");
+    }
+
+    private void startHealthCheckTimer() {
+        checkApplicationHealthCheck();
+        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
+                id -> checkApplicationHealthCheck());
+        contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
+                healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+    }
+
+    private void stopHealthCheckTimer() {
+        vertx.cancelTimer(this.healthCheckTimerId);
+        contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
+    }
+
+    private void checkApplicationHealthCheck() {
+        if (ApplicationHealthCheck.isHealthy()) {
+            if (areConsumersPaused) {
+                resumeAllConsumers();
+            }
+        } else {
+            if (!areConsumersPaused) {
+                if (!getBypassHealthCheckConfigValue()) {
+                    pauseAllConsumers();
+                } else {
+                    contextLogger.info("Health check is failing, but message processing pause is bypassed");
+                }
+            }
+        }
+    }
+
+    private boolean getBypassHealthCheckConfigValue() {
+        return (boolean) moduleContext.getConfigMap()
+                .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
+    }
 
     public String getName() {
         return name;

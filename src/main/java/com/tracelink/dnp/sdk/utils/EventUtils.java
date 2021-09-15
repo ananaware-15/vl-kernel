@@ -68,7 +68,7 @@ public class EventUtils {
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
-    final Pattern pattern = Pattern.compile(".i18n.(.)*i18n", Pattern.MULTILINE);
+    final Pattern pattern = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private final DnpContextBuilder builder;

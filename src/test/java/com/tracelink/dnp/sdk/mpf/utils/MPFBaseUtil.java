@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -117,6 +118,8 @@ public class MPFBaseUtil {
             + "  \"required\" : [ \"result\" ]\n"
             + "}";
 
+    public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
+
     /**************
      * Helper methods
      */
@@ -128,6 +131,8 @@ public class MPFBaseUtil {
         moduleConfigMap.put("seedFilePath", MOCK_SEED_FILE_PATH);
         moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
         moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
+        moduleConfigMap.put("moduleHealthcheck", new ModuleHealthCheckConfig()
+                .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY_MS));
         defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
         defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
         defaultConfigMap.put("provider", MOCK_PROVIDER);

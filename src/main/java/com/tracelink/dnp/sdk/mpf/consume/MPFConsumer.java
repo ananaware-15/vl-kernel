@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.consume;
@@ -83,21 +81,23 @@ public class MPFConsumer {
     private KafkaProducer kafkaProducer;
     private final MPFS3Helper mpfs3Helper;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
-    private volatile boolean shuttingdown = false;
+    private volatile boolean shuttingDown = false;
     private volatile boolean processing = false;
-    private AtomicBoolean isConsumerPausedDueToHealthCheck = new AtomicBoolean(false);
-    private long pollWhileConsumerIsPausedTimerId;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
-    private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
-    private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
-    private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
+
+    private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+    private long pollWhileConsumerIsPausedTimerId;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private ContextLogger messageLogger;
+
+    private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
+    private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
+    private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
     private final Timer s3MetricTimer;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
@@ -187,16 +187,18 @@ public class MPFConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
-            if (isConsumerPausedDueToHealthCheck.get()) {
+            if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
             }
-            long pollWhileConsumerIsPausedTimeIntervalMs = kafkaConsumerConfig.getMaxPollIntervalMs() / 2;
-            pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(pollWhileConsumerIsPausedTimeIntervalMs, (id) -> {
-                if (isConsumerPausedDueToHealthCheck.get() && !processing) {
-                    kafkaConsumer.poll(Duration.ZERO);
-                    contextLogger.debug("Polling while paused to prevent consumer poll timeout expiration");
-                }
-            });
+
+            pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
+                    (id) -> {
+                        if (isConsumerPaused.get() && !processing) {
+                            kafkaConsumer.poll(Duration.ZERO);
+                            contextLogger.debug("Polling while paused to prevent consumer poll timeout expiration");
+                        }
+                    });
+
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
@@ -239,7 +241,7 @@ public class MPFConsumer {
                 .doOnComplete(() ->
                         poll().subscribe(
                                 processDisposable -> {
-                                    if (shuttingdown) {
+                                    if (shuttingDown) {
                                         stop();
                                     }
                                 }
@@ -257,7 +259,7 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
-            shuttingdown = true;
+            shuttingDown = true;
             if (processing) {
                 stop();
             }
@@ -278,8 +280,8 @@ public class MPFConsumer {
      *
      * @return true if shutting down, false otherwise.
      */
-    public boolean isShuttingdown() {
-        return shuttingdown;
+    public boolean isShuttingDown() {
+        return shuttingDown;
     }
 
     private Observable<Disposable> poll() {
@@ -296,7 +298,7 @@ public class MPFConsumer {
     }
 
     private synchronized void mpfStartProcess() {
-        if (isConsumerPausedDueToHealthCheck.get()) {
+        if (isConsumerPaused.get()) {
             throw new IllegalStateException("Message processing should be paused");
         } else if (!processing) {
             processing = true;
@@ -309,7 +311,7 @@ public class MPFConsumer {
     private synchronized void mpfEndProcess() {
         if (processing) {
             processing = false;
-            if (!shuttingdown && !isConsumerPausedDueToHealthCheck.get()) {
+            if (!shuttingDown && !isConsumerPaused.get()) {
                 kafkaConsumer.resume();
             }
         } else {
@@ -321,7 +323,7 @@ public class MPFConsumer {
      * Pauses message consumption until resumed with resumeMessageConsumption.
      */
     public void pauseMessageConsumption() {
-        if (!isConsumerPausedDueToHealthCheck.getAndSet(true) && kafkaConsumer != null) {
+        if (!isConsumerPaused.getAndSet(true) && kafkaConsumer != null) {
             kafkaConsumer.pause();
         }
     }
@@ -330,7 +332,7 @@ public class MPFConsumer {
      * Allows message consumption to resume.
      */
     public void resumeMessageConsumption() {
-        if (kafkaConsumer != null && isConsumerPausedDueToHealthCheck.getAndSet(false) && !processing) {
+        if (isConsumerPaused.getAndSet(false) && kafkaConsumer != null && !processing) {
             kafkaConsumer.resume();
         }
     }
@@ -841,7 +843,6 @@ public class MPFConsumer {
             return Json.encode(this).orElse("InvalidConfig");
         }
     }
-
 
     static class MessageWrapper {
         MPFKafkaMessageInternal inputKafkaMessage;

@@ -441,7 +441,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void startPollSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
 
         spiedMpfConsumer.startPoll()
                 .test()
@@ -468,19 +468,19 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void stopPollSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
 
         spiedMpfConsumer.startPoll()
                 .andThen(spiedMpfConsumer.stopPoll())
                 .test()
                 .assertResult()
                 .await();
-        assertTrue(spiedMpfConsumer.isShuttingdown());
+        assertTrue(spiedMpfConsumer.isShuttingDown());
     }
 
     @Test
     public void kafkaTransactionS3RetrievalFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
@@ -511,7 +511,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
@@ -541,7 +541,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 

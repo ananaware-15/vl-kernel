@@ -206,6 +206,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        initTranslationMocks();
     }
 
     @After

@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
@@ -26,6 +27,7 @@ import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils.translatePayloadAct;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
@@ -50,6 +52,27 @@ public class NotificationMessageUtils {
                         dnpMessageHeaderInternal,
                         messageType,
                         Json.encode(payload).orElseThrow(IllegalArgumentException::new)));
+    }
+
+    /**
+     * The method to create a MessageInternal instance for fact message
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param messageType              - message type
+     * @param payload                  - payload
+     * @param translateClient          - translateClient
+     * @return a single of MessageInternal
+     */
+    public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                    String messageType, TLObject payload,
+                                                                    TranslateClient translateClient) {
+
+        return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
+                .andThen(createFactMessageInternalUnsafe(
+                        dnpMessageHeaderInternal,
+                        messageType,
+                        translatePayloadAct(Json.encode(payload)
+                                .orElseThrow(IllegalArgumentException::new),translateClient)));
     }
 
     /**

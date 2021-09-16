@@ -14,6 +14,7 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     protected final DataObjectEventType eventType;
     private final String input;
     private final String output;
+    private final boolean disableTranslation = false;
 
     GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
         this.dataObject = dataObject;
@@ -42,5 +43,9 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
 
     protected void logError(DnpContextRx context, Throwable ex) {
         context.log().error("Failed to perform " + eventType + " operation for " + dataObject, ex);
+    }
+
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 }

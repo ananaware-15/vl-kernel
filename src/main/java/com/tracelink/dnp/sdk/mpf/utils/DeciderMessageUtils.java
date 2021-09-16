@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
@@ -34,6 +35,8 @@ import io.reactivex.functions.Function;
 import java.util.Comparator;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils.translatePayloadAct;
+
 /**
  * Util class for decider message
  */
@@ -43,19 +46,21 @@ public class DeciderMessageUtils {
      *
      * @param preMessageInternal - the previous MessageInternal
      * @param deciderMessage     - the return of decider
+     * @param translate          - translateClient to translate payload
      * @return an MessageInternal instance
      */
     public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal,
-                                                                        TLDeciderMessage deciderMessage) {
+                                                                        TLDeciderMessage deciderMessage,
+                                                                        TranslateClient translate) {
 
         String messageType = deciderMessage.getMessageType();
         String messageService = deciderMessage.getMessageService();
-        TLObject payload = deciderMessage.getPayload();
+        String payload = translatePayloadAct(Json.encode(deciderMessage.getPayload())
+                .orElseThrow(IllegalArgumentException::new),translate);
 
         return MPFErrorHandlingUtil.validateDeciderMessage(deciderMessage)
                 .andThen(Single.fromCallable(() -> MessageUtils.updateMPFContextForHistory(preMessageInternal)))
-                .zipWith(getMessageClassFromReturn(deciderMessage), (mpfMessageInternal, messageClass)
-                        -> updateMPFHeaderAndContext(mpfMessageInternal, messageClass, payload))
+                .zipWith(getMessageClassFromReturn(deciderMessage), DeciderMessageUtils::updateMPFHeaderAndContext)
                 .flatMap(mpfMessageInternal
                         -> generateMPFMessageForDecision(messageType, messageService, mpfMessageInternal, payload));
     }
@@ -81,14 +86,12 @@ public class DeciderMessageUtils {
      * @param messageService MessageService
      * @param messageClass   MessageClass
      * @param messageKeyId   MessageKeyId
-     * @param payload        Payload
      * @return MPFHeaderInternal
      */
     private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType,
                                                                           String messageService,
                                                                           MPFMessageClass messageClass,
-                                                                          String messageKeyId,
-                                                                          TLObject payload) {
+                                                                          String messageKeyId) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
@@ -110,13 +113,13 @@ public class DeciderMessageUtils {
      * @param messageType     MessageType
      * @param messageService  MessageService
      * @param messageInternal MessageInternal to build new MessageInternal from
-     * @param payload         Payload
+     * @param payload         Payload string
      * @return Single of MessageInternal
      */
     private static Single<MessageInternal> generateMPFMessageForDecision(String messageType,
                                                                          String messageService,
                                                                          MessageInternal messageInternal,
-                                                                         TLObject payload) {
+                                                                         String payload) {
 
 
         return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
@@ -134,15 +137,14 @@ public class DeciderMessageUtils {
                         var lastEntry = history.get(history.size() - 2);
                         lastEntry.setProcessTime(time - lastEntry.getConsumedTime());
                     }
-                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setPayload(payload);
                     return messageInternal;
                 });
     }
 
     // Update history and push/pop stack if necessary
     private static MessageInternal updateMPFHeaderAndContext(MessageInternal messageInternal,
-                                                             MPFMessageClass messageClass,
-                                                             TLObject payload) {
+                                                             MPFMessageClass messageClass) {
 
         MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
         MessageUtils.bumpUpMessageVersion(mpfContextInternal);
@@ -195,12 +197,44 @@ public class DeciderMessageUtils {
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
-                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId, payload))
+                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
                     messageInternal.setPayload(Json.encode(payload).get());
+                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                    return messageInternal;
+                });
+    }
+
+    /**
+     * The method to create a MessageInternal instance for start processing message
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param messageType              - message type
+     * @param messageService           - message service
+     * @param payload                  - payload
+     * @param translateClient          - translateClient
+     * @return a instance of MessageInternal for start processing message
+     */
+    public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                     String messageType, String messageService,
+                                                                     TLObject payload,
+                                                                     TranslateClient translateClient) {
+
+
+
+        return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
+                .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
+                .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
+                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
+                .map(mpfHeaderInternal -> {
+                    MessageInternal messageInternal = new MessageInternal();
+                    messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
+                    messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+                    messageInternal.setPayload(translatePayloadAct(Json.encode(payload)
+                            .orElseThrow(IllegalArgumentException::new),translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });

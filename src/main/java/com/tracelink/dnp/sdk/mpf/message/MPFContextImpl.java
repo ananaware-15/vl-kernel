@@ -95,6 +95,21 @@ public class MPFContextImpl implements MPFContext {
             return this;
         }
 
+        /**
+         * Constructor.
+         *
+         * @param mpfContext Builder to construct from mpfContext.
+         * @return MPFContextBuilder
+         */
+        public MPFContextBuilder withMPFContext(MPFContext mpfContext) {
+            this.messageProcessingId = mpfContext.messageProcessingId();
+            this.inputMessageType = mpfContext.inputMessageType();
+            this.publishingAppName = mpfContext.publishingAppName();
+            this.mpfHistory = mpfContext.mpfHistory();
+            this.mpfStack = mpfContext.mpfStack();
+            return this;
+        }
+
         public MPFContextBuilder withInputMessageType(String inputMessageType) {
             this.inputMessageType = inputMessageType;
             return this;

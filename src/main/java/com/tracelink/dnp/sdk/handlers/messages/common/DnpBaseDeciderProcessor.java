@@ -9,7 +9,10 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -111,9 +114,9 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
         }).flatMap(message ->
-            JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                    topicName, this.defaultLogger).toSingleDefault(message));
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -132,23 +135,29 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         }
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
-        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlFactMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(),
-                            tlFactMessage.getPayload()
-                    );
-                })
-                .toList();
+        Single<List<MessageInternal>> factsInternal =
+                getTargetArgs(mpfIntermidateMessage)
+                        .flatMap(translateClient -> Single.just(factMessages)
+                                .flatMapObservable(Observable::fromIterable)
+                                .flatMapSingle(tlFactMessage -> {
+                                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
+                                            .clone();
+                                    return NotificationMessageUtils.createFactMessageInternal(
+                                            messageInternal.getDnpMessageHeaderInternal(),
+                                            tlFactMessage.getMessageType(),
+                                            tlFactMessage.getPayload(),
+                                            translateClient
+                                    );
+                                })
+                                .toList());
 
-        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
-                .flatMap(tlDeciderMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
-                });
+        Single<MessageInternal> decisionInternal = getTargetArgs(mpfIntermidateMessage)
+                .flatMap(translateClient -> Single.just(deciderMessage)
+                        .flatMap(tlDeciderMessage -> {
+                            MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                            return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage,
+                                    translateClient);
+                        }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
             List<MessageInternal> messageInternals = new ArrayList<>();
@@ -157,5 +166,17 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
             facts.add(decision);
             return messageInternals;
         });
+    }
+
+    private Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
+        if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContextRx) {
+            return getHandlerArgumentsRx(mpfIntermidateMessage)
+                    .map(triple -> triple.getLeft().translate());
+        } else if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContext) {
+            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
+                    .map(triple -> triple.getLeft().translate());
+        }
+        return getHandlerArguments(mpfIntermidateMessage)
+                .map(triple -> triple.getLeft().translate());
     }
 }

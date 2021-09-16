@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
@@ -25,40 +27,87 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Util class for activity message
  */
 public class ActivityMessageUtils {
+    static final Pattern PATTERN = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
 
     /**
      * The method to create a new MessageInternal instance according to the previous MessageInternal
      * and the TLActivityMessageReturnSuccess
      *
-     * @param preMessageInternal - the previous MessageInternal instance
+     *
+     * @param translateCl - translateClient to translateKeys
+     * @param mpfIntermidateMessage - the previous MessageInternal instance
      * @param successMsg         - TLActivityMessageReturnSuccess
      * @return a new MessageInternal instance
      */
-    public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
+    public static Single<MessageInternal> createActivityMessageInternal(Optional<TranslateClient> translateCl,
+                                                                        MPFIntermidateMessage mpfIntermidateMessage,
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
-        return Single.fromCallable(() -> {
-            if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
-                String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
-                throw new MPFBadRequestException(errMsg);
-            } else {
-                return MessageUtils.updateMPFContextForHistory(preMessageInternal);
-            }
-        }).flatMap(messageInternal -> generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
-                .map(mpfHeaderInternal -> {
-                    MessageInternal messageInternal = new MessageInternal();
-                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-                    messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
-                    messageInternal.setPayload(Json.encode(successMsg.getResponsePayload())
-                            .orElseThrow(IllegalArgumentException::new));
-                    messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
-                    return messageInternal;
-                });
+        MessageInternal preMessageInternal = mpfIntermidateMessage.getMessageInternal();
+        if (translateCl.isPresent()) {
+            return Single.fromCallable(() -> {
+                if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
+                    String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
+                    throw new MPFBadRequestException(errMsg);
+                } else {
+                    return MessageUtils.updateMPFContextForHistory(preMessageInternal);
+                }
+            }).flatMap(messageInternal -> generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
+                    .map(mpfHeaderInternal -> {
+                        MessageInternal messageInternal = new MessageInternal();
+                        messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                        messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
+                        messageInternal.setPayload(translatePayloadAct(Json.encode(successMsg.getResponsePayload())
+                                .orElseThrow(IllegalArgumentException::new),translateCl.get()));
+                        messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
+                        return messageInternal;
+                    });
+        } else {
+            return Single.fromCallable(() -> {
+                if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
+                    String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
+                    throw new MPFBadRequestException(errMsg);
+                } else {
+                    return MessageUtils.updateMPFContextForHistory(preMessageInternal);
+                }
+            }).flatMap(messageInternal -> generateMPFHeaderForActivity(messageInternal, successMsg.getMessageType()))
+                    .map(mpfHeaderInternal -> {
+                        MessageInternal messageInternal = new MessageInternal();
+                        messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+                        messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
+                        messageInternal.setPayload(Json.encode(successMsg.getResponsePayload())
+                                .orElseThrow(IllegalArgumentException::new));
+                        messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
+                        return messageInternal;
+                    });
+        }
+    }
+
+    /**
+     * @param payload       the response payload.
+     * @param translateClient    solutionId associated with the request.
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public static String translatePayloadAct(String payload, TranslateClient translateClient) {
+        Matcher matcher = PATTERN.matcher(payload);
+        if (matcher.find()) {
+            String[] finalKeys = StringUtils.split(matcher.group()," ");
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+                    translatedMap.values().toArray(new String[0]));
+        } else {
+            return payload;
+        }
     }
 
     /**

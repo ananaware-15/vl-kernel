@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -51,6 +54,16 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
+
+    public Boolean getDisableTranslation() {
+        return disableTranslation;
+    }
+
+    public void setDisableTranslation(Boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
+    }
+
+    protected Boolean disableTranslation = false;
 
     protected ContextLogger defaultLogger;
 
@@ -117,6 +130,36 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContextJs -> Triple.of(dnpContextJs,
                         new MPFContextJs(mpfContext, dnpContextJs.getJsWrapper()),
+                        mpfIntermidateMessage.getPayload()));
+    }
+
+
+    protected static Single<Triple<DnpContext, MPFContext, TLObject>> getHandlerArgumentsNonRx(
+            MPFIntermidateMessage mpfIntermidateMessage) {
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .map(DnpContext.class::cast)
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContext")))
+                .toSingle()
+                .map(dnpContext -> Triple.of(dnpContext,
+                        MPFContextImpl.builder()
+                                .withMPFContext(mpfContext)
+                                .build(),
+                        mpfIntermidateMessage.getPayload()));
+    }
+
+
+    protected static Single<Triple<DnpContextRx, MPFContext, TLObject>> getHandlerArgumentsRx(
+            MPFIntermidateMessage mpfIntermidateMessage) {
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .map(DnpContextRx.class::cast)
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
+                .toSingle()
+                .map(dnpContextRx -> Triple.of(dnpContextRx,
+                        MPFContextImpl.builder()
+                                .withMPFContext(mpfContext)
+                                .build(),
                         mpfIntermidateMessage.getPayload()));
     }
 

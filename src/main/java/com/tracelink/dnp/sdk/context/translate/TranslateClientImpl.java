@@ -292,7 +292,6 @@ public class TranslateClientImpl implements TranslateClient {
             rootSolutionId = ScheduledRxUtils.tryFromSingle(
                     Single.just(applicationName)
                             .subscribeOn(Schedulers.io())
-                            .timeout(15, TimeUnit.SECONDS)
                             .flatMap(appN -> SolutionIdCache.getSolutionId(applicationName,
                                     GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
                                     eventClientRx, logger)))
@@ -397,7 +396,6 @@ public class TranslateClientImpl implements TranslateClient {
         return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
                 ScheduledRxUtils.tryFromSingle(Single.just(convertedKeys)
                         .subscribeOn(Schedulers.io())
-                        .timeout(10, TimeUnit.SECONDS)
                         .flatMap(key -> redisClient.rxGetMultiHashFieldValue(tableName, key)))
                         .onFailure(error -> logger
                                 .error("Error while retrieving key-values {} from redis hash key {}", keys,

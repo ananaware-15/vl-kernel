@@ -289,12 +289,9 @@ public class TranslateClientImpl implements TranslateClient {
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         String rootSolutionId;
         if (Objects.isNull(eventClient)) {
-            rootSolutionId = ScheduledRxUtils.tryFromSingle(
-                    Single.just(applicationName)
-                            .subscribeOn(Schedulers.io())
-                            .flatMap(appN -> SolutionIdCache.getSolutionId(applicationName,
+            rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
                                     GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
-                                    eventClientRx, logger)))
+                                    eventClientRx, logger))
                     .onFailure(error -> logger.error("No Root solution found using default value", error))
                     .orElse("rootDefault");
         } else {

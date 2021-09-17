@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -463,7 +464,15 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
                     .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
                     .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
-                    .doOnError(ex -> logger.error("Failed to resolve prefix.", ex))
+                    .onErrorResumeNext(ex -> {
+                        HeaderContextV2 headerContextV2 = headerV2.getContext();
+                        String exceptionMessage = String.format(
+                                "Failed to resolve prefix for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
+                                headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
+                                headerV2.getContextualOwner());
+                        logger.error(exceptionMessage, ex);
+                        return Single.error(new TLRedisClientException(exceptionMessage, ex));
+                    })
                     .map(mapper);
         }
     }

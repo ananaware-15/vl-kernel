@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  * Util class for activity message
  */
 public class ActivityMessageUtils {
-    static final Pattern PATTERN = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
+    private static final Pattern PATTERN = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
 
     /**
      * The method to create a new MessageInternal instance according to the previous MessageInternal

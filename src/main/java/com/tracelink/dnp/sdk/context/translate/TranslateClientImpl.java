@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Single;
 import joptsimple.internal.Strings;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -41,7 +40,6 @@ import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
-    private static final String PROMETHEUS_OWNERID = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String KEY_FORMAT_END = ".i18n";
@@ -55,7 +53,7 @@ public class TranslateClientImpl implements TranslateClient {
 
     /**
      * TranslateClientImpl
-     *  @param dnpContextBuilder dnpContextBuilder
+     * @param dnpContextBuilder dnpContextBuilder
      * @param solutionId solutionId
      * @param events rxEventClient
      */
@@ -370,34 +368,29 @@ public class TranslateClientImpl implements TranslateClient {
         Map<String, String> resourceMap = new HashMap<>();
         String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolnId);
         if (checkIfKeysHaveRootSolnKeys(keys)) {
-            resourceMap.putAll(getValuesFromTable(keys,appName,rootSolutionTable,false));
+            resourceMap.putAll(getValuesFromRedis(keys,appName,rootSolutionTable,false));
         }
-        resourceMap.putAll(getValuesFromTable(keys,appName,tableName,true));
+        resourceMap.putAll(getValuesFromRedis(keys,appName,tableName,true));
         return resourceMap;
     }
 
-    private Map<String, String> getValuesFromTable(List<String> keys, String appName,
-                                                   String tableName, boolean isSoln) {
-        return ScheduledRxUtils.tryFromSingle(getValuesFromRedis(keys, appName, tableName, isSoln))
-                .onFailure(error -> logger.error("Error while retrieving key-values {} from redis hash key {}",
-                        keys, tableName, error))
-                .orElse(new HashMap<>());
-    }
 
     private boolean checkIfKeysHaveRootSolnKeys(List<String> keys) {
         return keys.stream().anyMatch(key -> StringUtils.startsWithIgnoreCase(key, APP_KEY_FORMAT_START)
                 && StringUtils.endsWithIgnoreCase(key,KEY_FORMAT_END));
     }
 
-    private Single<Map<String, String>> getValuesFromRedis(List<String> keys, String appName,
+    private Map<String, String> getValuesFromRedis(List<String> keys, String appName,
                                                            String tableName, boolean isSoln) {
         List<String> convertedKeys;
         convertedKeys = keys.stream().map(key -> reverseComputeRedisKey(key, appName, isSoln))
                 .filter(StringUtils::isNotBlank)
                 .distinct().collect(Collectors.toList());
-        return convertedKeys.isEmpty() ? Single.just(Maps.newHashMap()) :
-                redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys)
-                .map(TranslateClientImpl::filterResponse);
+        return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
+                ScheduledRxUtils.tryFromSingle(redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys))
+                .onFailure(error -> logger.error("Error while retrieving key-values {} from redis hash key {}",
+                keys, tableName, error))
+                .orElse(Maps.newHashMap()));
     }
 
 

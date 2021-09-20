@@ -2,15 +2,23 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -20,6 +28,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -38,12 +47,21 @@ import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -99,6 +117,8 @@ public class S3ClientTestBase {
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
 
+    public static WorldviewMetricRegistry worldviewMetricRegistryMock;
+
     // bucket names
     public static List<String> allBuckets = List.of(
             "devkubvir-devtest03-dnp-dynamic",
@@ -119,6 +139,12 @@ public class S3ClientTestBase {
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
     @Mock
     protected static S3AsyncClient awsAsyncS3Client;
+
+    // metrics
+    private static Map<WorldviewMetricsEnum, Counter> counters;
+    private static Map<WorldviewMetricsEnum, Timer> timers;
+    private static Map<WorldviewMetricsEnum, Double> counterValue;
+    private static Map<WorldviewMetricsEnum, Long> timerValue;
 
     @Before
     public void beforeEach() throws Exception {
@@ -175,6 +201,9 @@ public class S3ClientTestBase {
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
 
+        // init metric registry
+        initWorldviewMetricRegistryMock();
+
         TestUtils.setupThreading();
     }
 
@@ -188,6 +217,115 @@ public class S3ClientTestBase {
      */
     public String getTestName() {
         return testName.getMethodName();
+    }
+
+    public static void initWorldviewMetricRegistryMock() {
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        counters = new HashMap<>();
+        timers = new HashMap<>();
+        counterValue = new HashMap<>();
+        timerValue = new HashMap<>();
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        worldviewMetricRegistryMock = PowerMockito.spy(new WorldviewMetricRegistry(S3ClientTestBase.class, moduleContext));
+
+        // mock counters
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            return Try.success(counters.computeIfAbsent(metricsEnum, key -> {
+                Counter counter = PowerMockito.spy(metricRegistry.counter(S3ClientTestBase.class, metricsEnum + "_COUNTER"));
+                PowerMockito.doAnswer(inv1 -> {
+                    double val = inv1.getArgument(0);
+                    return counterValue.compute(metricsEnum, (key1, value) -> {
+                        if (value == null) {
+                            value = 0D;
+                        }
+                        return value + val;
+                    });
+                }).when(counter).increment(anyDouble());
+                PowerMockito.doAnswer(inv1 -> {
+                    double val = counterValue.getOrDefault(metricsEnum, 0.0);
+                    return val;
+                }).when(counter).count();
+                return counter;
+            }));
+        }).when(worldviewMetricRegistryMock).getCounter(any(WorldviewMetricsEnum.class));
+
+        // mock timers
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            return Try.success(timers.computeIfAbsent(metricsEnum, key -> {
+                Timer timer = PowerMockito.spy(metricRegistry.timer(S3ClientTestBase.class, metricsEnum + "_TIMER"));
+                PowerMockito.doAnswer(inv1 -> {
+                    long duration = inv1.getArgument(0);
+                    return timerValue.compute(metricsEnum, (key1, value) -> {
+                        if (value == null) {
+                            value = 0L;
+                        }
+                        return value + duration;
+                    });
+                }).when(timer).record(anyLong(), any(TimeUnit.class));
+                PowerMockito.doAnswer(inv1 -> timerValue.getOrDefault(metricsEnum, 0L)).when(timer).count();
+                return timer;
+            }));
+        }).when(worldviewMetricRegistryMock).getTimer(any(WorldviewMetricsEnum.class));
+    }
+
+    public static Triple<Double, Double, Double> getCounterValues(WorldviewMetricsEnum metricsEnum) {
+        double val = worldviewMetricRegistryMock.getCounter(metricsEnum).get().count();
+        double successVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getSuccessEnum()).get().count();
+        double failureVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getFailureEnum()).get().count();
+        return Triple.of(val, successVal, failureVal);
+    }
+
+    public static Triple<Long, Long, Long> getTimerValues(WorldviewMetricsEnum metricsEnum) {
+        long val = worldviewMetricRegistryMock.getTimer(metricsEnum).get().count();
+        long successVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getSuccessEnum()).get().count();
+        long failureVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getFailureEnum()).get().count();
+        return Triple.of(val, successVal, failureVal);
+    }
+
+    public static void verifyMetrics(
+            WorldviewMetricsEnum metricsEnum, Triple<Double, Double, Double> previousCounterValues,
+            Triple<Long, Long, Long> previousTimerValues, double successCount, double errorCount) {
+
+        Triple<Double, Double, Double> currentCounterValues = getCounterValues(metricsEnum);
+        Triple<Long, Long, Long> currentTimerValues = getTimerValues(metricsEnum);
+
+        double previousCounterValue = previousCounterValues.getLeft();
+        double previousSuccessCounterValue = previousCounterValues.getMiddle();
+        double previousFailureCounterValue = previousCounterValues.getRight();
+
+        double currentCounterValue = currentCounterValues.getLeft();
+        double currentSuccessCounterValue = currentCounterValues.getMiddle();
+        double currentFailureCounterValue = currentCounterValues.getRight();
+
+        long previousTimerValue = previousTimerValues.getLeft();
+        long previousSuccessTimerValue = previousTimerValues.getMiddle();
+        long previousFailureTimerValue = previousTimerValues.getRight();
+
+        long currentTimerValue = currentTimerValues.getLeft();
+        long currentSuccessTimerValue = currentTimerValues.getMiddle();
+        long currentFailureTimerValue = currentTimerValues.getRight();
+
+        assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum, successCount + errorCount, currentCounterValue - previousCounterValue),
+                successCount + errorCount, currentCounterValue - previousCounterValue, 0D);
+        assertTrue(currentTimerValue > previousTimerValue);
+
+        if (successCount > 0) {
+            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum.getSuccessEnum(), successCount, currentSuccessCounterValue - previousSuccessCounterValue),
+                    successCount, currentSuccessCounterValue - previousSuccessCounterValue, 0D);
+            assertTrue(currentSuccessTimerValue > previousSuccessTimerValue);
+        }
+
+        if (errorCount > 0) {
+            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum.getFailureEnum(), errorCount, currentFailureCounterValue - previousFailureCounterValue),
+                    errorCount, currentFailureCounterValue - previousFailureCounterValue, 0D);
+            assertTrue(currentFailureTimerValue > previousFailureTimerValue);
+        }
     }
 
     public static void createAllBuckets(S3Client awsS3Client) {

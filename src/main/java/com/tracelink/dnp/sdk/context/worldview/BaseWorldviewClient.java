@@ -117,7 +117,7 @@ public abstract class BaseWorldviewClient {
      * @param ex         exception
      */
     protected void recordCounterMetricData(WorldviewMetricsEnum metricEnum, Throwable ex) {
-        worldviewMetricRegistry.getCounter(metricEnum).get().increment();
+        worldviewMetricRegistry.getCounter(metricEnum).get().increment(1);
 
         // record success and failure metrics
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
@@ -125,12 +125,12 @@ public abstract class BaseWorldviewClient {
         if (ex == null) {
             // success
             if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getCounter(successEnum).get().increment();
+                worldviewMetricRegistry.getCounter(successEnum).get().increment(1);
             }
         } else {
             // failure
             if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getCounter(failureEnum).get().increment();
+                worldviewMetricRegistry.getCounter(failureEnum).get().increment(1);
             }
         }
     }
@@ -143,8 +143,8 @@ public abstract class BaseWorldviewClient {
      * @param ex         exception
      */
     protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex) {
-        long t = sample.stop(worldviewMetricRegistry.getTimer(metricEnum).get());
-        worldviewMetricRegistry.getCounter(metricEnum).get().increment();
+        long time = sample.stop(worldviewMetricRegistry.getTimer(metricEnum).get());
+        worldviewMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
 
         // record success and failure metrics
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
@@ -152,14 +152,12 @@ public abstract class BaseWorldviewClient {
         if (ex == null) {
             // success
             if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getTimer(successEnum).get().record(t, TimeUnit.NANOSECONDS);
-                worldviewMetricRegistry.getCounter(successEnum).get().increment();
+                worldviewMetricRegistry.getTimer(successEnum).get().record(time, TimeUnit.NANOSECONDS);
             }
         } else {
             // failure
             if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getTimer(successEnum).get().record(t, TimeUnit.NANOSECONDS);
-                worldviewMetricRegistry.getCounter(failureEnum).get().increment();
+                worldviewMetricRegistry.getTimer(failureEnum).get().record(time, TimeUnit.NANOSECONDS);
             }
         }
     }

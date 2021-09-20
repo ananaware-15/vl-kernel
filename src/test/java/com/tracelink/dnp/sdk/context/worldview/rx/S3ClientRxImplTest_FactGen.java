@@ -11,14 +11,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -77,8 +75,6 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     private static EventHeaders eventHeadersMock;
 
     private static int totalFactMessagesPublished = 0;
-
-    private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static SchemaValidator schemaValidator;
     private static WvAccessControls wvAccessControls;
     private static List<String> schemas;
@@ -86,9 +82,6 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     @BeforeClass
     public static void init() throws Exception {
         initMocks();
-
-        // init s3 metric registry
-        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         schemas = List.of(
@@ -116,7 +109,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                worldviewMetricRegistry,
+                worldviewMetricRegistryMock,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
@@ -169,6 +162,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         JsonObject jsonObject = getTestObject();
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+
         // put the object
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
@@ -198,6 +195,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 1;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -208,6 +208,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         mockMessageClientWithOnBehalfOfApplication();
 
         JsonObject jsonObject = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -221,6 +225,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 1;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -229,6 +236,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTestFailing1.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -243,6 +254,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -252,6 +266,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTestFailing2.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -265,6 +283,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -275,6 +296,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         mockMessageClient();
 
         JsonObject jsonObject1 = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject1, S3Options.builder().build())
@@ -317,6 +342,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 2;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -327,6 +355,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         mockMessageClient();
 
         JsonObject jsonObject = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -353,6 +385,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         // expecting only one fact message generated and published during "put" object
         int expectedFactMessagesPublishedInThisTest = 1;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -361,6 +396,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject1 = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -395,6 +434,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -403,6 +445,11 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject1 = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -437,6 +484,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -448,6 +498,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         JsonObject jsonObject1 = getTestObject();
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+
         // put the object
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject1, S3Options.builder().build())
                 .doOnSuccess(response -> {
@@ -458,7 +512,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 })
                 .test().awaitCount(1).assertNoErrors();
 
-        // update the object
+        // delete the object
         s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
@@ -486,6 +540,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 2;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -494,6 +551,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject1 = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -525,14 +586,22 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
     public void testPutAndDeleteObject_Failing_2() throws Exception {
-        String testKey = "testPutAndDeleteObject_Failing";
+        String testKey = "testPutAndDeleteObject_Failing_2";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         JsonObject jsonObject1 = getTestObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -564,6 +633,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -572,6 +644,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         mockMessageClient();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put 10 test objects
         for (int i = 0; i < 10; i++) {
@@ -615,12 +691,19 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 20;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 20, 0);
     }
 
     @Test
     public void testPutAndDeleteObjects_Failing() throws Exception {
         List<String> testKeys = new ArrayList<>();
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -672,12 +755,19 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 10);
     }
 
     @Test
     public void testPutAndDeleteObjects_Failing_2() throws Exception {
         List<String> testKeys = new ArrayList<>();
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -729,6 +819,9 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 10);
     }
 
     @Test
@@ -737,6 +830,10 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         mockMessageClient();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
 
         // put the object
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, testKey.getBytes(), S3Options.builder().build())

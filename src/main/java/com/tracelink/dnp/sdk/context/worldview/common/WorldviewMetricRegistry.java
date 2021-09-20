@@ -68,26 +68,4 @@ public class WorldviewMetricRegistry {
         });
     }
 
-    /**
-     * Gets the counter that track errors
-     *
-     * @param metricEnum metric enum for which error counter is needed
-     * @return an instance of {@link Counter}
-     */
-    public Try<Counter> getErrorCounter(WorldviewMetricsEnum metricEnum) {
-        WorldviewMetricsEnum errorEnum = metricEnum.getFailureEnum();
-        return getCounter(errorEnum);
-    }
-
-
-    /**
-     * Gets the timer that track errors
-     *
-     * @param metricEnum metric enum for which error timer is needed
-     * @return an instance of {@link Counter}
-     */
-    public Try<Timer> getErrorTimer(WorldviewMetricsEnum metricEnum) {
-        return getTimer(metricEnum.getFailureEnum());
-    }
-
 }

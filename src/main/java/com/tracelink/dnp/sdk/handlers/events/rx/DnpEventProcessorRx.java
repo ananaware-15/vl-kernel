@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 import java.util.function.Function;
 
@@ -113,7 +114,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        return verifyPolicy(input, request)
+        return Single.just(input)
+                .subscribeOn(Schedulers.io())
+                .flatMap(dnpIntReq -> verifyPolicy(dnpIntReq, request))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request))

@@ -289,7 +289,7 @@ public class TranslateClientImpl implements TranslateClient {
         String applicationName = StringUtils.defaultIfEmpty(appName, headerV2.getContext().getAppName());
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         String rootSolutionId;
-        if (Objects.isNull(eventClientRx)) {
+        if (Objects.isNull(eventClient)) {
             if (Thread.currentThread() instanceof VertxThread) {
                 rootSolutionId = ScheduledRxUtils.tryFromSingle(
                         Single.just(applicationName)

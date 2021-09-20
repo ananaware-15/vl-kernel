@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 //to be removed when old Context is not supported any more
 @Deprecated
@@ -27,11 +28,13 @@ public class TLRxPolicyClientImpl implements RxPolicyClient {
 
     @Override
     public Single<Boolean> verify(String policyName, Context context) {
-        return dnpPolicyClient.verify(policyName);
+        return dnpPolicyClient.verify(policyName)
+                .observeOn(Schedulers.io());
     }
 
     @Override
     public Single<Boolean> verify(String policyName, Context context, JsonObject data) {
-        return dnpPolicyClient.verify(policyName, data);
+        return dnpPolicyClient.verify(policyName, data)
+                .observeOn(Schedulers.io());
     }
 }

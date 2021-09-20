@@ -118,7 +118,6 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         return verifyPolicy(input, request)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
-                        .subscribeOn(Schedulers.io())
                         .flatMap(in -> handler.processEvent(ctx, request))
                         .doOnEvent((ign, ex) -> input.recordTimer(handleEventTimer)))
                 .flatMap(resp -> buildResponse(input, resp));

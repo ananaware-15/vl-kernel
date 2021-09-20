@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.google.common.collect.Lists;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;

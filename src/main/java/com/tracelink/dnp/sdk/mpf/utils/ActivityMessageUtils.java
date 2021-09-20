@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -31,12 +32,13 @@ import java.util.Optional;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Util class for activity message
  */
 public class ActivityMessageUtils {
-    private static final Pattern PATTERN = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
+    private static final Pattern PATTERN = Pattern.compile("i18n.(.)*?i18n", Pattern.MULTILINE);
 
     /**
      * The method to create a new MessageInternal instance according to the previous MessageInternal
@@ -102,8 +104,10 @@ public class ActivityMessageUtils {
         Matcher matcher = PATTERN.matcher(payload);
         if (matcher.find()) {
             String[] finalKeys = StringUtils.split(matcher.group()," ");
-            Map<String, String> translatedMap = translateClient.translate(finalKeys);
-            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+            Map<String, String> translatedMap = translateClient.translate(finalKeys).values().stream()
+                    .map(StringEscapeUtils::escapeJson)
+                    .collect(Collectors.toMap(key -> key, value -> value));
+            return StringUtils.replaceEach(payload, finalKeys,
                     translatedMap.values().toArray(new String[0]));
         } else {
             return payload;

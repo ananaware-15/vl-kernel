@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -53,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
@@ -68,7 +70,7 @@ public class EventUtils {
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
-    private final Pattern pattern = Pattern.compile("i18n.(.)*i18n", Pattern.MULTILINE);
+    private final Pattern pattern = Pattern.compile("i18n.(.)*?i18n", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private final DnpContextBuilder builder;
@@ -587,8 +589,10 @@ public class EventUtils {
             String[] finalKeys = StringUtils.split(matcher.group()," ");
             TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
                     solutionId, builder.getLogger(), new EventClientRxImpl(builder));
-            Map<String, String> translatedMap = translateClient.translate(finalKeys);
-            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+            Map<String, String> translatedMap = translateClient.translate(finalKeys).values().stream()
+                    .map(StringEscapeUtils::escapeJson)
+                    .collect(Collectors.toMap(key -> key, value -> value));
+            return StringUtils.replaceEach(payload, finalKeys,
                     translatedMap.values().toArray(new String[0]));
         } else {
             return payload;

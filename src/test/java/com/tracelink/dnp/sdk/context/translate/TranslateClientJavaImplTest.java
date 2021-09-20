@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate;
 
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -359,5 +359,14 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 lang1,"fr_FR",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
+    }
+
+    @Test
+    public void testAvailableLocales() {
+        List<String> localeList = List.of("zh_CN", "zh_TW", "en_IN", "en_GB", "en_US", "fr_BE", "fr_CA", "fr_FR",
+                "fr_LU", "fr_CH", "de_AT", "de_DE", "de_LU", "de_CH", "it_IT", "it_CH", "pt_BR", "pt_PT", "ru_RU",
+                "es_PR", "es_ES", "es_US");
+        Assert.assertTrue(localeList.stream().allMatch(locale -> LocaleUtils
+                .isAvailableLocale(LocaleUtils.toLocale(locale))));
     }
 }

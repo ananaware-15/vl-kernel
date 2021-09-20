@@ -24,6 +24,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 import static java.util.Objects.nonNull;
@@ -114,11 +115,10 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        return Single.just(input)
-                .subscribeOn(Schedulers.io())
-                .flatMap(dnpIntReq -> verifyPolicy(dnpIntReq, request))
+        return verifyPolicy(input, request)
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
+                        .subscribeOn(Schedulers.io())
                         .flatMap(in -> handler.processEvent(ctx, request))
                         .doOnEvent((ign, ex) -> input.recordTimer(handleEventTimer)))
                 .flatMap(resp -> buildResponse(input, resp));

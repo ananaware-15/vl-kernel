@@ -287,18 +287,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Initialized!"))
-                    .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loadeded!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
                     .ignoreElement();
         } else {
             return rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .ignoreElement();
         }
     }

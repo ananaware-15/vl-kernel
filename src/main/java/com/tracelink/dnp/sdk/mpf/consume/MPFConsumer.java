@@ -40,6 +40,7 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
+import io.netty.util.concurrent.SucceededFuture;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -48,6 +49,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -57,6 +59,7 @@ import org.apache.kafka.common.TopicPartition;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -193,8 +196,23 @@ public class MPFConsumer {
             long pollWhileConsumerIsPausedTimeIntervalMs = kafkaConsumerConfig.getMaxPollIntervalMs() / 2;
             pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(pollWhileConsumerIsPausedTimeIntervalMs, (id) -> {
                 if (isConsumerPausedDueToHealthCheck.get() && !processing) {
-                    kafkaConsumer.poll(Duration.ZERO);
-                    contextLogger.debug("Polling while paused to prevent consumer poll timeout expiration");
+                    kafkaConsumer.poll(Duration.ZERO, (kafkaConsumerRecords) -> {
+                        try {
+                            KafkaConsumerRecords<String, String> records =
+                                    ((SucceededFuture<KafkaConsumerRecords<String, String>>) kafkaConsumerRecords)
+                                            .get();
+                            List<String> returnedMessages = new ArrayList<>();
+                            for (int recordIndex = 0; recordIndex < records.size(); recordIndex++) {
+                                returnedMessages.add(records.recordAt(recordIndex).value());
+                            }
+                            contextLogger.info("{} messages returned by poll while paused: {}.",
+                                    returnedMessages.size(), returnedMessages);
+                        } catch (Exception exception) {
+                            contextLogger.debug("Unexpected exception when casting for paused polling debugging");
+                        }
+
+                    });
+                    contextLogger.info("Polling while paused to prevent consumer poll timeout expiration");
                 }
             });
             return kafkaConsumer;

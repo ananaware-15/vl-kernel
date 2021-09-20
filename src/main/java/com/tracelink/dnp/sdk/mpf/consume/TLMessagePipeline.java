@@ -180,6 +180,9 @@ public class TLMessagePipeline {
     }
 
     private void checkApplicationHealthCheck() {
+        contextLogger.debug("Checking application health checks. Consumers are {}. Health checks are {}. Pauses are {}",
+                areConsumersPaused ? "paused" : "running", ApplicationHealthCheck.isHealthy() ? "passing" : "failing",
+                getBypassHealthCheckConfigValue() ? "bypassed" : "not bypassed");
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
                 resumeAllConsumers();

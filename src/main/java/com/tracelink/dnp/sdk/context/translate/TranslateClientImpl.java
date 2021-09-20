@@ -24,6 +24,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.impl.VertxThread;
 import joptsimple.internal.Strings;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -289,11 +290,21 @@ public class TranslateClientImpl implements TranslateClient {
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         String rootSolutionId;
         if (Objects.isNull(eventClient)) {
-            rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
-                                    GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
-                                    eventClientRx, logger))
-                    .onFailure(error -> logger.error("No Root solution found using default value", error))
-                    .orElse("rootDefault");
+            if (Thread.currentThread() instanceof VertxThread) {
+                rootSolutionId = ScheduledRxUtils.tryFromSingle(
+                        Single.just(applicationName)
+                                .subscribeOn(Schedulers.io())
+                                .flatMap(app -> SolutionIdCache.getSolutionId(app, GlobalConstants.PROMETHEUS_OWNER_ID,
+                                        GlobalConstants.PROMETHEUS_OWNER_ID, eventClientRx, logger)))
+                        .onFailure(error -> logger.error("No Root solution found using default value", error))
+                        .orElse("rootDefault");
+            } else {
+                rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
+                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
+                        eventClientRx, logger))
+                        .onFailure(error -> logger.error("No Root solution found using default value", error))
+                        .orElse("rootDefault");
+            }
         } else {
             rootSolutionId = SolutionIdCache.getSolutionId(applicationName, GlobalConstants.PROMETHEUS_OWNER_ID,
                     GlobalConstants.PROMETHEUS_OWNER_ID, eventClient, logger).orElse("rootDefault");
@@ -390,14 +401,23 @@ public class TranslateClientImpl implements TranslateClient {
         convertedKeys = keys.stream().map(key -> reverseComputeRedisKey(key, appName, isSoln))
                 .filter(StringUtils::isNotBlank)
                 .distinct().collect(Collectors.toList());
-        return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
-                ScheduledRxUtils.tryFromSingle(Single.just(convertedKeys)
-                        .subscribeOn(Schedulers.io())
-                        .flatMap(key -> redisClient.rxGetMultiHashFieldValue(tableName, key)))
-                        .onFailure(error -> logger
-                                .error("Error while retrieving key-values {} from redis hash key {}", keys,
-                                        tableName, error))
-                        .orElse(Maps.newHashMap()));
+        if (Thread.currentThread() instanceof VertxThread) {
+            return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
+                    ScheduledRxUtils.tryFromSingle(Single.just(convertedKeys)
+                            .subscribeOn(Schedulers.io())
+                            .flatMap(key -> redisClient.rxGetMultiHashFieldValue(tableName, key)))
+                            .onFailure(error -> logger
+                                    .error("Error while retrieving key-values {} from redis hash key {}", keys,
+                                            tableName, error))
+                            .orElse(Maps.newHashMap()));
+        } else {
+            return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
+                    ScheduledRxUtils.tryFromSingle(redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys))
+                            .onFailure(error -> logger
+                                    .error("Error while retrieving key-values {} from redis hash key {}", keys,
+                                            tableName, error))
+                            .orElse(Maps.newHashMap()));
+        }
     }
 
 

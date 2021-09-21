@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
@@ -24,8 +25,6 @@ public class VaultKeyLoader {
 
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
     private static final String AUTH_SM_PUBLIC_KEY_NAME = "authzPublicKey";
-    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
-    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
     private final VaultClientBase secretClient;
     private final ContextLogger logger;
     private PublicKey publicKey;
@@ -40,7 +39,7 @@ public class VaultKeyLoader {
         this.logger = context.log();
         String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
-        if (useAdminClient(app)) {
+        if (SMClientRxFactory.isAdminApp(app)) {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
@@ -63,7 +62,7 @@ public class VaultKeyLoader {
         this.logger = context.log();
         String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClient, app: {}", app);
-        if (useAdminClient(app)) {
+        if (SMClientRxFactory.isAdminApp(app)) {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
@@ -91,10 +90,7 @@ public class VaultKeyLoader {
         return secretClient.initialize()
                 .toSingleDefault("")
                 .flatMap(ign -> loadSecretFromVault())
-                .doOnSuccess(pubKey -> this.publicKey = pubKey)
-                .doOnError(ex -> logger.error("Failed to initialize vault key loader", ex))
-                .doOnError(ex -> LivenessManager.getInstance()
-                        .setAliveStatusFalse("Initializing Secret Client failed"));
+                .doOnSuccess(pubKey -> this.publicKey = pubKey);
     }
 
     /**
@@ -141,9 +137,5 @@ public class VaultKeyLoader {
                 })
                 .onFailure(ex -> logger.error("decodeSecretKey: failed to decode public key", ex))
                 .toSingle();
-    }
-
-    private static boolean useAdminClient(String appName) {
-        return ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName);
     }
 }

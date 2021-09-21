@@ -22,9 +22,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 
-import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 import static java.util.Objects.nonNull;

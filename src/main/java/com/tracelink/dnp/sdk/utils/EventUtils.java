@@ -46,6 +46,8 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -54,7 +56,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
@@ -585,15 +586,17 @@ public class EventUtils {
      */
     public String translatePayload(String payload, String solutionId, HeadersInternalRequestHeaderV2 header) {
         Matcher matcher = pattern.matcher(payload);
-        if (matcher.find()) {
-            String[] finalKeys = StringUtils.split(matcher.group()," ");
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
             TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
                     solutionId, builder.getLogger(), new EventClientRxImpl(builder));
-            Map<String, String> translatedMap = translateClient.translate(finalKeys).values().stream()
-                    .map(StringEscapeUtils::escapeJson)
-                    .collect(Collectors.toMap(key -> key, value -> value));
-            return StringUtils.replaceEach(payload, finalKeys,
-                    translatedMap.values().toArray(new String[0]));
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeJson(value)));
+            return StringUtils.replaceEach(payload, finalKeys, translatedMap.values()
+                    .toArray(new String[0]));
         } else {
             return payload;
         }

@@ -16,6 +16,8 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Comparator;
@@ -102,13 +105,15 @@ public class ActivityMessageUtils {
      */
     public static String translatePayloadAct(String payload, TranslateClient translateClient) {
         Matcher matcher = PATTERN.matcher(payload);
-        if (matcher.find()) {
-            String[] finalKeys = StringUtils.split(matcher.group()," ");
-            Map<String, String> translatedMap = translateClient.translate(finalKeys).values().stream()
-                    .map(StringEscapeUtils::escapeJson)
-                    .collect(Collectors.toMap(key -> key, value -> value));
-            return StringUtils.replaceEach(payload, finalKeys,
-                    translatedMap.values().toArray(new String[0]));
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeJson(value)));
+            return StringUtils.replaceEach(payload, finalKeys, translatedMap.values()
+                    .toArray(new String[0]));
         } else {
             return payload;
         }

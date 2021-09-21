@@ -74,7 +74,7 @@ public class ActivityMessageUtils {
                         messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                         messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
                         messageInternal.setPayload(translatePayloadAct(Json.encode(successMsg.getResponsePayload())
-                                .onFailure(error -> logger.error("Error occured during "
+                                .onFailure(error -> logger.error("Error occurred during "
                                         + "createActivityMessageInternal encoding of translated payload:", error))
                                 .orElseThrow(IllegalArgumentException::new),translateCl.get()));
                         messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());

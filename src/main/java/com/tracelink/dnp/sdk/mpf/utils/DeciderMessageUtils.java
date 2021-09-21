@@ -45,18 +45,24 @@ public class DeciderMessageUtils {
     /**
      * The method to create a instance of MessageInternal according to the decider return
      *
+     *
+     * @param defaultLogger
      * @param preMessageInternal - the previous MessageInternal
      * @param deciderMessage     - the return of decider
      * @param translate          - translateClient to translate payload
      * @return an MessageInternal instance
      */
-    public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal,
+    public static Single<MessageInternal> createDecisionMessageInternal(ContextLogger defaultLogger,
+                                                                        MessageInternal preMessageInternal,
                                                                         TLDeciderMessage deciderMessage,
                                                                         TranslateClient translate) {
 
         String messageType = deciderMessage.getMessageType();
         String messageService = deciderMessage.getMessageService();
         String payload = translatePayloadAct(Json.encode(deciderMessage.getPayload())
+                .onFailure(error -> defaultLogger
+                        .error("Error occurred during createDecisionMessageInternal encoding"
+                                + " of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new),translate);
 
         return MPFErrorHandlingUtil.validateDeciderMessage(deciderMessage)
@@ -226,8 +232,6 @@ public class DeciderMessageUtils {
                                                                      TLObject payload,
                                                                      TranslateClient translateClient) {
 
-
-
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
@@ -238,7 +242,7 @@ public class DeciderMessageUtils {
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
                     messageInternal.setPayload(translatePayloadAct(Json.encode(payload)
                             .onFailure(error -> logger
-                                    .error("Error occured during createStartMessageInternal encoding"
+                                    .error("Error occurred during createStartMessageInternal encoding"
                                             + " of translated payload:", error))
                             .orElseThrow(IllegalArgumentException::new), translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);

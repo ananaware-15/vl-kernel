@@ -156,8 +156,8 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                 .flatMap(translateClient -> Single.just(deciderMessage)
                         .flatMap(tlDeciderMessage -> {
                             MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                            return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage,
-                                    translateClient);
+                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
+                                    messageInternal, tlDeciderMessage, translateClient);
                         }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {

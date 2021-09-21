@@ -75,7 +75,7 @@ public class NotificationMessageUtils {
                         messageType,
                         translatePayloadAct(Json.encode(payload)
                                 .onFailure(error -> logger
-                                        .error("Error occured during createFactInternal "
+                                        .error("Error occurred during createFactInternal "
                                                 + "encoding of translated payload:", error))
                                 .orElseThrow(IllegalArgumentException::new),translateClient)));
     }

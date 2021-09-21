@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -211,6 +212,7 @@ public class DeciderMessageUtils {
     /**
      * The method to create a MessageInternal instance for start processing message
      *
+     * @param logger                   - contextlogger to log errors
      * @param dnpMessageHeaderInternal - dnp message header
      * @param messageType              - message type
      * @param messageService           - message service
@@ -218,7 +220,8 @@ public class DeciderMessageUtils {
      * @param translateClient          - translateClient
      * @return a instance of MessageInternal for start processing message
      */
-    public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+    public static Single<MessageInternal> createStartMessageInternal(ContextLogger logger,
+                                                                     DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                      String messageType, String messageService,
                                                                      TLObject payload,
                                                                      TranslateClient translateClient) {
@@ -234,7 +237,10 @@ public class DeciderMessageUtils {
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
                     messageInternal.setPayload(translatePayloadAct(Json.encode(payload)
-                            .orElseThrow(IllegalArgumentException::new),translateClient));
+                            .onFailure(error -> logger
+                                    .error("Error occured during createStartMessageInternal encoding"
+                                            + " of translated payload:", error))
+                            .orElseThrow(IllegalArgumentException::new), translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });

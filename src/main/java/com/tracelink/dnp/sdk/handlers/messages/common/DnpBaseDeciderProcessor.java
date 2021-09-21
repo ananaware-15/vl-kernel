@@ -143,6 +143,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                     MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
                                             .clone();
                                     return NotificationMessageUtils.createFactMessageInternal(
+                                            this.defaultLogger,
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),

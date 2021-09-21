@@ -6,11 +6,16 @@ import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
@@ -27,6 +32,8 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -39,13 +46,16 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({})
+@PrepareForTest({RedisClientHolder.class})
 public class EventUtilsTest {
 
     @Mock
@@ -56,10 +66,16 @@ public class EventUtilsTest {
 
     private DnpContextBuilder ctxBuilder;
 
+    RedisClient redisClient;
+
     @Before
     public void beforeEach() {
         contextLogger = PowerMockito.mock(ContextLogger.class);
         vertx = PowerMockito.mock(Vertx.class);
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        redisClient = PowerMockito.mock(RedisClient.class);
+        PowerMockito.when(RedisClientHolder.getInstance(vertx))
+                .thenReturn(redisClient);
 
         ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
@@ -176,6 +192,113 @@ public class EventUtilsTest {
 
         assertThat(result.getEventName(), is(topic));
         assertThat(result.getContext().getEventId(), is(eventId));
+    }
+
+    @Test
+    public void testTranslatePayloadSuccess() {
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
+        String detailedKey1 = "incident.welcomeMessage";
+        String detailedKey2 = "incident.farewellMessage";
+        String v1 = "resourceValueForEn1";
+        String v2 = "resourceValueForEn2";
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v1)
+                .withLanguage("en")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v2)
+                .withLanguage("en")
+                .withIsRef(false);
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = uuid();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        String topic = "demo:translate-request:v1";
+        header.withEventName(topic)
+                .withLocalizationCode("en")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"resourceValueForEn1\",\n" +
+                "\t\t\t\"resourceValueForEn2\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String resultMaybe = eventUtils.translatePayload(payload,"solId", header);
+
+        assertThat(resultMaybe, is(expectedResponse));
+
+    }
+
+
+    @Test
+    public void testTranslatePayloadFailure() {
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
+
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = uuid();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        String topic = "demo:translate-request:v1";
+        header.withEventName(topic)
+                .withLocalizationCode("en")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String resultMaybe = eventUtils.translatePayload(payload,"solId", header);
+
+        assertThat(resultMaybe, is(payload));
+
     }
 
     @Test

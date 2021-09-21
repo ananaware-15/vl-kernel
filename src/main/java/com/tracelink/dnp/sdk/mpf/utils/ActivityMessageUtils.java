@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -47,13 +48,14 @@ public class ActivityMessageUtils {
      * The method to create a new MessageInternal instance according to the previous MessageInternal
      * and the TLActivityMessageReturnSuccess
      *
-     *
+     * @param logger - contextlogger to log errors
      * @param translateCl - translateClient to translateKeys
      * @param mpfIntermidateMessage - the previous MessageInternal instance
      * @param successMsg         - TLActivityMessageReturnSuccess
      * @return a new MessageInternal instance
      */
-    public static Single<MessageInternal> createActivityMessageInternal(Optional<TranslateClient> translateCl,
+    public static Single<MessageInternal> createActivityMessageInternal(ContextLogger logger,
+                                                                        Optional<TranslateClient> translateCl,
                                                                         MPFIntermidateMessage mpfIntermidateMessage,
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
@@ -72,6 +74,8 @@ public class ActivityMessageUtils {
                         messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                         messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
                         messageInternal.setPayload(translatePayloadAct(Json.encode(successMsg.getResponsePayload())
+                                .onFailure(error -> logger.error("Error occured during "
+                                        + "createActivityMessageInternal encoding of translated payload:", error))
                                 .orElseThrow(IllegalArgumentException::new),translateCl.get()));
                         messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
                         return messageInternal;

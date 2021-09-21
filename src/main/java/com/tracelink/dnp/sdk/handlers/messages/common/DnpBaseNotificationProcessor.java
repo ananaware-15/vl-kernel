@@ -148,6 +148,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                     MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
                                             .clone();
                                     return DeciderMessageUtils.createStartMessageInternal(
+                                            this.defaultLogger,
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
@@ -162,6 +163,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                         .flatMapSingle(tlFactMessage -> {
                             MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
                             return NotificationMessageUtils.createFactMessageInternal(
+                                    this.defaultLogger,
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),

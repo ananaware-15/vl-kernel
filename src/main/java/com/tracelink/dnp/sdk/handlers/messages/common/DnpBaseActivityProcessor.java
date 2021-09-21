@@ -124,12 +124,15 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getDisableTranslation() ? ActivityMessageUtils
-                .createActivityMessageInternal(Optional.empty(),
+                .createActivityMessageInternal(
+                        this.defaultLogger,
+                        Optional.empty(),
                         mpfIntermidateMessage,
                         activityMessageReturnSuccess
                 ) : getTargetArgs(mpfIntermidateMessage)
                 .flatMap(translateClient ->
                         ActivityMessageUtils.createActivityMessageInternal(
+                                this.defaultLogger,
                                 Optional.of(translateClient),
                                 mpfIntermidateMessage,
                                 activityMessageReturnSuccess));

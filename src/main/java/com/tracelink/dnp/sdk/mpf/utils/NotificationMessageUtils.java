@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -56,14 +57,15 @@ public class NotificationMessageUtils {
 
     /**
      * The method to create a MessageInternal instance for fact message
-     *
+     * @param logger                   - contextlogger to log errors
      * @param dnpMessageHeaderInternal - dnp message header
      * @param messageType              - message type
      * @param payload                  - payload
      * @param translateClient          - translateClient
      * @return a single of MessageInternal
      */
-    public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
+    public static Single<MessageInternal> createFactMessageInternal(ContextLogger logger,
+                                                                    DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload,
                                                                     TranslateClient translateClient) {
 
@@ -72,6 +74,9 @@ public class NotificationMessageUtils {
                         dnpMessageHeaderInternal,
                         messageType,
                         translatePayloadAct(Json.encode(payload)
+                                .onFailure(error -> logger
+                                        .error("Error occured during createFactInternal "
+                                                + "encoding of translated payload:", error))
                                 .orElseThrow(IllegalArgumentException::new),translateClient)));
     }
 

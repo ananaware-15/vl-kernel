@@ -231,7 +231,6 @@ public class DeciderMessageUtils {
                                                                      String messageType, String messageService,
                                                                      TLObject payload,
                                                                      TranslateClient translateClient) {
-
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,

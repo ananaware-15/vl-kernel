@@ -46,7 +46,7 @@ public class DeciderMessageUtils {
      * The method to create a instance of MessageInternal according to the decider return
      *
      *
-     * @param defaultLogger
+     * @param defaultLogger      - logger to log error messages
      * @param preMessageInternal - the previous MessageInternal
      * @param deciderMessage     - the return of decider
      * @param translate          - translateClient to translate payload

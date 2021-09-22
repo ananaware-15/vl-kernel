@@ -597,8 +597,8 @@ public class EventUtils {
      *   headers - headers with AppName, language 'en'
      *
      *   resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
-     *      *  "incident.farewellMessage": "resourceValue1ForEn"
-     *      *  "incident.welcomeMessage": "resourceValue2ForEn"
+     *        "incident.farewellMessage": "resourceValue1ForEn"
+     *        "incident.welcomeMessage": "resourceValue2ForEn"
      *
      *  output -
      *  "payload": {

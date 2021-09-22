@@ -133,9 +133,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContext")))
                 .toSingle()
                 .map(dnpContext -> Triple.of(dnpContext,
-                        MPFContextImpl.builder()
-                                .fromMPFContext(mpfContext)
-                                .build(),
+                        mpfContext,
                         mpfIntermidateMessage.getPayload()));
     }
 
@@ -148,9 +146,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .toSingle()
                 .map(dnpContextRx -> Triple.of(dnpContextRx,
-                        MPFContextImpl.builder()
-                                .fromMPFContext(mpfContext)
-                                .build(),
+                        mpfContext,
                         mpfIntermidateMessage.getPayload()));
     }
 

@@ -118,7 +118,25 @@ public class MessageUtils {
     }
 
     /**
-     * @param payload       the response payload.
+     *
+     * The method translates Json encoded payload of messageInternal objects using translateClient
+     * passed as the parameter. It performs translation only if the
+     * pattern '(i18n\.(solution|app)\.)([a-zA-Z0-9-_]+\.)*(i18n)' matches are found in the payload string.
+     * Example:
+     * input -
+     *  payload - "{ \"message\": \"i18n.solution.incident.welcomeMessage.i18n This is Opus"}"
+     *  resourceValues for language en (retrieved from 'RESOURCE_TABLE:{solutionId}' hash) -
+     *      "incident.welcomeMessage": "Hi Tracelinkers."
+     * output -
+     *  "{ \"message\": \"Hi Tracelinkers. This is Opus"}"
+     * Sample keys:
+     * 'i18n.solution.incident.currency.i18n'
+     * 'i18n.solution.metadatamanager.gql.displayName.i18n'
+     * 'i18n.app.experience-manager.message.error.NO_UISCREENS_MATCHING_ROUTE.i18n'
+     * 'i18n.app.experience-manager.message.error.ERROR_GETTING_UISCREENS_BY_ROUTE.i18n'
+     *
+     *
+     * @param payload            the response payload.
      * @param translateClient    solutionId associated with the request.
      *
      * @return the translated payload or the same payload if there is an error.
@@ -141,6 +159,10 @@ public class MessageUtils {
 
 
     /**
+     *
+     * This method is used to translate payload of decider and notification messageInternal objects
+     * It calls the translate method only if the translateClient is present. It accepts a payload object,
+     * context logger and method name to log the caller if there is an encoding error.
      *
      * @param logger             context logger to log errors
      * @param payloadObject      the response payloadObject.

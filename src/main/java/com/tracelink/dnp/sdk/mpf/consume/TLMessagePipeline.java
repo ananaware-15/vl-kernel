@@ -15,9 +15,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
@@ -199,6 +201,7 @@ public class TLMessagePipeline {
     }
 
     private boolean getBypassHealthCheckConfigValue() {
+        TitleBanner.logConfig(contextLogger, JsonObject.mapFrom(moduleContext));
         return (boolean) moduleContext.getConfigMap()
                 .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
     }

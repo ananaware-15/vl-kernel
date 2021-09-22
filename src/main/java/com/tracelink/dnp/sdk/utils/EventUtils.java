@@ -624,13 +624,12 @@ public class EventUtils {
             finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
         }
         if (ArrayUtils.isNotEmpty(finalKeys)) {
-            Arrays.sort(finalKeys);
             TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
                     solutionId, builder.getLogger(), new EventClientRxImpl(builder));
             Map<String, String> translatedMap = translateClient.translate(finalKeys);
             String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeJson)
                     .toArray(String[]::new);
-            return StringUtils.replaceEach(payload, finalKeys, translatedKeys);
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
         } else {
             return payload;
         }

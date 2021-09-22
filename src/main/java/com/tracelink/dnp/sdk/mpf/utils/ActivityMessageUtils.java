@@ -114,8 +114,8 @@ public class ActivityMessageUtils {
         if (ArrayUtils.isNotEmpty(finalKeys)) {
             Map<String, String> translatedMap = translateClient.translate(finalKeys);
             translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeJson(value)));
-            return StringUtils.replaceEach(payload, finalKeys, translatedMap.values()
-                    .toArray(new String[0]));
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+                    translatedMap.values().toArray(new String[0]));
         } else {
             return payload;
         }

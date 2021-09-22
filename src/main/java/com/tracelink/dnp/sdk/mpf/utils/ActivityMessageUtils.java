@@ -17,8 +17,6 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -36,13 +34,13 @@ import java.util.Optional;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Util class for activity message
  */
 public class ActivityMessageUtils {
-    private static final Pattern PATTERN = Pattern.compile("i18n.(.)*?i18n", Pattern.MULTILINE);
+    private static final Pattern PATTERN = Pattern
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*(i18n)", Pattern.MULTILINE);
 
     /**
      * The method to create a new MessageInternal instance according to the previous MessageInternal

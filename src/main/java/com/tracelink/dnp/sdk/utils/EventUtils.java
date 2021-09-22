@@ -51,7 +51,6 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.lang.reflect.Array;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -73,7 +72,8 @@ public class EventUtils {
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
-    private final Pattern pattern = Pattern.compile("i18n.(.)*?i18n", Pattern.MULTILINE);
+    private final Pattern pattern = Pattern
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*(i18n)", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private final DnpContextBuilder builder;

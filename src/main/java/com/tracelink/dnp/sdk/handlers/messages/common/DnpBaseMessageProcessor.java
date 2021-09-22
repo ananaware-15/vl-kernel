@@ -56,17 +56,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
-
-    public Boolean getDisableTranslation() {
-        return disableTranslation;
-    }
-
-    public void setDisableTranslation(Boolean disableTranslation) {
-        this.disableTranslation = disableTranslation;
-    }
-
-    protected Boolean disableTranslation = false;
-
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;

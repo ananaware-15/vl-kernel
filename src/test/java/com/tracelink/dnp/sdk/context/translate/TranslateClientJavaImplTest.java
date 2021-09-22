@@ -45,7 +45,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
-    private SolutionClientImpl solutionClient;
 
     @Before
     public void beforeEach()
@@ -54,8 +53,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClientImpl.class);
-        when(solutionClient.id()).thenReturn("xyz");
         translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);

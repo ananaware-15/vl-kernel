@@ -43,5 +43,4 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     protected void logError(DnpContextRx context, Throwable ex) {
         context.log().error("Failed to perform " + eventType + " operation for " + dataObject, ex);
     }
-
 }

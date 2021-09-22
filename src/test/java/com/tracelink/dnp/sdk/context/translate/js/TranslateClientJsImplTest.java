@@ -47,7 +47,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
         super(scriptLocation);
     }
     private TranslateClientImpl translateClient;
-    private SolutionClientImpl solutionClient;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
     private static final String detailedKey1 = "incident.welcomeMessage";
@@ -62,8 +61,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClientImpl.class);
-        when(solutionClient.id()).thenReturn("xyz");
         translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);

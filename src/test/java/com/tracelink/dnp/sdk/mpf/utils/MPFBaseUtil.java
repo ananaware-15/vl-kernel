@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -258,35 +260,34 @@ public class MPFBaseUtil {
         return headersInternalRequestHeaderV2;
     }
 
-    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal());
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal(ContextLogger logger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal(logger));
     }
 
-    public static MPFKafkaMessageInternal createMockActivityRequestMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockActivityRequestMessageInternal());
+
+    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger logger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(logger));
     }
 
-    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal());
+    public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger) {
+        return createMockDeciderMessageInternal(logger, new MessagePayload());
     }
 
-    public static MessageInternal createMockDeciderMessageInternal() {
-        return createMockDeciderMessageInternal(new MessagePayload());
+    public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger,
+                                                                   MessagePayload messagePayload) {
+        return DeciderMessageUtils.createStartMessageInternal(logger,createMockDNPMessageHeaderInternal(),
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload, Optional.empty()).blockingGet();
     }
 
-    public static MessageInternal createMockDeciderMessageInternal(MessagePayload messagePayload) {
-        return DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
+    public static MessageInternal createMockActivityRequestMessageInternal(ContextLogger logger) {
+        return createMockActivityRequestMessageInternal(logger, new MessagePayload());
     }
 
-    public static MessageInternal createMockActivityRequestMessageInternal() {
-        return createMockActivityRequestMessageInternal(new MessagePayload());
-    }
-
-    public static MessageInternal createMockActivityRequestMessageInternal(MessagePayload messagePayload) {
+    public static MessageInternal createMockActivityRequestMessageInternal(ContextLogger logger,
+                                                                           MessagePayload messagePayload) {
         MessageInternal messageInternal = DeciderMessageUtils
-                .createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                        DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
+                .createStartMessageInternal(logger, createMockDNPMessageHeaderInternal(),
+                        DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload, Optional.empty()).blockingGet();
 
         MessageUtils.updateMPFContextForHistory(messageInternal);
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
@@ -302,13 +303,15 @@ public class MPFBaseUtil {
         return messageInternal;
     }
 
-    public static MessageInternal createMockFactMessageInternal() {
-        return createMockFactMessageInternal(new MessagePayload());
+    public static MessageInternal createMockFactMessageInternal(ContextLogger logger) {
+        return createMockFactMessageInternal(logger, new MessagePayload());
     }
 
-    public static MessageInternal createMockFactMessageInternal(MessagePayload messagePayload) {
-        return NotificationMessageUtils.createFactMessageInternal(createMockDNPMessageHeaderInternal(),
-                FACT_MESSAGE_TYPE, messagePayload).blockingGet();
+    public static MessageInternal createMockFactMessageInternal(ContextLogger logger,
+                                                                MessagePayload messagePayload) {
+        return NotificationMessageUtils.createFactMessageInternal(logger,
+                createMockDNPMessageHeaderInternal(),
+                FACT_MESSAGE_TYPE, messagePayload, Optional.empty()).blockingGet();
     }
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {

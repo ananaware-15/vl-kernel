@@ -129,8 +129,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),

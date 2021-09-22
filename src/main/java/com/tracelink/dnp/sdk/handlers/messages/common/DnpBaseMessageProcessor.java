@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -143,7 +145,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContext -> Triple.of(dnpContext,
                         MPFContextImpl.builder()
-                                .withMPFContext(mpfContext)
+                                .fromMPFContext(mpfContext)
                                 .build(),
                         mpfIntermidateMessage.getPayload()));
     }
@@ -158,7 +160,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContextRx -> Triple.of(dnpContextRx,
                         MPFContextImpl.builder()
-                                .withMPFContext(mpfContext)
+                                .fromMPFContext(mpfContext)
                                 .build(),
                         mpfIntermidateMessage.getPayload()));
     }
@@ -241,6 +243,25 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
+
+    protected Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
+
+        TLContext context = ScheduledRxUtils.tryFromSingle(mpfIntermidateMessage.getContext().toSingle())
+                .onFailure(error -> defaultLogger.error("Failed to get TLContext from mpfIntermidateMessage", error))
+                .orElseThrow(error -> new RuntimeException("Could not load TLContext from mpfIntermidateMessage",
+                        error));
+
+        if (context instanceof DnpContextRx) {
+            return getHandlerArgumentsRx(mpfIntermidateMessage)
+                    .map(handleArgs -> handleArgs.getLeft().translate());
+
+        } else if (context instanceof DnpContext) {
+            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
+                    .map(handleArgs -> handleArgs.getLeft().translate());
+        }
+        return getHandlerArguments(mpfIntermidateMessage)
+                .map(handleArgs -> handleArgs.getLeft().translate());
+    }
 
     private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,

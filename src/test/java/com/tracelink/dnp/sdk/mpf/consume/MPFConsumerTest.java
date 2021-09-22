@@ -379,8 +379,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -571,7 +571,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(createMockDeciderMPFKafkaMessageInternal()));
+                Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)));
         List<ConsumerRecord> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord>> consumerRecordsMap = new HashMap<>();
@@ -604,7 +604,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         String contextualOwner = "TL_Owner";
 
         ContextTestHelper.mockAWSClientRx();
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
         messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
         messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);

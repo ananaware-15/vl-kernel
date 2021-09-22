@@ -10,39 +10,33 @@ package com.tracelink.dnp.sdk.mpf.processor;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.messages.*;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
-import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.redisclient.api.TLRedisClient;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -57,12 +51,9 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
-import java.util.List;
-import java.util.Map;
-
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -79,11 +70,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private DnpContextRx context = mock(DnpContextRx.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
-    private RedisClient redisClient;
-    private static final String detailedKey1 = "incident.welcomeMessage";
-    private static final String detailedKey2 = "incident.farewellMessage";
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
-    private static ModuleContext moduleContext;
 
     @BeforeClass
     public static void before() {
@@ -112,81 +99,14 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         init();
     }
 
-    private void initTranslationMocks() {
-        redisClient = PowerMockito.mock(RedisClient.class);
-        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
-        Mockito.doReturn(Single.just(tlRedisClient))
-                .when(redisClient).init();
-
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
-                moduleContext,"app-name:activity-service:v1app-name:activity:v1");
-
-        headers.setLocalizationCode("en-US");
-        ContextLogger logger = createLoggerForHandler(headers,
-                "TLActivityMessageHandlerRx",
-                moduleContext);
-
-        Mockito.when(context.log()).thenReturn(logger);
-        var events = PowerMockito.mock(EventClientRx.class);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("hello apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hallo apt")
-                .withLanguage("de")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("bye apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Tschüss apt")
-                .withLanguage("de")
-                .withIsRef(false);
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
-                localizedValueTypeDefinitionv2);
-
-
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
-                localizedValueTypeDefinitionv4);
-        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
-        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
-        Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
-                        detailedKey2, Json.encode(data2)));
-
-        Mockito.doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                headers,
-                "xyz"
-                ,logger
-                ,events);
-        Mockito.when(context.translate()).thenReturn(translateClient);
-    }
-
 
     public void init() {
         super.init();
         deciderMessageHandlerRx = mock(Decider.class);
-        messageInternal = MPFBaseUtil.createMockDeciderMessageInternal();
         context = mock(DnpContextRx.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
+        messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
@@ -205,7 +125,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        initTranslationMocks();
+        initTranslationMocks(messageInternal, context, logger);
     }
 
     @After

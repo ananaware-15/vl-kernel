@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
@@ -52,11 +54,15 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -73,6 +79,8 @@ public class MessageUtils {
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+    private static final Pattern PATTERN = Pattern
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*(i18n)", Pattern.MULTILINE);
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
@@ -107,6 +115,48 @@ public class MessageUtils {
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
+    }
+
+    /**
+     * @param payload       the response payload.
+     * @param translateClient    solutionId associated with the request.
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public static String translatePayloadAct(String payload, TranslateClient translateClient) {
+        Matcher matcher = PATTERN.matcher(payload);
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeJson(value)));
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+                    translatedMap.values().toArray(new String[0]));
+        } else {
+            return payload;
+        }
+    }
+
+
+    /**
+     *
+     * @param logger             context logger to log errors
+     * @param payloadObject      the response payloadObject.
+     * @param method             caller method
+     * @param translateClient    solutionId associated with the request.
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public static String getPayload(ContextLogger logger, TLObject payloadObject,
+                                     String method,
+                                     Optional<TranslateClient> translateClient) {
+        String payload = Json.encode(payloadObject)
+                .onFailure(error -> logger.error("Error occurred during " + method
+                        + " encoding of translated payload:", error))
+                .orElseThrow(IllegalArgumentException::new);
+        return translateClient.isPresent() ? translatePayloadAct(payload,translateClient.get()) : payload;
     }
 
     /**

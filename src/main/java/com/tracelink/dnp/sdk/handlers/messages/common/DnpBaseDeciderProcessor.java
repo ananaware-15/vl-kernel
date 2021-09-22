@@ -9,10 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -34,6 +31,7 @@ import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -147,7 +145,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),
-                                            translateClient
+                                            Optional.of(translateClient)
                                     );
                                 })
                                 .toList());
@@ -167,17 +165,5 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
             facts.add(decision);
             return messageInternals;
         });
-    }
-
-    private Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
-        if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContextRx) {
-            return getHandlerArgumentsRx(mpfIntermidateMessage)
-                    .map(triple -> triple.getLeft().translate());
-        } else if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContext) {
-            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
-                    .map(triple -> triple.getLeft().translate());
-        }
-        return getHandlerArguments(mpfIntermidateMessage)
-                .map(triple -> triple.getLeft().translate());
     }
 }

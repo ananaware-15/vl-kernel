@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -34,6 +35,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 
 /**
@@ -153,7 +155,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            translateClient
+                                            Optional.of(translateClient)
                                     );
                                 }).toList());
 
@@ -167,7 +169,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    translateClient
+                                    Optional.of(translateClient)
                             );
                         }).toList());
 
@@ -177,20 +179,5 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
             messageInternals.addAll(facts);
             return messageInternals;
         });
-    }
-
-
-    private Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
-        if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContextRx) {
-            return getHandlerArgumentsRx(mpfIntermidateMessage)
-                    .map(triple -> triple.getLeft().translate());
-
-        } else if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContext) {
-            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
-                    .map(triple -> triple.getLeft().translate());
-
-        }
-        return getHandlerArguments(mpfIntermidateMessage)
-                .map(triple -> triple.getLeft().translate());
     }
 }

@@ -9,10 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -27,7 +24,6 @@ import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -123,32 +119,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return getDisableTranslation() ? ActivityMessageUtils
-                .createActivityMessageInternal(
-                        this.defaultLogger,
-                        Optional.empty(),
-                        mpfIntermidateMessage,
-                        activityMessageReturnSuccess
-                ) : getTargetArgs(mpfIntermidateMessage)
-                .flatMap(translateClient ->
-                        ActivityMessageUtils.createActivityMessageInternal(
-                                this.defaultLogger,
-                                Optional.of(translateClient),
-                                mpfIntermidateMessage,
-                                activityMessageReturnSuccess));
-    }
-
-    private Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
-        if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContextRx) {
-            return getHandlerArgumentsRx(mpfIntermidateMessage)
-                    .map(handleArgs -> handleArgs.getLeft().translate());
-
-        } else if (mpfIntermidateMessage.getContext().blockingGet() instanceof DnpContext) {
-            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
-                    .map(handleArgs -> handleArgs.getLeft().translate());
-        }
-        return getHandlerArguments(mpfIntermidateMessage)
-                .map(handleArgs -> handleArgs.getLeft().translate());
+        return getTargetArgs(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
+                .createActivityMessageInternal(this.defaultLogger, translateClient, mpfIntermidateMessage,
+                        activityMessageReturnSuccess));
     }
 
 }

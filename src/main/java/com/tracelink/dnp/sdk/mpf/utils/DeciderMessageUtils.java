@@ -35,8 +35,10 @@ import io.reactivex.functions.Function;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils.translatePayloadAct;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.translatePayloadAct;
 
 /**
  * Util class for decider message
@@ -191,33 +193,6 @@ public class DeciderMessageUtils {
     /**
      * The method to create a MessageInternal instance for start processing message
      *
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param messageType              - message type
-     * @param messageService           - message service
-     * @param payload                  - payload
-     * @return a instance of MessageInternal for start processing message
-     */
-    public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                     String messageType, String messageService,
-                                                                     TLObject payload) {
-
-        return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
-                .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
-                .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
-                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
-                .map(mpfHeaderInternal -> {
-                    MessageInternal messageInternal = new MessageInternal();
-                    messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
-                    messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(Json.encode(payload).get());
-                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-                    return messageInternal;
-                });
-    }
-
-    /**
-     * The method to create a MessageInternal instance for start processing message
-     *
      * @param logger                   - contextlogger to log errors
      * @param dnpMessageHeaderInternal - dnp message header
      * @param messageType              - message type
@@ -230,7 +205,7 @@ public class DeciderMessageUtils {
                                                                      DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                      String messageType, String messageService,
                                                                      TLObject payload,
-                                                                     TranslateClient translateClient) {
+                                                                     Optional<TranslateClient> translateClient) {
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
@@ -239,11 +214,8 @@ public class DeciderMessageUtils {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(translatePayloadAct(Json.encode(payload)
-                            .onFailure(error -> logger
-                                    .error("Error occurred during createStartMessageInternal encoding"
-                                            + " of translated payload:", error))
-                            .orElseThrow(IllegalArgumentException::new), translateClient));
+                    messageInternal.setPayload(getPayload(logger, payload,"Decider createStartMessageInternal",
+                            translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });

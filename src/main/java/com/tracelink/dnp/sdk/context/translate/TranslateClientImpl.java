@@ -86,6 +86,24 @@ public class TranslateClientImpl implements TranslateClient {
 
     /**
      * TranslateClientImpl
+     *
+     * @param redisClient                    redisClient
+     * @param headersInternalRequestHeaderV2 headers
+     * @param contextLogger                  logger
+     * @param solutionId                     solutionId
+     * @param events                         nonRxEventClient
+     */
+    public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
+                               String solutionId, ContextLogger contextLogger, EventClient events) {
+        this.redisClient = redisClient;
+        this.headerV2 = headersInternalRequestHeaderV2;
+        this.solutionId = solutionId;
+        this.logger = contextLogger;
+        this.eventClient = events;
+    }
+
+    /**
+     * TranslateClientImpl
      *  @param dnpContextBuilder dnpContextBuilder
      * @param solutionId    solutionClient
      * @param events nonRxEventClient

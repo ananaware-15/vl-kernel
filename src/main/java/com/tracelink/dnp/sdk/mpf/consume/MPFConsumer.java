@@ -604,7 +604,6 @@ public class MPFConsumer {
      * @return Completable.
      */
     private Completable sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord) {
-        Timer.Sample sample = Timer.start();
         messageLogger.debug("Sending offsets to the given topic/partition. sdk");
 
         Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
@@ -619,6 +618,7 @@ public class MPFConsumer {
                 + ", topic: " + consumerRecord.topic()
                 + ", partition: " + consumerRecord.partition()
                 + ", offset: " + consumerRecord.offset());
+        Timer.Sample sample = Timer.start();
         return kafkaProducerCommit()
                 .doOnEvent(throwable -> sample.stop(kafkaOffsetMetricTimer));
     }

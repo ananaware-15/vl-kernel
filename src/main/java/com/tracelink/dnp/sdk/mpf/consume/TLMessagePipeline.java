@@ -189,13 +189,11 @@ public class TLMessagePipeline {
             if (areConsumersPaused) {
                 resumeAllConsumers();
             }
-        } else {
-            if (!areConsumersPaused) {
-                if (!getBypassHealthCheckConfigValue()) {
-                    pauseAllConsumers();
-                } else {
-                    contextLogger.info("Health check is failing, but message processing pause is bypassed");
-                }
+        } else if (!areConsumersPaused) {
+            if (!getBypassHealthCheckConfigValue()) {
+                pauseAllConsumers();
+            } else {
+                contextLogger.info("Health check is failing, but message processing pause is bypassed");
             }
         }
     }

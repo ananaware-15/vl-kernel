@@ -329,7 +329,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))
-                .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
+                .doOnError(err -> {
+                    // Note: if verticle fails to undeploy, setting liveness would allow kubernetes to restart the pod
+                    // as the kernel has reached an unknown state. This prevents the kernel from continuing to run
+                    // while it is not able to deploy verticles.
+                    kernelLogger.error("Error while undeploying verticles", err);
+                    LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
+                });
 
         var deployWork = Flowable.fromIterable(deployList)
                 .parallel()
@@ -341,7 +347,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         succ.size()))
-                .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
+                .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err));
 
         var configNotifyWork = Flowable.fromIterable(moduleContextList)
                 .parallel()

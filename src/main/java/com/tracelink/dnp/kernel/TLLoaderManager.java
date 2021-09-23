@@ -3,6 +3,7 @@ package com.tracelink.dnp.kernel;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import io.vertx.core.impl.IsolatingClassLoader;
 import io.vertx.core.impl.VerticleManager;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
 import java.io.File;
@@ -12,9 +13,9 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
@@ -41,7 +42,7 @@ public class TLLoaderManager {
         }
     }
 
-    private final Map<String, ClassLoaderHolder> classLoaders = new HashMap<>();
+    private final Map<String, ClassLoaderHolder> classLoaders = new ConcurrentHashMap<>();
 
     /**
      * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
@@ -129,7 +130,7 @@ public class TLLoaderManager {
      */
     public void removeByDeploymentId(String depId) {
         classLoaders.entrySet().stream()
-                .filter(entry -> entry.getValue().getDeploymentId().equalsIgnoreCase(depId))
+                .filter(entry -> StringUtils.equalsIgnoreCase(entry.getValue().getDeploymentId(), depId))
                 .findAny()
                 .ifPresent(entry -> {
                     classLoaders.remove(entry.getValue().group);

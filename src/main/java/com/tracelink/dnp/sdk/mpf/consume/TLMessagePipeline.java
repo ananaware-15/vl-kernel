@@ -199,7 +199,6 @@ public class TLMessagePipeline {
     }
 
     private boolean getBypassHealthCheckConfigValue() {
-        TitleBanner.logConfig(contextLogger, JsonObject.mapFrom(moduleContext));
         return (boolean) moduleContext.getConfigMap()
                 .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
     }

@@ -333,19 +333,17 @@ public class MPFConsumer {
     public void resumeMessageConsumption() {
         if (kafkaConsumer != null && isConsumerPausedDueToHealthCheck.getAndSet(false) && !processing) {
             kafkaConsumer.assignment((response) -> {
-                AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> asyncResult =
+                AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> asyncResultPartitions =
                         (AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>) response;
-                if (asyncResult.succeeded()) {
-                    Set<io.vertx.kafka.client.common.TopicPartition> partitions = asyncResult.result();
+                if (asyncResultPartitions.succeeded()) {
+                    Set<io.vertx.kafka.client.common.TopicPartition> partitions = asyncResultPartitions.result();
                     for (io.vertx.kafka.client.common.TopicPartition partition : partitions) {
                         kafkaConsumer.committed(partition, (responseOffset) -> {
                             AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata> asyncResultOffset =
                                     (AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata>) responseOffset;
                             if (asyncResultOffset.succeeded()) {
-                                long offsetToSeekTo = asyncResultOffset.result().getOffset();
-                                kafkaConsumer.seek(partition, offsetToSeekTo, (voidAsyncResult) -> {
-                                    kafkaConsumer.resume();
-                                });
+                                kafkaConsumer.seek(partition, asyncResultOffset.result().getOffset(),
+                                        (voidAsyncResult) -> kafkaConsumer.resume());
                             } else {
                                 kafkaConsumer.resume();
                             }

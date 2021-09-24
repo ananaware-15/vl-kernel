@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -428,21 +429,31 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
         ContextLogger logger = kernelLogger.createChildLogger();
+
+        var registries = MessageRegistries.get();
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
         VerticleDeployer verticleDeployer =
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
-        return verticleDeployer.deploy(moduleContext)
+        return Completable.fromAction(pipelineManagerRegistry::deploymentStarted)
+                .andThen(verticleDeployer.deploy(moduleContext))
                 .doOnSuccess(res -> {
                     storeDeploymentId(res, logger);
                     //save the verticle so we can notify it for reset-cache calls
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
-                });
+                })
+                .doFinally(pipelineManagerRegistry::deploymentFinished);
     }
 
     private Completable undeployVerticle(String deploymentID) {
-        return vertx.rxUndeploy(deploymentID)
-                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
+        var registries = MessageRegistries.get();
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
+
+        return Completable.fromAction(pipelineManagerRegistry::deploymentStarted)
+                .andThen(vertx.rxUndeploy(deploymentID))
+                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID))
+                .doFinally(pipelineManagerRegistry::deploymentFinished);
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

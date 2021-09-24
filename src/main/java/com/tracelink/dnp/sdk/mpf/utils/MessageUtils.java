@@ -67,6 +67,8 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
+    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
+
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
@@ -416,6 +418,10 @@ public class MessageUtils {
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+        if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+            kafkaMessageInternal.setPayload(messageInternal.getPayload());
+            kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+        }
         return kafkaMessageInternal;
     }
 

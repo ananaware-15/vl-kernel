@@ -144,6 +144,14 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
+
+        if (kafkaMessageInternal.getPayload() != null) {
+            contextLogger.info("Message size <= 1mb. Storing message payload in kafka and S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        } else {
+            contextLogger.info("Message size > 1mb. Storing message payload only in S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        }
         return s3Client
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())

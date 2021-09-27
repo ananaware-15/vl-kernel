@@ -98,8 +98,6 @@ public class MPFConsumer {
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private ContextLogger messageLogger;
-    private final Timer s3ReadMetricTimer;
-    private final Timer s3WriteMetricTimer;
     private final Timer kafkaMetricTimer;
     private final Timer kafkaOffsetMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
@@ -131,8 +129,6 @@ public class MPFConsumer {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.read.request.latency");
-        s3WriteMetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.write.request.latency");
         kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.offset.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MPFConsumer.class, "kafka.request.size.bytes");
@@ -354,8 +350,7 @@ public class MPFConsumer {
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs)
-                .doOnEvent((messageInternal, throwable) -> sample.stop(s3ReadMetricTimer))
+        return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs, sample)
                 .map(messageWrapper::withInputMessageInternal)
                 .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
@@ -523,8 +518,7 @@ public class MPFConsumer {
                 .flatMapSingle(messageInternal -> {
                     if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
                         Timer.Sample sample = Timer.start();
-                        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                                .doOnEvent((ign, ex) -> sample.stop(s3WriteMetricTimer));
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
                     } else {
                         return Single.fromCallable(() ->
                                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));

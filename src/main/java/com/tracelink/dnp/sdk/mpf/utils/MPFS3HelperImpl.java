@@ -19,10 +19,13 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -42,6 +45,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
     private final Vertx vertx;
+    private final Timer s3ReadMetricTimer;
+    private final Timer s3WriteMetricTimer;
 
     /**
      * Parameterized Constructor.
@@ -54,6 +59,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        s3ReadMetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.read.request.latency");
+        s3WriteMetricTimer = metricRegistry.timer(MPFConsumer.class, "s3.write.request.latency");
     }
 
     /**
@@ -61,16 +71,19 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      *
      * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
      * @param contextReqs             Required objects to create a context
+     * @param sample                  the timer sample
      * @return a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                       MPFContextReqsCarrier contextReqs) {
+                                                       MPFContextReqsCarrier contextReqs,
+                                                       Timer.Sample sample) {
         return createS3ClientBuilder(mpfKafkaMessageInternal, contextReqs)
                 .flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
                 .flatMap(s3Client -> {
                     String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
                     return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId)
+                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                             .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
                                     + String.format(" for s3 object id: %s", s3ObjectId))))
                             .flatMap(responseBytes -> {
@@ -124,9 +137,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
+     * @param sample the timer sample
      * @return a Single containing the put object response as a string
      */
-    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
+    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
+                                                              Timer.Sample sample) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
@@ -147,6 +162,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         return s3Client
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }
 

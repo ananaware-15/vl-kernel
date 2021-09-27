@@ -231,7 +231,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfConsumer = mock(MPFConsumer.class);
-        when(mpfConsumer.startPoll()).thenReturn(Completable.complete());
+        when(mpfConsumer.startPoll(true)).thenReturn(Completable.complete());
         when(mpfConsumer.stopPoll()).thenReturn(Completable.complete());
         whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
 
@@ -245,7 +245,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckSuccessTest() throws InterruptedException {
-        spiedMessagePipeline.start();
+        spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
@@ -263,7 +263,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureTest() throws InterruptedException {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start();
+        spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -285,7 +285,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
 
-        spiedMessagePipeline.start();
+        spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
@@ -303,7 +303,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start();
+        spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -326,7 +326,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start();
+        spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 

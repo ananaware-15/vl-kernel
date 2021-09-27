@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 /**
@@ -50,15 +51,19 @@ public class MPFMessagePipelineManagerRegistry {
 
     /**
      * Inform the pipeline manager registry that a manifest/appversion deployment has started
+     *
+     * @return Completable
      */
-    public void deploymentStarted() {
-        tlMessagePipelineManager.pausePipelinesForDeployment();
+    public Completable deploymentStarted() {
+        return tlMessagePipelineManager.pausePipelinesForDeployment();
     }
 
     /**
      * Inform the pipeline manager registry that a manifest/appversion deployment has finished
+     *
+     * @return Completable
      */
-    public void deploymentFinished() {
-        tlMessagePipelineManager.resumePipelinesAfterDeployment();
+    public Completable deploymentFinished() {
+        return tlMessagePipelineManager.resumePipelinesAfterDeployment();
     }
 }

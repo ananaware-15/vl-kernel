@@ -117,8 +117,8 @@ public class TLMessagePipeline {
                     consumerConfig, contextReqs));
         }
 
-        startHealthCheckTimer();
-        return startPolls();
+        return startHealthCheckTimer()
+                .andThen(startPolls());
     }
 
     /**
@@ -142,7 +142,7 @@ public class TLMessagePipeline {
     private Completable startPolls() {
 
         List<Completable> consumerStarts = mpfConsumers.stream()
-                .map(MPFConsumer::startPoll)
+                .map(consumer -> consumer.startPoll(false))
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStarts);
@@ -162,14 +162,20 @@ public class TLMessagePipeline {
      * Pauses message consumption on all consumers for a given pause type.
      *
      * @param pauseType Type of the pause to pause for
+     * @return Completable
      */
-    void pauseAllConsumers(PauseType pauseType) {
-        activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
-        areConsumersPaused = true;
-        mpfConsumers.forEach(MPFConsumer::pauseMessageConsumption);
+    Completable pauseAllConsumers(PauseType pauseType) {
+        return Completable.fromCallable(() -> {
+            activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
+            areConsumersPaused = true;
 
-        contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
-                + " due to " + pauseType.name());
+            contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
+                    + " due to " + pauseType.name());
+
+            return Completable.merge(mpfConsumers.stream()
+                    .map(MPFConsumer::pauseMessageConsumption)
+                    .collect(Collectors.toList()));
+        });
     }
 
     /**
@@ -177,25 +183,31 @@ public class TLMessagePipeline {
      * If there are other pause types or more than one pause for the given pause type, consumption will not resume yet.
      *
      * @param pauseType Type of the pause to resume from
+     * @return Completable
      */
-    void resumeAllConsumers(PauseType pauseType) {
-        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
-        areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count > 0);
-        if (!areConsumersPaused) {
-            mpfConsumers.forEach(MPFConsumer::resumeMessageConsumption);
-        }
+    Completable resumeAllConsumers(PauseType pauseType) {
+        return Completable.fromCallable(() -> {
+            activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+            areConsumersPaused = activePauseTypes.values().stream()
+                    .anyMatch(count -> count > 0);
 
-        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
-                + " after pause for " + pauseType.name());
+            contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
+                    + " after pause for " + pauseType.name());
+
+            return areConsumersPaused
+                    ? Completable.complete()
+                    : Completable.merge(mpfConsumers.stream()
+                    .map(MPFConsumer::resumeMessageConsumption)
+                    .collect(Collectors.toList()));
+        });
     }
 
-    private void startHealthCheckTimer() {
-        checkApplicationHealthCheck();
+    private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
-                id -> checkApplicationHealthCheck());
+                id -> checkApplicationHealthCheck().subscribe());
         contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
                 healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        return checkApplicationHealthCheck();
     }
 
     private void stopHealthCheckTimer() {
@@ -203,25 +215,26 @@ public class TLMessagePipeline {
         contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
     }
 
-    private void checkApplicationHealthCheck() {
+    private Completable checkApplicationHealthCheck() {
         contextLogger.debug(() -> "Checking application health checks. "
                 + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
                 + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
                 + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
-                resumeAllConsumers(PauseType.HEALTH_CHECK);
+                return resumeAllConsumers(PauseType.HEALTH_CHECK);
             }
         } else if (!getBypassHealthCheckConfigValue()) {
             if (!areConsumersPaused) {
-                pauseAllConsumers(PauseType.HEALTH_CHECK);
+                return pauseAllConsumers(PauseType.HEALTH_CHECK);
             }
         } else {
             contextLogger.info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
-                resumeAllConsumers(PauseType.HEALTH_CHECK);
+                return resumeAllConsumers(PauseType.HEALTH_CHECK);
             }
         }
+        return Completable.complete();
     }
 
     private boolean getBypassHealthCheckConfigValue() {

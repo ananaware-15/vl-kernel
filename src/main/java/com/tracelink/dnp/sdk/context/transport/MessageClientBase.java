@@ -191,6 +191,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
+        logger.info("SHARK B publishing a timer fact");
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }

@@ -234,12 +234,17 @@ public class MPFConsumer {
     }
 
     /**
-     * The method to start poll
+     * The method to start poll.
+     * <p>
+     * If the app is running locally or the app has finished starting up, start the polling immediately.
+     * Otherwise, they will be started when the app is resumed after deployment is complete.
      *
+     * @param isAppStarted True if the app is finished starting up, otherwise false.
      * @return Completable
      */
-    public Completable startPoll() {
-        return init()
+    public Completable startPoll(boolean isAppStarted) {
+        return isAppStarted || PropertiesUtils.isLocal()
+                ? init()
                 .doOnComplete(() ->
                         poll().subscribe(
                                 processDisposable -> {
@@ -250,7 +255,8 @@ public class MPFConsumer {
                         )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"));
+                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"))
+                : Completable.complete();
     }
 
     /**
@@ -323,19 +329,40 @@ public class MPFConsumer {
 
     /**
      * Pauses message consumption until resumed with resumeMessageConsumption.
+     *
+     * @return Completable
      */
-    public void pauseMessageConsumption() {
-        if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
-            kafkaConsumer.pause();
-        }
+    public Completable pauseMessageConsumption() {
+        return Completable.fromAction(() -> {
+            if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
+                kafkaConsumer.pause();
+            }
+        });
     }
 
     /**
      * Allows message consumption to resume.
-     * Manually finds the offset of the last committed message and seeks back to it, to prevent skipped messages.
+     * <p>
+     * If the Kafka consumer has not been created yet, creates it and the producer.
+     * This is to avoid processing messages before the app's modules are finished starting up.
+     * <p>
+     * If the consumer does exist, manually finds the offset of the last committed message and seeks back to it.
+     * This prevents skipped messages after resuming.
+     *
+     * @return Completable
      */
-    public void resumeMessageConsumption() {
-        if (kafkaConsumer != null && isConsumerPaused.getAndSet(false) && !processing) {
+    public Completable resumeMessageConsumption() {
+        return Completable.fromCallable(() -> {
+            if (kafkaConsumer == null) {
+                return startPoll(true);
+            }
+            setKafkaOffsetForResume();
+            return Completable.complete();
+        });
+    }
+
+    private void setKafkaOffsetForResume() {
+        if (isConsumerPaused.getAndSet(false) && !processing) {
             // Retrieve the partitions assigned to this kafka consumer.
             kafkaConsumer.assignment((response) -> {
                 AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> asyncResultPartitions =
@@ -467,7 +494,7 @@ public class MPFConsumer {
                 .onErrorResumeNext(e -> {
                             if (e instanceof CommitFailedException) {
                                 stop();
-                                return startPoll().andThen(Completable.error(e));
+                                return startPoll(true).andThen(Completable.error(e));
                             }
                             return Completable.error(e);
                         }

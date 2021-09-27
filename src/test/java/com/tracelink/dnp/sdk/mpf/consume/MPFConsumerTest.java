@@ -443,7 +443,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void startPollSuccessTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -470,7 +470,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void stopPollSuccessTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .andThen(spiedMpfConsumer.stopPoll())
                 .test()
                 .assertResult()
@@ -485,7 +485,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -515,7 +515,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -545,7 +545,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);

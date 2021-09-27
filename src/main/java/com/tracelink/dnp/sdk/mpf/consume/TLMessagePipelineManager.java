@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
@@ -143,18 +144,24 @@ public class TLMessagePipelineManager {
 
     /**
      * Pauses all message pipelines from consuming messages, due to a deployment
+     *
+     * @return Completable
      */
-    void pausePipelinesForDeployment() {
-        messagePipelines.values()
-                .forEach(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT));
+    Completable pausePipelinesForDeployment() {
+        return Completable.merge(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList()));
     }
 
     /**
      * Resumes all message pipeline message consumption after a deployment.
+     *
+     * @return Completable
      */
-    void resumePipelinesAfterDeployment() {
-        messagePipelines.values()
-                .forEach(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT));
+    Completable resumePipelinesAfterDeployment() {
+        return Completable.merge(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList()));
     }
 
     private Completable checkAndConfigChange() {

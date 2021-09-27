@@ -8,6 +8,7 @@ import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
+import io.vertx.core.impl.VertxInternal;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
@@ -100,21 +101,23 @@ public class TLLauncher extends TLLauncherInternal {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        PropertiesUtils propertiesUtils = new PropertiesUtils();
+        ((VertxInternal) vertx).haManager().stop();
 
-        if (!propertiesUtils.isLocal() || propertiesUtils.isLocalIgnite()) {
-            UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-            String nodeInfo = clusterManager.getNodeInfo().toString();
-            vertx.setPeriodic(2000L, aLong -> {
-                boolean active = Try.success(true)
-                        .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
-                        .orElse(false);
+//        PropertiesUtils propertiesUtils = new PropertiesUtils();
 
-                if (!active) {
-                    shutdown(vertx, nodeInfo, localNodeId);
-                }
-            });
-        }
+//        if (!propertiesUtils.isLocal() || propertiesUtils.isLocalIgnite()) {
+//            UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
+//            String nodeInfo = clusterManager.getNodeInfo().toString();
+//            vertx.setPeriodic(2000L, aLong -> {
+//                boolean active = Try.success(true)
+//                        .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+//                        .orElse(false);
+//
+//                if (!active) {
+//                    shutdown(vertx, nodeInfo, localNodeId);
+//                }
+//            });
+//        }
     }
 
     private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {

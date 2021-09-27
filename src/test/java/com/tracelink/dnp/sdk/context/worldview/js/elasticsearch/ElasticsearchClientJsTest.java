@@ -125,7 +125,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     @BeforeClass
     public static void before() throws Exception {
-        System.out.println("*************************************************************");
+        System.out.println("****************************************git di*********************");
         System.out.printf("**** Begin Test %s%n", ElasticsearchClientJsTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
@@ -232,7 +232,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+        ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControlsMock,
@@ -240,7 +240,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient);
+                solutionClient));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
 

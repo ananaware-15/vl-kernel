@@ -143,7 +143,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             BulkRequest request = new BulkRequest();
 
             Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
-                    .map(input -> validateDoc(input, opType))
+                    .map(input -> validateDoc(input, opType).blockingGet())
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
             List<ElasticsearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());

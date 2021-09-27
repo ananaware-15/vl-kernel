@@ -124,8 +124,6 @@ public class ClientFactoryTest {
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
                 solutionClient);
-
-        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
     }
 
     /**

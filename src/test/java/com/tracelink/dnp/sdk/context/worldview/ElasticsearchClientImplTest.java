@@ -191,7 +191,7 @@ public class ElasticsearchClientImplTest {
 
         try {
             Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -211,7 +211,7 @@ public class ElasticsearchClientImplTest {
 
         try {
             Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -230,7 +230,7 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -252,7 +252,7 @@ public class ElasticsearchClientImplTest {
         docs.add(badDataStr);
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -270,7 +270,7 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());

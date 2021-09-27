@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.lucene.search.join.ScoreMode;
@@ -278,78 +279,84 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                DocWriteRequest.OpType opType) {
 
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
-        return Single.fromCallable(() -> {
-            BulkRequest request = new BulkRequest();
-            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
-                    .map(input -> validateDoc(input, opType))
-                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-            List<ElasticsearchValidationResult> successes =
-                    toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+        return Observable.fromIterable(payload).flatMapSingle(input -> validateDoc(input, opType))
+                .toList()
+                .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
+                .map(schemaValidationResult -> {
+                    List<ElasticsearchValidationResult> successes =
+                            schemaValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
 
-            // filter for all the documents that have id field. For documents that have already existed
-            // this would be an update operation. We'd need to check for schema version and access control
-            var docsWithId = getDocMapWithLookupKey(successes);
+                    // filter for all the documents that have id field. For documents that have already existed
+                    // this would be an update operation. We'd need to check for schema version and access control
+                    var docsWithId = getDocMapWithLookupKey(successes);
 
-            var indexedDocMap = getInternal(restHighLevelClient, indexType, docsWithId.keySet());
-            var idToContentMap = indexedDocMap.entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
-            var idToIndexMap = indexedDocMap.entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
+                    var indexedDocMap = getInternal(restHighLevelClient, indexType, docsWithId.keySet());
+                    var idToContentMap = indexedDocMap.entrySet().stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
+                    var idToIndexMap = indexedDocMap.entrySet().stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
 
-            var createAccessControlCheckResult = getCreateAccessControlValidationResult(successes, idToIndexMap);
-            var createAccessControlFailures = createAccessControlCheckResult.getOrDefault(Boolean.FALSE,
-                    Collections.emptyList());
+                    var createAccessControlCheckResult =
+                            getCreateAccessControlValidationResult(successes, idToIndexMap);
+                    var updateAccessControlCheckResult =
+                            getUpdateAccessControlValidationResult(idToContentMap, docsWithId);
 
-            var updateAccessControlCheckResult = getUpdateAccessControlValidationResult(idToContentMap, docsWithId);
-            var updateAccessControlFailures = updateAccessControlCheckResult.getOrDefault(Boolean.FALSE,
-                    Collections.emptyList());
-            var updateAccessControlSuccess = updateAccessControlCheckResult.getOrDefault(
-                    Boolean.TRUE, Collections.emptyList());
+                    return new ValidationLists(idToContentMap,
+                            idToIndexMap,
+                            schemaValidationResult,
+                            createAccessControlCheckResult,
+                            updateAccessControlCheckResult);
 
-            var validateContentResult = getContentValidationResult(
-                    idToContentMap,
-                    getDocMapWithLookupKey(updateAccessControlSuccess));
-            var contentValidationFailures = validateContentResult.getOrDefault(Boolean.FALSE,
-                    Collections.emptyList());
+                }).flatMap(validationLists -> getContentValidationResult(
+                                    validationLists.idToContentMap,
+                                    getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
+                                                    Boolean.TRUE, Collections.emptyList())))
+                            .map(result -> {
+                                validationLists.contentValidationResult = result;
+                                return validationLists;
+                            }
+                )).map(validationLists  -> {
+                    BulkRequest request = new BulkRequest();
+                    var contentValidationFailures = validationLists.contentValidationResult.getOrDefault(Boolean.FALSE,
+                            Collections.emptyList());
 
-            List<ElasticsearchValidationResult> schemaValidationFailures =
-                    toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+                    List<ElasticsearchValidationResult> failures = Stream.concat(Stream.concat(Stream.concat(
+                            validationLists.getSchemaValidationFailures().stream(),
+                            contentValidationFailures.stream()),
+                            validationLists.getUpdateAccessControlCheckFailures().stream()),
+                            validationLists.getCreateAccessControlCheckFailures().stream())
+                            .collect(Collectors.toList());
 
-            List<ElasticsearchValidationResult> failures = Stream.concat(Stream.concat(Stream.concat(
-                    schemaValidationFailures.stream(),
-                    contentValidationFailures.stream()),
-                    updateAccessControlFailures.stream()),
-                    createAccessControlFailures.stream())
-                    .collect(Collectors.toList());
+                    handleValidationFailures(failures);
 
-            handleValidationFailures(failures);
+                    var successes = validationLists.schemaValidationResult
+                            .getOrDefault(Boolean.TRUE, Collections.emptyList());
+                    successes.stream().map(s -> {
+                        var docMap = s.getResult().get().getMap();
+                        if (s.processNetworkIdExists() && dnpHeaderData.getProcessNetworkId() != null) {
+                            ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
+                                    .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
+                        }
+                        docMap.put(APP_NAME, dnpHeaderData.getAppName());
+                        docMap.put(DATASPACE, dnpHeaderData.getDataSpace());
+                        docMap.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                        docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
+                        String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
 
-            successes.stream().map(s -> {
-                var docMap = s.getResult().get().getMap();
-                if (s.processNetworkIdExists() && dnpHeaderData.getProcessNetworkId() != null) {
-                    ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
-                            .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
-                }
-                docMap.put(APP_NAME, dnpHeaderData.getAppName());
-                docMap.put(DATASPACE, dnpHeaderData.getDataSpace());
-                docMap.put(OWNER_ID, dnpHeaderData.getOwnerId());
-                docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
-                String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
-
-                // For an existing data, instead of the write alias we need to know which index the they're from
-                // and write it back to the original location
-                if (s.getDocId() != null && idToIndexMap.get(s.getDocId()) != null) {
-                    targetIndex = idToIndexMap.get(s.getDocId());
-                }
-                DocWriteRequest<?> req =
-                        opType == DocWriteRequest.OpType.UPDATE
-                                ? toUpdateRequest(targetIndex, docMap) : toIndexRequest(targetIndex, docMap, opType);
-                return req;
-            })
-                    .forEachOrdered(request::add);
-            return request;
-        }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+                        // For an existing data, instead of the write alias we need to know which index the they're from
+                        // and write it back to the original location
+                        if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
+                            targetIndex = validationLists.idToIndexMap.get(s.getDocId());
+                        }
+                        DocWriteRequest<?> req =
+                                opType == DocWriteRequest.OpType.UPDATE
+                                        ? toUpdateRequest(targetIndex, docMap)
+                                        : toIndexRequest(targetIndex, docMap, opType);
+                        return req;
+                    }).forEachOrdered(request::add);
+                    return request;
+                }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(
@@ -370,5 +377,43 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             return docMap;
                         }
                 ));
+    }
+
+    /*
+     * class that validation lists through the validation phase of indexInternal method.
+     */
+    private static class ValidationLists {
+        Map<String, Map<String, Object>> idToContentMap;
+        Map<String, String> idToIndexMap;
+        Map<Boolean, List<ElasticsearchValidationResult>> schemaValidationResult;
+        Map<Boolean, List<ElasticsearchValidationResult>> createAccessControlCheckResult;
+        Map<Boolean, List<ElasticsearchValidationResult>> updateAccessControlCheckResult;
+        Map<Boolean, List<ElasticsearchValidationResult>> contentValidationResult;
+
+
+        ValidationLists(Map<String, Map<String, Object>> idToContentMap,
+                        Map<String, String> idToIndexMap,
+                        Map<Boolean, List<ElasticsearchValidationResult>> schemaValidationResult,
+                        Map<Boolean, List<ElasticsearchValidationResult>> createAccessControlCheckResult,
+                        Map<Boolean, List<ElasticsearchValidationResult>> updateAccessControlCheckResult) {
+            this.idToContentMap = idToContentMap;
+            this.idToIndexMap = idToIndexMap;
+            this.schemaValidationResult = schemaValidationResult;
+            this.createAccessControlCheckResult = createAccessControlCheckResult;
+            this.updateAccessControlCheckResult = updateAccessControlCheckResult;
+        }
+
+        List<ElasticsearchValidationResult> getSchemaValidationFailures() {
+            return schemaValidationResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+        }
+
+        List<ElasticsearchValidationResult> getCreateAccessControlCheckFailures() {
+            return createAccessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+        }
+
+        List<ElasticsearchValidationResult> getUpdateAccessControlCheckFailures() {
+            return updateAccessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+        }
+
     }
 }

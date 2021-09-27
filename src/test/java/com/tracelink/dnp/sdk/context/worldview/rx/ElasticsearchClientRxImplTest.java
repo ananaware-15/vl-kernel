@@ -382,7 +382,7 @@ public class ElasticsearchClientRxImplTest {
         docs.add(userData.toString());
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());

@@ -21,6 +21,8 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -157,12 +159,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param opType elasticsearch operation type
      * @return a list of validationResults.
      */
-    public final List<ElasticsearchValidationResult> validateDocs(
+    public final Single<List<ElasticsearchValidationResult>> validateDocs(
             List<String> documentList,
             DocWriteRequest.OpType opType) {
-        return documentList.stream()
-                .map(input -> validateDoc(input, opType))
-                .collect(Collectors.toList());
+        return Observable.fromIterable(documentList)
+                .flatMapSingle(input -> validateDoc(input, opType))
+                .toList();
     }
 
     /**
@@ -174,37 +176,47 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param opType {@link DocWriteRequest.OpType} Elasticsearch write operation type
      * @return {@link ElasticsearchValidationResult}
      */
-    protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
-        try {
-            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
-            Schema schema = getSchema(jsonObject);
-            if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
-                throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
-            }
-            schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
-            String docId = null;
-            var docMap = jsonObject.get().getMap();
-            if (docMap.get("id") != null) {
-                docId = generateDocId(docMap.get(SCHEMA_ID).toString(), docMap.get("id").toString());
-            }
-            var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
-                    || (schema.getDataNode().get(PROPERTIES_NODE) != null
-                    && schema.getDataNode().get(PROPERTIES_NODE).get(PARTNER_NETWORK_NODE_ID) == null) ? null :
-                    Optional.ofNullable(((Map<String, Object>) docMap.get(docMap.get(SCHEMA_ID).toString()))
-                            .get(PARTNER_NETWORK_NODE_ID))
-                            .map(Object::toString).orElse(null);
+    protected Single<ElasticsearchValidationResult> validateDoc(String doc, DocWriteRequest.OpType opType) {
+        return Single.fromCallable(() -> JsonObject.fromJson(doc))
+                .flatMap(jsonObject -> getSchema(jsonObject).map(
+                        schema -> {
+                            try {
+                                if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
+                                    throw new NoSuchFieldException(
+                                            "field id not found, required for elasticsearch update operation");
+                                }
+                                schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
+                                String docId = null;
+                                var docMap = jsonObject.get().getMap();
+                                if (docMap.get("id") != null) {
+                                    docId = generateDocId(docMap.get(SCHEMA_ID).toString(),
+                                            docMap.get("id").toString());
+                                }
+                                var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
+                                        || (schema.getDataNode().get(PROPERTIES_NODE) != null
+                                        && schema.getDataNode().get(PROPERTIES_NODE)
+                                        .get(PARTNER_NETWORK_NODE_ID) == null) ? null :
+                                        Optional.ofNullable(((Map<String, Object>) docMap
+                                                .get(docMap.get(SCHEMA_ID).toString()))
+                                                .get(PARTNER_NETWORK_NODE_ID))
+                                                .map(Object::toString).orElse(null);
 
-            return new ElasticsearchValidationResult(doc,
-                    jsonObject,
-                    docMap.get(SCHEMA_ID).toString(),
-                    (Integer) docMap.get(SCHEMA_VERSION),
-                    partnerNetworkNodeId,
-                    schema.getDataNode().get(PROPERTIES_NODE) != null
-                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null,
-                    docId);
-        } catch (Throwable t) {
-            return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0, null, false, null);
-        }
+                                return new ElasticsearchValidationResult(doc,
+                                        jsonObject,
+                                        docMap.get(SCHEMA_ID).toString(),
+                                        (Integer) docMap.get(SCHEMA_VERSION),
+                                        partnerNetworkNodeId,
+                                        schema.getDataNode().get(PROPERTIES_NODE) != null
+                                                && schema.getDataNode().get(PROPERTIES_NODE)
+                                                .get(PROCESS_NETWORK_ID) != null,
+                                        docId);
+                            } catch (Throwable t) {
+                                return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
+                                        null, false, null);
+                            }
+                        }))
+                .onErrorReturn(t -> new ElasticsearchValidationResult(doc, Try.failure(t), null, 0,
+                        null, false, null));
     }
 
     /**
@@ -215,37 +227,41 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param payloadDocMap input document in Java map format
      * @return {@link ElasticsearchValidationResult}
      */
-    protected ElasticsearchValidationResult validateContent(Map<String, Object> indexedDocMap,
+    protected Single<ElasticsearchValidationResult> validateContent(Map<String, Object> indexedDocMap,
                                                             Map<String, Object> payloadDocMap) {
         try {
-            Schema schema = getSchema(Try.of(() -> JsonObject.of(payloadDocMap)));
-            String payloadDocId = generateDocId(payloadDocMap.get(SCHEMA_ID).toString(),
-                    payloadDocMap.get("id").toString());
+            return getSchema(Try.of(() -> JsonObject.of(payloadDocMap)))
+                    .map(schema -> {
+                        String payloadDocId = generateDocId(payloadDocMap.get(SCHEMA_ID).toString(),
+                                payloadDocMap.get("id").toString());
 
-            int payloadSchemaVersion = Integer.parseInt(payloadDocMap.get(SCHEMA_VERSION).toString());
-            int indexedSchemaVersion = Integer.parseInt(indexedDocMap.get(SCHEMA_VERSION).toString());
+                        int payloadSchemaVersion = Integer.parseInt(payloadDocMap.get(SCHEMA_VERSION).toString());
+                        int indexedSchemaVersion = Integer.parseInt(indexedDocMap.get(SCHEMA_VERSION).toString());
 
-            List<String> errorMessages = new ArrayList<>();
-            if (payloadSchemaVersion < indexedSchemaVersion) {
-                errorMessages.add("Invalid " + SCHEMA_VERSION + "=" + payloadSchemaVersion
-                        + " : cannot update to a lower version of the schema "
-                        + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
-            }
+                        List<String> errorMessages = new ArrayList<>();
+                        if (payloadSchemaVersion < indexedSchemaVersion) {
+                            errorMessages.add("Invalid " + SCHEMA_VERSION + "=" + payloadSchemaVersion
+                                    + " : cannot update to a lower version of the schema "
+                                    + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
+                        }
 
-            checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
-                    .ifPresent(errorMessages::add);
-            checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap, dnpHeaderData.getProcessNetworkId())
-                    .ifPresent(errorMessages::add);
+                        checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
+                                .ifPresent(errorMessages::add);
+                        checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap,
+                                dnpHeaderData.getProcessNetworkId()).ifPresent(errorMessages::add);
 
-            if (errorMessages.size() > 0) {
-                throw new BadRequestException(Arrays.toString(errorMessages.toArray()));
-            }
+                        if (errorMessages.size() > 0) {
+                            return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(),
+                                    Try.failure(new BadRequestException(Arrays.toString(errorMessages.toArray()))));
+                        }
 
-            return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(),
-                    Try.of(() -> JsonObject.of(payloadDocMap)));
+                        return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(),
+                                Try.of(() -> JsonObject.of(payloadDocMap)));
+                    });
 
         } catch (Throwable t) {
-            return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(), Try.failure(t));
+            return Single.just(new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(),
+                    Try.failure(t)));
         }
     }
 
@@ -333,7 +349,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Optional.empty();
     }
 
-    private Schema getSchema(Try<JsonObject> jsonObject) throws Exception {
+    private Single<Schema> getSchema(Try<JsonObject> jsonObject) throws Exception {
         if (jsonObject.isFailure()) {
             throw new Exception("Failed to convert string input to json object", jsonObject.getCause());
         }
@@ -352,8 +368,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         } else {
             schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
         }
-        loadLatestSchemaFromRedis(schemaId).blockingGet();
-        return schemaValidator.getSchema(schemaId, schemaVersion);
+        return loadLatestSchemaFromRedis(schemaId)
+                .toSingle(() -> Optional.ofNullable(schemaValidator.getSchema(schemaId, schemaVersion))
+                        .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null")));
     }
 
     /**
@@ -463,15 +480,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 }).collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
     }
 
-    protected Map<Boolean, List<ElasticsearchValidationResult>> getContentValidationResult(
+    protected Single<Map<Boolean, List<ElasticsearchValidationResult>>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
             Map<String, Map<String, Object>> payloadDocs) {
 
-        return payloadDocs.entrySet().stream()
+        return Observable.fromIterable(payloadDocs.entrySet())
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
-                .map(doc -> validateContent(indexedDocs.get(doc.getKey()),
+                .flatMapSingle(doc -> validateContent(indexedDocs.get(doc.getKey()),
                         doc.getValue()))
-                .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+                .toList()
+                .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())));
 
     }
 

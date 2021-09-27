@@ -186,7 +186,8 @@ public class TLMessagePipeline {
             mpfConsumers.forEach(MPFConsumer::resumeMessageConsumption);
         }
 
-        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName());
+        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
+                + " after pause for " + pauseType.name());
     }
 
     private void startHealthCheckTimer() {
@@ -203,17 +204,22 @@ public class TLMessagePipeline {
     }
 
     private void checkApplicationHealthCheck() {
+        contextLogger.debug(() -> "Checking application health checks. "
+                + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
+                + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
+                + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
                 resumeAllConsumers(PauseType.HEALTH_CHECK);
             }
-        } else {
+        } else if (!getBypassHealthCheckConfigValue()) {
             if (!areConsumersPaused) {
-                if (!getBypassHealthCheckConfigValue()) {
-                    pauseAllConsumers(PauseType.HEALTH_CHECK);
-                } else {
-                    contextLogger.info("Health check is failing, but message processing pause is bypassed");
-                }
+                pauseAllConsumers(PauseType.HEALTH_CHECK);
+            }
+        } else {
+            contextLogger.info("Health check is failing, but message processing pause is bypassed");
+            if (areConsumersPaused) {
+                resumeAllConsumers(PauseType.HEALTH_CHECK);
             }
         }
     }

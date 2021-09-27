@@ -43,6 +43,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.AsyncResult;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -195,7 +196,8 @@ public class MPFConsumer {
                     (id) -> {
                         if (isConsumerPaused.get() && !processing) {
                             kafkaConsumer.poll(Duration.ZERO);
-                            contextLogger.debug("Polling while paused to prevent consumer poll timeout expiration");
+                            contextLogger.debug(
+                                    () -> "Polling while paused to prevent consumer poll timeout expiration");
                         }
                     });
 
@@ -323,17 +325,45 @@ public class MPFConsumer {
      * Pauses message consumption until resumed with resumeMessageConsumption.
      */
     public void pauseMessageConsumption() {
-        if (!isConsumerPaused.getAndSet(true) && kafkaConsumer != null) {
+        if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
             kafkaConsumer.pause();
         }
     }
 
     /**
      * Allows message consumption to resume.
+     * Manually finds the offset of the last committed message and seeks back to it, to prevent skipped messages.
      */
     public void resumeMessageConsumption() {
-        if (isConsumerPaused.getAndSet(false) && kafkaConsumer != null && !processing) {
-            kafkaConsumer.resume();
+        if (kafkaConsumer != null && isConsumerPaused.getAndSet(false) && !processing) {
+            // Retrieve the partitions assigned to this kafka consumer.
+            kafkaConsumer.assignment((response) -> {
+                AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> asyncResultPartitions =
+                        (AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>) response;
+                if (asyncResultPartitions.succeeded()) {
+                    Set<io.vertx.kafka.client.common.TopicPartition> partitions = asyncResultPartitions.result();
+                    // For each partition get its last committed offset.
+                    for (io.vertx.kafka.client.common.TopicPartition partition : partitions) {
+                        kafkaConsumer.committed(partition, (responseOffset) -> {
+                            AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata> asyncResultOffset =
+                                    (AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata>) responseOffset;
+                            if (asyncResultOffset.succeeded()) {
+                                // Seek back to the last committed offset and resume the kafka consumer on completion.
+                                kafkaConsumer.seek(partition, asyncResultOffset.result().getOffset(),
+                                        (voidAsyncResult) -> kafkaConsumer.resume());
+                            } else {
+                                // If there was no seek for any reason, still resume the kafka consumer.
+                                kafkaConsumer.resume();
+                            }
+                        });
+                    }
+                    if (partitions.isEmpty()) {
+                        kafkaConsumer.resume();
+                    }
+                } else {
+                    kafkaConsumer.resume();
+                }
+            });
         }
     }
 

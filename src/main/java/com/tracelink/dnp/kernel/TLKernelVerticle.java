@@ -430,12 +430,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
         ContextLogger logger = kernelLogger.createChildLogger();
 
-        var registries = MessageRegistries.get();
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         VerticleDeployer verticleDeployer =
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
-        return Completable.fromAction(pipelineManagerRegistry::deploymentStarted)
+        return pipelineManagerRegistry.deploymentStarted()
                 .andThen(verticleDeployer.deploy(moduleContext))
                 .doOnSuccess(res -> {
                     storeDeploymentId(res, logger);
@@ -443,17 +442,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
                 })
-                .doFinally(pipelineManagerRegistry::deploymentFinished);
+                .flatMap(resp -> pipelineManagerRegistry.deploymentFinished()
+                        .andThen(Single.just(resp)));
     }
 
     private Completable undeployVerticle(String deploymentID) {
-        var registries = MessageRegistries.get();
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
 
-        return Completable.fromAction(pipelineManagerRegistry::deploymentStarted)
+        return pipelineManagerRegistry.deploymentStarted()
                 .andThen(vertx.rxUndeploy(deploymentID))
                 .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID))
-                .doFinally(pipelineManagerRegistry::deploymentFinished);
+                .andThen(pipelineManagerRegistry.deploymentFinished());
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

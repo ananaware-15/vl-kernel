@@ -627,7 +627,7 @@ public class EventUtils {
             TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
                     solutionId, builder.getLogger(), new EventClientRxImpl(builder));
             Map<String, String> translatedMap = translateClient.translate(finalKeys);
-            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeJson)
+            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeHtml4)
                     .toArray(String[]::new);
             return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
         } else {

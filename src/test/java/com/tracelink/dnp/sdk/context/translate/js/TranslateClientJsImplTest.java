@@ -416,13 +416,13 @@ public class TranslateClientJsImplTest extends JsTestBase {
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
+                Single.fromCallable(() -> Map.of("apt." + detailedKey3, io.vertx.core.json.Json.encode(data1)));
         when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
-                        List.of(detailedKey3));
+                        List.of("apt." + detailedKey3));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 

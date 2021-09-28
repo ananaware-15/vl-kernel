@@ -149,7 +149,7 @@ public class MessageUtils {
         }
         if (ArrayUtils.isNotEmpty(finalKeys)) {
             Map<String, String> translatedMap = translateClient.translate(finalKeys);
-            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeJson(value)));
+            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeHtml4(value)));
             return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
                     translatedMap.values().toArray(new String[0]));
         } else {

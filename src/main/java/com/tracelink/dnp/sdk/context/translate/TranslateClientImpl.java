@@ -41,7 +41,6 @@ import java.util.stream.Collectors;
 public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
-    private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String KEY_FORMAT_END = ".i18n";
     private static final String APP_KEY_FORMAT_START = "i18n.app.";
     private final RedisClient redisClient;
@@ -316,22 +315,21 @@ public class TranslateClientImpl implements TranslateClient {
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + applicationName + " solutionId-" + solutionId + " rootSolutionId-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
-        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,
+        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId,
                 rootSolutionId);
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);
         }
-        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, language, applicationName, payload))
+        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, language, payload))
                 .getOrElseGet(ign -> new HashMap<>());
     }
 
     private Map<String, String> getTranslations(String[] keys, Map<String, String> resourceKeyValueMap,
-                                                String language, String appName,
-                                                Map<String, Object> payload) {
+                                                String language, Map<String, Object> payload) {
         return Arrays.stream(keys)
                 .map(key -> {
-                    String redisKey = reverseComputeRedisKey(key, appName,
+                    String redisKey = reverseComputeRedisKey(key,
                             !checkIfKeysHaveRootSolnKeys(List.of(key)));
                     String translatedValue = resourceKeyValueMap.containsKey(redisKey)
                             ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
@@ -385,15 +383,15 @@ public class TranslateClientImpl implements TranslateClient {
                 .orElse(value);
     }
 
-    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId, String appName,
+    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId,
                                                            String rootSolnId) {
         String tableName = String.format(RESOURCE_REDIS_KEY, solnId);
         Map<String, String> resourceMap = new HashMap<>();
         String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolnId);
         if (checkIfKeysHaveRootSolnKeys(keys)) {
-            resourceMap.putAll(getValuesFromRedis(keys,appName,rootSolutionTable,false));
+            resourceMap.putAll(getValuesFromRedis(keys, rootSolutionTable,false));
         }
-        resourceMap.putAll(getValuesFromRedis(keys,appName,tableName,true));
+        resourceMap.putAll(getValuesFromRedis(keys, tableName,true));
         return resourceMap;
     }
 
@@ -403,10 +401,10 @@ public class TranslateClientImpl implements TranslateClient {
                 && StringUtils.endsWithIgnoreCase(key,KEY_FORMAT_END));
     }
 
-    private Map<String, String> getValuesFromRedis(List<String> keys, String appName, String tableName,
+    private Map<String, String> getValuesFromRedis(List<String> keys, String tableName,
                                                    boolean isSoln) {
         List<String> convertedKeys;
-        convertedKeys = keys.stream().map(key -> reverseComputeRedisKey(key, appName, isSoln))
+        convertedKeys = keys.stream().map(key -> reverseComputeRedisKey(key, isSoln))
                 .filter(StringUtils::isNotBlank)
                 .distinct().collect(Collectors.toList());
 
@@ -419,10 +417,10 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
 
-    private String reverseComputeRedisKey(String key, String appName, boolean isSoln) {
+    private String reverseComputeRedisKey(String key, boolean isSoln) {
         return isSoln ? Optional.ofNullable(StringUtils
                 .substringBetween(key, SOLUTION_KEY_FORMAT_START, KEY_FORMAT_END)).orElse("")
                 : Optional.ofNullable(StringUtils
-                .substringBetween(key, String.format(APP_KEY_FORMAT, appName), KEY_FORMAT_END)).orElse("");
+                .substringBetween(key, APP_KEY_FORMAT_START, KEY_FORMAT_END)).orElse("");
     }
 }

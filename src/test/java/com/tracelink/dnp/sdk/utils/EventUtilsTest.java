@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -20,6 +21,7 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -256,6 +258,78 @@ public class EventUtilsTest {
                 "\t\t\"translatedResult\": [\n" +
                 "\t\t\t\"resourceValueForEn1\",\n" +
                 "\t\t\t\"resourceValueForEn2\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String resultMaybe = eventUtils.translatePayload(payload,"solId", header);
+
+        assertThat(resultMaybe, is(expectedResponse));
+
+    }
+
+
+    @Test
+    public void testTranslatePayloadEscapeSuccess() {
+        EventUtils eventUtils = new EventUtils(ctxBuilder);
+        String detailedKey1 = "incident.welcomeMessage";
+        String detailedKey2 = "incident.farewellMessage";
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v1)
+                .withLanguage("en")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v2)
+                .withLanguage("en")
+                .withIsRef(false);
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+
+        // Create dummy header
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        HeaderContextV2 contextV1 = new HeaderContextV2();
+
+        String eventId = uuid();
+        contextV1.withAuthzToken("Authz")
+                .withEventId(eventId)
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
+
+        String topic = "demo:translate-request:v1";
+        header.withEventName(topic)
+                .withLocalizationCode("en")
+                .withLicensePlate("XXYY")
+                .withContext(contextV1);
+
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeHtml4(v1) + "\",\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeHtml4(v2) + "\"\n" +
                 "\t\t]\n" +
                 "\t}";
 

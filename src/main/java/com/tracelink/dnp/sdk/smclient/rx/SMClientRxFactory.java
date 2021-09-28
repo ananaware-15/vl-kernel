@@ -12,7 +12,7 @@ public class SMClientRxFactory {
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
-    private static final Object createLock = new Object();
+    private static final Object CREATE_LOCK = new Object();
     private static SecretClientRx secretClientRx;
 
     public static SecretClientRx getSecretClientRx() {
@@ -40,7 +40,7 @@ public class SMClientRxFactory {
         ContextLogger logger = builder.getLogger();
 
         if (secretClientRx == null) {
-            synchronized (createLock) {
+            synchronized (CREATE_LOCK) {
                 if (secretClientRx == null) {
                     VaultClient vaultClientRx = new VaultClient(builder.getVertx(),
                             transportClientRx.events(), configurationClient, builder.getLogger());

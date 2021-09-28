@@ -342,13 +342,13 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of("apt." + detailedKey3, Json.encode(data1)));
+                Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
         when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
                         dnpContext.transport().events(), contextLogger))
         .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
-                List.of("apt." + detailedKey3));
+                List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",

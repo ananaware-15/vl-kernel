@@ -80,7 +80,7 @@ public class MessageUtils {
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
     private static final Pattern PATTERN = Pattern
-            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*(i18n)", Pattern.MULTILINE);
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)

@@ -313,7 +313,9 @@ public class TranslateClientImpl implements TranslateClient {
             rootSolutionId = SolutionIdCache.getSolutionId(applicationName, GlobalConstants.PROMETHEUS_OWNER_ID,
                     GlobalConstants.PROMETHEUS_OWNER_ID, eventClient, logger).orElse("rootDefault");
         }
-
+        logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
+                + applicationName + " solutionId-" + solutionId + " rootSolutionId-" + rootSolutionId + " keys"
+                + Arrays.toString(keys));
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName,
                 rootSolutionId);
         if (MapUtils.isNotEmpty(payload)) {

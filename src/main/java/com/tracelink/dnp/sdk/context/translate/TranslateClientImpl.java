@@ -316,7 +316,8 @@ public class TranslateClientImpl implements TranslateClient {
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + applicationName + " solutionId-" + solutionId + " rootSolutionId-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
-        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId, applicationName);
+        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys),
+                solutionId, applicationName);
         Map<String, String> rootSolnResourceKeyValueMap = new HashMap<>();
         if (checkIfKeysHaveRootSolnKeys(Arrays.asList(keys))) {
             String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolutionId);
@@ -336,14 +337,16 @@ public class TranslateClientImpl implements TranslateClient {
                                                 Map<String, String> rootResourceKeyValueMap,
                                                 String language, Map<String, Object> payload, String appName) {
         return Arrays.stream(keys)
-                .map(key -> translateKeys(resourceKeyValueMap, rootResourceKeyValueMap, language, payload, key, appName))
+                .map(key -> translateKeys(resourceKeyValueMap, rootResourceKeyValueMap, language, payload,
+                        key, appName))
                 .distinct()
                 .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
     }
 
-    private Pair<String, String> translateKeys(Map<String, String> resourceKeyValueMap,
-                                                     Map<String, String> rootResourceKeyValueMap,
-                                                     String language, Map<String, Object> payload, String key, String appName) {
+    private Pair<String, String> translateKeys(Map<String, String> resourceKeyValueMap, 
+                                               Map<String, String> rootResourceKeyValueMap,
+                                               String language, Map<String, Object> payload,
+                                               String key, String appName) {
         String redisKey = reverseComputeRedisKey(key,
                 !checkIfKeysHaveRootSolnKeys(List.of(key)), appName);
         String translatedValue;

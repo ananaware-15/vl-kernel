@@ -265,10 +265,11 @@ public class MessageClientBase {
                                 logger)
                 : Completable.complete())
                 .andThen(saveMessageToS3(messageInternal)
-                        .doOnEvent((mpfKafkaMessageInternal, throwable) -> {
+                        .map(mpfKafkaMessageInternal -> {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
+                            return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
                         .flatMap(record -> {

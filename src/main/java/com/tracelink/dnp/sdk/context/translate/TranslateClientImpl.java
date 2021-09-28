@@ -27,6 +27,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -315,32 +316,50 @@ public class TranslateClientImpl implements TranslateClient {
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + applicationName + " solutionId-" + solutionId + " rootSolutionId-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
-        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId,
-                rootSolutionId);
+        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys), solutionId);
+        Map<String, String> rootSolnResourceKeyValueMap = new HashMap<>();
+        if (checkIfKeysHaveRootSolnKeys(Arrays.asList(keys))) {
+            String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolutionId);
+            rootSolnResourceKeyValueMap.putAll(getValuesFromRedis(getRootKeysKeys(Arrays.asList(keys)),
+                    rootSolutionTable, false));
+        }
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);
         }
-        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, language, payload))
+        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, rootSolnResourceKeyValueMap,
+                language, payload))
                 .getOrElseGet(ign -> new HashMap<>());
     }
 
     private Map<String, String> getTranslations(String[] keys, Map<String, String> resourceKeyValueMap,
+                                                Map<String, String> rootResourceKeyValueMap,
                                                 String language, Map<String, Object> payload) {
         return Arrays.stream(keys)
-                .map(key -> {
-                    String redisKey = reverseComputeRedisKey(key,
-                            !checkIfKeysHaveRootSolnKeys(List.of(key)));
-                    String translatedValue = resourceKeyValueMap.containsKey(redisKey)
-                            ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
-                            : logWarningReturnKey(key);
-                    if (MapUtils.isNotEmpty(payload)) {
-                        translatedValue = payloadSubstitution(translatedValue, payload);
-                    }
-                    return Pair.of(key, translatedValue);
-                })
+                .map(key -> translateKeys(resourceKeyValueMap, rootResourceKeyValueMap, language, payload, key))
                 .distinct()
                 .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+    }
+
+    private Pair<String, String> translateKeys(Map<String, String> resourceKeyValueMap,
+                                                     Map<String, String> rootResourceKeyValueMap,
+                                                     String language, Map<String, Object> payload, String key) {
+        String redisKey = reverseComputeRedisKey(key,
+                !checkIfKeysHaveRootSolnKeys(List.of(key)));
+        String translatedValue;
+        if (checkIfKeysHaveRootSolnKeys(List.of(key))) {
+            translatedValue = rootResourceKeyValueMap.containsKey(redisKey)
+                    ? resolveRedisTranslation(rootResourceKeyValueMap.get(redisKey), key, language)
+                    : logWarningReturnKey(key);
+        } else {
+            translatedValue = resourceKeyValueMap.containsKey(redisKey)
+                    ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
+                    : logWarningReturnKey(key);
+        }
+        if (MapUtils.isNotEmpty(payload)) {
+            translatedValue = payloadSubstitution(translatedValue, payload);
+        }
+        return Pair.of(key, translatedValue);
     }
 
     private String logWarningReturnKey(String key) {
@@ -383,22 +402,20 @@ public class TranslateClientImpl implements TranslateClient {
                 .orElse(value);
     }
 
-    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId,
-                                                           String rootSolnId) {
+    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId) {
         String tableName = String.format(RESOURCE_REDIS_KEY, solnId);
-        Map<String, String> resourceMap = new HashMap<>();
-        String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolnId);
-        if (checkIfKeysHaveRootSolnKeys(keys)) {
-            resourceMap.putAll(getValuesFromRedis(keys, rootSolutionTable,false));
-        }
-        resourceMap.putAll(getValuesFromRedis(keys, tableName,true));
-        return resourceMap;
+        return new HashMap<>(getValuesFromRedis(keys, tableName, true));
     }
 
 
     private boolean checkIfKeysHaveRootSolnKeys(List<String> keys) {
         return keys.stream().anyMatch(key -> StringUtils.startsWithIgnoreCase(key, APP_KEY_FORMAT_START)
                 && StringUtils.endsWithIgnoreCase(key,KEY_FORMAT_END));
+    }
+
+    private List<String> getRootKeysKeys(List<String> keys) {
+        return keys.stream().filter(key -> StringUtils.startsWithIgnoreCase(key, APP_KEY_FORMAT_START)
+                && StringUtils.endsWithIgnoreCase(key,KEY_FORMAT_END)).distinct().collect(Collectors.toList());
     }
 
     private Map<String, String> getValuesFromRedis(List<String> keys, String tableName,

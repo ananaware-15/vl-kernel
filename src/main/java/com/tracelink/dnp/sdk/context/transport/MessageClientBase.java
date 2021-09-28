@@ -58,7 +58,6 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
-    private final Timer s3MetricTimer;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
@@ -86,7 +85,6 @@ public class MessageClientBase {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
         kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
@@ -296,7 +294,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 }

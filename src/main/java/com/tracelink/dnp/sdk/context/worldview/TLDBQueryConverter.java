@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.query.QueryBuilder;
 import com.tracelink.wv.common.model.query.predicates.And;
@@ -21,12 +22,11 @@ import com.tracelink.wv.common.model.query.terms.ClosedOpen;
 import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
 import com.tracelink.wv.common.model.query.terms.OrderByBuilder;
-import io.reactivex.Single;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -181,12 +181,22 @@ public class TLDBQueryConverter implements QueryBuilder {
                 wvTerm = toIn(term);
                 break;
             case WILDCARD:
-                wvTerm = Try.ofNullable(wildcard(toEffectiveSchemaId(term.getSchemaId()),
-                        term.getAttributeName(), (String) term.getConstants()[0]));
+                if (StringUtils.isEmpty(term.getAttributeName())) {
+                    wvTerm = Try.failure(new ValidationException(
+                            "toWorldviewTerm: Empty attributeName in query, comparisonOperator: WILDCARD"));
+                } else {
+                    wvTerm = Try.ofNullable(wildcard(toEffectiveSchemaId(term.getSchemaId()),
+                            term.getAttributeName(), (String) term.getConstants()[0]));
+                }
                 break;
             case DB_FTS:
-                wvTerm = Try.ofNullable(wvfts(toEffectiveSchemaId(term.getSchemaId()),
-                        term.getAttributeName(), (String) term.getConstants()[0]));
+                if (StringUtils.isEmpty(term.getAttributeName())) {
+                    wvTerm = Try.failure(new ValidationException(
+                            "toWorldviewTerm: Empty attributeName in query, comparisonOperator: DB_FTS"));
+                } else {
+                    wvTerm = Try.ofNullable(wvfts(toEffectiveSchemaId(term.getSchemaId()),
+                            term.getAttributeName(), (String) term.getConstants()[0]));
+                }
                 break;
             case LUCENE_FTS:
             case LUCENE_FACETED:
@@ -216,6 +226,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     Equals wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: EQ");
+                    }
                     if (ArrayUtils.isEmpty(term.getConstants()) || term.getConstants()[0] == null) {
                         throw new UnsupportedOperationException("unsupported type: term constant missing or null");
                     }
@@ -246,6 +260,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     NotEquals wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: NE");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = notEqual(schemaId, attributeName, (String) constant);
@@ -272,6 +290,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     GreaterThan wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: GT");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = greaterThan(schemaId, attributeName, (String) constant);
@@ -298,6 +320,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     LessThan wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: LT");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = lessThan(schemaId, attributeName, (String) constant);
@@ -324,6 +350,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     AtMost wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: LE");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = atMost(schemaId, attributeName, (String) constant);
@@ -350,6 +380,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     AtLeast wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: GE");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = atLeast(schemaId, attributeName, (String) constant);
@@ -377,6 +411,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     Closed wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: CLOSED");
+                    }
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
                     if (constant1 instanceof String) {
@@ -405,6 +443,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     Open wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: OPEN");
+                    }
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
                     if (constant1 instanceof String) {
@@ -433,6 +475,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     ClosedOpen wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: CLOSED_OPEN");
+                    }
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
                     if (constant1 instanceof String) {
@@ -461,6 +507,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     OpenClosed wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: OPEN_CLOSED");
+                    }
                     Object constant1 = term.getConstants()[0];
                     Object constant2 = term.getConstants()[1];
                     if (constant1 instanceof String) {
@@ -489,6 +539,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     In wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (StringUtils.isEmpty(attributeName)) {
+                        throw new ValidationException(
+                                "toWorldviewTerm: Empty attributeName in query, comparisonOperator: IN");
+                    }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = in(schemaId, attributeName,

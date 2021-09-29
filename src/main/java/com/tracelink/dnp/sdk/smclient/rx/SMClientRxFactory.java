@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Maybe;
 
@@ -44,7 +45,7 @@ public class SMClientRxFactory {
                 if (secretClientRx == null) {
                     VaultClient vaultClientRx = new VaultClient(builder.getVertx(),
                             transportClientRx.events(), configurationClient, builder.getLogger());
-                    if (!isAdminApp(appName)) {
+                    if (PropertiesUtils.enableSecretClient() && !isAdminApp(appName)) {
                         return vaultClientRx.initialize()
                                 .doOnComplete(() -> secretClientRx = vaultClientRx)
                                 .andThen(Maybe.defer(() -> Maybe.just(secretClientRx)));

@@ -3,11 +3,12 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -24,12 +25,9 @@ public class VaultKeyLoader {
 
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
     private static final String AUTH_SM_PUBLIC_KEY_NAME = "authzPublicKey";
-    private static final int RETRY_FOR_KEY = 2;
-    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
-    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
-    private PublicKey publicKey;
     private final VaultClientBase secretClient;
-    private ContextLogger logger;
+    private final ContextLogger logger;
+    private PublicKey publicKey;
 
     /**
      * Constructor for rx context.
@@ -41,7 +39,7 @@ public class VaultKeyLoader {
         this.logger = context.log();
         String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+        if (SMClientRxFactory.isAdminApp(app)) {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
@@ -64,7 +62,7 @@ public class VaultKeyLoader {
         this.logger = context.log();
         String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClient, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
+        if (SMClientRxFactory.isAdminApp(app)) {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
@@ -90,12 +88,8 @@ public class VaultKeyLoader {
      */
     public Single<PublicKey> initialize() {
         return secretClient.initialize()
-                .doOnError(err -> {
-                    logger.error("failed to get vaultAdminClient", err);
-                    LivenessManager.getInstance().setAliveStatusFalse("Initializing Secret Client Failed");
-                })
                 .toSingleDefault("")
-                .flatMap(ign -> getKey(secretClient, logger))
+                .flatMap(ign -> loadSecretFromVault())
                 .doOnSuccess(pubKey -> this.publicKey = pubKey);
     }
 
@@ -111,34 +105,24 @@ public class VaultKeyLoader {
     }
 
     /**
-     * Set the default API context for any future calls.
-     *
-     * @param contextLogger - Default API context
-     * @return The current instance
-     */
-    public VaultKeyLoader setContextLogger(ContextLogger contextLogger) {
-        this.logger = contextLogger;
-        return this;
-    }
-
-    /**
      * Load public key from vault.
      *
      * @return The newly loaded public key
      */
     public Single<PublicKey> loadSecretFromVault() {
-        logger.info("Start secret load from vault");
-        return getKey(secretClient, logger);
-    }
+        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
+                .withMaximumRetryCount(5)
+                .withExponentialDelay(500, 2)
+                .withMaximumDelayInMilliseconds(5000)
+                .build();
 
-    private Single<PublicKey> getKey(SecretClientRx client, ContextLogger logger) {
-        return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
-                .retry(RETRY_FOR_KEY)
+        return secretClient.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
+                .retryWhen(retryRx)
                 .doOnError(err -> logger.error("decodeSecretKey: failed to load public key from vault", err))
-                .flatMap(key -> decodeSecretKey(key, logger));
+                .flatMap(this::decodeSecretKey);
     }
 
-    private Single<PublicKey> decodeSecretKey(String pemKey, ContextLogger logger) {
+    private Single<PublicKey> decodeSecretKey(String pemKey) {
         return Try.success(pemKey)
                 .filter(StringUtils::isNotEmpty)
                 .peek(key -> logger.info("decodeSecretKey: secret key length: {}", key.length()))

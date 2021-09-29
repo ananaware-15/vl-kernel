@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.smclient;
+package com.tracelink.dnp.sdk.smclient.rx;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -55,14 +55,14 @@ public class SMClientRxFactoryTest {
         when(dnpContextBuilder.getLogger()).thenReturn(logger);
         when(headersInternalRequestHeaderV2.getContext()).thenReturn(headerContextV2);
         when(headerContextV2.getAppName()).thenReturn("testApp");
-        SMClientRxFactory.setSecretClientRx(null);
+        SMClientRxFactory.resetSecretClientRx();
 
         vaultClient = mock(VaultClient.class);
         PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
     }
 
     @Test
-    public void testGetInstance_clientEnabled() throws Exception {
+    public void testGetInstance_clientEnabled() {
         when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(true);
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 
@@ -72,7 +72,7 @@ public class SMClientRxFactoryTest {
     }
 
     @Test
-    public void testGetInstance_clientDisabled() throws Exception {
+    public void testGetInstance_clientDisabled() {
         when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(false);
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 

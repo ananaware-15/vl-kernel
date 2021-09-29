@@ -55,7 +55,9 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentStarted() {
-        return tlMessagePipelineManager.pausePipelinesForDeployment();
+        return initialized
+                ? tlMessagePipelineManager.pausePipelinesForDeployment()
+                : Completable.complete();
     }
 
     /**
@@ -64,6 +66,8 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentFinished() {
-        return tlMessagePipelineManager.resumePipelinesAfterDeployment();
+        return initialized
+                ? tlMessagePipelineManager.resumePipelinesAfterDeployment()
+                : Completable.complete();
     }
 }

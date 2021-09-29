@@ -86,7 +86,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
     public static final int TIME_TO_SLEEP = 5000;
-    private static final int NUMBER_OF_CONSUMERS = 1;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -95,6 +94,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     private static TLMessageHandlerRegistry handlerRegistry;
 
     private static MPFConsumer mpfConsumer;
+    private static int numberOfConsumers;
     private static TLMessagePipeline messagePipeline;
     private static TLMessagePipeline spiedMessagePipeline;
     private static ApplicationHealthCheck applicationHealthCheck;
@@ -235,7 +235,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfConsumer.stopPoll()).thenReturn(Completable.complete());
         whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
 
-        MessagePipeline messagePipelineConfig = getMockMessagePipeline().withNumberOfConsumers(NUMBER_OF_CONSUMERS);
+        MessagePipeline messagePipelineConfig = getMockMessagePipeline();
+        numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
         messagePipeline = new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
                 handlerRegistry, contextLogger, contextReqs);
@@ -265,7 +266,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
@@ -275,8 +276,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(TIME_TO_SLEEP);
 
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).resumeMessageConsumption();
-        verify(mpfConsumer, times(NUMBER_OF_CONSUMERS)).pauseMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
 
     @Test
@@ -299,6 +300,29 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+
+        spiedMessagePipeline.start();
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+
+        moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+
+        spiedMessagePipeline.shutdown();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
+        ApplicationHealthCheck.isHealthy();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
 
@@ -311,7 +335,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfConsumer, never()).resumeMessageConsumption();
-        verify(mpfConsumer, times(1)).pauseMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
 }
 

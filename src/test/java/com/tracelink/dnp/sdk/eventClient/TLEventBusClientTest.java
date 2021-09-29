@@ -188,7 +188,7 @@ public class TLEventBusClientTest {
         MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
 
         Path currentRelativePath = Paths.get("");
-        String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
+        String targetClasses = currentRelativePath.toAbsolutePath() + "/target/classes/";
 
         URL url = new URL("file:" + targetClasses);
         URL[] urls = {url};

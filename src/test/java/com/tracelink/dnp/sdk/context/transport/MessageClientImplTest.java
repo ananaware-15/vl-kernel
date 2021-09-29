@@ -141,7 +141,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
-                .just(createMockDeciderMPFKafkaMessageInternal());
+                .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(mpfKafkaMessageInternal);
         Single<MessageInternal> messageInternal = Single.just(createMockFactMessageInternal());

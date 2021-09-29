@@ -97,7 +97,7 @@ public class MessageClientJsTest extends JsTestBase {
         String type = "publishFact";
         Hello hello = new Hello();
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal();
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
@@ -125,7 +125,7 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal();
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
@@ -157,7 +157,7 @@ public class MessageClientJsTest extends JsTestBase {
         Map<String, Object> hello = Map.of("data",
                 ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
@@ -185,7 +185,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
+
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 

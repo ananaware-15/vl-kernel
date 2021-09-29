@@ -521,7 +521,7 @@ public class MPFConsumer {
                                 .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
                     } else {
                         return Single.fromCallable(() ->
-                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
+                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger));
                     }
                 })
                 .toList();

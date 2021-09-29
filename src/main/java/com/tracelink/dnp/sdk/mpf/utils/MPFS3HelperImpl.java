@@ -143,8 +143,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
-                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
-        MessageUtils.updateMpfKafkaMessageFromMessageInternal(messageInternal, kafkaMessageInternal, contextLogger);
+                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger);
 
         return s3Client
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),

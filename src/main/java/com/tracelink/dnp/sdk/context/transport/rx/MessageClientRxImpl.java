@@ -55,7 +55,6 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable publishFact(String messageType, TLObject payload) {
         return super.publishFactBase(messageType, payload)
-                .doOnComplete(() -> logger.info("Completed"))
                 .doOnError(err -> logger.error("Fail to publish fact", err));
     }
 

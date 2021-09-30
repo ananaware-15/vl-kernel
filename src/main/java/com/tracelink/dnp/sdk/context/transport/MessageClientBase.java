@@ -264,28 +264,23 @@ public class MessageClientBase {
                                 topicName,
                                 logger)
                 : Completable.complete())
-                .doOnComplete(() -> logger.info("Completed sendKafkaMessage validation"))
                 .andThen(saveMessageToS3(messageInternal)
-                        .doOnSuccess(ign -> logger.info("Completed sendKafkaMessage saveMessageToS3"))
                         .map(mpfKafkaMessageInternal -> {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
                             return mpfKafkaMessageInternal;
                         })
-                        .doOnSuccess(ign -> logger.info("Completed sendKafkaMessage mpfKafkaMessageInternal"))
                         .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .doOnSuccess(ign -> logger.info("Completed sendKafkaMessage getKafkaProducerRecord"))
                         .flatMap(record -> {
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
                             return ProducerRegistry.getInstance().getKafkaProducer()
-                                    .doOnSuccess(ign -> logger.info("Completed sendKafkaMessage getKafkaProducer"))
                                     .flatMap(producer -> producer.rxSend(record)
                                             .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
-                .doOnSuccess(ign -> logger.info("Completed sendKafkaMessage kafkaMetricTimer"))
+                .observeOn(Schedulers.io())
                 .ignoreElement();
     }
 

@@ -246,8 +246,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                     .map(handleArgs -> handleArgs.getLeft().translate());
         }
         return getHandlerArguments(mpfIntermidateMessage)
-                .map(handleArgs -> handleArgs.getLeft().translate())
-                .observeOn(Schedulers.io());
+                .map(handleArgs -> handleArgs.getLeft().translate());
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {

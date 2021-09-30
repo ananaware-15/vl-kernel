@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -88,11 +87,9 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return TLDBClientImpl
      */
     public TLDBClientImpl initProcessorChain() {
-        getContextLogger().info("TLDBClient: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
-        getContextLogger().info("TLDBClient: ProcessorChain initialization is done.");
         return this;
     }
 

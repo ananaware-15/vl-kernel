@@ -35,6 +35,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -212,7 +213,9 @@ public class MessageClientBase {
         }
         return DeciderMessageUtils.createStartMessageInternal(logger,
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
-                .flatMapCompletable(this::sendKafkaMessage);
+                .doOnSuccess(ign -> logger.info("Start ProcessingBase success"))
+                .flatMapCompletable(this::sendKafkaMessage)
+                .doOnComplete(()-> logger.info("Completed processingBase"));
     }
 
     /**

@@ -207,9 +207,12 @@ public class DeciderMessageUtils {
                                                                      TLObject payload,
                                                                      Optional<TranslateClient> translateClient) {
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
+                .doOnComplete(() -> logger.info("Completed validation"))
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
+                .doOnSuccess(ign -> logger.info("Completed generateMessageProcessingId"))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
                         MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
+                .doOnSuccess(ign -> logger.info("Completed generateMPFHeaderForDecision"))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));

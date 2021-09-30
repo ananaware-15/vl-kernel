@@ -5,8 +5,11 @@ import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -25,6 +28,8 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
@@ -634,7 +639,25 @@ public class EventUtils {
             return payload;
         }
     }
-    
+
+    public String translatePayload(String payload, TLContext context) {
+        Matcher matcher = pattern.matcher(payload);
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
+            Map<String, String> translatedMap = context instanceof DnpContextRx ? ((DnpContextRx)context)
+                    .translate().translate(finalKeys) : context instanceof DnpContextJs ? ((DnpContextJs)context)
+                    .translate().translate(finalKeys): ((DnpContext)context).translate().translate(finalKeys);
+            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeHtml4)
+                    .toArray(String[]::new);
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
+        } else {
+            return payload;
+        }
+    }
+
     public static class FromMethodInfo {
 
         private final String environment;

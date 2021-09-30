@@ -41,6 +41,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -245,7 +246,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                     .map(handleArgs -> handleArgs.getLeft().translate());
         }
         return getHandlerArguments(mpfIntermidateMessage)
-                .map(handleArgs -> handleArgs.getLeft().translate());
+                .map(handleArgs -> handleArgs.getLeft().translate())
+                .observeOn(Schedulers.io());
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {

@@ -529,9 +529,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpIntermediateRequest<V> originalResponse,
             String replyTopic,
             Pair<DeliveryOptions, String> responsePair) {
-
-        String translatedPayload = eventUtils.translatePayload(responsePair.getRight(),
-                originalResponse.context().solution().id(), originalResponse.headers());
+        String translatedPayload = eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
+//        String translatedPayload = eventUtils.translatePayload(responsePair.getRight(),
+//                originalResponse.context().solution().id(), originalResponse.headers());
         return Single.just(
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())

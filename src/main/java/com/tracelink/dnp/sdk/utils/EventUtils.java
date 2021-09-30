@@ -639,7 +639,43 @@ public class EventUtils {
             return payload;
         }
     }
-
+    
+    /**
+     *
+     * Translate method used to substitute resource keys in eventResponse with resourceValues using translateClient.
+     * 
+     * example of substitution:
+     *
+     * input -
+     *  "payload": {
+     *     "translatedResult": {
+     *       "i18n.solution.incident.farewellMessage.i18n": "Bye {{name}} this is {{ID}}",
+     *       "i18n.solution.incident.welcomeMessage.i18n": "Hello {{name}} this is {{ID}}"
+     *     }
+     *   }
+     *   solutionId - local
+     *   headers - headers with AppName, language 'en'
+     *
+     *   resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
+     *        "incident.farewellMessage": "resourceValue1ForEn"
+     *        "incident.welcomeMessage": "resourceValue2ForEn"
+     *
+     *  output -
+     *  "payload": {
+     *           "translatedResult": {
+     *             "resourceValue1ForEn": "Bye {{name}} this is {{ID}}",
+     *             "resourceValue2ForEn": "Hello {{name}} this is {{ID}}"
+     *           }
+     *         }
+     *
+     *
+     *
+     *
+     * @param payload       the response payload.
+     * @param context       the TLContext of the internal message
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
     public String translatePayload(String payload, TLContext context) {
         Matcher matcher = pattern.matcher(payload);
         String[] finalKeys = new String[0];
@@ -649,7 +685,7 @@ public class EventUtils {
         if (ArrayUtils.isNotEmpty(finalKeys)) {
             Map<String, String> translatedMap = context instanceof DnpContextRx ? ((DnpContextRx)context)
                     .translate().translate(finalKeys) : context instanceof DnpContextJs ? ((DnpContextJs)context)
-                    .translate().translate(finalKeys): ((DnpContext)context).translate().translate(finalKeys);
+                    .translate().translate(finalKeys) : ((DnpContext)context).translate().translate(finalKeys);
             String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeHtml4)
                     .toArray(String[]::new);
             return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);

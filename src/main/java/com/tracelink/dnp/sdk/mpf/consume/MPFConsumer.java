@@ -549,7 +549,7 @@ public class MPFConsumer {
                         return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
                     } else {
                         return Single.fromCallable(() ->
-                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal));
+                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger));
                     }
                 })
                 .toList();

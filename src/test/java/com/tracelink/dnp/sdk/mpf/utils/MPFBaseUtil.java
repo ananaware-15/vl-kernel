@@ -24,11 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -260,13 +256,27 @@ public class MPFBaseUtil {
         return headersInternalRequestHeaderV2;
     }
 
-    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal(ContextLogger logger) {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal(logger));
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal(ContextLogger contextLogger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal(contextLogger),
+                contextLogger);
     }
 
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternalLargePayload(
+            ContextLogger contextLogger) {
+        return MessageUtils
+                .createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternalLarge(contextLogger), 
+                        contextLogger);
+    }
+    
+    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger contextLogger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(contextLogger),
+                contextLogger);
+    }
 
-    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger logger) {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(logger));
+    public static MessageInternal createMockDeciderMessageInternalLarge(ContextLogger logger) {
+        MessagePayload payload = new MessagePayload();
+        payload.setName(createLargePayload());
+        return createMockDeciderMessageInternal(logger, payload);
     }
 
     public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger) {
@@ -275,7 +285,7 @@ public class MPFBaseUtil {
 
     public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger,
                                                                    MessagePayload messagePayload) {
-        return DeciderMessageUtils.createStartMessageInternal(logger,createMockDNPMessageHeaderInternal(),
+        return DeciderMessageUtils.createStartMessageInternal(logger, createMockDNPMessageHeaderInternal(),
                 DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload, Optional.empty()).blockingGet();
     }
 
@@ -307,11 +317,18 @@ public class MPFBaseUtil {
         return createMockFactMessageInternal(logger, new MessagePayload());
     }
 
-    public static MessageInternal createMockFactMessageInternal(ContextLogger logger,
-                                                                MessagePayload messagePayload) {
-        return NotificationMessageUtils.createFactMessageInternal(logger,
-                createMockDNPMessageHeaderInternal(),
-                FACT_MESSAGE_TYPE, messagePayload, Optional.empty()).blockingGet();
+    public static MessageInternal createMockFactMessageInternal(ContextLogger logger, MessagePayload messagePayload) {
+        return NotificationMessageUtils.createFactMessageInternal(logger, createMockDNPMessageHeaderInternal(),
+                FACT_MESSAGE_TYPE, messagePayload,Optional.empty()).blockingGet();
+    }
+
+    private static String createLargePayload(){
+        int size = 1024 * 1024 + 1;
+        StringBuilder o=new StringBuilder(size);
+        for(int i=0;i<size;i++){
+            o.append("f");
+        }
+        return o.toString();
     }
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {

@@ -73,6 +73,8 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
+    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
+
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
@@ -480,15 +482,47 @@ public class MessageUtils {
     /**
      * Create MPFKafkaMessageInternal format with the corresponding MessageInternal
      * @param messageInternal       - S3 message object MessageInternal
+     * @param contextLogger         - the context logger
      * @return                      - MPF kafka message format
      */
-    public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal) {
+    public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal,
+                                                                                   ContextLogger contextLogger) {
         String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
+        if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+            kafkaMessageInternal.setPayload(messageInternal.getPayload());
+            kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+            contextLogger.debug("Message size <= 1mb. Storing message payload in kafka and S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        } else {
+            contextLogger.debug("Message size > 1mb. Storing message payload only in S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        }
         return kafkaMessageInternal;
+    }
+
+    /**
+     * Updates the kafkaMessageInternal if the message payload is smaller than 1MB
+     *
+     * @param messageInternal      the message internal object
+     * @param kafkaMessageInternal the kafka message internal object
+     * @param contextLogger        the context logger
+     */
+    public static void updateMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal,
+                                                                MPFKafkaMessageInternal kafkaMessageInternal,
+                                                                ContextLogger contextLogger) {
+        if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+            kafkaMessageInternal.setPayload(messageInternal.getPayload());
+            kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
+            contextLogger.debug("Message size <= 1mb. Storing message payload in kafka and S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        } else {
+            contextLogger.debug("Message size > 1mb. Storing message payload only in S3. "
+                    + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+        }
     }
 
     /**

@@ -185,6 +185,7 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
+
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));

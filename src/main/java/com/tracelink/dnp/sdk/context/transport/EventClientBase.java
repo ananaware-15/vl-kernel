@@ -222,7 +222,7 @@ public class EventClientBase {
 
     private Single<String> sendMsg(VertxEvent event) {
         String address;
-        if (propertiesUtils.disableRouting()) {
+        if (PropertiesUtils.disableRouting()) {
             address = event.topic();
         } else if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
             address = event.prefix();
@@ -233,7 +233,9 @@ public class EventClientBase {
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
-            logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
+            String msg = String.format("Failed to send event [%s] : %s: %s",
+                    event.topic(), ex.getClass().getName(), ex.getMessage());
+            logger.error(msg);
             if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
@@ -247,12 +249,12 @@ public class EventClientBase {
                                 .flatMap(pair -> {
                                     if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                         String metricAppName;
-                                        if (propertiesUtils.disableRouting()) {
+                                        if (PropertiesUtils.disableRouting()) {
                                             metricAppName = event.topic().split(":")[0];
                                         } else {
                                             metricAppName = event.prefix().replace(":", ".");
                                         }
-                                        metricAppName.replace("-", "");
+                                        metricAppName = metricAppName.replace("-", "");
 
                                         EventBusMetrics.getInstance(moduleContext)
                                                 .countRetry(metricAppName, pair.getRight());

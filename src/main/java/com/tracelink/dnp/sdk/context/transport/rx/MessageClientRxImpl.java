@@ -55,7 +55,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable publishFact(String messageType, TLObject payload) {
         return super.publishFactBase(messageType, payload)
-                .doOnComplete(()-> logger.info("Completed"))
+                .doOnComplete(() -> logger.info("Completed"))
                 .doOnError(err -> logger.error("Fail to publish fact", err));
     }
 
@@ -86,7 +86,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload, String messageService) {
         return super.startProcessingBase(messageType, payload, messageService)
-                .doOnComplete(()-> logger.info("Completed startMessageProcessingRX"))
+                .doOnComplete(() -> logger.info("Completed startMessageProcessingRX"))
                 .doOnError(err -> logger.error("Fail to send start processing message", err));
     }
 

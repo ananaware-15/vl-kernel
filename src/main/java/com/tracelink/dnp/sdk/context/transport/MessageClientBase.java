@@ -215,7 +215,7 @@ public class MessageClientBase {
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
                 .doOnSuccess(ign -> logger.info("Start ProcessingBase success"))
                 .flatMapCompletable(this::sendKafkaMessage)
-                .doOnComplete(()-> logger.info("Completed processingBase"));
+                .doOnComplete(() -> logger.info("Completed processingBase"));
     }
 
     /**

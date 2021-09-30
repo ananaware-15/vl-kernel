@@ -57,14 +57,12 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
-    private final Timer s3MetricTimer;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
-    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
      * The constructor for MessageClientBase
@@ -85,7 +83,6 @@ public class MessageClientBase {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
         kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
@@ -191,7 +188,6 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
-        logger.info("SHARK B publishing a timer fact");
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
@@ -271,15 +267,6 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
-                            if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
-                                mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
-                                mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                                logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
-                                        + mpfKafkaMessageInternal.getS3ObjectId());
-                            } else {
-                                logger.info("Message size > 1mb. Storing message payload only in S3. object Id:"
-                                        + mpfKafkaMessageInternal.getS3ObjectId());
-                            }
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
@@ -296,7 +283,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 }

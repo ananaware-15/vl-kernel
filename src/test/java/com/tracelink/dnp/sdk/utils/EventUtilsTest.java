@@ -58,8 +58,6 @@ import static org.mockito.Mockito.doReturn;
 @PrepareForTest({RedisClientHolder.class})
 public class EventUtilsTest extends JavaTestBase {
 
-    @Mock
-    private ContextLogger contextLogger;
 
 
     @Before
@@ -306,10 +304,8 @@ public class EventUtilsTest extends JavaTestBase {
 
         Message<String> event = PowerMockito.mock(Message.class);
         PowerMockito.when(event.headers()).thenReturn(headerMap);
-        Vertx actualVertx = Vertx.vertx();
-
-        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
-                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
+        SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(vertx, contextLogger).putSchemasForApp("foo", m))
                 .test()
                 .assertNoErrors()
                 .await(5, TimeUnit.SECONDS);

@@ -194,7 +194,7 @@ public class TLMessagePipeline {
 
             contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
                     + " after pause for " + pauseType.name());
-            contextLogger.info("SHARK RESUMING " + activePauseTypes);
+            contextLogger.info("SHARK RESUMING " + activePauseTypes + " AND IS PAUSED " + areConsumersPaused);
 
             return areConsumersPaused
                     ? Completable.complete()

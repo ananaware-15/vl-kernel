@@ -355,6 +355,7 @@ public class MPFConsumer {
      */
     public Completable resumeMessageConsumption() {
         return Completable.fromCallable(() -> {
+            contextLogger.info("SHARK RESUME HERE'S THE CONSUMER " + kafkaConsumer);
             if (kafkaConsumer == null) {
                 contextLogger.info("SHARK RESUME IS START POLL");
                 return startPoll(true);

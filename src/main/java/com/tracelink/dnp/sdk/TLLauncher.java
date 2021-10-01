@@ -5,29 +5,32 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.uber.rxdogtag.RxDogTag;
-import io.vertx.core.Launcher;
+import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import io.vertx.spi.cluster.ignite.util.ConfigHelper;
-import org.apache.commons.io.IOUtils;
 import org.apache.ignite.logger.slf4j.Slf4jLogger;
 
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Paths;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class TLLauncher extends Launcher {
+public class TLLauncher extends TLLauncherInternal {
     private IgniteClusterManager clusterManager;
-    private static AtomicBoolean shutdownInitiated = new AtomicBoolean();
+    private static final AtomicBoolean SHUTDOWN_INITIATED = new AtomicBoolean();
+    private static final long CLUSTER_PING_MS = 2000;
+    private static Disposable clusterPingTask = null;
 
     /**
      * Main entrypoint for program
@@ -40,12 +43,12 @@ public class TLLauncher extends Launcher {
                 "io.vertx.core.logging.SLF4JLogDelegateFactory");
         var argsList = Lists.newArrayList(args);
         argsList.add("-cluster");
-        new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
+        new TLLauncher().dispatch(argsList.toArray(new String[0]));
     }
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {
-        final boolean isLocal = new PropertiesUtils().isLocal();
+        final boolean isLocal = PropertiesUtils.isLocal();
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
         final String localIgnitePath = "/ignite.xml";
         URL url;
@@ -100,12 +103,12 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        PropertiesUtils propertiesUtils = new PropertiesUtils();
+        ((VertxInternal) vertx).haManager().stop();
 
-        if (!propertiesUtils.isLocal() || propertiesUtils.isLocalIgnite()) {
+        if (!PropertiesUtils.isLocal() || PropertiesUtils.isLocalIgnite()) {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
             String nodeInfo = clusterManager.getNodeInfo().toString();
-            vertx.setPeriodic(2000L, aLong -> {
+            clusterPingTask = Schedulers.io().schedulePeriodicallyDirect(() -> {
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
@@ -113,7 +116,7 @@ public class TLLauncher extends Launcher {
                 if (!active) {
                     shutdown(vertx, nodeInfo, localNodeId);
                 }
-            });
+            }, CLUSTER_PING_MS, CLUSTER_PING_MS, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -127,7 +130,9 @@ public class TLLauncher extends Launcher {
         System.out.printf("Liveness failed with reason: %s\n",
                 LivenessManager.getInstance().getLivenessStatus().getReasonCode());
 
-        if (shutdownInitiated.getAndSet(true)) {
+        Optional.ofNullable(clusterPingTask).ifPresent(Disposable::dispose);
+
+        if (SHUTDOWN_INITIATED.getAndSet(true)) {
             //if shutdownInitiated is true just close vertex.
             vertx.close();
         } else {

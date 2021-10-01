@@ -17,7 +17,7 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
-        <ignite.version>2.10.0</ignite.version>
+        <ignite.version>2.11.0</ignite.version>
         <graalvm.version>21.2.0</graalvm.version>
         <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
@@ -111,7 +111,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.31.0</version>
+            <version>1.32.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -171,7 +171,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.7.0</version>
+            <version>1.8.0</version>
         </dependency>
 
         <dependency>

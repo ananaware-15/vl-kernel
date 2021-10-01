@@ -28,6 +28,8 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -45,6 +47,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
@@ -94,7 +97,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class})
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
+        DefaultMetricRegistry.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -199,6 +203,9 @@ public class MPFS3HelperTest {
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 
         vertx = mock(Vertx.class);
+
+        MetricTestUtils.setupRegistry();
+
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
@@ -212,7 +219,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs, Timer.start())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -223,7 +230,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3() {
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
+        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -243,7 +250,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs, Timer.start())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -256,7 +263,7 @@ public class MPFS3HelperTest {
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
 
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
+        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -284,7 +291,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591994540476");
         kafkaMessageInternal.setS3ObjectVersion("");
-        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs, Timer.start())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -304,7 +311,7 @@ public class MPFS3HelperTest {
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
-        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
+        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
                 .flatMap(Single::just)
                 // Use the s3ObjectId provided here to retrieve the message by in the retrieve test.
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))

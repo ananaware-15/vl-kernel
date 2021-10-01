@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -287,18 +288,22 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Initialized!"))
-                    .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loadeded!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
+                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                    .doOnError(ex -> LivenessManager.getInstance()
+                            .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         } else {
             return rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
+                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                    .doOnError(ex -> LivenessManager.getInstance()
+                            .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         }
     }

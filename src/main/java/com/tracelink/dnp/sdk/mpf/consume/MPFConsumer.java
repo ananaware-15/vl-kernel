@@ -243,6 +243,7 @@ public class MPFConsumer {
      * @return Completable
      */
     public Completable startPoll(boolean isAppStarted) {
+        contextLogger.info("SHARK START POLL " + isAppStarted);
         return isAppStarted || PropertiesUtils.isLocal()
                 ? init()
                 .doOnComplete(() ->
@@ -335,6 +336,7 @@ public class MPFConsumer {
     public Completable pauseMessageConsumption() {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
+                contextLogger.info("SHARK PAUSE IS GO");
                 kafkaConsumer.pause();
             }
         });
@@ -354,6 +356,7 @@ public class MPFConsumer {
     public Completable resumeMessageConsumption() {
         return Completable.fromCallable(() -> {
             if (kafkaConsumer == null) {
+                contextLogger.info("SHARK RESUME IS START POLL");
                 return startPoll(true);
             }
             setKafkaOffsetForResume();
@@ -375,19 +378,23 @@ public class MPFConsumer {
                             AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata> asyncResultOffset =
                                     (AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata>) responseOffset;
                             if (asyncResultOffset.succeeded()) {
+                                contextLogger.info("SHARK RESUME IS GO A");
                                 // Seek back to the last committed offset and resume the kafka consumer on completion.
                                 kafkaConsumer.seek(partition, asyncResultOffset.result().getOffset(),
                                         (voidAsyncResult) -> kafkaConsumer.resume());
                             } else {
                                 // If there was no seek for any reason, still resume the kafka consumer.
+                                contextLogger.info("SHARK RESUME IS GO B");
                                 kafkaConsumer.resume();
                             }
                         });
                     }
                     if (partitions.isEmpty()) {
+                        contextLogger.info("SHARK RESUME IS GO C");
                         kafkaConsumer.resume();
                     }
                 } else {
+                    contextLogger.info("SHARK RESUME IS GO D");
                     kafkaConsumer.resume();
                 }
             });

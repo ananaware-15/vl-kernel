@@ -583,62 +583,6 @@ public class EventUtils {
                     .map(SolutionClientImpl::new);
         }
     }
-
-    /**
-     *
-     * Translate method used to substitute resource keys in eventResponse with resourceValues using translateClient.
-     * It builds the translate Client using the header and solutionId passed in the parameters and DnpBuilder
-     * initialized with the utils class.
-     * example of substitution:
-     *
-     * input -
-     *  "payload": {
-     *     "translatedResult": {
-     *       "i18n.solution.incident.farewellMessage.i18n": "Bye {{name}} this is {{ID}}",
-     *       "i18n.solution.incident.welcomeMessage.i18n": "Hello {{name}} this is {{ID}}"
-     *     }
-     *   }
-     *   solutionId - local
-     *   headers - headers with AppName, language 'en'
-     *
-     *   resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
-     *        "incident.farewellMessage": "resourceValue1ForEn"
-     *        "incident.welcomeMessage": "resourceValue2ForEn"
-     *
-     *  output -
-     *  "payload": {
-     *           "translatedResult": {
-     *             "resourceValue1ForEn": "Bye {{name}} this is {{ID}}",
-     *             "resourceValue2ForEn": "Hello {{name}} this is {{ID}}"
-     *           }
-     *         }
-     *
-     *
-     *
-     *
-     * @param payload       the response payload.
-     * @param solutionId    solutionId associated with the request.
-     * @param header        headers to construct translate client.
-     *                      
-     * @return the translated payload or the same payload if there is an error.
-     */
-    public String translatePayload(String payload, String solutionId, HeadersInternalRequestHeaderV2 header) {
-        Matcher matcher = pattern.matcher(payload);
-        String[] finalKeys = new String[0];
-        while (matcher.find()) {
-            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
-        }
-        if (ArrayUtils.isNotEmpty(finalKeys)) {
-            TranslateClientImpl translateClient = new TranslateClientImpl(builder.getRedisClient(), header,
-                    solutionId, builder.getLogger(), new EventClientRxImpl(builder));
-            Map<String, String> translatedMap = translateClient.translate(finalKeys);
-            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeHtml4)
-                    .toArray(String[]::new);
-            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
-        } else {
-            return payload;
-        }
-    }
     
     /**
      *

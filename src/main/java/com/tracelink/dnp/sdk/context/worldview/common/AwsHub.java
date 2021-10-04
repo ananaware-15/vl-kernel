@@ -58,6 +58,9 @@ public class AwsHub implements SchemaRepoObserver {
         this.vertx = vertx;
 
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+        logger.info("Adding AwsHub schema listener...");
+        schemasRepo.addListener(this);
+        logger.info("Adding schemas to SchemaValidator...");
         refreshSchemas(schemasRepo, moduleContext.getAppName());
     }
 
@@ -165,6 +168,7 @@ public class AwsHub implements SchemaRepoObserver {
 
     @Override
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        logger.info("New schemas detected, refreshing SchemaValidator...");
         refreshSchemas(repo, appName);
     }
 

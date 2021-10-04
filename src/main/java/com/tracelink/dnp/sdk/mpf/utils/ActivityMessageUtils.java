@@ -8,7 +8,9 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
@@ -16,6 +18,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
@@ -26,6 +29,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Comparator;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.translatePayloadAct;
+
 /**
  * Util class for activity message
  */
@@ -35,13 +40,18 @@ public class ActivityMessageUtils {
      * The method to create a new MessageInternal instance according to the previous MessageInternal
      * and the TLActivityMessageReturnSuccess
      *
-     * @param preMessageInternal - the previous MessageInternal instance
+     * @param logger - contextlogger to log errors
+     * @param translateCl - translateClient to translateKeys
+     * @param mpfIntermidateMessage - the previous MessageInternal instance
      * @param successMsg         - TLActivityMessageReturnSuccess
      * @return a new MessageInternal instance
      */
-    public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
+    public static Single<MessageInternal> createActivityMessageInternal(ContextLogger logger,
+                                                                        TranslateClient translateCl,
+                                                                        MPFIntermidateMessage mpfIntermidateMessage,
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
+        MessageInternal preMessageInternal = mpfIntermidateMessage.getMessageInternal();
         return Single.fromCallable(() -> {
             if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
                 String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
@@ -54,12 +64,15 @@ public class ActivityMessageUtils {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
-                    messageInternal.setPayload(Json.encode(successMsg.getResponsePayload())
-                            .orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setPayload(translatePayloadAct(Json.encode(successMsg.getResponsePayload())
+                            .onFailure(error -> logger.error("Error occurred during "
+                                    + "createActivityMessageInternal encoding of translated payload:", error))
+                            .orElseThrow(IllegalArgumentException::new), translateCl));
                     messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
                     return messageInternal;
                 });
     }
+
 
     /**
      * The method to create MPF header from activity return

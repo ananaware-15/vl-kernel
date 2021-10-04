@@ -35,10 +35,12 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -156,8 +158,8 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+        return NotificationMessageUtils.createFactMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
 
     }
@@ -191,9 +193,9 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
+        return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                factHolder.getMessageType(), factHolder.getPayload())
+                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
@@ -209,8 +211,8 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return DeciderMessageUtils.createStartMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
+        return DeciderMessageUtils.createStartMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -278,6 +280,7 @@ public class MessageClientBase {
                                     .flatMap(producer -> producer.rxSend(record)
                                             .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
+                .observeOn(Schedulers.io())
                 .ignoreElement();
     }
 

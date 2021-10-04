@@ -382,7 +382,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -627,7 +627,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         String contextualOwner = "TL_Owner";
 
         ContextTestHelper.mockAWSClientRx();
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
         messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
         messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);

@@ -196,11 +196,11 @@ public class TLMessagePipeline {
                     + " after pause for " + pauseType.name());
             contextLogger.info("SHARK RESUMING " + activePauseTypes + " AND IS PAUSED " + areConsumersPaused);
 
-            return Completable.defer(() -> areConsumersPaused
+            return areConsumersPaused
                     ? Completable.complete()
                     : Completable.merge(mpfConsumers.stream()
                     .map(MPFConsumer::resumeMessageConsumption)
-                    .collect(Collectors.toList())));
+                    .collect(Collectors.toList()));
         });
     }
 

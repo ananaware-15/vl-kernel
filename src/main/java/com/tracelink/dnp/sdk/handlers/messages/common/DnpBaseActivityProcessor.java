@@ -106,9 +106,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
         }).flatMap(message ->
-            JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                    topicName, this.defaultLogger).toSingleDefault(message));
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -119,10 +119,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return ActivityMessageUtils.createActivityMessageInternal(
-                mpfIntermidateMessage.getMessageInternal(),
-                activityMessageReturnSuccess
-        );
+        return getTargetArgs(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
+                .createActivityMessageInternal(this.defaultLogger, translateClient, mpfIntermidateMessage,
+                        activityMessageReturnSuccess));
     }
 
 }

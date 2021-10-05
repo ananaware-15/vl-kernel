@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
@@ -52,11 +54,15 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -75,6 +81,8 @@ public class MessageUtils {
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
+    private static final Pattern PATTERN = Pattern
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
@@ -109,6 +117,70 @@ public class MessageUtils {
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
+    }
+
+    /**
+     *
+     * The method translates Json encoded payload of messageInternal objects using translateClient
+     * passed as the parameter. It performs translation only if the
+     * pattern '(i18n\.(solution|app)\.)([a-zA-Z0-9-_]+\.)*(i18n)' matches are found in the payload string.
+     * Example:
+     * input -
+     *  payload - "{ \"message\": \"i18n.solution.incident.welcomeMessage.i18n This is Opus"}"
+     *  resourceValues for language en (retrieved from 'RESOURCE_TABLE:{solutionId}' hash) -
+     *      "incident.welcomeMessage": "Hi Tracelinkers."
+     * output -
+     *  "{ \"message\": \"Hi Tracelinkers. This is Opus"}"
+     * Sample keys:
+     * 'i18n.solution.incident.currency.i18n'
+     * 'i18n.solution.metadatamanager.gql.displayName.i18n'
+     * 'i18n.app.experience-manager.message.error.NO_UISCREENS_MATCHING_ROUTE.i18n'
+     * 'i18n.app.experience-manager.message.error.ERROR_GETTING_UISCREENS_BY_ROUTE.i18n'
+     *
+     *
+     * @param payload            the response payload.
+     * @param translateClient    solutionId associated with the request.
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public static String translatePayloadAct(String payload, TranslateClient translateClient) {
+        Matcher matcher = PATTERN.matcher(payload);
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
+            Map<String, String> translatedMap = translateClient.translate(finalKeys);
+            translatedMap.forEach((key, value) -> translatedMap.put(key, StringEscapeUtils.escapeHtml4(value)));
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]),
+                    translatedMap.values().toArray(new String[0]));
+        } else {
+            return payload;
+        }
+    }
+
+
+    /**
+     *
+     * This method is used to translate payload of decider and notification messageInternal objects
+     * It calls the translate method only if the translateClient is present. It accepts a payload object,
+     * context logger and method name to log the caller if there is an encoding error.
+     *
+     * @param logger             context logger to log errors
+     * @param payloadObject      the response payloadObject.
+     * @param method             caller method
+     * @param translateClient    solutionId associated with the request.
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public static String getPayload(ContextLogger logger, TLObject payloadObject,
+                                     String method,
+                                     Optional<TranslateClient> translateClient) {
+        String payload = Json.encode(payloadObject)
+                .onFailure(error -> logger.error("Error occurred during " + method
+                        + " encoding of translated payload:", error))
+                .orElseThrow(IllegalArgumentException::new);
+        return translateClient.isPresent() ? translatePayloadAct(payload,translateClient.get()) : payload;
     }
 
     /**

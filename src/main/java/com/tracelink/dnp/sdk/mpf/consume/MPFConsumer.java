@@ -354,17 +354,13 @@ public class MPFConsumer {
      * @return Completable
      */
     public Completable resumeMessageConsumption() {
-        contextLogger.info("SHARK RESUME BEFORE THE COMPLETABLE");
-
-        return Completable.fromCallable(() -> {
-            contextLogger.info("SHARK RESUME HERE'S THE CONSUMER " + kafkaConsumer);
-            if (kafkaConsumer == null) {
-                contextLogger.info("SHARK RESUME IS START POLL");
-                return startPoll(true);
-            }
-            setKafkaOffsetForResume();
-            return Completable.complete();
-        });
+        contextLogger.info("SHARK RESUME HERE'S THE CONSUMER " + kafkaConsumer);
+        if (kafkaConsumer == null) {
+            contextLogger.info("SHARK RESUME IS START POLL");
+            return startPoll(true);
+        }
+        setKafkaOffsetForResume();
+        return Completable.complete();
     }
 
     private void setKafkaOffsetForResume() {

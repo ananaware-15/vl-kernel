@@ -187,21 +187,19 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable resumeAllConsumers(PauseType pauseType) {
-        return Completable.fromCallable(() -> {
-            activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
-            areConsumersPaused = activePauseTypes.values().stream()
-                    .anyMatch(count -> count > 0);
+        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+        areConsumersPaused = activePauseTypes.values().stream()
+                .anyMatch(count -> count > 0);
 
-            contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
-                    + " after pause for " + pauseType.name());
-            contextLogger.info("SHARK RESUMING " + activePauseTypes + " AND IS PAUSED " + areConsumersPaused);
+        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
+                + " after pause for " + pauseType.name());
+        contextLogger.info("SHARK RESUMING " + activePauseTypes + " AND IS PAUSED " + areConsumersPaused);
 
-            return areConsumersPaused
-                    ? Completable.complete()
-                    : Completable.merge(mpfConsumers.stream()
-                    .map(MPFConsumer::resumeMessageConsumption)
-                    .collect(Collectors.toList()));
-        });
+        return areConsumersPaused
+                ? Completable.complete()
+                : Completable.merge(mpfConsumers.stream()
+                .map(MPFConsumer::resumeMessageConsumption)
+                .collect(Collectors.toList()));
     }
 
     private Completable startHealthCheckTimer() {

@@ -31,6 +31,7 @@ import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -111,9 +112,9 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
         }).flatMap(message ->
-            JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                    topicName, this.defaultLogger).toSingleDefault(message));
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -132,23 +133,30 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         }
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
-        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlFactMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(),
-                            tlFactMessage.getPayload()
-                    );
-                })
-                .toList();
+        Single<List<MessageInternal>> factsInternal =
+                getTargetArgs(mpfIntermidateMessage)
+                        .flatMap(translateClient -> Single.just(factMessages)
+                                .flatMapObservable(Observable::fromIterable)
+                                .flatMapSingle(tlFactMessage -> {
+                                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
+                                            .clone();
+                                    return NotificationMessageUtils.createFactMessageInternal(
+                                            this.defaultLogger,
+                                            messageInternal.getDnpMessageHeaderInternal(),
+                                            tlFactMessage.getMessageType(),
+                                            tlFactMessage.getPayload(),
+                                            Optional.of(translateClient)
+                                    );
+                                })
+                                .toList());
 
-        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
-                .flatMap(tlDeciderMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
-                });
+        Single<MessageInternal> decisionInternal = getTargetArgs(mpfIntermidateMessage)
+                .flatMap(translateClient -> Single.just(deciderMessage)
+                        .flatMap(tlDeciderMessage -> {
+                            MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
+                                    messageInternal, tlDeciderMessage, translateClient);
+                        }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
             List<MessageInternal> messageInternals = new ArrayList<>();

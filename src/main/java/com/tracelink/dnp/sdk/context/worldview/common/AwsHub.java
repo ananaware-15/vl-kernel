@@ -56,12 +56,18 @@ public class AwsHub implements SchemaRepoObserver {
         this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
         this.logger = contextLogger;
         this.vertx = vertx;
+    }
 
-        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+    /**
+     * Initialization method to pass self in as a SchemasRepo listener after construction.
+     */
+    private AwsHub initialize(ModuleContext moduleContext) {
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
         logger.info("Adding AwsHub schema listener...");
         schemasRepo.addListener(this);
         logger.info("Adding schemas to SchemaValidator...");
         refreshSchemas(schemasRepo, moduleContext.getAppName());
+        return this;
     }
 
     /**
@@ -74,7 +80,8 @@ public class AwsHub implements SchemaRepoObserver {
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         String module = moduleContext.getModuleName();
-        return CONCURRENT_HUBMAP.computeIfAbsent(module, name -> new AwsHub(vertx, moduleContext, contextLogger));
+        return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
+                new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
     }
 
     /**

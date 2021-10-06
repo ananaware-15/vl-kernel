@@ -518,6 +518,50 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void saveManyWithWorkflowPositiveTest() {
+        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+            .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+            .thenReturn(Completable.complete());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState(), mockGetNextState2());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+            true));
+
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        WriteResult actualResult = clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.transport().events(),
+            times(2)).sendCondition(any());
+        verify(dnpContext.transport().events(),
+            times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+            times(2)).publishFact(anyString(), any());
+    }
+
+    @Test
     public void deleteManyPositiveTest() {
         DeleteResult deleteResult = clientRx.deleteMany(randomKeys(2), mockWriteContext()).blockingGet();
         assertTargetDeleteBatchResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
@@ -773,6 +817,14 @@ public class TLDBClientRxPositiveTest {
     private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockGetNextState() {
         List<NextTransition> transitions = new ArrayList<>();
         transitions.add(new NextTransition().withBaseState("TestSecondState").withSubState("newSub"));
+        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new GetNextWorkflowStateTransitionResponseData()
+                        .withTransitions(transitions)));
+    }
+
+    private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockGetNextState2() {
+        List<NextTransition> transitions = new ArrayList<>();
+        transitions.add(new NextTransition().withBaseState("TestSecondState2").withSubState("newSub2"));
         return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
                 .withData(new GetNextWorkflowStateTransitionResponseData()
                         .withTransitions(transitions)));

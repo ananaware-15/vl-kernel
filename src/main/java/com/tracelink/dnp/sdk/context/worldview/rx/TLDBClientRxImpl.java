@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -29,6 +30,8 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -36,8 +39,11 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -243,12 +249,39 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
+        return saveMany(jsons, writeContext, bypassWorkflow());
+    }
+
+    @Override
+    public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext));
+        Map<String, CommonConditionV1> conditionMap = new HashMap<>();
+        List<String> errorList = new ArrayList<>();
+        modifiedJsons.forEach(modifiedJson -> conditionMap.put(JsonObject.fromJson(modifiedJson).get()
+                .getString(JsonAttributes.ID), new CommonConditionV1()));
+        return Observable.fromIterable(modifiedJsons).flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
+            .processWorkflow(modifiedJson, dnpContext, bypassWorkflow, conditionMap.get(JsonObject
+                .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), this, redisClient)
+            .doOnError(x -> errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                    + ":" + x.getMessage())))
+            .andThen(errorList.isEmpty()
+                ? Completable.complete()
+                : Completable.error(new ValidationException(String.join(",", errorList))))
+            .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+            .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
+            .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
+            .flatMap(result -> Observable.fromIterable(modifiedJsons)
+                .flatMapSingle(modifiedJson -> TLDBWorkflowHelper.processTransition(conditionMap.get(JsonObject
+                    .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), bypassWorkflow, dnpContext, result,
+                redisClient)
+                .doOnError(x -> errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                    + ":" + x.getMessage())))
+                .toList()
+                .flatMap((pair -> errorList.isEmpty()
+                    ? Single.just(result)
+                    : Single.error(new ValidationException(String.join(",", errorList))))));
     }
 
     @Override

@@ -249,7 +249,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown();
+        spiedMessagePipeline.shutdown().subscribe();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -272,7 +272,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown();
+        spiedMessagePipeline.shutdown().subscribe();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -289,7 +289,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown();
+        spiedMessagePipeline.shutdown().subscribe();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -312,7 +312,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown();
+        spiedMessagePipeline.shutdown().subscribe();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -323,6 +323,46 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deployPauseSuccessTest(){
+        spiedMessagePipeline.start().subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, never()).pauseMessageConsumption();
+        
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        spiedMessagePipeline.shutdown().subscribe();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+    
+    @Test
+    public void multiplePausesSuccessTest(){
+        spiedMessagePipeline.start().subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, never()).pauseMessageConsumption();
+
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.HEALTH_CHECK).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers * 2)).pauseMessageConsumption();
+
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers * 2)).pauseMessageConsumption();
+
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.HEALTH_CHECK).subscribe();
+        spiedMessagePipeline.shutdown().subscribe();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers * 2)).pauseMessageConsumption();
+    }
+
+    @Test
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
         when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
 
@@ -330,7 +370,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown();
+        spiedMessagePipeline.shutdown().subscribe();
 
         Thread.sleep(TIME_TO_SLEEP);
 

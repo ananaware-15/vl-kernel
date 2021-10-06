@@ -442,7 +442,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startPollSuccessTest() throws InterruptedException {
+    public void startPollTrueSuccessTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
 
         spiedMpfConsumer.startPoll(true)
@@ -466,6 +466,30 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+    }
+
+    @Test
+    public void startPollFalseSuccessTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test

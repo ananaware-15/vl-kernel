@@ -8,21 +8,38 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.redisclient.api.TLRedisClient;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -30,13 +47,18 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.After;
 import org.junit.Before;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -47,12 +69,95 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
-    private static final ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
-
+    protected static ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
+    protected RedisClient redisClient;
+    private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
+    private static final String DETAILED_KEY_2 = "incident.farewellMessage";
+    private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     @Before
     public void init() {
         initMocks();
         initMetricsMocks();
+    }
+
+    protected void initTranslationMocks(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
+        redisClient = PowerMockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        Mockito.doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("hello apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Hallo apt")
+                .withLanguage("de")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("bye apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Tschüss apt")
+                .withLanguage("de")
+                .withIsRef(false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(DETAILED_KEY_1, Json.encode(data1),
+                        DETAILED_KEY_2, Json.encode(data2)));
+
+        Mockito.doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, MSG_SERVICE_AND_TYPE);
+
+        headers.setLocalizationCode("en-US");
+        if (context instanceof DnpContextRx) {
+        EventClientRx events = PowerMockito.mock(EventClientRx.class);
+        TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                headers,
+                "xyz"
+                ,logger
+                ,events);
+        Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
+        } else if(context instanceof DnpContext) {
+            EventClient events = PowerMockito.mock(EventClient.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    headers,
+                    "xyz"
+                    ,logger
+                    ,events);
+            Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
+        } else {
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    headers,
+                    "xyz"
+                    ,logger
+                    ,events);
+            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+        }
+
     }
 
     static void initMocks() {

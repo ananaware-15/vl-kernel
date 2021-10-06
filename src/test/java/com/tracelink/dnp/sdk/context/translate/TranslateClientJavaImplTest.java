@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate;
 
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -44,7 +44,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
-    private SolutionClient solutionClient;
 
     @Before
     public void beforeEach()
@@ -53,9 +52,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClient.class);
-        when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient,
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
@@ -319,7 +316,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
@@ -350,7 +347,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                         dnpContext.transport().events(), contextLogger))
         .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                 List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
@@ -358,5 +355,14 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 lang1,"fr_FR",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
+    }
+
+    @Test
+    public void testAvailableLocales() {
+        List<String> localeList = List.of("zh_CN", "zh_TW", "en_IN", "en_GB", "en_US", "fr_BE", "fr_CA", "fr_FR",
+                "fr_LU", "fr_CH", "de_AT", "de_DE", "de_LU", "de_CH", "it_IT", "it_CH", "pt_BR", "pt_PT", "ru_RU",
+                "es_PR", "es_ES", "es_US");
+        Assert.assertTrue(localeList.stream().allMatch(locale -> LocaleUtils
+                .isAvailableLocale(LocaleUtils.toLocale(locale))));
     }
 }

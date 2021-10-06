@@ -5,6 +5,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -46,7 +47,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
         super(scriptLocation);
     }
     private TranslateClientImpl translateClient;
-    private SolutionClient solutionClient;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
     private static final String detailedKey1 = "incident.welcomeMessage";
@@ -61,9 +61,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClient.class);
-        when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient, dnpContext.transport().events());
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
@@ -385,7 +383,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
@@ -423,7 +421,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                         List.of(detailedKey3));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);

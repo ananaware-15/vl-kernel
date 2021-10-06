@@ -529,12 +529,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpIntermediateRequest<V> originalResponse,
             String replyTopic,
             Pair<DeliveryOptions, String> responsePair) {
+        String translatedPayload = eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
         return Single.just(
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
                         .withHeaders(originalResponse.headers())
-                        .withPayload(responsePair.getRight())
+                        .withPayload(translatedPayload)
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
                 .onErrorResumeNext(ex ->

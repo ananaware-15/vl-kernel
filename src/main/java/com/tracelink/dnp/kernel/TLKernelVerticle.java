@@ -22,6 +22,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -146,6 +147,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reset-cache").handler(this::resetWVcache);
 
+        router.get("/shutdown").handler(this::performShutdown);
+
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
                 .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
@@ -207,6 +210,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
 
         routingContext.response().setStatusCode(livenessStatusCode).end(livenessStatusJson.toString());
+    }
+
+    private void performShutdown(RoutingContext routingContext) {
+        TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules");
+
+        TLLauncher.setShutdownInProgress();
+        var undeployWork = createUndeployWork(deploymentIds.keySet());
+        undeployWork.onErrorResumeNext(ex -> Single.just(Lists.newArrayList()))
+                .flatMapCompletable(ign -> rxStop()
+                        .onErrorComplete())
+                .andThen(Completable.defer(() -> routingContext.response().setStatusCode(204).rxEnd()
+                        .onErrorComplete()))
+                .andThen(Completable.defer(() -> vertx.rxClose().timeout(5, TimeUnit.SECONDS)
+                        .onErrorComplete()))
+                .subscribeOn(Schedulers.io())
+                .subscribe(() -> {
+                    TitleBanner.logAlert(kernelLogger, "Shutdown complete");
+                    System.exit(0);
+                });
     }
 
     private void getApplications(RoutingContext routingContext) {
@@ -318,15 +340,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         deployArtifactList.contains(ModuleContextUtils.getArtifactNameUnique(moduleContext)))
                 .collect(Collectors.toList());
 
-        var undeployWork = Observable.fromIterable(undeployList)
-                .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
-                .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
-                .doOnNext(depName -> {
-                    var depId = deploymentIds.get(depName).getKey();
-                    loaderManager.removeByDeploymentId(depId);
-                    deploymentIds.remove(depName);
-                })
-                .toList()
+        var undeployWork = createUndeployWork(undeployList)
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))
                 .doOnError(err -> {
@@ -360,6 +374,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return undeployWork.flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+    }
+
+    private Single<List<String>> createUndeployWork(Collection<String> artifactsToUndeploy) {
+        return Observable.fromIterable(artifactsToUndeploy)
+                .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
+                .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
+                .doOnNext(depName -> {
+                    var depId = deploymentIds.get(depName).getKey();
+                    loaderManager.removeByDeploymentId(depId);
+                    deploymentIds.remove(depName);
+                })
+                .toList();
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {

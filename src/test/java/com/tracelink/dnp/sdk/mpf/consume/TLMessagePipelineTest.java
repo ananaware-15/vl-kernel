@@ -95,7 +95,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static MPFConsumer mpfConsumer;
     private static int numberOfConsumers;
-    private static TLMessagePipeline messagePipeline;
     private static TLMessagePipeline spiedMessagePipeline;
     private static ApplicationHealthCheck applicationHealthCheck;
     private static VertxUtils vertxUtils;
@@ -127,7 +126,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermediateMessage) {
             System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
@@ -238,9 +237,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
-        messagePipeline = new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
-                handlerRegistry, contextLogger, contextReqs);
-        spiedMessagePipeline = spy(messagePipeline);
+        spiedMessagePipeline = spy(new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
+                handlerRegistry, contextLogger, contextReqs));
+        spiedMessagePipeline.clearDeploymentPause();
     }
 
     @Test
@@ -318,6 +317,29 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
+    public void pipelineStartsWithDeploymentPause(){
+        spiedMessagePipeline = spy(new TLMessagePipeline(Vertx.vertx(), moduleContext, getMockMessagePipeline(),
+                DEAD_LETTER_QUEUE, handlerRegistry, contextLogger, contextReqs));
+
+        spiedMessagePipeline.start().subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, never()).pauseMessageConsumption();
+
+        spiedMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        spiedMessagePipeline.shutdown().subscribe();
         verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }

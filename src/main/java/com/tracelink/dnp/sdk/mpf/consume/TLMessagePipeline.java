@@ -82,10 +82,14 @@ public class TLMessagePipeline {
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
-        Arrays.stream(PauseType.values())
-                .forEach(value -> activePauseTypes.put(value, 0));
         this.contextReqs = contextReqs;
         this.areConsumersPaused = false;
+
+        //Set the DEPLOYMENT pause to 1 since the pipeline is created after the pause is normally invoked.
+        //This will only affect the initial startup when a pod is first started/restarted.
+        Arrays.stream(PauseType.values())
+                .forEach(value -> activePauseTypes.put(value, 0));
+        activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -245,6 +249,14 @@ public class TLMessagePipeline {
 
     public MessagePipeline getConfig() {
         return config;
+    }
+
+    /**
+     * Clears out any deployment pauses from the constructor.
+     * ONLY FOR USE IN UNIT TESTS.
+     */
+    void clearDeploymentPause() {
+        activePauseTypes.put(PauseType.DEPLOYMENT, 0);
     }
 
     enum PauseType {

@@ -171,7 +171,6 @@ public class TLMessagePipeline {
 
             contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
                     + " due to " + pauseType.name());
-            contextLogger.info("SHARK PAUSING " + activePauseTypes);
 
             return Completable.merge(mpfConsumers.stream()
                     .map(MPFConsumer::pauseMessageConsumption)
@@ -193,7 +192,6 @@ public class TLMessagePipeline {
 
         contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
                 + " after pause for " + pauseType.name());
-        contextLogger.info("SHARK RESUMING " + activePauseTypes + " AND IS PAUSED " + areConsumersPaused);
 
         return areConsumersPaused
                 ? Completable.complete()

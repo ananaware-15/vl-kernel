@@ -47,6 +47,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Objects;
 import java.util.Optional;
 
 public class EventClientBase {
@@ -60,6 +61,7 @@ public class EventClientBase {
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
     private static final String REGION_CONFIG_KEY = "region";
+    private static final String FAILED_TO_RESOLVE_PREFIX = "Failed to resolve prefix";
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;
@@ -133,8 +135,8 @@ public class EventClientBase {
             .flatMap(response -> Json.decodeValue(response, CommonConditionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonConditionResponseV1> resp;
-                // check if error is the key not found, if so return successful response
-                if (ex instanceof KeyNotFoundException) {
+                // check if error is the Redis entry not found, if so return successful response
+                if (checkRouteDoesNotExist(ex)) {
                     resp = Single.just(new CommonConditionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
                 } else {
@@ -151,8 +153,8 @@ public class EventClientBase {
             .flatMap(response -> Json.decodeValue(response, CommonTransitionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonTransitionResponseV1> resp;
-                // check if error is the key not found, if so return successful response
-                if (ex instanceof KeyNotFoundException) {
+                // check if error is the Redis entry not found, if so return successful response
+                if (checkRouteDoesNotExist(ex)) {
                     resp = Single.just(new CommonTransitionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
                 } else {
@@ -160,6 +162,17 @@ public class EventClientBase {
                 }
                 return resp;
             }));
+    }
+
+    /**
+     * Checks if an exception means the route it tried to reach doesn't exist.
+     *
+     * @param ex Exception being thrown
+     * @return true if the exception is TLRedisClientException with "Failed to resolve prefix" in the message
+     */
+    private boolean checkRouteDoesNotExist(Throwable ex) {
+        return ex instanceof TLRedisClientException && StringUtils.isNotEmpty(ex.getMessage())
+                && ex.getMessage().contains(FAILED_TO_RESOLVE_PREFIX);
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -469,7 +482,8 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> {
                         HeaderContextV2 headerContextV2 = headerV2.getContext();
                         String exceptionMessage = String.format(
-                                "Failed to resolve prefix for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
+                                FAILED_TO_RESOLVE_PREFIX
+                                        + " for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.error(exceptionMessage, ex);

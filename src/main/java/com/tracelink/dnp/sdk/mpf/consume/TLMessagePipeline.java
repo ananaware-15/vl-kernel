@@ -165,17 +165,15 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable pauseAllConsumers(PauseType pauseType) {
-        return Completable.fromCallable(() -> {
-            activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
-            areConsumersPaused = true;
+        activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
+        areConsumersPaused = true;
 
-            contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
-                    + " due to " + pauseType.name());
+        contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
+                + " due to " + pauseType.name());
 
-            return Completable.merge(mpfConsumers.stream()
-                    .map(MPFConsumer::pauseMessageConsumption)
-                    .collect(Collectors.toList()));
-        });
+        return Completable.mergeDelayError(mpfConsumers.stream()
+                .map(MPFConsumer::pauseMessageConsumption)
+                .collect(Collectors.toList()));
     }
 
     /**
@@ -195,7 +193,7 @@ public class TLMessagePipeline {
 
         return areConsumersPaused
                 ? Completable.complete()
-                : Completable.merge(mpfConsumers.stream()
+                : Completable.mergeDelayError(mpfConsumers.stream()
                 .map(MPFConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }

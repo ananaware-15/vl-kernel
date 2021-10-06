@@ -148,7 +148,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForDeployment() {
-        return Completable.merge(messagePipelines.values().stream()
+        return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList()));
     }
@@ -159,7 +159,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterDeployment() {
-        return Completable.merge(messagePipelines.values().stream()
+        return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList()));
     }

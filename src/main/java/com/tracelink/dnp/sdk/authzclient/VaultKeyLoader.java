@@ -1,15 +1,14 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -26,64 +25,53 @@ public class VaultKeyLoader {
 
     private static final String AUTH_SM_PUBLIC_KEY_PATH = "/keys";
     private static final String AUTH_SM_PUBLIC_KEY_NAME = "authzPublicKey";
-    private static final int RETRY_FOR_KEY = 2;
-    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
-    private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
-    private PublicKey publicKey;
     private final VaultClientBase secretClient;
-    private ContextLogger logger;
+    private final ContextLogger logger;
+    private PublicKey publicKey;
 
     /**
-     * Constructor for legacy context
-     * @param vertx - vertx instance
-     * @param context - legacy context
+     * Constructor for rx context.
+     *
+     * @param vertx   - vertx instance
+     * @param context - DNP RX context
      */
-    public VaultKeyLoader(Vertx vertx, Context context) {
-        logger = context.log();
-        String app = ApplicationContext.getAppName().orElse("");
-        logger.info("Creating VaultKeyLoader with legacy context, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, context, context.configuration(), context.log());
-        } else {
-            secretClient = new VaultClient(vertx, context, context.configuration(), context.log());
-        }
-    }
-
-    /**
-     * Constructor for rx context
-     * @param vertx - vertx instance
-     * @param eventClient - the rx event client
-     * @param configuration - the dnp configuration client
-     * @param logger - the logger
-     */
-    public VaultKeyLoader(Vertx vertx, EventClientRx eventClient,
-                ConfigurationClient configuration, ContextLogger logger) {
-        this.logger = logger;
-        String app = ApplicationContext.getAppName().orElse("");
+    public VaultKeyLoader(Vertx vertx, DnpContextRx context) {
+        this.logger = context.log();
+        String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+        if (SMClientRxFactory.isAdminApp(app)) {
+            secretClient = new VaultAdminClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         } else {
-            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         }
     }
 
     /**
-     * Constructor for context
-     * @param vertx - vertx instance
-     * @param eventClient - the event client
-     * @param configuration - the dnp configuration client
-     * @param logger - the logger
+     * Constructor for non-rx context.
+     *
+     * @param vertx   - vertx instance
+     * @param context - DNP context
      */
-    public VaultKeyLoader(Vertx vertx, EventClient eventClient,
-                ConfigurationClient configuration, ContextLogger logger) {
-        this.logger = logger;
-        String app = ApplicationContext.getAppName().orElse("");
+    public VaultKeyLoader(Vertx vertx, DnpContext context) {
+        this.logger = context.log();
+        String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClient, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+        if (SMClientRxFactory.isAdminApp(app)) {
+            secretClient = new VaultAdminClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         } else {
-            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         }
     }
 
@@ -95,14 +83,14 @@ public class VaultKeyLoader {
 
     /**
      * Loader initialization, must be called before any other
+     *
      * @return Public key
      */
     public Single<PublicKey> initialize() {
         return secretClient.initialize()
-                    .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
-                    .toSingleDefault("")
-                    .flatMap(ign -> getKey(secretClient, logger))
-                    .doOnSuccess(pubKey -> this.publicKey = pubKey);
+                .toSingleDefault("")
+                .flatMap(ign -> loadSecretFromVault())
+                .doOnSuccess(pubKey -> this.publicKey = pubKey);
     }
 
     /**
@@ -111,18 +99,9 @@ public class VaultKeyLoader {
      * @return Public key
      */
     public Try<PublicKey> getPublicKey() {
-        return Try.ofNullable(publicKey);
-    }
-
-    /**
-     * Set the default API context for any future calls.
-     *
-     * @param contextLogger - Default API context
-     * @return The current instance
-     */
-    public VaultKeyLoader setContextLogger(ContextLogger contextLogger) {
-        this.logger = contextLogger;
-        return this;
+        return Try.ofNullable(publicKey)
+                .onFailure(ex -> logger.error("The public key for VaultKeyLoader is null. "
+                        + "Usually this happens when the Vault is not available "));
     }
 
     /**
@@ -131,18 +110,19 @@ public class VaultKeyLoader {
      * @return The newly loaded public key
      */
     public Single<PublicKey> loadSecretFromVault() {
-        logger.info("getSecretFromVault(): start");
-        return getKey(secretClient, logger);
-    }
+        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
+                .withMaximumRetryCount(5)
+                .withExponentialDelay(500, 2)
+                .withMaximumDelayInMilliseconds(5000)
+                .build();
 
-    private Single<PublicKey> getKey(SecretClientRx client, ContextLogger logger) {
-        return client.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
-                .retry(RETRY_FOR_KEY)
+        return secretClient.getGlobalSecret(AUTH_SM_PUBLIC_KEY_PATH, AUTH_SM_PUBLIC_KEY_NAME)
+                .retryWhen(retryRx)
                 .doOnError(err -> logger.error("decodeSecretKey: failed to load public key from vault", err))
-                .flatMap(key -> decodeSecretKey(key, logger));
+                .flatMap(this::decodeSecretKey);
     }
 
-    private Single<PublicKey> decodeSecretKey(String pemKey, ContextLogger logger) {
+    private Single<PublicKey> decodeSecretKey(String pemKey) {
         return Try.success(pemKey)
                 .filter(StringUtils::isNotEmpty)
                 .peek(key -> logger.info("decodeSecretKey: secret key length: {}", key.length()))

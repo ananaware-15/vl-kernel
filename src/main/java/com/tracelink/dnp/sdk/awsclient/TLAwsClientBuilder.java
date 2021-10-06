@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.awsclient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.models.AwsConfig;
 import com.tracelink.dnp.sdk.awsclient.models.TLAwsClientParams;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -22,7 +23,7 @@ import java.util.function.Supplier;
 public class TLAwsClientBuilder {
 
     private ContextLogger contextLogger;
-    private static final int DEFAULT_MAX_ERROR_RETRY = 10;
+    private static final int DEFAULT_MAX_ERROR_RETRY = 3;
     private static final int DEFAULT_CONNECTION_TIMEOUT = 10000;
     private static final DefaultCredentialsProvider DEFAULT_AWS_CREDENTIALS_PROVIDER = defaultCreds();
     private static final Region DEFAULT_REGION = Region.US_EAST_1;
@@ -39,6 +40,7 @@ public class TLAwsClientBuilder {
     private Integer baseDelay = null;
     private Integer throttledBaseDelay = null;
     private Integer maxBackoff = null;
+    private ModuleContext moduleContext;
 
     private static DefaultCredentialsProvider defaultCreds() {
         return DefaultCredentialsProvider.builder().build();
@@ -97,7 +99,7 @@ public class TLAwsClientBuilder {
                 .orElse(orElse(this.defaultRegion, DEFAULT_REGION))
         );
 
-        TLAwsClient awsManager = new TLAwsClient(contextLogger);
+        TLAwsClient awsManager = new TLAwsClient(contextLogger, moduleContext);
         awsManager.initialize(params, contextLogger);
         return awsManager;
     }
@@ -269,6 +271,19 @@ public class TLAwsClientBuilder {
 
     public TLAwsClientBuilder withContextLogger(ContextLogger contextLogger) {
         setContextLogger(contextLogger);
+        return this;
+    }
+
+    public void setModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public TLAwsClientBuilder withModuleContext(ModuleContext moduleContext) {
+        setModuleContext(moduleContext);
         return this;
     }
 

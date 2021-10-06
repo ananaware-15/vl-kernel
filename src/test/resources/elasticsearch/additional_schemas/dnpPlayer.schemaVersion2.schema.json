@@ -1,0 +1,210 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnpPlayer",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "dnpPlayer",
+  "schemaId": "masterSchema",
+  "schemaType": "es",
+  "schemaVersion": 1,
+  "objectTypeSchemaVersion": 2,
+  "dataVersion": 1,
+  "objectType": "dnpPlayer",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "ownerId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "objectType": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "dataVersion": {
+      "es_type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "es_type": "text"
+    },
+    "dnpPlayer": {
+      "es_type": "object",
+      "properties": {
+        "fkPartnerNetworkNodeId": {
+          "es_type": "text"
+        },
+        "firstName": {
+          "es_type": "text"
+        },
+        "lastName": {
+          "es_type": "text"
+        },
+        "age": {
+          "es_type": "integer"
+        },
+        "phone": {
+          "es_type": "text"
+        },
+        "address": {
+          "es_type": "object",
+          "properties": {
+            "addressLine1": {
+              "es_type": "text"
+            },
+            "addressLine2": {
+              "es_type": "text"
+            },
+            "city": {
+              "es_type": "text"
+            },
+            "state": {
+              "es_type": "text"
+            },
+            "country": {
+              "es_type": "text"
+            },
+            "zip": {
+              "es_type": "integer"
+            }
+          },
+          "required": [
+            "state",
+            "country",
+            "zip"
+          ]
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-contextualOwnerId",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/contextualOwnerId"
+      ]
+    },
+    {
+      "indexName": "index-fts-firstName",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/firstName"
+      ]
+    },
+    {
+      "indexName": "index-fts-lastName",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/lastName"
+      ]
+    },
+    {
+      "indexName": "index-fts-age",
+      "category": "NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpPlayer/age"
+      ]
+    },
+    {
+      "indexName": "index-fts-phone",
+      "category": "NORMAL",
+      "dataType": "text",
+      "fields": [
+        "/dnpPlayer/phone"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-addressLine1",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/address/addressLine1"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-addressLine2",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/address/addressLine2"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-country",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/address/country"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-state",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/address/state"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-city",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/address/city"
+      ]
+    },
+    {
+      "indexName": "index-normal-address-zip",
+      "category": "NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpPlayer/address/zip"
+      ]
+    },
+    {
+      "indexName": "index-normal-fkPartnerNetworkNodeId",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/fkPartnerNetworkNodeId"
+      ]
+    }
+  ]
+}

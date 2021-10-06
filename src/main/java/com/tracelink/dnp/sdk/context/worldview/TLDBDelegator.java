@@ -1,25 +1,30 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Maps;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.LowerSchemaVersionException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -27,28 +32,47 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultI
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
-import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
+import com.tracelink.wv.client.database.TLDatabaseRxImpl;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
+import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
+import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import javax.persistence.PersistenceException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,42 +80,50 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
 import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.BATCH;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.DELETE;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.INSERT;
+import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
+    private final String appName;
+    private final String dbName;
+    private final String dataspace;
+    private final ModuleContext moduleContext;
+    private final Vertx vertx;
+    private final ContextLogger defaultLogger;
     private TLDatabaseRx internalDatabase;
-
-    private String appName;
-
-    private String dbName;
-
-    private String dataspace;
-
-    private Vertx vertx;
-
-    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-
-    private ContextLogger defaultLogger;
+    private TLDBClientRxCacheAdapter cacheAdapter;
+    private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
+    private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
     /**
-     * Constructor for TLDBClientRxImpl.
+     * Constructor for TLDBDelegator.
      *
      * keep it public for testing purpose
      *
-     * @param builder builder of TLDBClientRxImpl
+     * @param builder builder of TLDBDelegator
      */
     public TLDBDelegator(Builder builder) {
         appName = builder.appName;
         dbName = builder.dbName;
         dataspace = builder.dataspace;
+        moduleContext = builder.moduleContext;
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
+        cacheAdapter = builder.cacheAdapter == null ? DEFAULT_CACHE_ADAPTER : builder.cacheAdapter;
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public TLDBDelegator setCacheAdapter(TLDBClientRxCacheAdapter val) {
+        this.cacheAdapter = val;
+        return this;
     }
 
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
@@ -142,14 +174,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
-                    .subscribeOn(Schedulers.single())
+                    .subscribeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
-                        logger.info("Registered Listener");
+                        logger.info("Registered Listener for DB {}", dbName);
                     })
                     .flatMap(db -> loadSchema(db, logger))
-                    .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
+                    .doOnSuccess(item -> logger.info("Finished registering TLDB client for DB {}", dbName))
                     .map(db -> this)
                     .onErrorResumeNext(e -> handleInitDbError(e, logger));
         }
@@ -167,36 +199,213 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toSingle();
     }
 
+
     private Single<WriteResult> insertOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
-                .map(WorldviewWriteResultImpl::new)
-                .map(res -> (WriteResult) res)
+        return Single.fromCallable(() -> WriteDataWrapper
+                .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                        .map(res -> (WriteResult) res)
+                        .map(wr -> dw.setWriteResult(wr))
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
+    Single<List<String>> getDocumentsAsStrings(TLDatabaseRx db,
+                                               List<String> pks,
+                                               ContextLogger logger,
+                                               com.tracelink.wv.common.model.context.WriteContext context) {
+        if (pks.isEmpty()) {
+            return Single.just(List.of());
+        }
+        com.tracelink.wv.common.model.context.ReadContext rc = genInternalReadContext(context);
+        return getManyWithDbOnly(db, toEffectiveKeys(pks), rc)
+                .flatMap(rr -> Single.just(rr.documents().stream()
+                                     .map(rre -> rre.payload().get()).collect(Collectors.toList())));
+    }
+
+    private Single<WriteDataWrapper> invalidateCacheKeys(WriteDataWrapper dataWrapper, ContextLogger logger) {
+        return cacheAdapter.invalidateByKeys(List.copyOf(dataWrapper.keysForUpdate))
+                .doOnError(t -> logger.error("invalidate: err", t))
+                .toList()
+                .flatMap(l -> Single.just(dataWrapper));
+    }
+
+
+    private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
+        return Observable.fromIterable(payloads)
+                .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, WvUtils.QUERY_SCOPE_SCHEMA_ID))
+                .flatMapIterable(l -> l)
+                .toList();
+    }
+
+    private static String getNewQueryCacheScopeObject(String schemaId, String id) {
+        //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
+        ObjectNode objectNode = OBJ_MAPPER.createObjectNode();
+        objectNode.put("schemaId", schemaId);
+        objectNode.put("schemaVersion", 1);
+        objectNode.put("dataVersion", 0);
+        objectNode.put("id", id);
+        objectNode.put("objectType", schemaId);
+        objectNode.putObject("data");
+        return objectNode.toString();
+    }
+
+    private Single<WriteBatch> addScopeKeyUpdates(WriteBatch batch, List<String> scopeKeys) {
+        if (CollectionUtils.isNotEmpty(scopeKeys)) {
+            WriteOptions writeOptions = new WriteOptions();
+            writeOptions.setSkipVerChk(true);
+            writeOptions.setCreateIfNotExist(true);
+            return Observable.fromIterable(scopeKeys)
+                    .flatMap(qsk -> {
+                        String pk = qsk.replaceAll(":v[0-9]+.json:",":");
+                        String qcso = getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
+                        return Observable.just(qcso);
+                    }).distinct()
+                    .toList()
+                    .flatMap(list -> batch.update(list, writeOptions).toSingle());
+        }
+        return Single.just(batch);
+    }
+
+    private Single<WriteBatch> invalidateScopes(TLDatabaseRx db, WriteDataWrapper dataWrapper, WriteBatch batch) {
+        return Single.just(batch)
+                .flatMap(bat -> getScopeKeysForPayloads(db, dataWrapper.objectsForUpdateAsJson)
+                        .flatMap(scopekeys -> addScopeKeyUpdates(batch, scopekeys)));
+    }
+
+    /*
+     * invalidate cache entries and save payload to the db
+     */
     private Single<WriteResult> saveOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.saveOne(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
-                .map(WorldviewWriteResultImpl::new)
-                .map(res -> (WriteResult) res)
+        WriteOptions writeOptions = new WriteOptions();
+        writeOptions.setCreateIfNotExist(true);
+        writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
+
+        return Single.fromCallable(() -> {
+            WriteDataWrapper dataWrapper = WriteDataWrapper.createForObjectList(SAVE, List.of(params.getLeft()),
+                    defaultLogger);
+            return dataWrapper;
+        })
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson, writeOptions).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                        .map(res -> (WriteResult) res)
+                        .map(dw::setWriteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<DeleteResult> deleteOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.deleteOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildWriteContext(params.getRight()))
-                .map(WorldviewDeleteResultImpl::new)
-                .map(res -> (DeleteResult) res)
+        return Single.fromCallable(() ->
+                WriteDataWrapper.createForKeyList(WriteDataWrapper.Type.DELETE,
+                        List.of(params.getLeft()),
+                        defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(WorldviewDeleteResultImpl::new)
+                        .map(res -> (DeleteResult) res)
+                        .map(dw::setDeleteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getDeleteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
+
+    private Single<ReadResult> getOneWithDbOnly(
+            TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
+                 .map(WorldviewReadResultImpl::new)
+                 .map(res -> (ReadResult) res)
+                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Map<String,String> toDocumentsAsJson(List<ReadResultEntry> docs) {
+        return docs.stream().collect(Collectors.toMap(d -> d.primaryKey().get(),
+                                                      Json::encode));
+    }
+
+    /*
+     * Creates a data-loader for use with the memcache getWithLoad.
+     */
+    private TLDBDataLoader createDataLoader(TLDatabaseRx db,
+                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return new TLDBDataLoader(cacheAdapter.getWvCacheConfig()) {
+
+            ReadResult readResult;
+            @Override
+            public Single<Map<String, String>> load(Set<String> keys) {
+                defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
+                return db.getMany(toEffectiveKeys(List.copyOf(keys)),
+                                  ContextUtils.getChildReadContext(readContext))
+                         .map(WorldviewReadResultImpl::new)
+                         .map(rr -> readResult = rr)
+                         .map(rr -> {
+                             defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size());
+                             return rr;
+                         })
+                         .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())))
+                         .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+            }
+        };
+    }
+
+    private Single<ReadResult> getOneWithCacheAndDb(
+            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
+        TLDBDataLoader loader = createDataLoader(db,params.getRight());
+
+        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
+                                          loader,
+                                          defaultLogger)
+                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    /*
+     * Returns one ReadResult or an error.
+     *
+     * If the request is a "keyOnly" request OR the data cache is NOT enabled, the requested record is read from the
+     * underlying DB and returned to the caller in a ReadResult.
+     *
+     * If the request is NOT keyOnly AND the data cache IS enabled, an attempt to get the record from the
+     * cache is made. If found, it is returned wrapped in a fabricated ReadResult. If not found in the cache,
+     * the record is read from the underlying DB and returned to the caller in a ReadResult.
+     *
+     */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
-                .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
-                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()
+                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+            return getOneWithDbOnly(db, params.getLeft(), params.getRight());
+        }
+        return getOneWithCacheAndDb(db, params);
     }
 
     private Single<ReadResult> getByIdWithDb(
@@ -204,60 +413,174 @@ public class TLDBDelegator implements SchemaRepoObserver {
             Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         String id = params.getLeft();
         Set<String> effectiveSchemaIds = params.getMiddle().stream()
-                .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
-                .collect(Collectors.toSet());
+                                               .map(WorldviewDatabaseUtils::toEffectiveSchemaId)
+                                               .collect(Collectors.toSet());
         return db.getById(id, effectiveSchemaIds, ContextUtils.getChildReadContext(params.getRight()))
+                 .map(WorldviewReadResultImpl::new)
+                 .map(res -> (ReadResult) res)
+                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+
+    /*
+     * Attempts to read a list of pks from the db and returns the results as a Maybe.
+     */
+    private Single<ReadResult> getManyWithDbOnly(
+            TLDatabaseRx db, List<String> pkList, com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return db.getMany(toEffectiveKeys(pkList), ContextUtils.getChildReadContext(readContext))
                 .map(WorldviewReadResultImpl::new)
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
+    private Single<ReadResult> getManyWithCacheAndDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        Try<Boolean> validation = Try.of(
+                () -> {
+                    validate(CollectionUtils.isNotEmpty(params.getLeft()), "keys cannot be empty");
+                    return true;
+                }
+        );
+        if (validation.isFailure()) {
+            defaultLogger.error("invalid getMany request.", validation.getCause());
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
+                    "invalid getMany request", validation.getCause()));
+        }
+
+        TLDBDataLoader loader = createDataLoader(db,params.getRight());
+
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
+                                          loader,
+                                          defaultLogger)
+                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private static void validate(boolean isSatisfied, String errMsg) {
+        if (!isSatisfied) {
+            throw new PersistenceException(errMsg);
+        }
+    }
+
+    /*
+     * Attempts to read a list of pks from both the cache (if enabled) and the db, returns the results as a Single.
+     * If this is a keysOnly query or consistencyMode==LATEST as indicated in the ReadContext, or the dataCache
+     * is not enabled, then the cache is bypassed and results will come from db only.
+     */
     private Single<ReadResult> getManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getMany(toEffectiveKeys(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
-                .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
-                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()
+                || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
+            return this.getManyWithDbOnly(db, params.getLeft(), params.getRight());
+        }
+        return this.getManyWithCacheAndDb(db, params);
     }
 
     private Single<WriteResult> insertManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
-                .map(WorldviewWriteResultImpl::new)
-                .map(res -> (WriteResult) res)
+        return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                        .map(res -> (WriteResult) res)
+                        .map(dw::setWriteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> saveManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        return wvWriteBatch.save(params.getLeft(), new TLDBWriteOptions())
-                .toSingle()
-                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
-                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
-                .map(WorldviewWriteResultImpl::new)
-                .map(res -> (WriteResult) res)
+
+        return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                        .map(res -> (WriteResult) res)
+                        .map(dw::setWriteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private Single<WriteDataWrapper> loadDocumentsForDelete(TLDatabaseRx db,
+                                                            WriteDataWrapper dataWrapper,
+                                                            ContextLogger logger,
+                                                            com.tracelink.wv.common.model.context.WriteContext ctx) {
+        if (cacheAdapter.isQueryCacheEnabled()) {
+            logger.debug("loadDocumentsForDelete: start");
+            if (dataWrapper.type == BATCH) {
+                TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) dataWrapper.batchForUpdate).toTLDBWriteBatch();
+                Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
+                List<String> deletes = dataWrapperMap.values().stream().filter(
+                        DataWrapper::isDeleted).map(DataWrapper::getKey).collect(Collectors.toList());
+                logger.debug("loadDocumentsForDelete: batch: {} docs for delete", deletes.size());
+                return getDocumentsAsStrings(db,
+                        deletes,
+                        defaultLogger,
+                        ctx)
+                        .flatMap(ls -> Single.just(dataWrapper.addObjectsForUpdate(ls)));
+            } else {
+                logger.debug("loadDocumentsForDelete: {} docs for delete", dataWrapper.getKeysForUpdate().size());
+                return getDocumentsAsStrings(db,
+                        List.copyOf(dataWrapper.getKeysForUpdate()),
+                        defaultLogger,
+                        ctx)
+                        .flatMap(ls -> Single.just(dataWrapper.setObjectsForUpdate(ls)));
+            }
+        }
+        return Single.just(dataWrapper);
     }
 
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        TLDBWriteBatch wvWriteBatch = new TLDBWriteBatchImpl();
-        return wvWriteBatch.delete(toEffectiveKeys(params.getLeft()), new TLDBWriteOptions())
-                .toSingle()
-                .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
-                .flatMap(batch -> db.saveMany(batch, ContextUtils.getChildWriteContext(params.getRight())))
-                .map(WorldviewDeleteResultImpl::new)
-                .map(res -> (DeleteResult) res)
+        return Single.fromCallable(() -> WriteDataWrapper.createForKeyList(DELETE, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
+                .flatMap(dw -> Single.just(createWriteBatch())
+                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
+                        .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(WorldviewDeleteResultImpl::new)
+                        .map(res -> (DeleteResult) res)
+                        .map(dw::setDeleteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getDeleteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.saveMany(((WriteBatchImpl) params.getLeft()).toTLDBWriteBatch(),
-                            ContextUtils.getChildWriteContext(params.getRight()))
-                .map(WorldviewBatchWriteResultImpl::new)
-                .map(res -> (BatchWriteResult) res)
+        return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> invalidateScopes(db, dw, dw.batchForUpdate)
+                                .map(dw::setWorkingBatch)
+                )
+                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                        ContextUtils.getChildWriteContext(params.getRight()))
+                        .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))
+                        .map(dw::setBatchWriteResult)
+                )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
+                .flatMap(dw -> Single.just(dw.getBatchWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
@@ -273,13 +596,117 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
+    /*
+     * for query cache to be enabled, must be configured in cacheAdapter, and incoming query
+     * must have at least 1 queryScope defined.
+     */
+    private boolean isTrueQueryCacheEnabled(List<String> queryScopes) {
+        return cacheAdapter.isQueryCacheEnabled()
+                && CollectionUtils.isNotEmpty(queryScopes);
+    }
+
+    private boolean isDataCacheEnabled() {
+        return cacheAdapter.isDataCacheEnabled();
+    }
+
     private Single<ReadResult> queryWithDb(TLDatabaseRx db,
-                                                Pair<com.tracelink.wv.common.model.query.QueryWithScope,
-                                                        com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.query(params.getLeft(), ContextUtils.getChildReadContext(params.getRight()))
-                .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
-                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                                           Triple<com.tracelink.wv.common.model.query.QueryWithScope,
+                                                   com.tracelink.wv.common.model.context.ReadContext,
+                                                   List<String>> params) {
+        if (params.getMiddle().isKeyOnly()) {
+            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+        }
+
+        if (isTrueQueryCacheEnabled(params.getRight())) {
+            return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        } else if (isDataCacheEnabled()) {
+            return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        } else {
+            return queryWithDbOnly(db, params.getLeft(), params.getMiddle())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        }
+
+    }
+
+    private Single<ReadResult> queryWithDbOnly(TLDatabaseRx db,
+                                           com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
+                                               com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return db.query(queryWithScope, ContextUtils.getChildReadContext(readContext))
+                 .map(WorldviewReadResultImpl::new)
+                 .map(res -> (ReadResult) res)
+                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    /*
+     * get list of keys from a ReadResult
+     */
+    private List<String> getPksFrom(WorldviewReadResultImpl readResult) {
+        return readResult.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+    }
+
+    private Single<ReadResult> queryWithTrueQueryCache(TLDatabaseRx db,
+                                                   com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
+                                                   com.tracelink.wv.common.model.context.ReadContext readContext,
+                                                   List<String> queryScopeStrings) {
+        QueryWithScope queryWithScopeAc = queryWithScope;
+        if (db instanceof TLDatabaseRxImpl) {
+            com.tracelink.wv.common.model.query.Query query = ((TLDatabaseRxImpl) db)
+                    .queryWithAc(queryWithScope, readContext)
+                    .get();
+            // above always returns instance of parent type (Query) when AC is on,
+            // despite passing instance of child type (QueryWithScope). See TLNK-33872.
+            // So below we create instance of child type and populate it with scopes.
+            queryWithScopeAc = new QueryWithScope(query);
+            queryWithScopeAc.setIndexScopes(queryWithScope.getIndexScopes());
+        }
+        QueryCacheRequest queryCacheRequest = new QueryCacheRequest();
+        queryCacheRequest.setQuery(queryWithScopeAc.toJson());
+        queryCacheRequest.setAttrib(null);
+
+        QueryLoader loader = new TLDBQueryLoader(
+                cacheAdapter.getWvCacheConfig(),
+                queryWithScopeAc,
+                db,
+                readContext,
+                queryScopeStrings,
+                defaultLogger);
+
+        return cacheAdapter.getQueryWithLoader(queryCacheRequest, loader, defaultLogger);
+    }
+
+    private Single<ReadResult> queryWithCacheAndDb(TLDatabaseRx db,
+                                                   com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
+                                                   com.tracelink.wv.common.model.context.ReadContext readContext) {
+        TLDBDataLoader loader = this.createDataLoader(db, readContext);
+        
+        return Single.just(new ReadResultBlender(readContext, queryWithScope))
+                     .map(blender -> {
+                         blender.getReadContext().setKeyOnly(true); //want keys satisfying the query
+                         //need full primary keys not just OBJECT_ID
+                         blender.queryWithScope.setKeyFormat(com.tracelink.wv.common.model.query.Query
+                                                                     .KeyFormat.PRIMARY_KEY);
+                         return blender;
+                     })
+                     //get the pks that satisfy the query
+                     .flatMap(blender -> queryWithDbOnly(db, blender.queryWithScope, blender.readContext)
+                             .doOnError(t -> defaultLogger.error("queryWithDbOnly err", t))
+                             .map(readResult -> {
+                                 blender.setRequestedPks(getPksFrom((WorldviewReadResultImpl) readResult));
+                                 blender.setDbReadResult((WorldviewReadResultImpl)readResult);
+                                 return blender;
+                             }))
+                     //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
+                     .flatMap(blender -> cacheAdapter.getWithLoader(blender.getRequestedPks(),
+                                                                    loader,
+                                                                    defaultLogger)
+                             .doOnError(t -> defaultLogger.error("getWithLoader err", t))
+                             .flatMap(rr -> {
+                                 // use the "keyOnly" readResult so the pagingInfo and facets are retained
+                                 return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
+                             }))
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertSchemaWithDb(
@@ -290,10 +717,18 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
-    private static Single toSingleDnpException(Throwable th) {
+
+    /**
+     * Convert exception into standard DNP exception.
+     * @param th original exception
+     * @return DnpException
+     */
+    public static Single toSingleDnpException(Throwable th) {
         DnpException dnpException;
         if (th instanceof DnpException) {
             dnpException = (DnpException) th;
+        } else if (th instanceof CacheException) {
+            dnpException = cacheExceptionToDnpException((CacheException) th);
         } else if (th instanceof WvDbException) {
             dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
@@ -345,8 +780,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
-            case SCHEMA_VAL_ERR_CLIENT:
+            case SCHEMA_VALIDATION_ERROR:
                 dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case LOWER_SCHEMA_VERSION_ERROR:
+                dnpException = new LowerSchemaVersionException(code.name(), ex);
                 break;
             case NOT_FOUND:
                 dnpException = new NotFoundException(code.name(), ex);
@@ -358,6 +796,30 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    private static DnpException cacheExceptionToDnpException(CacheException ex) {
+        DnpException dnpException;
+        CacheException.Code code = ex.getCode() != null ? ex.getCode() : CacheException.Code.UNKNOWN;
+        switch (code) {
+            case LOADER_READ:
+                dnpException = readExceptionToDnpException((WvReadException) ex.getCause());
+                break;
+            case LOADER_WRITE:
+                dnpException = writeExceptionToDnpException((WvWriteException) ex.getCause());
+                break;
+            case SERVER_BUSY:
+            case SERVER_UNREACHABLE:
+            case SERVER_OTHERS:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case LOADER_CLIENT:
             case UNKNOWN:
             default:
                 dnpException = new InternalServerErrorException(code.name(), ex);
@@ -422,7 +884,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
-        return fx.accept(subject, params);
+        return fx.accept(subject, params).observeOn(Schedulers.io());
     }
 
     /**
@@ -816,8 +1278,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(
                         database -> TLDBQueryConverter.toWorldviewQueryWithScope(query)
                                 .map(qws -> Pair.of(qws, context))
+                                .onFailure(ex -> context.getLogger().error("Invalid query: " + Json.encode(query), ex))
                                 .mapException(e -> new ValidationException("Bad query content.", e))
                                 .toSingle()
+                                .flatMap(pr -> database.getScopeIndexesFromQuery(query, WvUtils.QUERY_SCOPE_SCHEMA_ID)
+                                        .map(ls -> ls.stream()
+                                                .map(s -> s.replaceAll(":v[0-9]+.json:",":"))
+                                                .collect(Collectors.toList()))
+                                        .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
                                 .flatMap(params -> chainAsync(database, params, this::queryWithDb))
                 );
     }
@@ -834,22 +1302,60 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private com.tracelink.wv.common.model.context.WriteContext genInternalWriteContext(WriteContextPack contextPack) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        writeContext.setUserId(contextPack.getUserId());
         writeContext.setOwnerId(contextPack.getOwnerId());
+        writeContext.setContextualOwnerId(contextPack.getContextualOwnerId());
+        writeContext.setProcessNetworkId(contextPack.getProcessNetworkId());
+        writeContext.setProcessNetworkMemberships(contextPack.getProcessNetworkMemberships());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
+        writeContext.setSkipDerivedFieldWithRelationshipLookup(
+                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
+        writeContext.setExtendedSchemaMap(contextPack.getExtendedSchemaMap());
         return writeContext;
     }
 
     private com.tracelink.wv.common.model.context.ReadContext genInternalReadContext(ReadContextPack contextPack) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setUserId(contextPack.getUserId());
         readContext.setOwnerId(contextPack.getOwnerId());
+        readContext.setContextualOwnerId(contextPack.getContextualOwnerId());
+        readContext.setProcessNetworkId(contextPack.getProcessNetworkId());
+        readContext.setProcessNetworkMemberships(contextPack.getProcessNetworkMemberships());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         readContext.setLinking(contextPack.isLinking());
         readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
+        return readContext;
+    }
+
+    private com.tracelink.wv.common.model.context.ReadContext genInternalReadContext(
+            com.tracelink.wv.common.model.context.WriteContext writeContext) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(writeContext.getLogger());
+        if (writeContext.getOwnerId().isPresent()) {
+            readContext.setUserId(writeContext.getOwnerId().get());
+        }
+        if (writeContext.getOwnerId().isPresent()) {
+            readContext.setOwnerId(writeContext.getOwnerId().get());
+        }
+        if (writeContext.getContextualOwnerId().isPresent()) {
+            readContext.setContextualOwnerId(writeContext.getContextualOwnerId().get());
+        }
+        if (writeContext.getProcessNetworkId().isPresent()) {
+            readContext.setProcessNetworkId(writeContext.getProcessNetworkId().get());
+        }
+
+        readContext.setProcessNetworkMemberships(writeContext.getProcessNetworkMemberships());
+        readContext.setRequesterMemberships(writeContext.getRequesterMemberships());
+        readContext.setLinking(writeContext.isLinking());
+        readContext.setLinkingOff(writeContext.getLinkingOff());
+        readContext.setKeyOnly(false);
+        readContext.setLuceneFieldsOnly(false);
         return readContext;
     }
 
@@ -858,7 +1364,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private String dbName;
         private String dataspace;
         private Vertx vertx;
+        private TLDBClientRxCacheAdapter cacheAdapter;
         private ContextLogger defaultLogger;
+        private ModuleContext moduleContext;
 
         public Builder() {}
 
@@ -887,6 +1395,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
+        public Builder withCacheAdapter(TLDBClientRxCacheAdapter val) {
+            cacheAdapter = val;
+            return this;
+        }
+
+        public Builder withModuleContext(ModuleContext val) {
+            moduleContext = val;
+            return this;
+        }
+
         /**
          * Build the tldb client
          *
@@ -897,15 +1415,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
     }
 
-    public static class WriteContextPack {
+    public static class WriteContextPack extends ContextPackBase<WriteContextPack> {
 
         private WriteContext writeContext;
-        private ContextLogger contextLogger;
-        private String ownerId;
-        private Set<String> requesterMemberships;
-        private boolean linking;
-        private Set<String> linkingOff;
-
+        private String solutionId;
+        private Map<String, Pair<String, Integer>> extendedSchemaMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
             return writeContext;
@@ -916,60 +1430,32 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
-        public ContextLogger getContextLogger() {
-            return contextLogger;
+        public Map<String, Pair<String, Integer>> getExtendedSchemaMap() {
+            return extendedSchemaMap;
         }
 
-        public WriteContextPack setContextLogger(ContextLogger contextLogger) {
-            this.contextLogger = contextLogger;
+        public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
+            this.extendedSchemaMap = extendedSchemaMap;
+        }
+
+        public String getSolutionId() {
+            return solutionId;
+        }
+
+        public WriteContextPack setSolutionId(String solutionId) {
+            this.solutionId = solutionId;
             return this;
         }
 
-        public String getOwnerId() {
-            return ownerId;
-        }
-
-        public WriteContextPack setOwnerId(String ownerId) {
-            this.ownerId = ownerId;
-            return this;
-        }
-
-        public Set<String> getRequesterMemberships() {
-            return requesterMemberships;
-        }
-
-        public WriteContextPack setRequesterMemberships(Set<String> requesterMemberships) {
-            this.requesterMemberships = requesterMemberships;
-            return this;
-        }
-
-        public boolean isLinking() {
-            return linking;
-        }
-
-        public WriteContextPack setLinking(boolean linking) {
-            this.linking = linking;
-            return this;
-        }
-
-        public Set<String> getLinkingOff() {
-            return linkingOff;
-        }
-
-        public WriteContextPack setLinkingOff(Set<String> linkingOff) {
-            this.linkingOff = linkingOff;
+        @Override
+        protected WriteContextPack toChild() {
             return this;
         }
     }
 
-    public static class ReadContextPack {
+    public static class ReadContextPack extends ContextPackBase<ReadContextPack> {
 
         private ReadContext readContext;
-        private ContextLogger contextLogger;
-        private String ownerId;
-        private Set<String> requesterMemberships;
-        private boolean linking;
-        private Set<String> linkingOff;
 
         public ReadContext getReadContext() {
             return readContext;
@@ -980,48 +1466,318 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
+        @Override
+        protected ReadContextPack toChild() {
+            return this;
+        }
+    }
+
+    abstract static class ContextPackBase<T> {
+
+        protected ContextLogger contextLogger;
+        protected String userId;
+        protected String ownerId;
+        protected String contextualOwnerId;
+        protected String processNetworkId;
+        protected Set<String> processNetworkMemberships;
+        protected Set<String> requesterMemberships;
+        protected boolean linking;
+        protected Set<String> linkingOff;
+
+        protected abstract T toChild();
+
         public ContextLogger getContextLogger() {
             return contextLogger;
         }
 
-        public ReadContextPack setContextLogger(ContextLogger contextLogger) {
+        public T setContextLogger(ContextLogger contextLogger) {
             this.contextLogger = contextLogger;
-            return this;
+            return toChild();
+        }
+
+        public String getUserId() {
+            return userId;
+        }
+
+        public T setUserId(String userId) {
+            this.userId = userId;
+            return toChild();
         }
 
         public String getOwnerId() {
             return ownerId;
         }
 
-        public ReadContextPack setOwnerId(String ownerId) {
+        public T setOwnerId(String ownerId) {
             this.ownerId = ownerId;
-            return this;
+            return toChild();
+        }
+
+        public String getContextualOwnerId() {
+            return contextualOwnerId;
+        }
+
+        public T setContextualOwnerId(String contextualOwnerId) {
+            this.contextualOwnerId = contextualOwnerId;
+            return toChild();
+        }
+
+        public String getProcessNetworkId() {
+            return processNetworkId;
+        }
+
+        public T setProcessNetworkId(String processNetworkId) {
+            this.processNetworkId = processNetworkId;
+            return toChild();
+        }
+
+        public Set<String> getProcessNetworkMemberships() {
+            return processNetworkMemberships;
+        }
+
+        public T setProcessNetworkMemberships(Set<String> processNetworkMemberships) {
+            this.processNetworkMemberships = processNetworkMemberships;
+            return toChild();
         }
 
         public Set<String> getRequesterMemberships() {
             return requesterMemberships;
         }
 
-        public ReadContextPack setRequesterMemberships(Set<String> requesterMemberships) {
+        public T setRequesterMemberships(Set<String> requesterMemberships) {
             this.requesterMemberships = requesterMemberships;
-            return this;
+            return toChild();
         }
 
         public boolean isLinking() {
             return linking;
         }
 
-        public ReadContextPack setLinking(boolean linking) {
+        public T setLinking(boolean linking) {
             this.linking = linking;
-            return this;
+            return toChild();
         }
 
         public Set<String> getLinkingOff() {
             return linkingOff;
         }
 
-        public ReadContextPack setLinkingOff(Set<String> linkingOff) {
+        public T setLinkingOff(Set<String> linkingOff) {
             this.linkingOff = linkingOff;
+            return toChild();
+        }
+    }
+
+    /**
+     * Blends ReadResultEntrys that are found in the cache with ReadResultEntrys found in the TLDB to satisfy a
+     * ReadRequest. Note that usage of this is now for Query use-case only.
+     */
+    static class ReadResultBlender {
+        //the full list of requested primary keys as a LinkedHashSet
+        LinkedHashSet<String> requestedPksSet;
+        //the query object, if request is a query
+        com.tracelink.wv.common.model.query.QueryWithScope queryWithScope;
+        //the readContext
+        com.tracelink.wv.common.model.context.ReadContext readContext;
+        //is original request keyOnly
+        boolean isOriginalRequestKeyOnly;
+
+        //entries that were found in the database
+        List<ReadResultEntry> databaseEntries = new ArrayList<>();
+
+        //the readResult returned from the DB, populated w/ReadResultEntry's that were not found in the cache
+        WorldviewReadResultImpl dbReadResult;
+
+
+        /*
+         * Constructs a ReadResultBlender initialized with the ReadContext and the Query
+         */
+        ReadResultBlender(com.tracelink.wv.common.model.context.ReadContext readContext,
+                          com.tracelink.wv.common.model.query.QueryWithScope queryWithScope) {
+            this.readContext = readContext;
+            this.isOriginalRequestKeyOnly = readContext.isKeyOnly();
+            this.queryWithScope = queryWithScope;
+        }
+
+        /**
+         * Get the list of records found in the database.
+         *
+         * @return returns the list of entries.
+         */
+        public List<ReadResultEntry> getDatabaseEntries() {
+            return databaseEntries;
+        }
+
+        /**
+         * Returns a unique Set of the keys requested in the same order as
+         * was requested.
+         * @return a Set of the keys sorted as originally requested (LinkedHashSet)
+         */
+        Set<String> getRequestedPks() {
+            return this.requestedPksSet;
+        }
+
+        void setRequestedPks(List<String> requestedPks) {
+            this.requestedPksSet = new LinkedHashSet<>(requestedPks);
+        }
+
+        com.tracelink.wv.common.model.context.ReadContext getReadContext() {
+            readContext.setKeyOnly(this.isOriginalRequestKeyOnly);
+            return readContext;
+        }
+
+        /**
+         * Set the ReadResult retrieved from TLDB. This is to contain the ReadResultEntrys that had to be
+         * read from the DB because they were not found in the cache.
+         * @param readResult the ReadResult
+         * @return this ReadResultBlender instance
+         */
+        ReadResultBlender setDbReadResult(WorldviewReadResultImpl readResult) {
+            this.dbReadResult = readResult;
+            return this;
+        }
+    }
+
+    /**
+     * A class for carrying "write" (CUD) data through rxjava stream.
+     */
+    public static class WriteDataWrapper {
+        private ContextLogger logger;
+
+        enum Type { INSERT, SAVE, DELETE, BATCH }
+
+        //the type of write operation being performed
+        private final Type type;
+
+        //the data being updated, inserted or deleted
+        private List<String> objectsForUpdateAsJson = new ArrayList<>();
+        private Set<String> keysForUpdate = new HashSet<>();
+
+        //the batch provided by the caller for processing
+        private WriteBatch batchForUpdate;
+
+        //the working batch used to wrap caller updates together with scopeKey updates
+        private WriteBatch workingBatch;
+
+        //the result to be returned to the caller
+        private WriteResult writeResult;
+        private DeleteResult deleteResult;
+        private BatchWriteResult batchWriteResult;
+
+
+        private WriteDataWrapper(Type type, ContextLogger val) {
+            this.type = type;
+            this.logger = val;
+        }
+
+        public static WriteDataWrapper createForKeyList(Type type, List<String> keyList, ContextLogger logger) {
+            WriteDataWrapper wdw = new WriteDataWrapper(type, logger);
+            return wdw.setKeysForUpdate(new HashSet<>(keyList));
+        }
+
+        public static WriteDataWrapper createForObjectList(Type type, List<String> objectsList, ContextLogger logger) {
+            WriteDataWrapper wdw = new WriteDataWrapper(type, logger);
+            return wdw.setObjectsForUpdate(objectsList);
+        }
+
+        public static WriteDataWrapper createForWriteBatch(Type type, WriteBatch writeBatch, ContextLogger logger) {
+            WriteDataWrapper wdw = new WriteDataWrapper(type, logger);
+            return wdw.setBatchForUpdate(writeBatch);
+        }
+
+
+        /**
+         * The WriteResult returned from TLDB following a CU operation.
+         *
+         * @param val the WriteResult
+         * @return this WriteDataWrapper instance
+         */
+        public WriteDataWrapper setWriteResult(WriteResult val) {
+            this.writeResult = val;
+            return this;
+        }
+
+        public WriteResult getWriteResult() {
+            return this.writeResult;
+        }
+
+        public WriteDataWrapper setDeleteResult(DeleteResult val) {
+            this.deleteResult = val;
+            return this;
+        }
+
+        public DeleteResult getDeleteResult() {
+            return this.deleteResult;
+        }
+
+        public BatchWriteResult getBatchWriteResult() {
+            return batchWriteResult;
+        }
+
+        public WriteDataWrapper setBatchWriteResult(BatchWriteResult batchWriteResult) {
+            this.batchWriteResult = batchWriteResult;
+            return this;
+        }
+
+        /**
+         * Uses the supplied List to set the keys being updated.
+         *
+         * @param keysForUpdate the list of keys being updated
+         * @return this instance, after setting the keysForUpdate
+         */
+        public WriteDataWrapper setKeysForUpdate(Set<String> keysForUpdate) {
+            this.keysForUpdate = keysForUpdate.stream().map(WorldviewDatabaseUtils::toEffectiveKey)
+                    .collect(Collectors.toSet());
+            return this;
+        }
+
+        public Set<String> getKeysForUpdate() {
+            return keysForUpdate;
+        }
+
+        /**
+         * Sets the writeBatch being processed, and populates the objectsBeingUpdated
+         * for create/update. keys being deleted are ignored/skipped in this call since
+         * an additional step is needed to fetch the json for those.
+         *
+         * @param writeBatch the writeBatch
+         * @return this instance, after setting the writeBatch
+         */
+        public WriteDataWrapper setBatchForUpdate(WriteBatch writeBatch) {
+            this.batchForUpdate = writeBatch;
+            TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
+            Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
+            setObjectsForUpdate(dataWrapperMap.values().stream().filter(dw -> ! dw.isDeleted())
+                    .map(DataWrapper::getData).collect(Collectors.toList()));
+            return this;
+        }
+
+        private WriteDataWrapper setObjectsForUpdate(List<String> objectsForUpdateAsJson) {
+            this.objectsForUpdateAsJson = objectsForUpdateAsJson;
+            objectsForUpdateAsJson.stream().forEachOrdered(s -> addKeyForUpdate(WvUtils.getEffectiveKey(s)));
+            return this;
+        }
+
+        private WriteDataWrapper addObjectsForUpdate(List<String> objectsToAdd) {
+            this.objectsForUpdateAsJson.addAll(objectsToAdd);
+            objectsForUpdateAsJson.stream().forEachOrdered(s -> addKeyForUpdate(WvUtils.getEffectiveKey(s)));
+            return this;
+        }
+
+        private void addKeyForUpdate(String key) {
+            if (StringUtils.isEmpty(key)) {
+                logger.debug("skipping un-populated key, this can happen when inserting new docs that have "
+                                     + "no key yet");
+                return;
+            }
+            if (logger.isDebugEnabled()) {
+                logger.debug("adding key {} to the list of updated documents",key);
+            }
+            keysForUpdate.add(key);
+        }
+
+        public WriteDataWrapper setWorkingBatch(WriteBatch workingBatch) {
+            this.workingBatch = workingBatch;
             return this;
         }
     }

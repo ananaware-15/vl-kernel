@@ -2,38 +2,52 @@ package com.tracelink.dnp.sdk.config;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 public class ModuleConfigMonitor {
 
-    private static final Map<String, List<Consumer<Map<String, Object>>>> REGISTRY = Maps.newHashMap();
+    private static final Map<Integer, List<Function<Map<String, Object>, Completable>>> REGISTRY = Maps.newHashMap();
 
     /**
      * Register for configuration changes.
      *
-     * @param moduleName     - Module name to monitor for config changes
+     * @param moduleContext  - Module to monitor for config changes
      * @param onConfigChange - Callback to invoke when a config change occurs
      */
-    public static synchronized void register(String moduleName, Consumer<Map<String, Object>> onConfigChange) {
-        if (!REGISTRY.containsKey(moduleName)) {
-            REGISTRY.put(moduleName, Lists.newArrayList());
+    public static synchronized void register(ModuleContext moduleContext,
+                                             Function<Map<String, Object>, Completable> onConfigChange) {
+        Integer hashCode = moduleContext.moduleHash();
+        if (!REGISTRY.containsKey(hashCode)) {
+            REGISTRY.put(hashCode, Lists.newArrayList());
         }
 
-        REGISTRY.get(moduleName).add(onConfigChange);
+        REGISTRY.get(hashCode).add(onConfigChange);
     }
 
     /**
      * Notify consumers of a configuration change.
      *
-     * @param moduleName - Module name which had the config change
-     * @param configMap  - New configuration
+     * @param moduleContext - Module which had the config change
+     * @param configMap     - New configuration
+     * @param logger        - Context logger
+     * @return Completable
      */
-    public static void notify(String moduleName, Map<String, Object> configMap) {
-        Optional.ofNullable(REGISTRY.get(moduleName))
-                .ifPresent(list -> list.forEach(con -> con.accept(configMap)));
+    public static Completable notify(ModuleContext moduleContext, Map<String, Object> configMap, ContextLogger logger) {
+        return Optional.ofNullable(REGISTRY.get(moduleContext.moduleHash()))
+                .map(list -> Single.just(list)
+                        .flatMapCompletable(lst -> Observable.fromIterable(lst)
+                                .flatMapCompletable(con -> con.apply(configMap))
+                                .doOnError(ex -> logger.error("Failed to notify config change consumer.", ex))
+                                .onErrorComplete()))
+                .orElse(Completable.complete());
     }
 }

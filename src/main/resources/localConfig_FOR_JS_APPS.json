@@ -1,0 +1,25 @@
+{
+  "deploymentName": "local",
+  "deploymentTag": "local",
+  "applicationId": "1222",
+  "provider": "tracelink",
+  "buildName":  "1.0.0-SNAPSHOT",
+  "moduleName": "module-test",
+  "moduleType": "javascript",
+  "appName": "test",
+  "deployedAt": ".",
+  "moduleConfigMap": {
+    "s3bucket": "platinum-olymtest03-dnp-dynamic",
+    "initialOutboundDataSpace": "default",
+    "initialInternalDataSpace":"default",
+    "initialOwner": "00000000-0000-0000-0000-000000000000",
+    "logging": {
+      "loggingLevel": [
+        {
+          "packageName": "com.tracelink.dnp.sdk",
+          "logLevel": "DEBUG"
+        }
+      ]
+    }
+  }
+}

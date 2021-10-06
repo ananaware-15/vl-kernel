@@ -1,0 +1,145 @@
+{
+  "properties": {
+    "appName": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "dataspace": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "ownerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "contextualOwnerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "id": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
+    "tiebreakerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "objectType": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "dataVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "tlqe:dnpHike": {
+      "properties": {
+        "fkPartnerNetworkNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "fkProcessNetworkId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "name": {
+          "properties": {
+            "local": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "translations": {
+              "type": "nested",
+              "properties": {
+                "language": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                },
+                "value": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                }
+              }
+            }
+          }
+        },
+        "address": {
+          "type": "text",
+          "index": false,
+          "store": true
+        },
+        "notes": {
+          "properties": {
+            "level": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "height": {
+              "properties": {
+                "conversion": {
+                  "type": "text",
+                  "index": false,
+                  "store": false
+                },
+                "value": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword"
+                    }
+                  },
+                  "index": true,
+                  "store": true
+                }
+              }
+            },
+            "safetyMeasures": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

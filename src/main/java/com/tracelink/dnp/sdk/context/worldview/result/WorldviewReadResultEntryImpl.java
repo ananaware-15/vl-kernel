@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
@@ -13,7 +14,10 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
 
     private String primaryKey;
     private String payload;
+    @JsonDeserialize(as = WorldviewMetadataImpl.class)
     private Metadata metadata;
+
+    public WorldviewReadResultEntryImpl() {}
 
     /**
      * Construct the read result entry with worldview read result entry

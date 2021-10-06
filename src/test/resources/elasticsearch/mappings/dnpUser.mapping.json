@@ -1,0 +1,223 @@
+{
+  "properties": {
+    "appName": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "dataspace": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "ownerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "contextualOwnerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "id": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
+    "tiebreakerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "objectType": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "dataVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "dnpUser": {
+      "properties": {
+        "fkPartnerNetworkNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "username": {
+          "type": "text",
+          "analyzer": "standard",
+          "index": true,
+          "store": true
+        },
+        "age": {
+          "type": "integer",
+          "index": true,
+          "store": true
+        },
+        "high-school": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "college": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "address": {
+          "properties": {
+            "country": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "state": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "city": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            }
+          }
+        },
+        "birthday": {
+          "properties": {
+            "year": {
+              "type": "integer",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "month": {
+              "type": "integer",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "day": {
+              "type": "integer",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            }
+          }
+        },
+        "phones": {
+          "type": "nested",
+          "properties": {
+            "phoneNumberType": {
+              "type": "text",
+              "index": false,
+              "store": false
+            },
+            "phoneNumberValue": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "lines": {
+              "properties": {
+                "lineType": {
+                  "type": "text",
+                  "index": false,
+                  "store": false
+                },
+                "lineValue": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                }
+              }
+            }
+          }
+        },
+        "hobbies": {
+          "type": "nested",
+          "properties": {
+            "name": {
+              "type": "text",
+              "index": false,
+              "store": false
+            },
+            "location": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "tag": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "organization": {
+              "type": "nested",
+              "properties": {
+                "name": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                },
+                "founded": {
+                  "type": "integer",
+                  "index": true,
+                  "store": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+

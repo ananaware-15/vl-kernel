@@ -2,11 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -20,19 +24,24 @@ import java.util.Set;
  */
 public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> extends BaseClientBuilder<T> {
     //fields specific to S3 Clients
-    private S3MetricRegistry s3MetricRegistry;
+    private WorldviewMetricRegistry worldviewMetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("s3MetricRegistry", "s3Client", "s3AsyncClient");
+    private WvFactGenerationConfig wvFactGenerationConfig;
+    private SolutionClient solutionClient;
+    private RedisClient redisClient;
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
+            "worldviewMetricRegistry",
+            "s3Client", "s3AsyncClient");
 
     /**
      * Construct an S3Client builder.
      * These fields are minimally required to create a valid builder instance.
      *
-     * @param vertx the vertx
-     * @param moduleContext the moduleContext
-     * @param dnpHeaderData the dnpHeaderData
-     * @param contextLogger the contextLogger
+     * @param vertx            the vertx
+     * @param moduleContext    the moduleContext
+     * @param dnpHeaderData    the dnpHeaderData
+     * @param contextLogger    the contextLogger
      * @param wvAccessControls the wvAccessControls
      */
     protected BaseS3ClientBuilder(Vertx vertx,
@@ -62,15 +71,38 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
-    public T withS3MetricRegistry(S3MetricRegistry s3MetricRegistry) {
-        this.s3MetricRegistry = s3MetricRegistry;
+    public T withWorldviewMetricRegistry(WorldviewMetricRegistry worldviewMetricRegistry) {
+        this.worldviewMetricRegistry = worldviewMetricRegistry;
         return (T) this;
+    }
+
+    public T withWvFactGenerationConfig(WvFactGenerationConfig val) {
+        this.wvFactGenerationConfig = val;
+        return (T) this;
+    }
+
+    public T withSolutionClient(SolutionClient solutionClient) {
+        this.solutionClient = solutionClient;
+        return (T) this;
+    }
+
+    public T withRedisClient(RedisClient redisClient) {
+        this.redisClient = redisClient;
+        return (T) this;
+    }
+
+    public SolutionClient getSolutionClient() {
+        return solutionClient;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
     }
 
     public abstract AwsClient build();
 
-    public S3MetricRegistry getS3MetricRegistry() {
-        return s3MetricRegistry;
+    public WorldviewMetricRegistry getWorldviewMetricRegistry() {
+        return worldviewMetricRegistry;
     }
 
     public S3Client getS3Client() {
@@ -81,5 +113,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return s3AsyncClient;
     }
 
-
+    public WvFactGenerationConfig getWvFactGenerationConfig() {
+        return wvFactGenerationConfig;
+    }
 }

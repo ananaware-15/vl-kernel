@@ -1,0 +1,79 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
+
+/**
+ * Carries the config parameters for the TLDB Query Cache.
+ */
+public class TLDBQueryCacheConfig implements QueryCacheConfig {
+    private boolean cacheTestMode = false;
+    private boolean enableTLDBQueryCache = true;
+    private Integer tldbQueryCacheTTL = 86400;
+
+    private TLDBQueryCacheConfig(Builder builder) {
+        enableTLDBQueryCache = builder.enableTLDBQueryCache;
+        tldbQueryCacheTTL = builder.tldbQueryCacheTTL;
+        cacheTestMode = builder.cacheTestMode;
+    }
+
+    public boolean isCacheTestMode() {
+        return cacheTestMode;
+    }
+
+    public boolean isEnableTLDBQueryCache() {
+        return enableTLDBQueryCache;
+    }
+
+    public Integer getTldbQueryCacheTTL() {
+        return tldbQueryCacheTTL;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Builder class
+     */
+    public static class Builder {
+        private static final String ENABLE_TLDB_QUERY_CACHE = "enableTLDBQueryCache";
+        private static final String TLDB_QUERY_CACHE_TTL = "tldbQueryCacheTTL";
+        private static final String ENABLE_TLDB_DATA_CACHE_TEST_MODE = "enableTLDBDataCacheTestMode";
+        private boolean enableTLDBQueryCache;
+        private Integer tldbQueryCacheTTL;
+        private boolean cacheTestMode = false;
+
+        /**
+         * Constructs a builder using the supplied configMapAsJsonObject.
+         *
+         * @param configMapAsJsonObject The module config map as a JsonObject
+         * @return the builder
+         */
+        public Builder from(JsonObject configMapAsJsonObject) {
+            enableTLDBQueryCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_QUERY_CACHE,false);
+            tldbQueryCacheTTL = configMapAsJsonObject.getInteger(TLDB_QUERY_CACHE_TTL,0);
+            cacheTestMode = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE_TEST_MODE, false);
+            return this;
+        }
+
+        public Builder withEnableTLDBQueryCache(boolean enableTLDBDataCache) {
+            this.enableTLDBQueryCache = enableTLDBDataCache;
+            return this;
+        }
+
+        public Builder withTldbQueryCacheTTL(Integer tldbQueryCacheTTL) {
+            this.tldbQueryCacheTTL = tldbQueryCacheTTL;
+            return this;
+        }
+
+        public Builder withCacheTestMode(boolean val) {
+            this.cacheTestMode = val;
+            return this;
+        }
+
+        public TLDBQueryCacheConfig build() {
+            return new TLDBQueryCacheConfig(this);
+        }
+    }
+}

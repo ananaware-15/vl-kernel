@@ -1,20 +1,24 @@
 package com.tracelink.dnp.sdk.events.impl;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Map;
 
 public class HandlerReturn {
 
     private final String handlerName;
     private final String responseMsg;
     private final List<Throwable> errors;
-    private  String exceptionName;
-    @Deprecated
-    private String errorCode;
     private final boolean failed;
     private final Message<String> event;
+    private final String exceptionName;
+    @Deprecated
+    private final String errorCode;
+    private final Map<String, Object> errorArguments;
 
     /**
      * Represents the response of an event handler.
@@ -23,7 +27,7 @@ public class HandlerReturn {
      * @param errors      - List of errors
      * @param responseMsg - Json response
      * @param errorCode   - Error code
-     * @param event - Event that contains reply callback
+     * @param event       - Event that contains reply callback
      */
     public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors,
                          String responseMsg, String errorCode) {
@@ -31,9 +35,10 @@ public class HandlerReturn {
         this.errors = errors;
         this.responseMsg = responseMsg;
         this.errorCode = errorCode;
-        this.exceptionName = "";
+        this.exceptionName = StringUtils.EMPTY;
         this.failed = true;
         this.event = event;
+        this.errorArguments = Maps.newHashMap();
     }
 
     /**
@@ -43,15 +48,19 @@ public class HandlerReturn {
      * @param errors      - List of errors
      * @param responseMsg - Json response
      * @param exception   - DnpException
-     * @param event - Event that contains reply callback
+     * @param event       - Event that contains reply callback
      */
     public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors,
                          String responseMsg, DnpException exception) {
         this.handlerName = handlerName;
         this.errors = errors;
-        this.responseMsg = responseMsg;
-        this.errorCode = "";
+        this.responseMsg = StringUtils.defaultString(responseMsg);
+        // TODO Replace this with this.errorCode = exception.getClass().getSimpleName();
+        this.errorCode = StringUtils.EMPTY;
+        // TODO Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
+        //                exception.getClass().getSimpleName());, once Error Templates are ready to be uploaded to RM
         this.exceptionName = exception.getClass().getSimpleName();
+        this.errorArguments = Maps.newHashMap(exception.getErrorArgs());
         this.failed = true;
         this.event = event;
     }
@@ -62,7 +71,7 @@ public class HandlerReturn {
      * @param handlerName - Name of event handler
      * @param errors      - List of errors
      * @param responseMsg - Json response
-     * @param event - Event that contains reply callback
+     * @param event       - Event that contains reply callback
      */
     public HandlerReturn(Message<String> event, String handlerName, List<Throwable> errors, String responseMsg) {
         this.handlerName = handlerName;
@@ -70,6 +79,9 @@ public class HandlerReturn {
         this.responseMsg = responseMsg;
         this.failed = true;
         this.event = event;
+        this.exceptionName = StringUtils.EMPTY;
+        this.errorCode = StringUtils.EMPTY;
+        this.errorArguments = Maps.newHashMap();
     }
 
     public String getHandlerName() {
@@ -82,6 +94,10 @@ public class HandlerReturn {
 
     public List<Throwable> getErrors() {
         return errors;
+    }
+
+    public Map<String, Object> getErrorArguments() {
+        return errorArguments;
     }
 
     public String getErrorCode() {

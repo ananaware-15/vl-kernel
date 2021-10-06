@@ -1,0 +1,12 @@
+{
+  "id": "xde-screen-xyz",
+  "schemaId": "xde:screen",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "objectType": "xde:screen-data",
+  "owningModule": "xde",
+  "data": {
+    "name": "wiki-screen",
+    "route": "wiki"
+  }
+}

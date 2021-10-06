@@ -1,0 +1,11 @@
+{
+  "index_patterns": [
+    "write_once*"
+  ],
+  "settings": {
+    "opendistro.index_state_management.rollover_alias": "write_once_write"
+  },
+  "aliases": {
+    "write_once_read": {}
+  }
+}

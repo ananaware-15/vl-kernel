@@ -7,6 +7,7 @@
     "username": "NAME_PLACEHOLDER",
     "age": 29,
     "high-school": "no3",
+    "lastUpdatedDateTime": 1610140248154,
     "description": "8b384716-dba7-47cb-9d35-503462b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac8b384716-dba7-47cb-9d35-503462ab1fac",
     "college": "tju",
     "address": {
@@ -33,5 +34,18 @@
       "basketball",
       "ski"
     ]
-  }
+  },
+  "indexes": [
+    {
+      "indexName": "index-username",
+      "style": "DNP",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": false,
+      "asc": true,
+      "fields": [
+        "username"
+      ]
+    }
+  ]
 }

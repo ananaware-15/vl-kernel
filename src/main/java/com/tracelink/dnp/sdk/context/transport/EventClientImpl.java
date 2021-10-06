@@ -1,22 +1,17 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 public class EventClientImpl extends EventClientBase implements EventClient {
 
-    EventClientImpl(DnpContextBuilder builder,
-                    PrefixLookupManager prefixLookupManager) {
+    public EventClientImpl(DnpContextBuilder builder) {
 
-        super(builder, prefixLookupManager);
+        super(builder);
     }
 
     /**
@@ -121,10 +116,10 @@ public class EventClientImpl extends EventClientBase implements EventClient {
     }
 
     private <T extends TLObject> Try<T> blockingGetT(Single<T> sendRx) {
-        return Try.of(sendRx::blockingGet).mapException(Throwable::getCause);
+        return ScheduledRxUtils.tryFromSingle(sendRx);
     }
 
     private Try<String> blockingGetString(Single<String> sendRx) {
-        return Try.of(sendRx::blockingGet).mapException(Throwable::getCause);
+        return ScheduledRxUtils.tryFromSingle(sendRx);
     }
 }

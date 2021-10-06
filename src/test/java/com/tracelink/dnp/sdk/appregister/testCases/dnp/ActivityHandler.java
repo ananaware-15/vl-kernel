@@ -5,16 +5,16 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 
 @TLMessageHandler(
         messageType = "foo:message-type:v1",
         messageService = "foo:message-service:v1"
 )
-public class ActivityHandler extends TLActivityMessageHandler<JsTLObject> {
+public class ActivityHandler extends TLActivityMessageHandler<GenericTLObject> {
 
     @Override
-    public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, JsTLObject jsTLObject) {
+    public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, GenericTLObject genericTLObject) {
         return null;
     }
 }

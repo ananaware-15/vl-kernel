@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2021. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -20,6 +20,7 @@ public class MPFContextImpl implements MPFContext {
 
     private final String messageProcessingId;
     private final String inputMessageType;
+    private final String publishingAppName;
     private final MPFHistory mpfHistory;
     private final MPFStack mpfStack;
     private TLObject matExtendedObject;
@@ -32,6 +33,7 @@ public class MPFContextImpl implements MPFContext {
     private MPFContextImpl(MPFContextBuilder builder) {
         this.messageProcessingId = builder.messageProcessingId;
         this.inputMessageType = builder.inputMessageType;
+        this.publishingAppName = builder.publishingAppName;
         this.mpfHistory = builder.mpfHistory;
         this.mpfStack = builder.mpfStack;
         this.matExtendedObject = builder.matExtendedObject;
@@ -57,6 +59,11 @@ public class MPFContextImpl implements MPFContext {
     }
 
     @Override
+    public String publishingAppName() {
+        return publishingAppName;
+    }
+
+    @Override
     public MPFHistory mpfHistory() {
         return mpfHistory;
     }
@@ -78,6 +85,7 @@ public class MPFContextImpl implements MPFContext {
 
         private String messageProcessingId;
         private String inputMessageType;
+        private String publishingAppName;
         private MPFHistory mpfHistory;
         private MPFStack mpfStack;
         private TLObject matExtendedObject;
@@ -87,8 +95,28 @@ public class MPFContextImpl implements MPFContext {
             return this;
         }
 
+        /**
+         * Constructor.
+         *
+         * @param mpfContext Builder to construct from mpfContext.
+         * @return MPFContextBuilder
+         */
+        public MPFContextBuilder fromMPFContext(MPFContext mpfContext) {
+            this.messageProcessingId = mpfContext.messageProcessingId();
+            this.inputMessageType = mpfContext.inputMessageType();
+            this.publishingAppName = mpfContext.publishingAppName();
+            this.mpfHistory = mpfContext.mpfHistory();
+            this.mpfStack = mpfContext.mpfStack();
+            return this;
+        }
+
         public MPFContextBuilder withInputMessageType(String inputMessageType) {
             this.inputMessageType = inputMessageType;
+            return this;
+        }
+
+        public MPFContextBuilder withPublishingAppName(String publishingAppName) {
+            this.publishingAppName = publishingAppName;
             return this;
         }
 

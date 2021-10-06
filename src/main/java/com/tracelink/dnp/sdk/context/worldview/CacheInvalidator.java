@@ -1,0 +1,132 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.List;
+
+/**
+ * A class encapsulating the cache invalidation logic.
+ */
+public class CacheInvalidator {
+    private ContextLogger logger;
+
+    private CacheInvalidator(ContextLogger logger) {
+        this.logger = logger;
+    }
+
+    public static CacheInvalidator newInstance(ContextLogger logger) {
+        return new CacheInvalidator(logger);
+    }
+
+    /**
+     * Invalidate a single cache entry using the supplied memcachedClient.
+     *
+     * @param memcachedClient the memcachedClient
+     * @param key the key to invalidate
+     * @return a Single of the Result
+     */
+    public Single<Result> invalidateOne(MemcachedClientRx memcachedClient, String key) {
+        if (StringUtils.isEmpty(key)) {
+            return Single.just(Result.EMPTY);
+        }
+        return Single.just(CacheInvalidator.Result.newInstance(key))
+                     .flatMap(
+                             result -> ((MemcachedClientRxImpl)memcachedClient).lockAndDelete(key)
+                                                      .toSingleDefault(result.setSuccess(true))
+                                                      .onErrorReturn(result::setThrowable)
+                     )
+                     .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
+                     .flatMap(result -> {
+                         if (!result.isSuccess) {
+                             logger.error("invalidation of cache key %s failed".format(result.effectiveKey),
+                                          result.throwable);
+                         } else {
+                             logger.debug("cache invalidation of key {} succeeded", result.effectiveKey);
+                         }
+                         return Single.just(result);
+                     });
+    }
+
+    /**
+     * Invalidate a list of cache entries using the supplied memcachedClient.
+     *
+     * @param memcachedClientRx the memcachedClient
+     * @param effectiveKeys the list of keys to invalidate
+     * @return a Observable of the Results
+     */
+    public Observable<Result> invalidateMany(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+        return Observable.fromIterable(effectiveKeys)
+                         .flatMapSingle(key -> invalidateOne(memcachedClientRx, key));
+    }
+
+    /**
+     * The result of invalidating a single document from the cache.
+     * An instance in which isEmpty()==true is used to represent docs intentionally not invalidated - usually
+     * because the effectiveKey could not be determined (eg. when a docs is being added for which there is no key yet)
+     */
+    public static class Result {
+        public static final Result EMPTY = new Result();
+        private String effectiveKey;
+        private String json;
+        private Boolean isSuccess = false;
+        private Throwable throwable;
+
+        private Result() {}
+
+        private Result(String effectiveKey) {
+            this.effectiveKey = effectiveKey;
+        }
+
+        public static Result newInstance(String effectiveKey) {
+            return new Result(effectiveKey);
+        }
+
+        public boolean isEmpty() {
+            return this == EMPTY;
+        }
+
+        public String getEffectiveKey() {
+            return effectiveKey;
+        }
+
+        public String getJson() {
+            return json;
+        }
+
+        public Result setJson(String json) {
+            this.json = json;
+            return this;
+        }
+
+        public Boolean getSuccess() {
+            return isSuccess;
+        }
+
+        public Result setSuccess(Boolean success) {
+            isSuccess = success;
+            return this;
+        }
+
+        public Throwable getThrowable() {
+            return throwable;
+        }
+
+        /**
+         * Sets the throwable on this result
+         *
+         * @param throwable the throwable
+         * @return this instance
+         */
+        public Result setThrowable(Throwable throwable) {
+            this.isSuccess = false;
+            this.throwable = throwable;
+            return this;
+        }
+    }
+
+}

@@ -14,6 +14,7 @@ import java.util.Set;
 public class TLDBReadContext {
     private Set<String> resultFields;
     private boolean keyOnly = false;
+    private boolean luceneFieldsOnly = false;
 
     /**
      * Read context constructor.
@@ -75,13 +76,70 @@ public class TLDBReadContext {
     }
 
     /**
+     * Gets isLuceneFieldsOnly.
+     * @return - value of luceneFieldsOnly.
+     */
+    @JsFunction(description = "Gets the is lucene fields only flag.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = boolean.class,
+                    description = "The is lucene fields flag."))
+    @HostAccess.Export
+    public boolean isLuceneFieldsOnly() {
+        return this.luceneFieldsOnly;
+    }
+
+    /**
+     * Sets luceneFieldsOnly.
+     * @param value - value to set luceneFieldsOnly.
+     */
+    @JsFunction(description = "Builds TraceLink database read context with the is lucene fields only flag.",
+            parameters = {
+                    @JsParameter(
+                            type = boolean.class,
+                            name = "value",
+                            description = "The is lucene fields only flag to set."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = TLDBReadContext.class,
+                    description = "Returns this instance of TraceLink DB read context."))
+    @HostAccess.Export
+    public void setLuceneFieldsOnly(boolean value) {
+        this.luceneFieldsOnly = value;
+    }
+
+    /**
+     * Builds TLDBReadContext luceneFieldsOnly parameter.
+     * @param value - The value to set luceneFieldsOnly
+     * @return TLDBReadContext
+     */
+    @JsFunction(description = "Builds TraceLink database read context with the is lucene fields only flag.",
+            parameters = {
+                    @JsParameter(
+                            type = boolean.class,
+                            name = "value",
+                            description = "The is lucene fields only flag to set."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = TLDBReadContext.class,
+                    description = "Returns this instance of TraceLink DB read context."))
+    @HostAccess.Export
+    public TLDBReadContext withLuceneFieldsOnly(boolean value) {
+        this.setLuceneFieldsOnly(value);
+        return this;
+    }
+
+    /**
      * Gets the result fields.
      * @return - set of result fields.
      */
     @JsFunction(description = "Gets the result fields.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = Set.class,
+                    type = String.class,
+                    isArray = true,
                     description = "The result fields."))
     @HostAccess.Export
     public Set<String> getResultFields() {
@@ -94,7 +152,8 @@ public class TLDBReadContext {
      */
     @JsFunction(description = "Sets the result fields.", parameters = {
             @JsParameter(
-                    type = Set.class,
+                    type = String.class,
+                    isArray = true,
                     name = "resultFields",
                     description = "The result fields to set."
             )
@@ -113,7 +172,8 @@ public class TLDBReadContext {
     @JsFunction(description = "Builds TraceLink database read context with the result fields.",
             parameters = {
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "resultFields",
                             description = "The result fields to set."
                     )
@@ -134,6 +194,7 @@ public class TLDBReadContext {
     public ReadContext toInternal() {
         return ReadContext.builder()
                 .setKeyOnly(this.isKeyOnly())
+                .setLuceneFieldsOnly(this.isLuceneFieldsOnly())
                 .setResultFields(this.getResultFields())
                 .build();
     }

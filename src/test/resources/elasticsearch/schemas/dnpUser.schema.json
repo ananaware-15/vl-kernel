@@ -1,0 +1,307 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnp-user-schema",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "dnpUser",
+  "schemaId": "masterSchema",
+  "schemaType": "es",
+  "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dnpUser",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "ownerId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "objectType": {
+      "es_type": "keyword"
+    },
+    "dataVersion": {
+      "es_type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "es_type": "text"
+    },
+    "dnpUser": {
+      "es_type": "object",
+      "properties": {
+        "partnerNetworkNodeId": {
+          "es_type": "text"
+        },
+        "username": {
+          "es_type": "text"
+        },
+        "age": {
+          "es_type": "integer"
+        },
+        "address": {
+          "es_type": "object",
+          "properties": {
+            "country": {
+              "es_type": "text"
+            },
+            "state": {
+              "es_type": "text"
+            },
+            "city": {
+              "es_type": "text"
+            }
+          }
+        },
+        "birthday": {
+          "es_type": "object",
+          "properties": {
+            "year": {
+              "es_type": "integer"
+            },
+            "month": {
+              "es_type": "integer"
+            },
+            "day": {
+              "es_type": "integer"
+            }
+          }
+        },
+        "high-school": {
+          "es_type": "text"
+        },
+        "college": {
+          "es_type": "text"
+        },
+        "phones": {
+          "es_type": "array",
+          "items": {
+            "es_type": "object",
+            "properties": {
+              "phoneNumberType": {
+                "es_type": "text"
+              },
+              "phoneNumberValue": {
+                "es_type": "text"
+              },
+              "lines": {
+                "es_type": "array",
+                "items": {
+                  "es_type": "object",
+                  "properties": {
+                    "lineType": {
+                      "es_type": "text"
+                    },
+                    "lineValue": {
+                      "es_type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "hobbies": {
+          "es_type": "array",
+          "items": {
+            "es_type": "object",
+            "properties": {
+              "name": {
+                "es_type": "text"
+              },
+              "location": {
+                "es_type": "text"
+              },
+              "tag": {
+                "es_type": "text"
+              },
+              "organization": {
+                "es_type": "array",
+                "items": {
+                  "es_type": "object",
+                  "properties": {
+                    "name": {
+                      "es_type": "text"
+                    },
+                    "founded": {
+                      "es_type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-fts-username",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/username"
+      ]
+    },
+    {
+      "indexName": "index-fts-age",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpUser/age"
+      ]
+    },
+    {
+      "indexName": "index-fts-schemaId",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "schemaId"
+      ]
+    },
+    {
+      "indexName": "index-phones",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/phones/*/phoneNumberValue"
+      ]
+    },
+    {
+      "indexName": "index-phone-lines",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpUser/phones/*/lines/*/lineValue"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-tag",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/hobbies/*/tag"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-location",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/hobbies/*/location"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-org-name",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/hobbies/*/organization/*/name"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-org-founded",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpUser/hobbies/*/organization/*/founded"
+      ]
+    },
+    {
+      "indexName": "index-highschool",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/high-school"
+      ]
+    },
+    {
+      "indexName": "index-college",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/college"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-country",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/address/country"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-state",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/address/state"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-city",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/address/city"
+      ]
+    },
+    {
+      "indexName": "index-keyword-birthyear",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/birthday/year"
+      ]
+    },
+    {
+      "indexName": "index-keyword-birthmonth",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/birthday/month"
+      ]
+    },
+    {
+      "indexName": "index-keyword-birthday",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/birthday/day"
+      ]
+    }
+  ]
+}

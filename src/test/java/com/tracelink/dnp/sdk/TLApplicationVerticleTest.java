@@ -30,7 +30,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -66,13 +66,13 @@ import org.powermock.reflect.Whitebox;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static java.lang.String.format;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 /**
  * The test class for TLApplicationVerticle
  */
+@SuppressWarnings("rawtypes")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -82,16 +82,18 @@ public class TLApplicationVerticleTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLApplicationVerticleTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + TLApplicationVerticleTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        System.setProperty("local", "true");
+        System.setProperty("disableRouting", "true");
     }
 
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("TLApplicationVerticleTest");
-        System.out.println(format("**** End Test %s", TLApplicationVerticleTest.class.getSimpleName()));
+        System.out.println("**** End Test " + TLApplicationVerticleTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -143,8 +145,8 @@ public class TLApplicationVerticleTest {
         for (TLApplicationVerticle.InternalDelegate internalDelegate : internalDelegates) {
             // Check if legacy handlers registered successfully
             if (internalDelegate instanceof LegacyApplicationVerticleDelegate) {
-                List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "processorList");
-                for (TLEventProcessor eventProcessor : processorList) {
+                List<com.tracelink.dnp.sdk.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "processorList");
+                for (com.tracelink.dnp.sdk.events.TLEventProcessor eventProcessor : processorList) {
                     TLEventHandler eventHandler = Whitebox.getInternalState(eventProcessor, "handler");
                     TLEventHandlerReactive eventHandlerRx = Whitebox.getInternalState(eventProcessor, "handlerReactive");
                     if (eventHandler != null && eventHandler.getClass().getSimpleName().equals("TLEventHandlerTest")) {
@@ -156,8 +158,8 @@ public class TLApplicationVerticleTest {
                 }
                 // Check if dnp handlers and message handlers registered successfully
             } else if (internalDelegate instanceof DnpApplicationVerticleDelegate) {
-                List<com.tracelink.dnp.sdk.handlers.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
-                for (com.tracelink.dnp.sdk.handlers.events.TLEventProcessor eventProcessor : processorList) {
+                List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
+                for (TLEventProcessor eventProcessor : processorList) {
                     DnpEventHandler eventHandler = Whitebox.getInternalState(eventProcessor, "handler");
                     if (eventHandler != null && eventHandler.getClass().getSimpleName().equals("DNPEventHandlerTest")) {
                         dnpEventHandler++;
@@ -190,8 +192,8 @@ public class TLApplicationVerticleTest {
                 }
                 // Check if dnp reactive handlers and reactive message handlers registered successfully
             } else if (internalDelegate instanceof DnpApplicationVerticleDelegateRx) {
-                List<com.tracelink.dnp.sdk.handlers.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
-                for (com.tracelink.dnp.sdk.handlers.events.TLEventProcessor eventProcessor : processorList) {
+                List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
+                for (TLEventProcessor eventProcessor : processorList) {
                     DnpEventHandlerRx eventHandler = Whitebox.getInternalState(eventProcessor, "handler");
                     if (eventHandler != null && eventHandler.getClass().getSimpleName().equals("DNPEventHandlerTestRx")) {
                         dnpEventHandlerRx++;
@@ -223,7 +225,7 @@ public class TLApplicationVerticleTest {
                     }
                 }
             } else if (internalDelegate instanceof DnpApplicationVerticleDelegateJs) {
-                List<com.tracelink.dnp.sdk.handlers.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
+                List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
                 assertEquals(4, processorList.size());
             } else {
                 Assert.fail("invalid internalDelegate");

@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "user-schema-ext",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "user-schema.json",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "user-schema-ext",
+  "objectTypeSchemaVersion": 1,
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "partnerNetworkNodeId": {
+          "type": "string"
+        },
+        "firstName": {
+          "type": "string"
+        },
+        "lastName": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "ext-email": {
+          "type": "string"
+        },
+        "address": {
+          "type": "object",
+          "properties": {
+            "ext-doorNumber": {
+              "type": "string"
+            },
+            "addressLine1": {
+              "type": "string"
+            },
+            "addressLine2": {
+              "type": "string"
+            },
+            "city": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "zip": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "ext-doorNumber",
+            "state",
+            "country",
+            "zip"
+          ]
+        }
+      }
+    }
+  }
+}

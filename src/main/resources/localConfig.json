@@ -5,20 +5,29 @@
   "provider": "tracelink",
   "buildName":  "1.0.0-SNAPSHOT",
   "moduleName": "module-test",
+  "moduleType": "java",
   "appName": "test",
   "deployedAt": ".",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",
     "initialOutboundDataSpace": "default",
     "initialInternalDataSpace":"default",
-    "initialOwner": "prometheus",
+    "initialOwner": "00000000-0000-0000-0000-000000000000",
     "logging": {
       "loggingLevel": [
         {
-          "packageName": "root",
+          "packageName": "com.tracelink.dnp.sdk",
+          "logLevel": "DEBUG"
+        },
+        {
+          "packageName": "com.tracelink.wv.utils",
           "logLevel": "DEBUG"
         }
       ]
+    },
+    "wvFactGenerationConfig": {
+      "isFactGenerationDisabled": false,
+      "skipFailingTxInCaseOfErrors": false
     }
   }
 }

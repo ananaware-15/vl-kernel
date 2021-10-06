@@ -1,12 +1,18 @@
 package com.tracelink.dnp.sdk.context.localization.js;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -16,6 +22,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -90,11 +97,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("fr");
         jsEntity.asyncExecute(createEvent(false))
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), is("Language 'fr' not configured and no default set"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
     }
 
     @Test
@@ -102,11 +109,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("es");
         jsEntity.asyncExecute(createEvent())
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), containsString("File not found"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger).info(msgCaptor.capture());
@@ -118,11 +125,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("it");
         jsEntity.asyncExecute(createEvent())
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), containsString("Unable to load"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger).info(msgCaptor.capture());
@@ -135,7 +142,7 @@ public class LocalizationHelperJsTest extends JsTestBase {
                 .withApplicationId(uuid())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/context/localization"))
                 .withDeploymentName("testDep")
-                .withProvider("prometheus")
+                .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
@@ -158,6 +165,10 @@ public class LocalizationHelperJsTest extends JsTestBase {
                 .withModuleContext(moduleContext)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);

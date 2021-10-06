@@ -1,55 +1,175 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 public class DnpOpaInput {
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
+    private static final String CLUSTER = "cluster";
+    private static final String EMPTY = "empty";
+    private static final String APPLICATION_ID = "applicationId";
+
     private static final String AUTHORIZATION_KEY = "authorization";
     private static final String DATA_KEY = "data";
-    private String authorizationPayload;
-    private JsonObject additionalDataPayload;
+    private final JsonObject authorizationSection;
+    private final JsonObject dataSection;
+    private final String ownerId;
+    private final ContextLogger logger;
 
     /**
      * DnpOpaInput constructor
      *
-     * @param authorizationInfo The authz related information that will be used in verification
-     * @param data The external data that will be used in verification
-     *
+     * @param authorizationSection The authz related information that will be used in verification
+     * @param dataSection          The external data that will be used in verification
+     * @param ownerId              The application owner id
      */
-    public DnpOpaInput(String authorizationInfo, JsonObject data) {
-        this.authorizationPayload = authorizationInfo;
-        this.additionalDataPayload = data;
+    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection, String ownerId, ContextLogger logger) {
+        this.authorizationSection = authorizationSection;
+        this.dataSection = dataSection;
+        this.ownerId = ownerId;
+        this.logger = logger;
+    }
+
+    public ContextLogger getLogger() {
+        return logger;
     }
 
     /**
-     * TLOpaInput constructor
-     * @param authorizationInfo The authz related information that will be used in verification
-     *
+     * @return true if the owner of the app is Prometheus
      */
-    public DnpOpaInput(String authorizationInfo) {
-        this.authorizationPayload = authorizationInfo;
+    public boolean isAppOwnedByPrometheus() {
+        return GlobalConstants.PROMETHEUS_OWNER_ID.equals(ownerId);
+    }
+
+    /**
+     * @return true if the company of this user is Prometheus
+     */
+    public boolean userBelongsToPrometheusCompany() {
+        return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
+                .map(principal -> principal.getJsonArray("CompanyMemberships"))
+                .filter(companies -> companies.size() == 1)
+                .map(companies -> companies.getJsonObject(0))
+                .map(company -> company.getString("networkNodeId"))
+                .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
+                .orElse(false);
     }
 
     /**
      * Convert TLOpaInput instance to JsonObject
-     * @return json format input for OPA to use
      *
+     * @return json format input for OPA to use
      */
     public JsonObject toJson() {
         JsonObject inputPayload = new JsonObject();
-        if (this.authorizationPayload != null) {
-            JsonObject
-                    .fromJson(authorizationPayload)
-                    .onSuccess(token -> inputPayload.put(AUTHORIZATION_KEY, token))
-                    .recover(err -> {
-                        throw err;
-                    });
+        if (this.authorizationSection != null) {
+            inputPayload.put(AUTHORIZATION_KEY, authorizationSection);
         }
 
-        if (this.additionalDataPayload != null) {
-            inputPayload.put(DATA_KEY, additionalDataPayload);
+        if (this.dataSection != null) {
+            inputPayload.put(DATA_KEY, dataSection);
+        }
+
+        if (this.logger.getLicensePlate() != null) {
+            inputPayload.put("licensePlate", this.logger.getLicensePlate());
         }
 
         return new JsonObject().put("input", inputPayload);
+    }
+
+    public static DnpOpaInput generate(DnpOpaInput dnpOpaInput, JsonObject data) {
+        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId, dnpOpaInput.logger);
+    }
+
+    /**
+     * @param authzToken the authz token
+     * @param headers    teh headers
+     * @param configMap  the config map
+     * @param logger     the context logger
+     * @return a DnpOpaInput
+     */
+    public static DnpOpaInput generate(JsonObject authzToken,
+                                       HeadersInternalRequestHeaderV2 headers,
+                                       Map<String, Object> configMap,
+                                       ContextLogger logger) {
+        return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap),
+                null,
+                headers.getContext().getOwnerId(),
+                logger);
+    }
+
+    /**
+     * Generate full authorization info from context and current environment, application info
+     *
+     * @param authzToken - authzToken from incoming request
+     * @param headers    - Headers (Internal request header V2)
+     * @param configMap  - Module configuration
+     * @return full authorization info in json format
+     */
+    static JsonObject generateAuthorizationSection(JsonObject authzToken,
+                                                   HeadersInternalRequestHeaderV2 headers,
+                                                   Map<String, Object> configMap) {
+        JsonObject policyPayload = new JsonObject();
+        policyPayload.put("environment", generateEnvironmentInfo(headers, configMap));
+        policyPayload.put("action", generateActionInfo(headers));
+        policyPayload.put("principal", authzToken);
+        policyPayload.put("origin", generateOriginInformation(headers));
+        policyPayload.put("stack", generateStackInfo(headers.getStack()));
+        return policyPayload;
+    }
+
+    private static JsonObject generateStackInfo(Map<String, Object> stackMap) {
+        return Objects.isNull(stackMap)
+               ? new JsonObject()
+               : JsonObject.of(stackMap);
+    }
+
+    private static JsonObject generateEnvironmentInfo(HeadersInternalRequestHeaderV2 headers,
+                                                      Map<String, Object> configMap) {
+        return Try.of(() -> buildEnvironmentObject(configMap, headers)).orElse(new JsonObject());
+    }
+
+    private static JsonObject buildEnvironmentObject(Map<String, Object> config,
+                                                     HeadersInternalRequestHeaderV2 headers) {
+        JsonObject envJson = new JsonObject();
+        envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
+        envJson.put("cluster", Optional.ofNullable(config.get(CLUSTER)).orElse(EMPTY).toString());
+        envJson.put("applicationName", config.get("appName"));
+        envJson.put("dataspace", headers.getDataspace());
+        envJson.put("currentTimeMillis", System.currentTimeMillis());
+        envJson.put("applicationId", Optional.ofNullable(config.get(APPLICATION_ID)).orElse(EMPTY).toString());
+        envJson.put("ownerId", headers.getContext().getOwnerId());
+        envJson.put("contextualOwnerId", headers.getContextualOwner());
+        envJson.put("processNetworkId", headers.getProcessNetworkId());
+        return envJson;
+
+    }
+
+    private static JsonObject generateActionInfo(HeadersInternalRequestHeaderV2 headers) {
+        JsonObject actionJson = new JsonObject();
+        actionJson.put("currentMethod", headers.getEventName());
+        return actionJson;
+    }
+
+    private static JsonObject generateOriginInformation(HeadersInternalRequestHeaderV2 headers) {
+        JsonObject originJson = new JsonObject();
+        String origin = headers.getFromMethod();
+        if (StringUtils.isNotEmpty(origin)) {
+            EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
+            originJson.put("fromMethod", fromMethodInfo.getEventName());
+            originJson.put("appName", fromMethodInfo.getAppName());
+            originJson.put("environment", fromMethodInfo.getEnvironment());
+        }
+        return originJson;
     }
 }

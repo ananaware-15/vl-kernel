@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.HashSet;
 import java.util.List;
@@ -29,9 +32,13 @@ public class ModuleContext {
     private final String jsFile;
     private final String deployedAt;
     private final String aws;
+    private final ModuleHealthCheckConfig moduleHealthcheck;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+
+    @JsonIgnore
     private final ClassLoader moduleClassLoader;
+
     // for access control
     private boolean linking = false;
     private Set<String> linkingOff = new HashSet<>();
@@ -65,16 +72,31 @@ public class ModuleContext {
         this.aws = moduleContextBuilder.aws;
         this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
         this.configMap = configMap;
+
+        // Get module healthcheck configuration from module configmap.
+        this.moduleHealthcheck = Try.ofNullable(configMap.get("moduleHealthcheck"))
+                .flatMap(obj -> Json.convertValue(obj, ModuleHealthCheckConfig.class))
+                .getOrElseGet(ex -> new ModuleHealthCheckConfig());
+
         this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
     }
 
     /**
-     * Create a new ModuleContext from the given configuration.
+     * Create an empty builder.
+     *
+     * @return ModuleContextBuilder
+     */
+    public static ModuleContextBuilder builder() {
+        return new ModuleContextBuilder();
+    }
+
+    /**
+     * Create a builder preconfigured with the given configuration.
      *
      * @param config - Module configuration
-     * @return Module context
+     * @return ModuleContextBuilder
      */
-    public static ModuleContext fromConfig(JsonObject config) {
+    public static ModuleContextBuilder builder(JsonObject config) {
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
@@ -92,17 +114,7 @@ public class ModuleContext {
                 .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
                         .map(JsonObject::encode)
                         .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
-                        .orElse(Maps.newHashMap()))
-                .build();
-    }
-
-    /**
-     * Create an empty builder.
-     *
-     * @return ModuleContextBuilder
-     */
-    public static ModuleContextBuilder builder() {
-        return new ModuleContextBuilder();
+                        .orElse(Maps.newHashMap()));
     }
 
     /**
@@ -190,11 +202,27 @@ public class ModuleContext {
     public Map<String, Object> getConfigMap() {
         return configMap;
     }
+
+    /**
+     * Set a new configuration.
+     *
+     * @param configMap - New configuration
+     */
+    public void setConfigMap(Map<String, Object> configMap) {
+        // Overwrite existing keys with new values, and add new keys
+        this.configMap.putAll(configMap);
+
+        // Remove keys that no longer exist
+        CollectionUtils.removeAll(this.configMap.keySet(), configMap.keySet()).forEach(this.configMap::remove);
+    }
+
+    public ModuleHealthCheckConfig getModuleHealthcheck() {
+        return moduleHealthcheck;
+    }
     
     public ClassLoader getModuleClassLoader() {
         return moduleClassLoader;
     }
-
 
     public boolean isLinking() {
         return linking;
@@ -228,6 +256,21 @@ public class ModuleContext {
                 this.moduleName,
                 this.buildName,
                 this.appName);
+    }
+
+    /**
+     * Generate the hash code for parts of the module that don't dynamically change.
+     * @return Module hash
+     */
+    public int moduleHash() {
+        return new HashCodeBuilder(17, 37)
+                .append(moduleName)
+                .append(moduleType)
+                .append(appName)
+                .append(applicationId)
+                .append(manifestId)
+                .append(appversionId)
+                .toHashCode();
     }
 
     public static class ModuleContextBuilder {

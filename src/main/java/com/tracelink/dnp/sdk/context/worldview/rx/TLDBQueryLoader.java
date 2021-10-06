@@ -1,0 +1,195 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.query.QueryWithScope;
+import com.tracelink.wv.common.util.schema.SchemaUtils;
+import com.tracelink.wvcache.rx.querycache.CacheReadMetadata;
+import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import com.tracelink.wvcache.rx.querycache.QueryScopeField;
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+public class TLDBQueryLoader implements QueryLoader {
+
+    //max age of a cache entry with a page token before we call it stale.
+    //since tldb page tokens expire in 30 mins, and we don't want to return a cached page token that is no longer
+    //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
+    static final long MAX_CACHE_PAGE_AGE = 28 * 60; //28 mins * 60 secs
+    private ReadResult readResult;
+    private QueryCacheConfig queryCacheConfig;
+    private QueryWithScope queryWithScope;
+    private TLDatabaseRx db;
+    private ReadContext readContext;
+    private List<String> queryScopeStrings;
+    private ContextLogger logger;
+
+    /**
+     * Constructor
+     * @param queryCacheConfig Custom config for the query cache
+     * @param queryWithScope the query being executed
+     * @param db the db from which to load data
+     * @param readContext the readContext to use when loading data
+     * @param queryScopeStrings the set of queryScopeStrings that are used to evaluate invalidation rules
+     * @param logger the logger
+     */
+    public TLDBQueryLoader(QueryCacheConfig queryCacheConfig,
+                           QueryWithScope queryWithScope,
+                           TLDatabaseRx db,
+                           ReadContext readContext,
+                           List<String> queryScopeStrings,
+                           ContextLogger logger) {
+        this.queryCacheConfig = queryCacheConfig;
+        this.queryWithScope = queryWithScope;
+        this.db = db;
+        this.readContext = readContext;
+        this.queryScopeStrings = queryScopeStrings;
+        this.logger = logger;
+    }
+
+    @Override
+    public QueryCacheConfig getQueryCacheConfig() {
+        return queryCacheConfig;
+    }
+
+    @Override
+    public Single<QueryCacheResult> load(QueryCacheRequest queryRequest) {
+        logger.debug("QueryLoader: load data from db: start");
+        return db.query(com.tracelink.wv.common.model.query.Query.fromJson(queryRequest.getQuery()), readContext)
+                .map(WorldviewReadResultImpl::new)
+                .map(rr -> readResult = rr)
+                .map(rr -> {
+                    logger.debug("QueryLoader fetched {} from db", rr.documents().size());
+                    return rr;
+                })
+                //include the txId and queryScopeStrings in the QueryCacheResult
+                //so they get saved to the cache too
+                .map(rr -> {
+                    List<QueryScopeField> scopeFields =
+                            queryScopeStrings.stream()
+                                    .map(s -> new QueryScopeField(s, rr.getDbTxId()))
+                                    .collect(Collectors.toList());
+                    logger.debug("QueryLoader: load data from db: end");
+                    return new QueryCacheResult(Json.encode(rr), scopeFields);
+                });
+    }
+
+    @Override
+    public Single<List<QueryScopeField>> load() {
+        return Single.just(queryScopeStrings.stream()
+                .map(s -> new QueryScopeField(s, 0))
+                .collect(Collectors.toList()))
+                .flatMap(qsfs -> {
+                    logger.debug("getMany: loading scope keys from db: start");
+                    return db.getMany(queryScopeStrings, readContext)
+                            .map(WorldviewReadResultImpl::new)
+                            .flatMap(wri -> Single.just(Pair.of(qsfs, wri)));
+                })
+                .flatMap(pr -> Single.fromCallable(() -> {
+                    List<QueryScopeField> scopes = pr.getLeft();
+                    Map<String, Long> scopeValues = SchemaUtils.getTransactionId(pr.getRight());
+                    scopes.forEach(qsf -> qsf.setTxSeq(scopeValues.getOrDefault(qsf.getScopeIdentifier(),
+                            0L)));
+                    logger.debug("getMany: found {} scope keys w/ {} persisted txSeq vals: end",
+                            scopes.size(), scopeValues.entrySet().size());
+                    return scopes;
+                }));
+    }
+
+    private boolean isCachedPageTokenExpired(String cachedResult, long creationTime) {
+        String cachedPageToken = null;
+        if (cachedResult != null) {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(cachedResult);
+            if (jsonObject.isFailure()) {
+                logger.error("TLDBQueryLoader.isFresh error converting json to JsonObject", jsonObject.getCause());
+                return true;
+            }
+            cachedPageToken = jsonObject.get().getString("pagingInfo", null);
+            return isPageTokenExpired(cachedPageToken, creationTime);
+        }
+        return true;
+    }
+
+    private boolean isPageTokenExpired(String pageToken, long creationTime) {
+        if (StringUtils.isEmpty(pageToken)) {
+            return false;
+        }
+        long pageTokenAgeSecs = ((System.currentTimeMillis() / 1000L) - creationTime);
+        if (pageTokenAgeSecs > MAX_CACHE_PAGE_AGE) {
+            logger.debug("old page token: age {} mins",pageTokenAgeSecs / 60);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public Single<Boolean> isFresh(CacheReadMetadata readMetadata) {
+        logger.debug("QueryLoader: entry freshness: start");
+        boolean requestPageTokenExpired = false;
+        boolean cachedPageTokenExpired = false;
+        boolean scopesExpired = false;
+
+        requestPageTokenExpired = isPageTokenExpired(queryWithScope.getPagingInfo(), readMetadata.getCreationTime());
+        cachedPageTokenExpired = isCachedPageTokenExpired(readMetadata.getQueryResult(),
+                readMetadata.getCreationTime());
+        scopesExpired = isScopesExpired(readMetadata);
+
+        boolean isFresh = !requestPageTokenExpired && !cachedPageTokenExpired && !scopesExpired;
+
+        logger.debug("QueryLoader: entry freshness={}: end", isFresh);
+
+        return Single.just(isFresh);
+    }
+
+
+    private boolean isScopesExpired(CacheReadMetadata readMetadata) {
+        List<QueryScopeField> cachedQueryScopes = Try.ofNullable(readMetadata.getCachedQueryScopes())
+                .orElse(List.of());
+        List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
+                .orElse(List.of());
+
+        Map<String, Long> cachedScopeValues =
+                cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
+                        QueryScopeField::getTxSeq));
+        Map<String, Long> dbScopeValues =
+                currentQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
+                        QueryScopeField::getTxSeq));
+
+        //each cached scope txId should be LTE the scope txId found in the db
+        //Note: we can have cached scopes that are not in the DB (no updates have happened yet),
+        //      but we should not have scopes in DB that are not in the cache (means entry is stale)
+        for (Map.Entry<String, Long> entry : cachedScopeValues.entrySet()) {
+            logger.debug("cached scope: {}:{} vs db scope {}:{}", entry.getKey(), entry.getValue(),
+                    entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(), 0L));
+            Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
+            Long caScopeTxSeq = entry.getValue();
+            if (dbScopeTxSeq > caScopeTxSeq) {
+                return true;
+            }
+        }
+        //check for scopes in DB that were not saved with the cached object.
+        Collection<String> missedScopes = CollectionUtils.subtract(dbScopeValues.keySet(), cachedScopeValues.keySet());
+        if (! missedScopes.isEmpty()) {
+            logger.debug("db scopes found that are not in the cached object: {}",
+                    String.join(", ",missedScopes));
+            return true;
+        }
+        return false;
+    }
+}

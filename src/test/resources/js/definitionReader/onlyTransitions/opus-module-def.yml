@@ -1,0 +1,19 @@
+handlersInformation:
+  eventHandlers:
+
+  messageHandlers:
+
+  conditionEventHandlers:
+
+  transitionEventHandlers:
+    - fromState: "Begin"
+      toState: "Original"
+      objectType: "test-workflow:testDocument:v1"
+      defaultSubscription: true
+    - fromState: "Begin"
+      toState: "Original"
+      objectType: "test-workflow:testDocument:v1"
+      defaultSubscription: true
+
+moduleInformation:
+  moduleFileName: mod.js

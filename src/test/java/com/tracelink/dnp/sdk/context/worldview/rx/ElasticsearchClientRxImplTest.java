@@ -1,0 +1,1687 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Sets;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Single;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.apache.http.util.EntityUtils;
+import org.elasticsearch.ElasticsearchStatusException;
+import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.get.MultiGetResponse;
+import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.client.Request;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.Response;
+import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.index.reindex.BulkByScrollResponse;
+import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.bucket.terms.Terms;
+import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.junit.Before;
+import org.junit.Ignore;
+import org.junit.Rule;
+import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
+import org.mockito.Mockito;
+import org.junit.Assert;
+import org.junit.BeforeClass;
+import org.junit.AfterClass;
+import org.junit.Test;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.Collections;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+
+import static org.junit.Assert.*;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
+/**
+ * Tests for the {@link ElasticsearchClientRxImpl} class
+ */
+@Ignore
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+ElasticsearchUtils.class})
+public class ElasticsearchClientRxImplTest {
+
+    @Rule
+    public final TestName name = new TestName();
+
+    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
+    private static ContextLogger contextLogger;
+    private static final Vertx vertx = Vertx.vertx();
+    private static ElasticsearchContainer container;
+    private static SchemaValidator schemaValidator;
+    private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
+            "/elasticsearch/data/dnpPlayer2.data.json",
+            "/elasticsearch/data/dnpPlayer3.data.json");
+    private final String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
+    private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
+            compartmentPrefix + "dnpPlayer_00002",
+            compartmentPrefix + "dnpPlayer_00003");
+
+
+    private static final String defaultAppName = "ESClientAppRx-Tester";
+    private static final String defaultDataspace = "default";
+    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
+    private static final String defaultContextualOwnerId = "contextualOwnerId";
+    private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
+    private static final String defaultProcessNetworkId = "processNetworkId1";
+
+
+    @BeforeClass
+    public static void before() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
+
+        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
+
+        // Create elasticsearch indices
+        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
+
+        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String mutableIndexAltName = "alt_" + mutableIndexName;
+        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
+        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
+        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        schemaValidator = loadSchemaValidator();
+
+        //create the module context
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                .create(vertx, RestClient.builder(
+                        HttpHost.create(container.getHttpHostAddress())));
+
+        // default setting for ES client, if need to test things like access control with different ownerId
+        // or token membership, please create an ES client with different params
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(defaultAppName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(defaultDataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
+
+        WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
+
+        // default client is owner membership with linking enabled
+        defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                ownerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
+        WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger,
+                true
+        );
+
+        accessControlDisabledElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                disabledWvAccessControlMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
+        PowerMockito.mockStatic(AwsHub.class);
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
+                .willReturn(Mockito.mock(AwsHub.class));
+        PowerMockito.mockStatic(AwsClientConfigRegistry.class);
+        BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
+                .willReturn(Mockito.mock(AwsClientConfiguration.class));
+
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
+                .willReturn(testMapping);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
+    }
+
+    @Before
+    public void beforeEach() {
+        PowerMockito.mockStatic(ClientFactory.class);
+        BDDMockito.given(ClientFactory.getElasticsearchEndpoint())
+                .willReturn("http://" + container.getHttpHostAddress());
+    }
+
+    @AfterClass
+    public static void after() {
+        vertx.close();
+    }
+
+    public static List<JsonNode> readCSVIntoElasticsearchData(int max,
+                                                              InputStream csvStream,
+                                                              String schemaId) throws Exception {
+        int limit = (max < 1 ? 999999 : max);
+        Pattern pattern = Pattern.compile("\",\"");
+        List<JsonNode> docs = new ArrayList<>();
+
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream))) {
+            in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
+                Map<String, Object> doc = new HashMap<>();
+
+                doc.put("schemaId", schemaId);
+                doc.put("objectType", schemaId);
+                doc.put("schemaVersion", 1);
+                Map<String, Object> data = new HashMap<>();
+                data.put("id", a[0].replace("\"", ""));
+                data.put("city", a[1].replace("\"", ""));
+                String[] fn = a[2].replace("\"", "").split(",");
+                String state = fn[Math.max(fn.length - 2, 0)];
+                data.put("state", state);
+                data.put("zip", a[3].replace("\"", ""));
+                doc.put(schemaId, data);
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode jsonNode = mapper.valueToTree(doc);
+                docs.add(jsonNode);
+            });
+            return docs;
+        }
+    }
+
+    public static SchemaValidator loadSchemaValidator() throws Exception {
+        // initialize the schema validator
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        List<String> schemas = new ArrayList<>();
+
+        // load the schemas for these tests
+        String playerSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
+        String playerVersion2SchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json");
+        String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
+        String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
+        String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
+        String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpNoMapping.schema.json");
+        schemas.add(playerSchemaStr);
+        schemas.add(citySchemaStr);
+        schemas.add(dnpUserSchemaStr);
+        schemas.add(dnpHikeSchemaStr);
+        schemas.add(dnpNoMappingSchemaStr);
+
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
+        return schemaValidator;
+    }
+
+    @Test
+    public void testIndexWithValidCity() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(0, results.get(Boolean.FALSE).size());
+    }
+
+
+    @Test
+    public void testIndexCityData() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        int num_to_index = 10;
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
+
+    }
+
+    @Test
+    public void testIndexCityDataWithBadData() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        int num_to_index = 10;
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
+
+        //misformat item by replacing ," with ,'
+        String BAD_JSON = ",'";
+        docs.set(4, docs.get(4).replace(",\"", BAD_JSON));
+
+        Try<BulkResponse> indexAction = Try.of(() -> defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs)
+                .blockingGet());
+
+        assertException(indexAction, Exception.class, "Failed to convert string input to json object");
+
+    }
+
+    @Test
+    public void testSearchWithLinkingOff() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                false,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, null);
+
+        loadData(elasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        deleteData(elasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithLinkingOffAsPartner() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testSearchWithLinkingOffAsPartner(false, Sets.newHashSet());
+    }
+
+    @Test
+    public void testSearchWithLinkingOnWithLinkingOffListAsPartner() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testSearchWithLinkingOffAsPartner(true, Sets.newHashSet("dnpPlayer"));
+    }
+
+    public void testSearchWithLinkingOffAsPartner(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws InterruptedException {
+
+        WvAccessControls partner1WvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
+                isLinkingOn,
+                linkingOffObjectTypes,
+                contextLogger);
+
+        ElasticsearchClientRx partner1ElasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, partner1WvAccessControl, null);
+
+        loadData(partner1ElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = partner1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        deleteData(partner1ElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchAsPartner() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls partner1WvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx partner1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, partner1WvAccessControl, null);
+
+        WvAccessControls partner2WvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId2", defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx partner2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, partner2WvAccessControl, null);
+
+        loadData(partner1ElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json",
+                "/elasticsearch/data/dnpPlayer2.data.json"));
+        loadData(partner2ElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer3.data.json"));
+
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+
+        SearchResponse searchResponse = partner1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(partner1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001", compartmentPrefix + "dnpPlayer_00002"));
+        deleteData(partner2ElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00003"));
+    }
+
+    @Test
+    public void testSearchWithProcessNetworkId() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String processNetworkId2 = "processNetworkId2";
+
+        WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, processNetworkId2),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx process1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, wvAccessControlsMock1, defaultProcessNetworkId);
+
+        ElasticsearchClientRx process2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, wvAccessControlsMock2, processNetworkId2);
+
+        loadData(process1ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
+        loadData(process2ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike2.data.json"));
+
+        QueryObject queryObject = QueryObject.builder(
+                "tlqe:dnpHike",
+                "Preikestolen OR (Cinque Terre)")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
+    }
+
+    @Test
+    public void testSearchWithNonMatchingOwnerId() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, defaultData);
+
+        String nonMatchingOwnerId = "00000000";
+        WvAccessControls owner2WvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        ElasticsearchClientRxImpl owner2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, nonMatchingOwnerId, owner2WvAccessControls, null);
+
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = owner2ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+
+    @Test
+    public void testSearchWithPagination() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getHits().length);
+
+        QueryObject queryObject2 = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(1)
+                .withResultSize(1)
+                .build();
+
+        SearchResponse searchResponse2 = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject2).blockingGet();
+        assertEquals(1, searchResponse2.getHits().getHits().length);
+
+        QueryObject queryObject3 = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(3)
+                .build();
+        SearchResponse searchResponse3 = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject3).blockingGet();
+        assertEquals(2, searchResponse3.getHits().getHits().length);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithIncludeFields() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withIncludeFields(new String[]{"dnpPlayer.firstName","dnpPlayer.age"})
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("phone"));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithExcludeFields() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withExcludeFields(new String[]{"dnpPlayer.firstName","dnpPlayer.age"})
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("phone"));
+        assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("lastName"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithSearchAfter() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, defaultData);
+
+        QueryObject queryPageOne = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Roddick OR Moya")
+                .withSortingQuery("{ \"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+        SearchResponse pageOneResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryPageOne).blockingGet();
+        assertEquals(38, ((HashMap<String, Object>) pageOneResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(1, pageOneResponse.getHits().getHits().length);
+        assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
+
+        var pageOneSortValues = pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+        assertArrayEquals(List.of(38, compartmentPrefix + "dnpPlayer_00002").toArray(), pageOneSortValues);
+
+        QueryObject queryPageTwo = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Roddick OR Moya")
+                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
+                .withSearchAfter(pageOneSortValues)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+
+        SearchResponse pageTwoResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryPageTwo).blockingGet();
+        assertEquals(39, ((HashMap<String, Object>) pageTwoResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(1, pageTwoResponse.getHits().getHits().length);
+        assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
+
+        var pageTwoSortValues = pageTwoResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+        assertArrayEquals(List.of(39, compartmentPrefix + "dnpPlayer_00003").toArray(), pageTwoSortValues);
+
+
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithTermsAggregationOnKeyword() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(0)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        Terms agg = searchResponse.getAggregations().get("country");
+        assertEquals(2, agg.getBucketByKey("US").getDocCount());
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithMetricAggregation() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        Avg agg = searchResponse.getAggregations().get("avg_age");
+        assertEquals(38.5, agg.getValue(), 0);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithSorting() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertEquals(38, ((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(39, ((HashMap<String, Object>) searchResponse.getHits().getHits()[1].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(44, ((HashMap<String, Object>) searchResponse.getHits().getHits()[2].getSourceAsMap().get("dnpPlayer")).get("age"));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test(expected = ElasticsearchStatusException.class)
+    public void testSearchFailedWhenWildCardDisabled() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "*Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+    }
+
+    @Test
+    public void testSearchWithNonExistingSchema() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "random-schema",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        try {
+            SearchResponse dnpSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        } catch(Exception e) {
+            assertTrue(e.getCause() instanceof BadRequestException);
+        }
+    }
+
+    @Test
+    public void testSearchWithNoMatchingQueryString() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "random query string")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test(expected = ClassCastException.class)
+    public void testSearchWithIncorrectQueryStringParam() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchNestedDataType() throws Exception{
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        QueryObject comboQueryObject = QueryObject.builder(
+                "dnpUser",
+                "john",
+                Map.of("dnpUser.hobbies", "court"))
+                .build();
+        SearchResponse comboQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, comboQueryObject)
+                .blockingGet();
+        assertEquals(1, comboQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject singleMatchNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies", "basketball AND court"))
+                .build();
+        SearchResponse singleMatchNestedQueryResponse = defaultElasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                singleMatchNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, singleMatchNestedQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject multipleMatchesNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies", "court"))
+                .build();
+        SearchResponse multipleMatchesNestedQueryResponse = defaultElasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                multipleMatchesNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, multipleMatchesNestedQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject multilevelMatchesNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies.organization", "NBA OR NCAA"))
+                .build();
+        SearchResponse multilevelMatchesNestedQueryResponse = defaultElasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                multilevelMatchesNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, multilevelMatchesNestedQueryResponse.getHits().getTotalHits().value);
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123", compartmentPrefix + "dnpUser_456"));
+    }
+
+    @Test
+    public void testGet() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00002", compartmentPrefix + "dnpPlayer_00003"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testGetNonExistingDocument() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayerDummy_1", compartmentPrefix + "dnpPlayerDummy_2"))
+                .blockingGet();
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        assertFalse(getResponse.getResponses()[0].getResponse().isExists());
+        assertFalse(getResponse.getResponses()[1].getResponse().isExists());
+
+    }
+
+    @Test
+    public void testGetWithIncorrectKeyFormat() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        Try<MultiGetResponse> getResponse = Try.of(() -> defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
+                .blockingGet());
+        assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+    }
+
+    @Test
+    public void testDeleteWithIncorrectKeyFormat() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        Try<BulkResponse> deleteResponse = Try.of(() -> defaultElasticsearchClientRx
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
+                .blockingGet());
+        assertException(deleteResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+    }
+
+    @Test
+    public void testDelete() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, defaultData);
+        BulkResponse deleteResponse = deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
+        Assert.assertEquals(RestStatus.OK, deleteResponse.getItems()[0].status());
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testDeleteWithUnauthorizedPartnerMembership() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedPartnerMembership(ActionType.DELETE);
+    }
+
+    @Test
+    public void testGetWithUnauthorizedPartnerMembership() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedPartnerMembership(ActionType.GET);
+    }
+
+    @Test
+    public void testUpdateWithUnauthorizedPartnerMembership() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedPartnerMembership(ActionType.UPDATE);
+    }
+
+    public void testActionWithUnauthorizedPartnerMembership(ActionType actionType) throws InterruptedException{
+
+        String partnerNetworkNodeId = "unauthorizedPartnerNetworkNodeId1";
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, partnerNetworkNodeId, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, null);
+
+        loadData(defaultElasticsearchClientRx, defaultData);
+
+        Try<Void> action = Try.run(() -> {
+            switch(actionType) {
+                case DELETE:
+                    elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00001")).blockingGet();
+                    break;
+                case GET:
+                    elasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00001")).blockingGet();
+                    break;
+                case UPDATE:
+                    String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
+                    List<String> updatePayload = Arrays.asList(payloadToBeUpdated);
+                    elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload).blockingGet();
+                    break;
+            }
+        });
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testDeleteWithUnauthorizedProcessNetworkId() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedProcessNetworkId(ActionType.DELETE);
+    }
+
+    @Test
+    public void testGetWithUnauthorizedProcessNetworkId() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedProcessNetworkId(ActionType.GET);
+    }
+
+    @Test
+    public void testUpdateWithUnauthorizedProcessNetworkId() throws InterruptedException{
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testActionWithUnauthorizedProcessNetworkId(ActionType.UPDATE);
+    }
+
+    public void testActionWithUnauthorizedProcessNetworkId(ActionType actionType) throws InterruptedException{
+
+        String processNetworkId1 = "processNetworkId1";
+        String processNetworkId2 = "processNetworkId2";
+
+        WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId1),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        ElasticsearchClientRx processNetworkId1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock1,
+                processNetworkId1);
+
+        ElasticsearchClientRx processNetworkId2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock2,
+                processNetworkId2);
+
+        loadData(processNetworkId1ElasticsearchClientRx,
+                List.of("/elasticsearch/data/dnpHike1.data.json",  "/elasticsearch/data/dnpHike2.data.json"));
+
+        Try<Void> action = Try.run(() -> {
+            switch(actionType) {
+                case DELETE:
+                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
+                    break;
+                case GET:
+                    processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
+                    break;
+                case UPDATE:
+                    String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+                    List<String> updatePayload = Arrays.asList(payloadToBeUpdated);
+                    processNetworkId2ElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload).blockingGet();
+                    break;
+            }
+        });
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456"));
+    }
+
+    @Test
+    public void testUpdateProcessNetworkIdWhenEmpty() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // create data with no processNetworkId
+        loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
+
+        Try<Void> action = Try.run(() -> {
+            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
+        });
+        // access data whose schema contains processNetworkId when there is no processNetworkId in the header failed
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        // switching to a client whose processNetworkId is set
+        ElasticsearchClientRx processNetworkId1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                defaultProcessNetworkId);
+
+        String dnpHikeData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+        List<String> payload = List.of(dnpHikeData);
+
+        // update the processNetworkId so it can be accessed
+        Single<BulkResponse> response = processNetworkId1ElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE,
+                payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        // assert that the data is accessible and the processNetworkId is set
+        MultiGetResponse afterUpdateGetResponse = processNetworkId1ElasticsearchClientRx.get(
+                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
+        assertEquals(true, afterUpdateGetResponse.getResponses()[0].getResponse().isExists());
+        Map<String, String> dataMap = (Map<String, String>) afterUpdateGetResponse.getResponses()[0].getResponse()
+                .getSourceAsMap().get("tlqe:dnpHike");
+        assertEquals(dataMap.get(BaseWorldviewClient.PROCESS_NETWORK_ID), defaultProcessNetworkId);
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+
+    }
+
+    @Test
+    public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyAllowed() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil
+                .mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
+    }
+
+    @Test
+    public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyNotAllowed() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                defaultPartnerNetworkNodeId, null));
+    }
+
+    public void testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws InterruptedException {
+        // create document with payload that has no partnerNetworkNodeId
+        loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.missing_partnerNetworkNodeId.data.json"));
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                tlAuthzTokenClient,
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx updateElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, wvAccessControls, null);
+
+        Try<MultiGetResponse> getAction = Try.of(() -> updateElasticsearchClientRx.get(
+                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00001")).blockingGet());
+
+        var membershipNetworkNodeIds = tlAuthzTokenClient.getMembershipNetworkNodeId(defaultOwnerId,
+                defaultAppName);
+        if (AccessControlHelper.isOwner(defaultOwnerId, membershipNetworkNodeIds)) {
+            assertTrue(getAction.get().getResponses()[0].getResponse().isExists());
+            loadData(updateElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
+
+        } else {
+            // assert that the data is NOT accessible by the partner
+            assertException(getAction, AccessDeniedException.class, "User doesn't have permission for doc");
+
+            // update the document with as a partner should throw AccessDeniedException
+            Try<Void> updateAction = Try.run(() -> loadData(updateElasticsearchClientRx,
+                    List.of("/elasticsearch/data/dnpPlayer1.data.json")));
+
+            assertException(updateAction, AccessDeniedException.class, "User doesn't have permission for doc");
+        }
+
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
+
+    }
+
+    @Test
+    public void testDeleteNonExistingDocument() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        BulkResponse deleteReponse = deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "random_id"));
+        Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
+    }
+
+    @Test
+    public void testIndexDocument() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        assertEquals(compartmentPrefix + "dnpUser_123",
+                indexResponse.blockingGet().getItems()[0].getResponse().getId());
+        Thread.sleep(3000);
+
+        // Step #2: Get documents count
+        Request countRequest = new Request("GET",
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                                ElasticsearchActionType.READ) + "/_count");
+        Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
+
+        // Step #3: Get dnpUser document through ES API to check if the access control related fields are populated
+        var docId = compartmentPrefix + "dnpUser_123";
+        Request getRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                        ElasticsearchActionType.READ) + "/_doc/" + docId);
+        Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        JsonObject source = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get()
+                .getJsonObject("_source");
+        assertEquals(defaultOwnerId, source.getString(BaseWorldviewClient.OWNER_ID));
+        assertEquals(docId, source.getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertEquals(defaultContextualOwnerId, source.getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertEquals(defaultDataspace, source.getString(BaseWorldviewClient.DATASPACE));
+        assertEquals(defaultAppName, source.getString(BaseWorldviewClient.APP_NAME));
+        printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
+
+        // Step #4: Search dnpUser documents
+        QueryObject dnpUserQueryObject = QueryObject.builder(
+                "dnpUser",
+                "john")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
+        assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
+        String sourceAsString = dnpUserSearchResponse.getHits().getAt(0).getSourceAsString();
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        printPrettyJson(sourceAsString);
+
+        // Step #5: Search documents with invalid schema param
+        QueryObject dnpQueryObject = QueryObject.builder(
+                "dnp",
+                "pulpit")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        try {
+            SearchResponse dnpSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpQueryObject).blockingGet();
+        } catch(Exception e) {
+            assertTrue(e.getCause() instanceof BadRequestException);
+        }
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
+    }
+
+    @Test
+    public void testIndexDocumentWithNoMapping() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoMapping.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        assertTrue(indexResponse.blockingGet().getItems()[0].getFailure().getMessage()
+                .contains("dynamic introduction of [dnpNoMapping] within [_doc] is not allowed"));
+    }
+
+    @Test
+    public void testIndexDocumentWithNoSchema() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoSchema.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Try<Void> indexOperation = Try.run(() -> {
+            BulkResponse indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload).blockingGet();
+        });
+
+        assertException(indexOperation, Exception.class, "SchemaManager: invalid input: schema is null");
+
+    }
+
+    @Test
+    public void testIndexDocumentWithMissingId() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index documents
+        var indexResponse = loadData(defaultElasticsearchClientRx,
+                List.of("/elasticsearch/data/dnpUser1.missing_id.data.json"));
+        String docId = indexResponse.getItems()[0].getResponse().getId();
+
+        Request getRequest = new Request("GET",
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                                ElasticsearchActionType.READ) + "/_doc/" + docId);
+        Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
+        assertEquals(docId, dnpUser.getString("_id"));
+        deleteData(defaultElasticsearchClientRx, List.of(docId));
+    }
+
+    @Test
+    public void testIndexDocumentWithNoProcessNetworkMembershipShouldFail() throws Exception {
+        WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx process1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, wvAccessControlsMock1, defaultProcessNetworkId);
+
+        var createOperation = Try.of(() -> loadData(process1ElasticsearchClientRx,
+                List.of("/elasticsearch/data/dnpHike1.data.json")));
+
+        assertException(createOperation, AccessDeniedException.class, "User doesn't have permission for doc");
+    }
+
+    @Test
+    public void testUpdateExistingDocumentWithIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateDocument(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index documents
+        String fileLocation = "/elasticsearch/data/dnpUser1.data.json";
+        List<String> payload = List.of(ResourceUtils.loadResource(fileLocation));
+        loadData(defaultElasticsearchClientRx, List.of(fileLocation));
+
+        Single<BulkResponse> createResponse = defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, createResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.CONFLICT, createResponse.blockingGet().getItems()[0].getFailure().getStatus());
+
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
+    }
+
+    @Test
+    public void testIndexWithOlderSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testUpdateWithOlderSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.UPDATE);
+    }
+
+    @Test
+    public void testUpdateChangeImmutablePartnerNetworkNodeId() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
+
+        String updateFile = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.partnerNetworkNodeId2.data.json");
+        List<String> updatePayload = List.of(updateFile);
+
+        Try<BulkResponse> updateOperation = Try.of(() -> defaultElasticsearchClientRx
+                .update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .blockingGet());
+
+        assertException(updateOperation, BadRequestException.class,
+                BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set");
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
+    }
+
+    @Test
+    public void testUpdateChangeImmutableProcessNetworkId() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String processNetworkId2 = "processNetworkId2";
+
+        WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+        WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx processNetworkId1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock1,
+                defaultProcessNetworkId);
+
+        ElasticsearchClientRx processNetworkId2ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock2,
+                processNetworkId2);
+
+        loadData(processNetworkId1ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
+
+        String updateFile = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+        List<String> updatePayload = List.of(updateFile);
+
+        Try<BulkResponse> updateOperation = Try.of(() -> processNetworkId2ElasticsearchClientRx
+                .update(ESIndexTypeEnum.MUTABLE, updatePayload)
+                .blockingGet());
+
+        assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission for doc");
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+    }
+
+
+    @Test
+    public void testUpdateLinkingOnAsPartner() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateAsPartner(true);
+    }
+
+    @Test
+    public void testUpdateLinkingOffAsPartner() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateAsPartner(false);
+    }
+
+    public void testUpdateAsPartner(boolean isLinkingOn) throws InterruptedException {
+
+        WvAccessControls partner1WvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, defaultProcessNetworkId),
+                isLinkingOn,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx partner1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, partner1WvAccessControls, null);
+
+        String fileLocation = "/elasticsearch/data/dnpPlayer1.data.json";
+        String payloadToBeUpdated = ResourceUtils.loadResource(fileLocation);
+
+        loadData(partner1ElasticsearchClientRx, List.of(fileLocation));
+
+        List<String> updatePayload = Collections.singletonList(payloadToBeUpdated);
+
+        BulkResponse updateResponse = partner1ElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE,
+                updatePayload).blockingGet();
+        assertEquals(200, updateResponse.status().getStatus());
+
+        deleteData(partner1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
+    }
+
+    private void indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType opType) {
+
+        String payloadDnpPlayer4 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");
+        List<String> payload = Collections.singletonList(payloadDnpPlayer4);
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+
+        Try<Void> updateOperation = Try.run(() -> {
+                    // Upload doc with an older schemaVersion
+                    String payloadDnpPlayer4Old = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
+                    List<String> payloadOld = Collections.singletonList(payloadDnpPlayer4Old);
+                    if (opType == DocWriteRequest.OpType.INDEX) {
+                        defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
+                    } else {
+                        defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
+                    }
+                });
+        assertException(updateOperation, BadRequestException.class, "Invalid schemaVersion=1");
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00004"));
+    }
+
+    @Test
+    public void testIndexWithNewerSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testUpdateWithNewerSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType.UPDATE);
+    }
+
+    private void indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType opType) {
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00004"));
+
+        String payloadDnpPlayer4 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
+        List<String> payload = Collections.singletonList(payloadDnpPlayer4);
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        // Upload doc with a newer schemaVersion
+        String payloadDnpPlayer4New = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");
+        List<String> payloadNew = Collections.singletonList(payloadDnpPlayer4New);
+        Single<BulkResponse> newResponse;
+        if (opType == DocWriteRequest.OpType.INDEX) {
+            newResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloadNew);
+        } else {
+            newResponse = defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadNew);
+        }
+        assertEquals(200, newResponse.blockingGet().status().getStatus());
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00004"));
+    }
+
+    @Test
+    public void testUpdateWithMissingId() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_id.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Try<BulkResponse> updateOperation = Try.of(() -> defaultElasticsearchClientRx
+                .update(ESIndexTypeEnum.MUTABLE, payload)
+                .blockingGet());
+
+        assertException(updateOperation, NoSuchFieldException.class, "field id not found, required for elasticsearch update operation");
+    }
+
+    @Test
+    public void testUpdateExistingDocument() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateDocument(DocWriteRequest.OpType.UPDATE);
+    }
+
+    @Test
+    public void testUpdateNonExistingDocumentShouldReturnNotFound() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> updateResponse = defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
+    }
+
+    @Test
+    public void testDeleteByApp() throws InterruptedException {
+
+        String appName = "deleteByApp";
+
+        WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
+                "deleteByApp",
+                defaultOwnerId,
+                ownerWvAccessControlsMock,
+                defaultProcessNetworkId
+                );
+
+        loadData(elasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json",
+                "/elasticsearch/data/dnpHike2.data.json" ));
+
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE,
+                        List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+
+        QueryObject queryObject = QueryObject.builder(
+                "tlqe:dnpHike", "appName:deleteByApp").build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
+
+        BulkByScrollResponse deleteResponse = elasticsearchClientRx.deleteByApp(ESIndexTypeEnum.MUTABLE).blockingGet();
+        Assert.assertEquals(2, deleteResponse.getDeleted());
+    }
+
+    @Test
+    public void testDeleteByDataspace() throws InterruptedException {
+
+        String appName = "deleteByDataspace";
+
+        WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
+                "deleteByDataspace",
+                defaultOwnerId,
+                ownerWvAccessControlsMock,
+                defaultProcessNetworkId
+        );
+
+        loadData(elasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json",
+                "/elasticsearch/data/dnpHike2.data.json" ));
+
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+
+        QueryObject queryObject = QueryObject.builder(
+                "tlqe:dnpHike", "dataspace:deleteByDataspace").build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
+
+        BulkByScrollResponse deleteResponse = elasticsearchClientRx.deleteByDataspace(ESIndexTypeEnum.MUTABLE).blockingGet();
+        Assert.assertEquals(2, deleteResponse.getDeleted());
+    }
+
+
+    private BulkResponse deleteData(ElasticsearchClientRx elasticsearchClientRx, List<String> keys) {
+        return elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, keys).blockingGet();
+    }
+
+    private void testUpdateDocument(DocWriteRequest.OpType opType) throws Exception {
+
+        // Step #1: Index document
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, indexPayload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        // Step #2: Check document before update
+        Request beforeUpdateGetRequest = new Request("GET",
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE, ElasticsearchActionType.READ)
+                        + "/_doc/" + compartmentPrefix + "dnpUser_123");
+        Response beforeUpdateGetResponse = restHighLevelClient
+                .getLowLevelClient()
+                .performRequest(beforeUpdateGetRequest);
+        JsonObject beforeUpdateDnpUser = JsonObject.fromJson(
+                EntityUtils.toString(beforeUpdateGetResponse.getEntity())).get();
+        assertEquals("Boston",
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getJsonObject("dnpUser")
+                        .getJsonObject("address")
+                        .getString("city"));
+
+        // Step #3: Update document
+        String dnpUserUpdateData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.update.data.json");
+        List<String> updatePayload = List.of(dnpUserUpdateData);
+
+        Single<BulkResponse> updateResponse;
+        if (opType == DocWriteRequest.OpType.INDEX) {
+            updateResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, updatePayload);
+        } else {
+            updateResponse = defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);
+        }
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.OK, updateResponse.blockingGet().getItems()[0].status());
+
+        // Step #2: Check document after update
+        Request afterUpdateGetRequest = new Request("GET",
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE, ElasticsearchActionType.READ)
+                        + "/_doc/" + compartmentPrefix + "dnpUser_123");
+        Response afterUpdateGetResponse = restHighLevelClient
+                .getLowLevelClient()
+                .performRequest(afterUpdateGetRequest);
+        JsonObject afterUpdateDnpUser = JsonObject.fromJson(
+                EntityUtils.toString(afterUpdateGetResponse.getEntity())).get();
+        assertEquals("Cambridge",
+                afterUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getJsonObject("dnpUser")
+                        .getJsonObject("address")
+                        .getString("city"));
+        deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
+
+    }
+
+    private void printPrettyJson(String inputJson) {
+        Gson gson = new GsonBuilder().setPrettyPrinting().create();
+        JsonParser jp = new JsonParser();
+        JsonElement je = jp.parse(inputJson);
+        String prettyJsonString = gson.toJson(je);
+
+        System.out.println(prettyJsonString);
+    }
+
+    private BulkResponse loadData(ElasticsearchClientRx elasticsearchClientRx,
+                          List<String> data) throws InterruptedException {
+        List<String> payloads = data.stream().map(payload -> ResourceUtils.loadResource(payload))
+                .collect(Collectors.toList());
+
+        BulkResponse response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloads).blockingGet();
+        assertEquals(200, response.status().getStatus());
+        assertEquals(false, response.hasFailures());
+
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(3000);
+        return response;
+    }
+
+    public void assertException(Try<?> action, Class<? extends Throwable> exceptionType, String errorMessage){
+        boolean thrown = false;
+        try {
+            action.get();
+        } catch (Exception e1) {
+            thrown = true;
+            if (e1.getCause().getCause() instanceof BadRequestException) {
+                try {
+                    ((ElasticsearchValidationException) e1.getCause().getCause().getCause())
+                            .getFailedItems().get(0).getResult().get();
+                } catch (Exception e2) {
+                    assertEquals(exceptionType, e2.getCause().getClass());
+                    assertTrue(e2.getCause().getMessage().contains(errorMessage));
+                }
+
+            }
+        }
+        assertTrue(thrown);
+    }
+
+    private static ElasticsearchClientRxImpl createElasticsearchClient(String appName,
+                                                                String dataspace,
+                                                                String ownerId,
+                                                                WvAccessControls wvAccessControls,
+                                                                String processNetworkId) {
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        if (processNetworkId != null) {
+            Mockito.when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
+        } else {
+            Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
+        }
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                wvAccessControls,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
+        return elasticsearchClientRx;
+    }
+
+    enum ActionType {
+        UPDATE, DELETE, GET
+    }
+}

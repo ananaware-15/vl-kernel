@@ -1,157 +1,142 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
+import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
+import com.tracelink.dnp.sdk.graal.JsConfigOptions;
+import com.tracelink.dnp.sdk.graal.JsContextOptions;
+import com.tracelink.dnp.sdk.graal.JsEntitySet;
+import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpMesssageProcessorJs;
+import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
+import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
+import java.util.Optional;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
-    private GraalContextPoolBuilder.PoolType poolType;
-    private boolean logPoolCreate = true;
-    private DnpJsYml moduleDefinition = null;
+    private final JsEntitySet jsEntities = new JsEntitySet();
+    private HotReloadControllerImpl hotReloadController = null;
+    private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
-
-        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
-        processConfigChange(parent.moduleContext.getConfigMap());
     }
 
     @Override
-    protected Single<TLApplicationVerticle.InternalDelegate> initialize(ModuleContext moduleContext) {
-        return super.initialize(moduleContext)
-                .flatMap(x -> JsUtils.loadModuleDefinition(moduleContext.getDeployedAt()))
-                .doOnSuccess(def -> moduleDefinition = def)
-                .map(x -> this);
+    protected Completable onInitialize() {
+        return super.onInitialize()
+                .andThen(Completable.defer(this::initHotReload))
+                .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
+    }
+
+    private Completable initHotReload() {
+        ModuleContext moduleContext = parent.moduleContext;
+        ContextLogger logger = defaultLogger;
+
+        return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
+                .map(DnpContextJs.class::cast)
+                .flatMap(contextJs ->
+                        HotReloadControllerImpl.builder()
+                                .withContext(contextJs)
+                                .withJsEntities(jsEntities)
+                                .withMessenger(parent.getMessenger())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .build()
+                                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
+                                .toMaybe())
+                .doOnSuccess(hrc -> hotReloadController = hrc)
+                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
+                .flatMap(hrc ->
+                        FileMonitor.builder()
+                                .withVertx(parent.getVertx())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withLogger(logger)
+                                .withMessenger(parent.getMessenger())
+                                .build()
+                                .onSuccess(fm -> fileMonitor = fm)
+                                .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
+                                .onFailure(ex -> logger.error("Failed to create FileMonitor for "
+                                        + moduleContext.getDeployedAt(), ex))
+                                .toMaybe())
+                .ignoreElement();
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        // Local config update needs to be done first
-        processConfigChange(configMap);
-        // Base config update will also call onConfigChange for all delegates
-        super.onConfigChange(configMap);
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return super.onConfigChange(configMap)
+                .andThen(Completable.fromAction(() -> processConfigChange(configMap)));
     }
 
     private void processConfigChange(Map<String, Object> configMap) {
-        boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
-        if (hotReload) {
-            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-        } else {
-            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+        JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
+        Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
+
+        JsContextOptions contextOptions = jsConfigOptions.getContextOptions();
+        if (!contextOptions.getHandlers().isEmpty()) {
+            TitleBanner.logAlert(defaultLogger, "JAVASCRIPT DEBUGGING ENABLED");
+            defaultLogger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
+                    contextOptions.getInspect(), contextOptions.getInspectPath(), contextOptions.getHandlers());
         }
-
-        FileMonitor.getInstance().enable(hotReload);
-        defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
-                hotReload, poolType);
-
-        var poolOverrides = configMap.entrySet().stream()
-                .filter(es -> es.getKey().startsWith("jsContext"))
-                .map(es -> String.format("%s=[%s]", es.getKey(), es.getValue()))
-                .collect(Collectors.toList());
-
-        if (!poolOverrides.isEmpty()) {
-            defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
-        }
-
-        logPoolCreate = true;
     }
 
     @Override
-    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
-        return Completable.defer(() ->
-                SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.DnpJs;
+    }
+
+    @Override
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                .loadJsSchemasToCacheRepo(moduleContext)
                 .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
-                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
-    }
-
-    private GraalContextPool createGraalContextPool(String name) {
-        var pool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(getVertex(), defaultLogger))
-                .withModuleContext(parent.moduleContext)
-                .withName(name)
-                .withLogger(defaultLogger)
-                .build(poolType);
-
-        if (logPoolCreate) {
-            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
-            logPoolCreate = false;
-        }
-
-        return pool;
-    }
-
-    @Override
-    protected Type getType() {
-        return Type.DnpJs;
-    }
-
-    @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createModule method based on a class");
-    }
-
-    @Override
-    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createProcessor method based on class");
-    }
-
-    /**
-     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
-     * to create different type of message handler processor
-     *
-     * @param clazz                 - message handler class
-     * @param configMapAsJsonObject - module config
-     * @return Single of TLMessageProcessor
-     */
-    @Override
-    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createMessageProcessor method based on class");
-    }
-
-    @Override
-    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Try.ofNullable(moduleDefinition)
-                .map(def -> def.getModuleAnnotationData().getEntry())
-                .toSingle()
-                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
-                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
-                .map(appModuleHolders::add)
+                .doOnSuccess(schemasForApp ->
+                        defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
+                                schemasForApp.size(), moduleContext.getAppName(),
+                                getType(), moduleContext.getModuleName()))
                 .ignoreElement()
-                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
-                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
+                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
+    }
+
+    @Override
+    protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
+        return Single.just(scanRecord)
+                .map(JsModuleScanRecord.class::cast)
+                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
+                .map(TLApplicationModuleHolder.class::cast);
     }
 
     @Override
@@ -163,49 +148,121 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildJs();
     }
 
     @Override
-    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                                List<Class> handlersClasses) {
-
-        return Try.ofNullable(moduleDefinition)
-                .map(DnpJsYml::getHandlers)
-                .toSingle()
-                .flatMapCompletable(handlersInfo -> Observable.fromIterable(handlersInfo)
-                        .flatMapCompletable(handlerInfo ->
-                                createAndRegisterProcessor(handlerInfo, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
-                        getType(), eventProcessors.size()));
-    }
-
-    private Completable createAndRegisterProcessor(DnpJsYml.JsHandlerInfo handlerInfo,
-                                                   JsonObject configMapAsJsonObject) {
-        return Single.just(handlerInfo)
-                .flatMap(hInfo -> new DnpEventProcessorBuilder()
-                        .withJsHandlerInfo(hInfo)
-                        .withJsContextPoolSupplier(this::createGraalContextPool)
+    protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(JsEventScanRecord.class::cast)
+                .map(JsEventScanRecord::getEventHandlerInfo)
+                .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
+                        .withJsHandlerInfo(handlerInfo)
+                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
-                        .withOpaClient(parent.getOpaClient())
-                        .withModuleConfig(configMapAsJsonObject)
+                        .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
-                        .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
-                        .withPolicyLoader(parent.getPolicyLoader())
+                        .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                        .withPolicyVerifier(parent.getPolicyVerifier())
                         .buildJs(parent.moduleContext.getPrefix()))
-                .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
+                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                .map(TLEventProcessor.class::cast);
+    }
+
+    @Override
+    protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(JsMessageScanRecord.class::cast)
+                .map(JsMessageScanRecord::getMessageHandlerInfo)
+                .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
+                        .withJsHandlerInfo(messageHandlerInfo)
+                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .buildJs())
+                .doOnSuccess(proc -> jsEntities.add(((DnpMesssageProcessorJs) proc).getEntity()));
+    }
+
+    @Override
+    protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
+        return processor.register(((DnpContextJs) startupContext).contextRx())
+                .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                   List<ScanRecord> conditionHandlers) {
+        return Single.just(conditionHandlers).flatMap(
+                conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
+                        .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
+                                conditionInfo.getConditionEventHandlerInfo()))
+                        .toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    @Override
+    Completable onStop() {
+        return super.onStop()
+                .andThen(Completable.fromAction(() ->
+                        Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
+                .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
+    }
+
+    /**
+     * Takes a single js condition info and adds it to the repo map.
+     *
+     * @param moduleContext Module information
+     * @param conditionInfo condition
+     * @return Completable of operation
+     */
+    private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
+                                                                           ConditionEventHandlerInfo conditionInfo) {
+        String location = StringUtils
+                .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
+        return Single.just(conditionInfo)
+                .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
+                .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
+                        conditionInfo.getObjectType()), handler));
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                    List<ScanRecord> transitionRecords) {
+        return Single.just(transitionRecords).flatMap(
+                transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
+                        .flatMapSingle(transitionInfo -> registerJsTransitionHandler(moduleContext,
+                                transitionInfo.getTransitionEventHandlerInfo()))
+                        .toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    /**
+     * Takes a single js transition info and adds it to the repo map.
+     *
+     * @param moduleContext  Module information
+     * @param transitionInfo transition aspects
+     * @return Completable of operation
+     */
+    private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
+                                                                            TransitionEventHandlerInfo transitionInfo) {
+        String location = StringUtils
+                .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
+        return Single.just(transitionInfo)
+                .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
+                .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
+                        transitionInfo.getObjectType()), handler));
     }
 }

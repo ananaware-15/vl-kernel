@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -28,7 +29,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -41,13 +42,14 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
@@ -58,6 +60,7 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -67,6 +70,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -77,7 +81,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -85,7 +88,8 @@ import static java.lang.String.format;
 import static java.util.Objects.nonNull;
 
 @SuppressWarnings("unused")
-public class TLEventProcessor<T extends TLObject, V extends TLObject> {
+public class TLEventProcessor<T extends TLObject, V extends TLObject>
+        implements com.tracelink.dnp.sdk.handlers.events.TLEventProcessor {
 
     private TLEventHandler<T, V> handler;
     private TLEventHandlerReactive<T, V> handlerReactive;
@@ -99,26 +103,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Disposable consumerDisposable;
     private ContextLogger defaultLogger;
 
-    /**
-     * Unregister and dispose of eventBus
-     * @return the result of unregister action
-     */
-    public Completable unregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(Completable.defer(consumer::rxUnregister))
-                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
-                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
-                        this.consumer.address()));
-    }
-
-    public String getPrefix() {
-        return prefix;
-    }
-
     String prefix;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final WorldviewClientsCache wvClients;
-    protected final ExecutorService threadPool;
     private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
@@ -128,7 +115,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private Counter processEventFailed;
     private Timer processEventTimer;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
+    private PolicyVerifier policyVerifier;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -159,7 +147,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleContext = builder.getModuleContext();
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
@@ -169,27 +156,26 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
         this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
         this.vaultKeyLoader = builder.getVaultKeyLoader();
-        this.opaClient = builder.getOpaClient();
+        this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
+        this.policyVerifier = builder.getPolicyVerifier();
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withPolicyLoader(builder.getPolicyLoader())
-                .withOpaClient(builder.getOpaClient())
+                .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier)
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
-        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
-
-        this.moduleConfigMap = Map.copyOf(configMap);
-        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
-        this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            this.moduleConfigMap = Map.copyOf(configMap);
+            this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+        });
     }
 
     private BusinessContextConfiguration parseBusinessContextConfiguration(Map<String, Object> configMap) {
@@ -215,12 +201,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getReponseType());
 
-        this.processEventSuccess =
-                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.success");
-        this.processEventFailed =
-                DefaultMetricRegistry.instance().counter(handler.getClass(), "processEvent.failed");
-        this.processEventTimer =
-                DefaultMetricRegistry.instance().timer(handler.getClass(), "processEvent");
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        this.processEventSuccess = registry.counter(handler.getClass(), "processEvent.success");
+        this.processEventFailed = registry.counter(handler.getClass(), "processEvent.failed");
+        this.processEventTimer = registry.timer(handler.getClass(), "processEvent");
     }
 
     void setHandler(TLEventHandlerReactive<T, V> handlerReactive) {
@@ -229,12 +213,10 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         this.requestClass = new TypeReferenceWrapper<>(handlerReactive.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handlerReactive.getReponseType());
 
-        this.processEventSuccess =
-                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.success");
-        this.processEventFailed =
-                DefaultMetricRegistry.instance().counter(handlerReactive.getClass(), "processEvent.failed");
-        this.processEventTimer =
-                DefaultMetricRegistry.instance().timer(handlerReactive.getClass(), "processEvent");
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        this.processEventSuccess = registry.counter(handlerReactive.getClass(), "processEvent.success");
+        this.processEventFailed = registry.counter(handlerReactive.getClass(), "processEvent.failed");
+        this.processEventTimer = registry.timer(handlerReactive.getClass(), "processEvent");
     }
 
     private Try<TLHandler> getAnnotationInformation() {
@@ -245,7 +227,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             handlerClass = handler.getClass();
         }
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(
-                this.getClass().getClassLoader());
+                this.getClass().getClassLoader(), moduleContext);
         return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
     }
 
@@ -262,6 +244,39 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return registerTry()
                 .map(Single::just)
                 .getOrElseGet(Single::error);
+    }
+
+    @Override
+    public Completable register(TLContext context) {
+        return Completable.error(new NotImplementedException("Use non-context 'register' method"));
+    }
+
+    /**
+     * Unregister and dispose of eventBus
+     *
+     * @return the result of unregister action
+     */
+    public Completable unregister() {
+        return Completable.fromAction(() -> this.consumerDisposable.dispose())
+                .andThen(Completable.defer(consumer::rxUnregister))
+                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+                        this.consumer.address()));
+    }
+
+    @Override
+    public Completable unregister(TLContext context) {
+        return this.unregister();
+    }
+
+    @Override
+    public String getPrefix() {
+        return prefix;
+    }
+
+    @Override
+    public String getInput() {
+        return getAnnotationInformation().map(TLHandler::input).orElse("");
     }
 
     /**
@@ -325,8 +340,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                                 String replyTopic, Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
-                ? exception.getCause()
-                : exception;
+                          ? exception.getCause()
+                          : exception;
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
@@ -353,7 +368,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                 ? extends MaybeSource<? extends IntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, replyTopic, e)
                 )
-                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
                         .toMaybe())
@@ -398,7 +413,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
+        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID,
                 TLEventProcessor.class, licensePlate, moduleContext);
     }
 
@@ -440,8 +456,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      * @return Single of IntermediateRequest
      */
     private Maybe<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                       HeadersInternalRequestHeaderV2 headers,
-                                                                       String topic) {
+                                                                         HeadersInternalRequestHeaderV2 headers,
+                                                                         String topic) {
         // Sanitize input and get body
         return Try.ofNullable(event)
                 .map(Message::body)
@@ -454,7 +470,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Maybe<IntermediateRequest<String>> buildRequest(Message<String> event,
-                                                          Pair<Context, String> contextPayload) {
+                                                            Pair<Context, String> contextPayload) {
         return Try.of(() -> IntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
@@ -519,7 +535,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     protected Single<IntermediateRequest<V>> handleException(IntermediateRequest<String> input, Throwable err,
-            String topic) {
+                                                             String topic) {
         // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
         if (err instanceof HttpCodedException) {
             return Single.error(exceptionUtils.createError((HttpCodedException) err,
@@ -565,7 +581,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
-                            input.handlerContext(),payload)
+                            input.handlerContext(), payload)
                     .doOnError(err -> defaultLogger.error("policy validation could not be performed", err));
         } else {
             return Single.just(true);
@@ -573,7 +589,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     /**
-     *
      * @param input input IntermediateRequest request
      * @return Single of true/false
      */
@@ -585,7 +600,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
             return Single.fromCallable(() -> input.handlerContext().client()
                     .authzClient().policyClient().verify(policyName,
-                            input.handlerContext(),payload));
+                            input.handlerContext(), payload));
         } else {
             return Single.just(true);
         }
@@ -621,7 +636,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
             IntermediateRequest<String> input, T request, String topic) {
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
-        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request, topic), threadPool);
+        return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
+                .subscribeOn(Schedulers.io());
     }
 
     /**
@@ -629,7 +645,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
      *
      * @param input   IntermediateRequest
      * @param request Message request
-     * @param topic Topic of incoming message
+     * @param topic   Topic of incoming message
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request, String topic) {
@@ -645,6 +661,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                                                        T request, String topic) {
 
         return Single.just(input)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request, topic)
@@ -737,8 +754,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     }
 
     private Maybe<Pair<Context, String>> doesTopicMatch(Pair<Context, String> contextPayload,
-                                                      Message<String> event,
-                                                      String topic) {
+                                                        Message<String> event,
+                                                        String topic) {
         return Try.ofNullable(contextPayload.getLeft().eventHeaders())
                 .map(EventHeaders::eventTopic)
                 .filter(messageType -> StringUtils.isNotEmpty(messageType) && messageType

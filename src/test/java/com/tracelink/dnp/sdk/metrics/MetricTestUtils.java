@@ -1,102 +1,96 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.FunctionCounter;
-import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+
 import org.apache.commons.lang3.tuple.Pair;
+import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.function.Supplier;
-import java.util.function.ToDoubleFunction;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 
-@SuppressWarnings({"unchecked", "unused"})
 public class MetricTestUtils {
 
-    private final DefaultMetricRegistry defaultMetricRegistry;
+    private static final Map<Integer, DefaultMetricRegistry> registries = Maps.newHashMap();
+    private static final Map<String, Counter> counters = Maps.newHashMap();
+    private static final Map<String, Timer> timers = Maps.newHashMap();
+    private static final Map<String, DistributionSummary> summaries = Maps.newHashMap();
 
     /**
-     * Initialize mocking for the metrics registry.
-     * NOTE: Be sure to add BackendRegistries.class and DefaultMetricRegistry.class to the @PrepareForTest list
+     * Setup registry mocking.  Be sure that DefaultMetricRegistry.class is prepared for test.
+     * <code>@PrepareForTest(DefaultMetricRegistry.class)</code>
      */
-    public MetricTestUtils() {
-        MeterRegistry.More more = PowerMockito.mock(MeterRegistry.More.class);
-
-        MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
-        PowerMockito.when(registry.more()).thenReturn(more);
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
-
-        defaultMetricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString())).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.counter(anyString(), anyString())).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(), any(ToDoubleFunction.class))).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), any(Pair.class))).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.summary(any(Class.class), anyString())).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString())).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.timer(anyString(), anyString())).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(ToDoubleFunction.class))).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), any(Pair.class))).thenCallRealMethod();
-        PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), anyList()))
-                .thenAnswer(inv -> inv.getArgument(2));
+    public static void setupRegistry() {
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(defaultMetricRegistry);
-    }
-
-    public void mockCounters() {
-        Counter counter = PowerMockito.mock(Counter.class);
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(List.class))).thenReturn(counter);
-    }
-
-    public void addCounter(Counter counter, String suffix) {
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), endsWith(suffix), any(List.class))).thenReturn(counter);
-        PowerMockito.when(defaultMetricRegistry.counter(anyString(), endsWith(suffix), any(List.class))).thenReturn(counter);
-    }
-
-    public void addCounter(Counter counter, Class<?> owningClass, String name) {
-        PowerMockito.when(defaultMetricRegistry.counter(owningClass, name, Collections.emptyList())).thenReturn(counter);
-    }
-
-    public void mockFunctionCounters() {
-        FunctionCounter counter = PowerMockito.mock(FunctionCounter.class);
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), anyList())).thenReturn(counter);
-    }
-
-    public void mockTimers() throws Exception {
-        Timer timer = PowerMockito.mock(Timer.class);
-        setupTimer(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString(), any(List.class))).thenReturn(timer);
-    }
-
-    public void addTimer(Timer timer, String suffix) throws Exception {
-        setupTimer(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), endsWith(suffix), any(List.class))).thenReturn(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(anyString(), endsWith(suffix), any(List.class))).thenReturn(timer);
-    }
-
-    public void addTimer(Timer timer, Class<?> owningClass, String name) throws Exception {
-        setupTimer(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(owningClass, name, Collections.emptyList())).thenReturn(timer);
-    }
-
-    private void setupTimer(Timer timer) throws Exception {
-        PowerMockito.when(timer.record(any(Supplier.class))).thenAnswer(inv -> {
-            Supplier<?> supplier = inv.getArgument(0);
-            return supplier.get();
-        });
-        PowerMockito.when(timer.recordCallable(any(Callable.class))).thenAnswer(inv -> {
-            Callable<?> callable = inv.getArgument(0);
-            return callable.call();
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenAnswer(inv -> {
+            ModuleContext context = inv.getArgument(0);
+            return registries.computeIfAbsent(context.moduleHash(),
+                    hash -> Try.of(inv::callRealMethod)
+                            .map(DefaultMetricRegistry.class::cast)
+                            .map(PowerMockito::spy)
+                            .getOrElseGet(ex -> null));
         });
     }
+
+    public static Counter setupCounter(DefaultMetricRegistry registry, String owningClass, String metricName) {
+        PowerMockito.when(registry.counter(owningClass, metricName))
+                .thenAnswer(inv -> counters.computeIfAbsent(owningClass + metricName,
+                        name -> Try.of(inv::callRealMethod)
+                                .map(Counter.class::cast)
+                                .map(PowerMockito::spy)
+                                .getOrElseGet(ex -> null)));
+
+        return registry.counter(owningClass, metricName);
+    }
+
+    public static Counter setupCounter(DefaultMetricRegistry registry, Class<?> owningClass, String metricName) {
+        PowerMockito.when(registry.counter(owningClass, metricName))
+                .thenAnswer(inv -> counters.computeIfAbsent(owningClass + metricName,
+                        name -> Try.of(inv::callRealMethod)
+                                .map(Counter.class::cast)
+                                .map(PowerMockito::spy)
+                                .getOrElseGet(ex -> null)));
+
+        return registry.counter(owningClass, metricName);
+    }
+
+    public static Timer setupTimer(DefaultMetricRegistry registry, String owningClass, String metricName) {
+        PowerMockito.when(registry.timer(owningClass, metricName))
+                .thenAnswer(inv -> timers.computeIfAbsent(owningClass + metricName,
+                        name -> Try.of(inv::callRealMethod)
+                                .map(Timer.class::cast)
+                                .map(PowerMockito::spy)
+                                .getOrElseGet(ex -> null)));
+
+        return registry.timer(owningClass, metricName);
+    }
+
+    public static DistributionSummary setupDistributionSummary(DefaultMetricRegistry registry, Class owningClass, String metricName) {
+        PowerMockito.when(registry.summary(owningClass, metricName))
+                .thenAnswer(inv -> summaries.computeIfAbsent(owningClass + metricName,
+                        name -> Try.of(inv::callRealMethod)
+                                .map(DistributionSummary.class::cast)
+                                .map(PowerMockito::spy)
+                                .getOrElseGet(ex -> null)));
+
+        return registry.summary(owningClass, metricName);
+    }
+    
 }

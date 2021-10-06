@@ -2,19 +2,16 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.isNull;
 
@@ -22,13 +19,12 @@ public class TLEventProcessorBuilder {
 
     private Vertx vertx;
     private EventHandlerData eventHandlerData;
-    private ExecutorService threadPool;
     private Map<String, Object> moduleConfiguration;
     private String licensePlate;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
+    private PolicyVerifier policyVerifier;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
 
     TLEventProcessorBuilder() {
     }
@@ -53,11 +49,6 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
-    public TLEventProcessorBuilder withThreadPool(ExecutorService threadPool) {
-        this.threadPool = threadPool;
-        return this;
-    }
-
     public TLEventProcessorBuilder withModuleConfigMap(Map<String, Object> configMap) {
         this.moduleConfiguration = configMap;
         return this;
@@ -68,13 +59,14 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
-    public TLEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
-        this.opaClient = opaClient;
+    public TLEventProcessorBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
+        this.policyVerifier = policyVerifier;
         return this;
     }
 
-    public TLEventProcessorBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
-        this.policyLoader = policyLoader;
+    public TLEventProcessorBuilder withPrefixLookupManagerVertex(
+            PrefixLookupManagerVertex prefixLookupManagerVertex) {
+        this.prefixLookupManagerVertex = prefixLookupManagerVertex;
         return this;
     }
 
@@ -94,10 +86,6 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Cannot start without reference to vertx"));
         }
 
-        if (threadPool == null) {
-            return Try.failure(new IllegalArgumentException("Cannot start without reference to thread pool"));
-        }
-
         if (moduleConfiguration == null) {
             moduleConfiguration = Maps.newHashMap();
         }
@@ -110,22 +98,13 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Must specify vault key loader"));
         }
 
-        if (isNull(opaClient)) {
-            return Try.failure(new IllegalArgumentException("Must specify the opa client"));
-        }
-
-        if (isNull(policyLoader)) {
-            return Try.failure(new IllegalArgumentException("Must specify the policy loader"));
-        }
-
         DnpEventProcessorBuilder builder = new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withLicensePlate(licensePlate)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(policyLoader)
-                .withOpaClient(opaClient);
+                .withPrefixLookupManagerVertex(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier);
 
         var tlEventProcessor = new TLEventProcessor<>(builder, moduleConfiguration);
 

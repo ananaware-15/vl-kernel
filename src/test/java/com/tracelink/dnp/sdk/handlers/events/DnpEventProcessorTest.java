@@ -9,24 +9,34 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerBad;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
@@ -39,6 +49,7 @@ import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.junit.MatcherAssert;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -48,6 +59,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -72,39 +84,54 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class})
+@PrepareForTest({TLDBDelegator.class, AwsHub.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorTest extends ProcessorTestBase {
-    
+
+    @Mock
+    private Counter handleEventSuccess;
+
+    @Mock
+    private Counter handleEventFailed;
+
+    @Mock
+    private Timer handleEventTimer;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** Begin Test %s" + DnpEventProcessorTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** End Test %s" + DnpEventProcessorTest.class);
         System.out.println("*************************************************************");
     }
 
     @Before
     public void init() {
+        AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
+        PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
+
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
     }
 
     @After
-    public void clean() {}
+    public void clean() {
+    }
 
     @Test
     public void testRegister() {
@@ -201,9 +228,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -215,6 +244,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(payload -> DnpIntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
+                        .withHeaders(header)
                         .withPayload(payload)
                         .build()
                 ).orElseThrow(RuntimeException::new);
@@ -255,6 +285,73 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         MatcherAssert.assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
     }
 
+    @Test(timeout = TIMEOUT)
+    public void testCreateSuccessMessage() {
+        String configJson = "{"
+                + "\"s3bucket\":\"my-bucket\","
+                + "\"logging\":{"
+                + "  \"businessContext\":{"
+                + "    \"HelloRequest\":["
+                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
+                + "    ]"
+                + "  }"
+                + "}," +
+                "\"initialOwner\":\"me\"}";
+        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), configObj);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+        header.withProcessNetworkId("processNetworkId1")
+                .withContextualOwner("lastAppOwner");
+
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(configObj)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .buildNonRx()
+                .map(DnpContext.class::cast)
+                .blockingGet();
+
+        MatcherAssert.assertThat(context.headers().event().processNetworkId(), is(header.getProcessNetworkId()));
+        MatcherAssert.assertThat(context.headers().event().contextualOwner(), is(header.getContextualOwner()));
+
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(eventBody)))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withHeaders(header)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test private method
+        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createSuccessMessage",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = Json.decodeValue(
+                result.getLeft().getHeaders().get("headerJson"), HeadersInternalResponseHeaderV2.class);
+        MatcherAssert.assertThat(responseHeaderV1.getProcessNetworkId(), is(header.getProcessNetworkId()));
+        MatcherAssert.assertThat(responseHeaderV1.getContextualOwner(), is(header.getContextualOwner()));
+    }
+
     @Test(timeout = TIMEOUT, expected = RuntimeException.class)
     public void testInvokeHandlerReturnFailure() {
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerProcessFail());
@@ -269,9 +366,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -283,6 +382,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(payload -> DnpIntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
+                        .withHeaders(header)
                         .withPayload(payload)
                         .build()
                 ).orElseThrow(RuntimeException::new);
@@ -382,7 +482,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
 
     @Test
     public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
 
@@ -405,6 +505,12 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                                                 boolean isSuccess,
                                                 boolean verifyMetrics) throws InterruptedException {
 
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        String handlerClass = handler.getClass().getName();
+        handleEventSuccess = MetricTestUtils.setupCounter(registry, handlerClass, "handleEvent.success");
+        handleEventFailed = MetricTestUtils.setupCounter(registry, handlerClass, "handleEvent.failed");
+        handleEventTimer = MetricTestUtils.setupTimer(registry, handlerClass, "handleEvent");
+
         Vertx vertx = Vertx.vertx();
 
         DnpEventProcessor processor = buildProcessor(handler, vertx);
@@ -420,9 +526,11 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -461,13 +569,15 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(item -> (Message<Object>) item)
                 .findAny();
 
+        TestUtils.sleep(25);
+
         // Verify metrics count
         if (verifyMetrics) {
             int successTimes = isSuccess ? 1 : 0;
             int failureTimes = isSuccess ? 0 : 1;
-            Mockito.verify(handleEventSuccess, Mockito.times(successTimes)).increment();
-            Mockito.verify(handleEventFailed, Mockito.times(failureTimes)).increment();
-            Mockito.verify(handleEvent).record(anyLong(), any(TimeUnit.class));
+            assertThat(handleEventSuccess.count(), is((double) successTimes));
+            assertThat(handleEventFailed.count(), is((double) failureTimes));
+            assertThat(handleEventTimer.count(), is(1L));
         }
 
         assertThat(reply.isPresent(), is(true));

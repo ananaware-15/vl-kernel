@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.AthenaClient;
 import com.tracelink.dnp.api.context.worldview.DynamoClient;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.GlueClient;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.RedisClient;
@@ -11,7 +11,7 @@ import com.tracelink.dnp.api.context.worldview.RedshiftClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import software.amazon.awssdk.regions.Region;
@@ -22,7 +22,7 @@ public class WorldviewClientImpl implements WorldviewClient {
 
     private final AthenaClient athenaClient;
     private final DynamoClient dynamoClient;
-    private final ElasticSearchClient esClient;
+    private final ElasticsearchClient esClient;
     private final GlueClient glueClient;
     private final MemcachedClient memcachedClient;
     private final RedisClient redisClient;
@@ -55,7 +55,7 @@ public class WorldviewClientImpl implements WorldviewClient {
     }
 
     @Override
-    public ElasticSearchClient elasticsearch() {
+    public ElasticsearchClient elasticsearch() {
         return esClient;
     }
 
@@ -97,7 +97,7 @@ public class WorldviewClientImpl implements WorldviewClient {
 
         private AthenaClient athenaClient;
         private DynamoClient dynamoClient;
-        private ElasticSearchClient esClient;
+        private ElasticsearchClient esClient;
         private GlueClient glueClient;
         private MemcachedClient memcachedClient;
         private RedisClient redisClient;
@@ -119,8 +119,8 @@ public class WorldviewClientImpl implements WorldviewClient {
             return this;
         }
 
-        public WALClientBuilder withElasticSearch(ElasticSearchClient elasticSearch) {
-            this.esClient = elasticSearch;
+        public WALClientBuilder withElasticsearch(ElasticsearchClient elasticsearch) {
+            this.esClient = elasticsearch;
             return this;
         }
 
@@ -149,14 +149,13 @@ public class WorldviewClientImpl implements WorldviewClient {
             return this;
         }
 
-        public WALClientBuilder withElasticsearch(ElasticSearchClient esClient) {
-            this.esClient = esClient;
-            return this;
-        }
-
         public WALClientBuilder withTLDB(TLDBClient tldb) {
             this.tldbClient = tldb;
             return this;
+        }
+
+        public MemcachedClient getMemcachedClient() {
+            return this.memcachedClient;
         }
 
         public WorldviewClient build() {

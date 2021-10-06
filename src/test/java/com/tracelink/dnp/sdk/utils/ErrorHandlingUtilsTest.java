@@ -20,6 +20,8 @@ import org.junit.Test;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -70,6 +72,43 @@ public class ErrorHandlingUtilsTest {
         assertThat(headers.getIsErr(), is(true));
         assertThat(headers.getExceptionName(), is(BadRequestException.class.getSimpleName()));
         assertThat(headers.getErrMsg(), is("Handler Failed"));
+    }
+
+    @Test
+    public void testCreateErrorMessageNewDnpException() {
+        Message<String> event = PowerMockito.mock(Message.class);
+        Map<String, String> errArgs = new HashMap<>();
+        errArgs.put("var1", "Invalid Id");
+        errArgs.put("var2", "1234");
+        errArgs.put("var3", "code: 400");
+
+        BadRequestException requestException = new BadRequestException(errArgs);
+
+        HandlerReturn handlerReturn = new HandlerReturn(event, "testHandler",
+                Lists.newArrayList(requestException), requestException.getMessage(), requestException);
+
+        HandlerException handlerException = new HandlerException(handlerReturn);
+
+        String respTopic = "bar";
+        Pair<DeliveryOptions, String> result =
+                errorHandlingUtils.createErrorMessage(handlerException, "foo", respTopic, logger);
+
+        var optHeaders = Optional.ofNullable(result.getLeft().getHeaders().get("headerJson"));
+        assertThat(optHeaders.isPresent(), is(true));
+
+        var tryResponseHdrs = Try.of(() -> Json.decodeValue(optHeaders.get(), HeadersInternalResponseHeaderV2.class));
+        assertThat(tryResponseHdrs.isSuccess(), is(true));
+
+        var headers = tryResponseHdrs.get();
+        assertThat(headers.getEventName(), is(respTopic));
+        assertThat(headers.getIsErr(), is(true));
+        assertThat(headers.getExceptionName(), is(BadRequestException.class.getSimpleName()));
+        assertThat(headers.getErrArgs().get("var1"), is("Invalid Id"));
+        assertThat(headers.getErrArgs().get("var2"), is("1234"));
+        assertThat(headers.getErrArgs().get("var3"), is("code: 400"));
+        // TODO uncomment this once gateway is ready to cosume the new error handling
+        //assertThat(headers.getErrCode(), is(BadRequestException.class.getSimpleName()));
+        assertThat(headers.getErrMsg(), is(""));
     }
 
     @Test

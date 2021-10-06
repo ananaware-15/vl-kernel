@@ -10,6 +10,7 @@ import com.tracelink.wv.common.model.query.terms.In;
 import com.tracelink.wv.common.model.query.terms.NotEquals;
 import com.tracelink.wv.common.model.query.terms.RangeTerm;
 import io.vertx.core.json.Json;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
@@ -105,6 +106,110 @@ public class TLDBQueryConverterTest {
     }
 
     @Test
+    public void equalQueryWithEmptyAttributeName() {
+        Term term = Filters.equal(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "EQ");
+        term = Filters.equal(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "EQ");
+    }
+
+    @Test
+    public void notEqualQueryWithEmptyAttributeName() {
+        Term term = Filters.notEqual(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "NE");
+        term = Filters.notEqual(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "NE");
+    }
+
+    @Test
+    public void greaterThanQueryWithEmptyAttributeName() {
+        Term term = Filters.greaterThan(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "GT");
+        term = Filters.greaterThan(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "GT");
+    }
+
+    @Test
+    public void atLeastQueryWithEmptyAttributeName() {
+        Term term = Filters.atLeast(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "GE");
+        term = Filters.atLeast(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "GE");
+    }
+
+    @Test
+    public void lessThanQueryWithEmptyAttributeName() {
+        Term term = Filters.lessThan(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "LT");
+        term = Filters.lessThan(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "LT");
+    }
+
+    @Test
+    public void atMostQueryWithEmptyAttributeName() {
+        Term term = Filters.atMost(SCHEMA_ID, "", INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "LE");
+        term = Filters.atMost(SCHEMA_ID, null, INDEX_VALUE);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "LE");
+    }
+
+    @Test
+    public void closedQueryWithEmptyAttributeName() {
+        Term term = Filters.closed(SCHEMA_ID, "", INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "CLOSED");
+        term = Filters.closed(SCHEMA_ID, null, INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "CLOSED");
+    }
+
+    @Test
+    public void openQueryWithEmptyAttributeName() {
+        Term term = Filters.open(SCHEMA_ID, "", INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "OPEN");
+        term = Filters.open(SCHEMA_ID, null, INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "OPEN");
+    }
+
+    @Test
+    public void openClosedQueryWithEmptyAttributeName() {
+        Term term = Filters.openClosed(SCHEMA_ID, "", INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "OPEN_CLOSED");
+        term = Filters.openClosed(SCHEMA_ID, null, INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "OPEN_CLOSED");
+    }
+
+    @Test
+    public void closedOpenQueryWithEmptyAttributeName() {
+        Term term = Filters.closedOpen(SCHEMA_ID, "", INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "CLOSED_OPEN");
+        term = Filters.closedOpen(SCHEMA_ID, null, INDEX_VALUE, INDEX_VALUE_2);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "CLOSED_OPEN");
+    }
+
+    @Test
+    public void inQueryWithEmptyAttributeName() {
+        Term term = Filters.in(SCHEMA_ID, "", new String[1]);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "IN");
+        term = Filters.in(SCHEMA_ID, null, new String[1]);
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "IN");
+    }
+
+    @Test
+    public void wildCardQueryWithEmptyAttributeName() {
+        Term term = Filters.wildcard(SCHEMA_ID, "", "");
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "WILDCARD");
+        term = Filters.wildcard(SCHEMA_ID, null, "");
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "WILDCARD");
+    }
+
+    @Test
+    public void dbFtsQueryWithEmptyAttributeName() {
+        Term term = Filters.dbfts(SCHEMA_ID, "", "");
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "DB_FTS");
+        term = Filters.dbfts(SCHEMA_ID, null, "");
+        convertToWVQueryWithScopeAndCheckErrorMessage(term, "DB_FTS");
+    }
+
+    @Test
     public void encodeDecodeSortFieldTest() {
         String indexName = "index-lucene-objectType";
         String luceneQueryValue = "index-lucene-objectType:testObjectType";
@@ -123,11 +228,46 @@ public class TLDBQueryConverterTest {
         assertTrue(decodedSortFieldMap.get(indexName));
     }
 
+    @Test
+    @Ignore
+    public void maximumResultTest() {
+        Term term = Filters.notEqual(SCHEMA_ID, INDEX_NAME, INDEX_VALUE);
+        Query query = Filters.query(term);
+        query.setMaximumResults(0);
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        assertTrue(queryWithScopeTry.isFailure());
+        queryWithScopeTry
+                .onFailure(e -> {
+                    assertTrue(e instanceof IllegalArgumentException);
+                    assertEquals("Invalid maximum result: " + query.getMaximumResults()
+                            + ", it must be greater than 0", e.getMessage());
+                });
+
+        query.setMaximumResults(-100);
+        queryWithScopeTry = toWorldviewQueryWithScope(query);
+        assertTrue(queryWithScopeTry.isFailure());
+        queryWithScopeTry
+                .onFailure(e -> {
+                    assertTrue(e instanceof IllegalArgumentException);
+                    assertEquals("Invalid maximum result: " + query.getMaximumResults()
+                            + ", it must be greater than 0", e.getMessage());
+                });
+    }
+
     private QueryWithScope convertToWVQueryWithScope(Term term) {
         Query query = Filters.query(term);
         Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
         assertTrue(queryWithScopeTry.isSuccess());
         return queryWithScopeTry.get();
+    }
+
+    private void convertToWVQueryWithScopeAndCheckErrorMessage(Term term, String comparisonOperatorAbbrev) {
+        Query query = Filters.query(term);
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        assertTrue(queryWithScopeTry.isFailure());
+        String expectErrorMessage = "toWorldviewTerm: Empty attributeName in query, comparisonOperator: "
+                + comparisonOperatorAbbrev;
+        assertEquals(queryWithScopeTry.getCause().getMessage(), expectErrorMessage);
     }
 
     private void castAndVerifyRangeTerm(QueryWithScope queryWithScope, int expectedLowerBound, int expectedUpperBound) {

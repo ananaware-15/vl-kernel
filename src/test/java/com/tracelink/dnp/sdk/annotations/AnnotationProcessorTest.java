@@ -1,26 +1,44 @@
 package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import io.reactivex.schedulers.Schedulers;
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({Schedulers.class})
 public class AnnotationProcessorTest {
+
+    ModuleContext moduleContext;
+    ContextLogger logger =  mock(ContextLogger.class);
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + AnnotationProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -28,16 +46,22 @@ public class AnnotationProcessorTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("**** End Test " + AnnotationProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
+    @Before
+    public void beforeEach() {
+        setupThreading();
+    }
+
     @Test
-    public void testHello() throws InterruptedException {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Single<List<Class>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(Vertx.vertx(), null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
-                        TLHandler.class);
+    public void testHello() {
+        moduleContext = mock(ModuleContext.class);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        Single<List<Class<?>>> annotatedClasses = annotationProcessor
+                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
+                        TLHandler.class, logger);
 
         annotatedClasses
                 .test()
@@ -48,11 +72,12 @@ public class AnnotationProcessorTest {
     }
 
     @Test
-    public void testHelloRecursive() throws InterruptedException {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Single<List<Class>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(Vertx.vertx(),null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
-                        TLHandler.class);
+    public void testHelloRecursive() {
+        moduleContext = mock(ModuleContext.class);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        Single<List<Class<?>>> annotatedClasses = annotationProcessor
+                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
+                        TLHandler.class, logger);
 
         annotatedClasses
                 .test()
@@ -63,7 +88,7 @@ public class AnnotationProcessorTest {
                 .assertNoErrors();
 
 
-        Try<TLHandler> tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
+        Try<TLHandler> tlEventHandler = AnnotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
         Assert.assertTrue("Must have TLHandler annotation present", tlEventHandler.isSuccess());
         Assert.assertEquals("app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input());
         Assert.assertEquals("app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output());

@@ -11,20 +11,17 @@ package com.tracelink.dnp.sdk.mpf.repo;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- *
  * The parent class for singleton message handlers map
- *
  */
 public class TLMessageHandlersRepo {
-
     protected final Map<String, TLMessageProcessor> delegate;
-
     protected final Map<String, Set<String>> messageServices = new ConcurrentHashMap<>();
 
     public TLMessageHandlersRepo() {
@@ -33,9 +30,10 @@ public class TLMessageHandlersRepo {
 
     /**
      * Add a message handler
-     * @param messageProcessor  -   message processor
+     *
+     * @param messageProcessor -   message processor
      */
-    protected void addMessageHandler(TLMessageProcessor messageProcessor) {
+    protected synchronized void addMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
         }
@@ -44,9 +42,10 @@ public class TLMessageHandlersRepo {
 
     /**
      * Remove a message handler
-     * @param messageProcessor  -   message processor
+     *
+     * @param messageProcessor -   message processor
      */
-    protected void removeMessageHandler(TLMessageProcessor messageProcessor) {
+    protected synchronized void removeMessageHandler(TLMessageProcessor messageProcessor) {
         if (delegate == null) {
             throw new IllegalStateException("delegate map is null!");
         }
@@ -55,8 +54,9 @@ public class TLMessageHandlersRepo {
 
     /**
      * Get a message handler
+     *
      * @param messageHandlerFQN -   message processor FQN
-     * @return  Optional of TLMessageProcessor
+     * @return Optional of TLMessageProcessor
      */
     public Optional<TLMessageProcessor> getMessageHandler(String messageHandlerFQN) {
         if (delegate == null) {
@@ -70,7 +70,8 @@ public class TLMessageHandlersRepo {
 
     /**
      * Get the size of the repo to indicate how many message handlers
-     * @return  size
+     *
+     * @return size
      */
     public int getSize() {
         if (delegate == null) {
@@ -79,7 +80,7 @@ public class TLMessageHandlersRepo {
         return delegate.size();
     }
 
-    protected void addMessageService(String messageService, String messageType) {
+    protected synchronized void addMessageService(String messageService, String messageType) {
         if (StringUtils.isEmpty(messageService) || StringUtils.isEmpty(messageType)) {
             String errMsg =
                     String.format("messageService: %s or messageType: %s is empty.", messageService, messageType);
@@ -91,8 +92,9 @@ public class TLMessageHandlersRepo {
 
     /**
      * Check if the given message service exist in the messageHandlerRepo
-     * @param messageService    - message service name
-     * @return  return true if exist otherwise return false
+     *
+     * @param messageService - message service name
+     * @return return true if exist otherwise return false
      */
     public boolean doesMessageServiceExist(String messageService) {
         if (StringUtils.isEmpty(messageService)) {
@@ -100,5 +102,14 @@ public class TLMessageHandlersRepo {
         } else {
             return messageServices.containsKey(messageService);
         }
+    }
+
+    /**
+     * Get all message services
+     *
+     * @return message service set
+     */
+    public Set<String> getAllMessageServices() {
+        return new HashSet<>(messageServices.keySet());
     }
 }

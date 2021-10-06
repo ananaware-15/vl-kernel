@@ -12,12 +12,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
+import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
-import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -46,22 +46,27 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings("unchecked")
@@ -1082,6 +1087,234 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(9), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
+    @Test
+    public void testTLDBgetById() {
+        final String message = "getById";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.schemaIds = new HashSet<String>();
+        result.schemaIds.add("schemaId1");
+        result.schemaIds.add("schemaId2");
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.getById(anyString(), anySet(), any())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    assertEquals(2, result.schemaIds.size());
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBgetByIdAfterTransaction() {
+        final String message = "getByIdAfterTransaction";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.schemaIds = new HashSet<String>();
+        result.schemaIds.add("schemaId1");
+        result.schemaIds.add("schemaId2");
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.getByIdAfterTransaction(anyString(), anySet(), anyLong(), any())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    assertEquals(2, result.schemaIds.size());
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBgetByIdLatest() {
+        final String message = "getByIdLatest";
+        MockTLDBReadResult result = new MockTLDBReadResult();
+        result.schemaIds = new HashSet<String>();
+        result.schemaIds.add("schemaId1");
+        result.schemaIds.add("schemaId2");
+        result.dbTxId = 100;
+
+        PowerMockito.when(tldbClient.getByIdLatest(anyString(), anySet(), any())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    assertEquals(2, result.schemaIds.size());
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBInsertOneOverload() {
+
+        final String message = "insertOneOverload";
+
+        // Mock Metadata
+        int metadataDataVersion = 1;
+        long metadataDbTxId = 1;
+        String metadataIndexTarget = "indexTarget";
+        String metadataKey = "key";
+        String metadataSchemaId = "schema";
+        int metadataSchemaVersion = 1;
+
+        var resultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+        PowerMockito.when(resultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
+        PowerMockito.when(resultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
+        PowerMockito.when(resultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);
+        PowerMockito.when(resultEntryMetadata.getKey()).thenReturn(metadataKey);
+        PowerMockito.when(resultEntryMetadata.getSchemaId()).thenReturn(metadataSchemaId);
+        PowerMockito.when(resultEntryMetadata.getSchemaVersion()).thenReturn(metadataSchemaVersion);
+
+        // Mock Write Result Entry
+        String writeResultEntryDoc = "doc";
+        String writeResultEntryKey = "key";
+
+        var writeResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.WriteResultEntry.class);
+        PowerMockito.when(writeResultEntry.getDoc()).thenReturn(writeResultEntryDoc);
+        PowerMockito.when(writeResultEntry.getPrimaryKey()).thenReturn(writeResultEntryKey);
+        PowerMockito.when(writeResultEntry.getMetadata()).thenReturn(resultEntryMetadata);
+
+        // Mock Write Result
+        long dbTxId = 200;
+        var writeResult = PowerMockito.mock(com.tracelink.wv.client.result.WriteResult.class);
+        PowerMockito.when(writeResult.getDbTxId()).thenReturn(dbTxId);
+        PowerMockito.when(writeResult.getDocuments()).thenReturn(List.of(writeResultEntry));
+
+        var result = new WorldviewWriteResultImpl(writeResult);
+
+        PowerMockito.when(tldbClient.insertOne(anyString(), any(), anyBoolean())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(dbTxId, actualDbTxId);
+
+                    // Assert documents
+                    List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
+                    assertEquals(1, actualDocuments.size());
+                    Map<String, Object> actualDocument = actualDocuments.get(0);
+
+                    assertEquals(writeResultEntryDoc, actualDocument.get("payload").toString());
+                    assertEquals(writeResultEntryKey, actualDocument.get("primaryKey").toString());
+
+                    Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
+
+                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
+
+                    assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
+                    assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
+                    assertEquals(metadataIndexTarget, actualDocumentMetadata.get("indexTarget").toString());
+                    assertEquals(metadataKey, actualDocumentMetadata.get("primaryKey").toString());
+
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(9)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("result.dbTxId = " + dbTxId));
+
+        // Assert documents in js
+        assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].payload = " + writeResultEntryDoc));
+        assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].primaryKey = " + writeResultEntryKey));
+
+        assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
+        assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
+        assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.primaryKey = " + metadataKey));
+    }
+
+    @Test
+    public void testTLDBSaveOneOverload() {
+        final String message = "saveOneOverload";
+        MockTLDBWriteResult result = new MockTLDBWriteResult();
+        result.dbTxId = 200;
+
+        PowerMockito.when(tldbClient.saveOne(anyString(), any(), anyBoolean())).thenAnswer(inv -> {
+            String value = inv.getArgument(0);
+            assertThat(value, is(message));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
+
+                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+
+                    long dbTxId = Long.parseLong(response.get("dbTxId").toString());
+                    assertEquals(result.dbTxId, dbTxId);
+                    complete.set(true);
+                })
+                .test()
+                .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
     private Single<String> asyncExecute(HelloRequest request) {
         String event = Json.encode(request).orElse("");
         return jsEntity.asyncExecute(event);
@@ -1092,6 +1325,7 @@ public class TLDBClientJsTest extends JsTestBase  {
         List<Facet> facets = new ArrayList<>();
         String pagingInfo;
         long dbTxId;
+        Set<String> schemaIds;
 
         @Override
         public List<ReadResultEntry> documents() {
@@ -1112,6 +1346,11 @@ public class TLDBClientJsTest extends JsTestBase  {
         @HostAccess.Export
         public long getDbTxId() {
             return dbTxId;
+        }
+
+        @HostAccess.Export
+        public Set<String> getSchemaIds() {
+            return schemaIds;
         }
     }
 

@@ -2,22 +2,24 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.models.js.HandlersInformation;
+import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 
 import java.io.FileNotFoundException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
 class JsDefinitionReader implements DnpScanner {
 
-    private final DnpJsYml moduleDefinition;
+    private final OpusModuleDefinition moduleDefinition;
 
     /**
      * Construct JsDefinitionReader.
@@ -27,49 +29,81 @@ class JsDefinitionReader implements DnpScanner {
      */
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
         this.moduleDefinition = loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new DnpJsYml().withModuleAnnotationData(null));
+                .orElse(new OpusModuleDefinition().withModuleInformation(null));
     }
 
-    @SuppressWarnings({"UnstableApiUsage"})
     @Override
     public Single<List<ScanRecord>> findApplicationModules() {
-        return Single.just(moduleDefinition)
-                .filter(def -> Objects.nonNull(def.getModuleAnnotationData()))
-                .map(DnpJsYml::getModuleAnnotationData)
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getModuleInformation)
                 .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
                 .map(Collections::singletonList)
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
-        return Single.just(moduleDefinition)
-                .map(DnpJsYml::getHandlers)
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
-                        .map(JsEventScanRecord::new)
-                        .collect(Collectors.toList()));
+                        .distinct()
+                        .map(info -> (ScanRecord) new JsEventScanRecord(info))
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findMessageHandlers() {
-        return Single.just(Collections.emptyList());
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getMessageHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(info -> (ScanRecord) new JsMessageScanRecord(info))
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findConditionHandlers() {
-        return Single.just(Collections.emptyList());
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getConditionEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(info -> (ScanRecord) new JsConditionEventScanRecord(info))
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findTransitionHandlers() {
-        return Single.just(Collections.emptyList());
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getTransitionEventHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .distinct()
+                        .map(info -> (ScanRecord) new JsTransitionEventScanRecord(info))
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
-    private Try<DnpJsYml> loadModuleDefinition(String deployedAt, ContextLogger logger) {
-        return Try.of(() -> JsUtils.loadModuleDefinition(deployedAt).blockingGet())
+    private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
+        return JsUtils.loadModuleDefinition(deployedAt)
+                .onSuccess(def -> logger.trace("JavaScript module definition: {}", Json.encode(def).orElse("")))
                 .onFailure(ex -> {
                     if (!(ex instanceof FileNotFoundException)) {
-                        logger.error("Failed to read application definition from " + OPUS_MODULE_DEF_YML, ex);
+                        logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);
                     }
                 });
     }

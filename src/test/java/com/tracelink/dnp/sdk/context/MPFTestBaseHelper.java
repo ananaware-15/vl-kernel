@@ -8,33 +8,57 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.utils.functional.Try;
+
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.redisclient.api.TLRedisClient;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.reflect.FieldUtils;
+
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -45,29 +69,95 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
-
-    @BeforeClass
-    public static void before() {
-        System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFTestBaseHelper.class));
-        System.out.println("**** Any warning and errors after this point are expected");
-        System.out.println("*************************************************************");
-    }
-
-    @AfterClass
-    public static void after() {
-        System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFTestBaseHelper.class));
-        System.out.println("*************************************************************");
-    }
-
+    protected static ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
+    protected RedisClient redisClient;
+    private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
+    private static final String DETAILED_KEY_2 = "incident.farewellMessage";
+    private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     @Before
     public void init() {
         initMocks();
+        initMetricsMocks();
+    }
 
-        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
-        PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
+    protected void initTranslationMocks(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
+        redisClient = PowerMockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        Mockito.doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("hello apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Hallo apt")
+                .withLanguage("de")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("bye apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Tschüss apt")
+                .withLanguage("de")
+                .withIsRef(false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(DETAILED_KEY_1, Json.encode(data1),
+                        DETAILED_KEY_2, Json.encode(data2)));
+
+        Mockito.doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, MSG_SERVICE_AND_TYPE);
+
+        headers.setLocalizationCode("en-US");
+        if (context instanceof DnpContextRx) {
+        EventClientRx events = PowerMockito.mock(EventClientRx.class);
+        TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                headers,
+                "xyz"
+                ,logger
+                ,events);
+        Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
+        } else if(context instanceof DnpContext) {
+            EventClient events = PowerMockito.mock(EventClient.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    headers,
+                    "xyz"
+                    ,logger
+                    ,events);
+            Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
+        } else {
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    headers,
+                    "xyz"
+                    ,logger
+                    ,events);
+            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+        }
+
     }
 
     static void initMocks() {
@@ -85,6 +175,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
 
@@ -95,6 +188,7 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         mockStatic(MPFConfigRetrieverRegistry.class);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
@@ -110,28 +204,32 @@ public class MPFTestBaseHelper {
 
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
-        when(messagePipelineManager.start()).thenReturn(Completable.complete());
+        when(messagePipelineManager.start(any(MPFContextReqsCarrier.class))).thenReturn(Completable.complete());
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
-        when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
 
         Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
     }
 
+    static void initMetricsMocks() {
+        MetricTestUtils.setupRegistry();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
+        MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
+        MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, "summary");
+    }
+
     public static void mockTlMessagePipelineManagerStart() {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
         Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
-        Mockito.when(tlMessagePipelineManager.start()).thenReturn(Completable.complete());
-        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(),
-                "initialized", true, true))
-                .onFailure(Throwable::printStackTrace);
-        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(),
-                "tlMessagePipelineManager", tlMessagePipelineManager, true))
-                .onFailure(Throwable::printStackTrace);
+        Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class)))
+                .thenReturn(Completable.complete());
     }
 
     @After

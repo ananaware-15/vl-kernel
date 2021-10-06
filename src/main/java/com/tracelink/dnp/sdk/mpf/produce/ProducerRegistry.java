@@ -8,21 +8,20 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
-import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.Map;
-
 /**
  * The class for ProducerRegistry
  */
 public class ProducerRegistry {
-    private KafkaProducer kafkaProducer;
+    private volatile KafkaProducer kafkaProducer;
+    private final Object kafkaProducerLock = new Object();
     private String bootstrapServerAddress;
     private Vertx vertx;
     private volatile boolean initialized = false;
@@ -56,28 +55,35 @@ public class ProducerRegistry {
             throw new IllegalStateException("ProducerRegistry not initialized");
         } else {
             if (kafkaProducer == null) {
-                return getBootStrapServerAddress()
-                        .map(address -> {
-                            TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
-                                    .withBootstrapServers(bootstrapServerAddress)
-                                    .withRetries(3)
-                                    .withIsLocal(PropertiesUtils.isLocal())
-                                    .build();
+                synchronized (kafkaProducerLock) {
+                    //We are doing the null check a second time inside the synchronized to ensure that any threads that
+                    //check this at the same time don't accidentally make the producer a second time once the lock
+                    //frees up.
+                    if (kafkaProducer == null) {
+                        return getBootStrapServerAddress()
+                                .map(address -> {
+                                    TLKafkaProducerConfig kafkaProducerConfig = TLKafkaProducerConfig.builder()
+                                            .withBootstrapServers(bootstrapServerAddress)
+                                            .withRetries(3)
+                                            .withIsLocal(PropertiesUtils.isLocal())
+                                            .build();
 
-                            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-                            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-                            return kafkaProducer;
-                        });
-            } else {
-                return Single.just(kafkaProducer);
+                                    kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+                                    return kafkaProducer;
+                                });
+                    }
+                }
             }
+
+            return Single.just(kafkaProducer);
         }
     }
 
     private Single<String> getBootStrapServerAddress() {
         if (StringUtils.isEmpty(bootstrapServerAddress)) {
-            return AWSKafkaUtil.getInstance()
-                    .getBootstrapServerAddresses()
+            return MPFConfigRetrieverRegistry.getInstance()
+                    .getTlMpfConfigRetriever()
+                    .getKafkaBootstrapServerAddress()
                     .map(address -> {
                         this.bootstrapServerAddress = address;
                         return address;

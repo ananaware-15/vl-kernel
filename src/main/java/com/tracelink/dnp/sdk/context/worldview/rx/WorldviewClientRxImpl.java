@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.worldview.rx.AthenaClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.DynamoClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.GlueClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.RedisClientRx;
@@ -15,7 +15,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     private final AthenaClientRx athenaClient;
     private final DynamoClientRx dynamoClient;
-    private final ElasticSearchClientRx esClient;
+    private final ElasticsearchClientRx esClient;
     private final GlueClientRx glueClient;
     private final MemcachedClientRx memcachedClient;
     private final RedisClientRx redisClient;
@@ -48,7 +48,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     }
 
     @Override
-    public ElasticSearchClientRx elasticsearch() {
+    public ElasticsearchClientRx elasticsearch() {
         return esClient;
     }
 
@@ -90,7 +90,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         private AthenaClientRx athenaClient;
         private DynamoClientRx dynamoClient;
-        private ElasticSearchClientRx esClient;
+        private ElasticsearchClientRx esClient;
         private GlueClientRx glueClient;
         private MemcachedClientRx memcachedClient;
         private RedisClientRx redisClient;
@@ -133,7 +133,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
             return this;
         }
 
-        public WALRxClientBuilder withElasticsearch(ElasticSearchClientRx esClient) {
+        public WALRxClientBuilder withElasticsearch(ElasticsearchClientRx esClient) {
             this.esClient = esClient;
             return this;
         }
@@ -145,7 +145,6 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WorldviewClientRx build() {
             return new WorldviewClientRxImpl(this);
-
         }
     }
 }

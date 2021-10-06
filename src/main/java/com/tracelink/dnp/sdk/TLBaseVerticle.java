@@ -1,15 +1,19 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -17,28 +21,31 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.nio.charset.Charset;
+import java.nio.file.Paths;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+
+import static java.lang.String.format;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
+
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected static ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
-    protected static ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -47,11 +54,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
+    private final VerticleMessenger verticleMessenger = new VerticleMessenger();
+    private PrefixLookupManagerVertex prefixLookupManager;
 
     protected abstract String getVerticleName();
 
     protected String getFQNVerticle() {
-        return String.format("%s:%s", namespace, getVerticleName());
+        return format("%s:%s", namespace, getVerticleName());
+    }
+
+    protected VerticleMessenger getMessenger() {
+        return verticleMessenger;
     }
 
     /**
@@ -76,110 +89,126 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     private Completable startupRoutine() {
-        //set vertx instance in VertxUtils for lib-admin-utils library
+        // set vertx instance in VertxUtils for lib-admin-utils library
         VertxUtils.getInstance().init(vertx);
 
-        // Create PrefixLookupManager and AWS client
-        // To disable routing if people set both isLocal and disableRouting as true
-        isLocal = propertiesUtils.isLocal();
-        disableRouting = propertiesUtils.disableRouting();
+        // Save vertx variable in accessible places
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
-        loadLocalConfig();
-        setupThreadPool();
 
-        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+        // Load system variables for local dev
+        isLocal = PropertiesUtils.isLocal();
+        disableRouting = PropertiesUtils.disableRouting();
+
+        // Load config when running locally
+        loadLocalConfig();
+
+        // Build module Context
+        moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
 
-        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
-        baseLogger.info("Starting module: " + moduleContext.getModuleName());
-        baseLogger.info("Loaded config: {}", config.toString());
-        baseLogger.info(String.format("Library SDK Version: %s",
-                TLBaseVerticle.class.getPackage().getImplementationVersion()));
+        // Register messenger
+        VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        // Create logger
+        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+
+        // Display Boot banner
+        TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);
+        TitleBanner.logConfig(baseLogger, config);
 
         if (isLocal && disableRouting) {
-            return postBuildLookupMgrStage();
+            var alertMsg = format("ROUTING DISABLED isLocal[%s] disableRouting[%s]", isLocal, disableRouting);
+            TitleBanner.logAlert(baseLogger, alertMsg);
+            return registerAndInitModule();
         } else {
-            return registerPrefixLookupManager()
-                    .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
+            return createPrefixLookupManager()
+                    .doOnSuccess(prefixLookupManager -> {
+                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                                disableRouting ? "DISABLED" : "ENABLED",
+                                moduleContext.getPrefix(),
+                                isLocal,
+                                disableRouting);
+                        TitleBanner.logAlert(baseLogger, alertMsg);
+                        this.prefixLookupManager = prefixLookupManager;
+                    })
+                    .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
+                    .flatMapCompletable(ign -> registerAndInitModule());
         }
+
     }
 
-    protected void onConfigChange(Map<String, Object> configMap) {
-        baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
-        baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            TitleBanner.logConfigChange(baseLogger, moduleContext.getConfigMap(), configMap);
 
-        moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
-        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+            moduleContext.setConfigMap(configMap);
+            baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        });
     }
 
-    private synchronized void setupThreadPool() {
-        if (threadPool == null || threadPool.isShutdown()) {
-            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
-
-            threadPool = Executors.newFixedThreadPool(threadPoolSize);
-            TLThreadHelper.setThreadPoolExecutorService(threadPool);
-
-            var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
-            RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
-            RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
-        }
-        setupMessageThreadPoolIfNecessary();
+    /**
+     * Extract a String value from the Config Map nested in the Vert.x Config object.
+     */
+    private String getStringFromConfigMap(String key, String def) {
+        JsonObject configMap = config.getJsonObject("moduleConfigMap");
+        return configMap == null ? def : configMap.getString(key, def);
     }
 
-    private synchronized void setupMessageThreadPoolIfNecessary() {
-        // Get configuration for message handlers threads pool
-        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
-        // Use a separate thread pool if configured, otherwise use the default thread pool
-        if (msgThreadPoolSize > 0) {
-            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
-        } else {
-            // Use the event handler thread pool by default
-            messageHandlersThreadPool = threadPool;
-        }
-    }
+    private Completable registerAndInitModule() {
+        TitleBanner.logSection(baseLogger, "SETUP, INITIALIZE, REGISTER MODULE");
 
-    private Completable postBuildLookupMgrStage() {
-        // NOTE: the use of defer here, since we want to chain completables
-        // but wait for the previous one to complete
+        com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
+
+        baseLogger.info("Register config monitor load configs");
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
+
+        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx);
+
+        CoreHeadersImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
+
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
-        // TODO Setup Healthservice
 
-        // TODO load configs
-
-        // TODO Setup Metrics
-
-        // TODO Register Healthchecks
-
-        // TODO Register Local Instance
-
-        // TODO Setup AWS connections
-
-        // TODO Check Route Map
-
-        // TODO Register Consumers
     }
 
     private void loadLocalConfig() {
         if (isLocal) {
-            Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                    .filter(StringUtils::isNotEmpty)
+            AtomicReference<String> confFileArg = new AtomicReference<>();
+            if (CollectionUtils.isNotEmpty(this.processArgs())) {
+                confFileArg.set(Lists.partition(this.processArgs(), 2).stream()
+                        .filter(part -> part.size() == 2
+                                && part.get(0).equals("-conf")
+                                && StringUtils.isNotEmpty(part.get(1)))
+                        .map(part -> part.get(1))
+                        .findFirst()
+                        .orElse(null));
+            }
+
+            Try.of(() -> {
+                if (StringUtils.isNotEmpty(confFileArg.get())) {
+                    System.out.printf("[%s] Loading config file %s\n",
+                            Thread.currentThread().getName(), confFileArg.get());
+                    return IOUtils.toString(Paths.get(confFileArg.get()).toUri(), Charset.defaultCharset());
+                } else {
+                    confFileArg.set(LOCAL_CONFIG_NAME);
+                    System.out.printf("[%s] Loading default config file %s\n",
+                            Thread.currentThread().getName(), confFileArg.get());
+                    return ResourceUtils.loadResource(LOCAL_CONFIG_NAME);
+                }
+            }).filter(StringUtils::isNotEmpty)
                     .flatMap(this::parseLocalConfig)
                     .mapException(ex -> ex instanceof NoSuchElementException
-                            ? new IllegalArgumentException("File missing or empty")
-                            : ex)
+                                        ? new IllegalArgumentException("File missing or empty")
+                                        : ex)
                     .onFailure(ex -> {
-                        String msg = "Failed to load config file '" + LOCAL_CONFIG_NAME + "'";
+                        String msg = "Failed to load config file '" + confFileArg.get() + "'";
                         if (baseLogger != null) {
                             baseLogger.error(msg, ex);
                         } else {
@@ -225,9 +254,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromAction(() -> VerticleMessengerRegistry.unregister(moduleContext)))
                 // close hazelcast instance cleanly
-                .andThen(Completable.defer(this::shutdownInstance)
-                        .timeout(10, TimeUnit.SECONDS))
+                .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
@@ -248,33 +277,27 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
+                    .timeout(10, TimeUnit.SECONDS)
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
-                        TLThreadHelper.terminate();
                     }));
         }
         return Completable.complete();
     }
 
-    protected synchronized Single<PrefixLookupManager> registerPrefixLookupManager() {
-
-        if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
-            return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
-        }
-
+    protected Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return createPrefixLookupManager(redisAddr, redisPort)
-                .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
+        return Single.fromCallable(() ->
+                PrefixLookupManagerVertex.build(vertx, baseLogger, moduleContext.getConfigMap()))
+                .flatMap(manager -> manager.initializeRedisClient().subscribeOn(Schedulers.io()));
     }
 
-    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, int redisPort) {
-        return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                redisAddr, redisPort, vertx, baseLogger)
-                .build())
-                .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManager;
     }
 
     /**

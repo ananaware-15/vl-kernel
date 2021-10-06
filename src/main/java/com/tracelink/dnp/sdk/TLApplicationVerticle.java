@@ -1,53 +1,78 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScanner;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
+import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
+import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
+import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.reactivex.BackpressureStrategy;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@SuppressWarnings("rawtypes")
 public class TLApplicationVerticle extends TLBaseVerticle {
-    private LegacyApplicationVerticleDelegate legacyDelegate;
-    private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
     protected VaultKeyLoader vaultKeyLoader = null;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
+
+    private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
+    private PolicyVerifier policyVerifier;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
+
+    private DnpApplicationVerticleDelegateRx rxDelegate;
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+    private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+    private ContextPoolConductor contextPoolConductor;
+
+    public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
+                                     TLMessageHandlerRegistry messageHandlerRegis) {
+        pipelineManagerRegistry = pipelineManagerRegis;
+        messageHandlerRegistry = messageHandlerRegis;
+    }
 
     @Override
     protected String getVerticleName() {
@@ -58,20 +83,38 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return vertx;
     }
 
+    protected ContextPoolConductor getContextPoolConductor() {
+        return contextPoolConductor;
+    }
+
+    protected PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
+    }
+
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
     }
 
-    public TLOpaClient getOpaClient() {
-        return opaClient;
-    }
-
-    public TLPolicyLoader getPolicyLoader() {
-        return policyLoader;
-    }
-
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
         return memcachedClientDelegateMap;
+    }
+
+    /**
+     * Getter for pipelineManagerRegistry.
+     *
+     * @return Value of pipelineManagerRegistry
+     */
+    public MPFMessagePipelineManagerRegistry getPipelineManagerRegistry() {
+        return pipelineManagerRegistry;
+    }
+
+    /**
+     * Getter for messageHandlerRegistry.
+     *
+     * @return Value of messageHandlerRegistry
+     */
+    public TLMessageHandlerRegistry getMessageHandlerRegistry() {
+        return messageHandlerRegistry;
     }
 
     /**
@@ -81,10 +124,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
-                .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::startHealthChecks))
+        return Completable.defer(this::startAppHealthChecks)
+                .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
+                .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -123,20 +165,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        opaClient = new TLOpaClient(vertx);
-        opaClient.init();
+        policyVerifier = new PolicyVerifier(vertx);
+
+        baseLogger.info("Creating ContextPoolConductor");
+        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
+
+        TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
-                        legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)));
+                .andThen(Completable.fromAction(() -> new VerticleHelper(rxDelegate.defaultLogger,
+                        rxDelegate.getVertex(),
+                        rxDelegate.initialSettings)));
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        super.onConfigChange(configMap);
-        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        Completable conductorWork = contextPoolConductor == null
+                                    ? Completable.complete()
+                                    : contextPoolConductor.onConfigChange(configMap);
+
+        Completable configWork = Single.just(internalDelegates)
+                .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
+                        .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
+                        .onErrorComplete());
+
+        return super.onConfigChange(configMap).andThen(conductorWork).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {
@@ -147,162 +201,241 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return "";
     }
 
-    private Observable<Pair<InternalDelegate, ScanResultHelper>> setupDelegate(Pair<InternalDelegate,
-            ScanResultHelper> pair) {
-
-        return pair.getKey().initialize(moduleContext)
-                .flatMap(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
-                .map(delegate -> pair)
-                .toObservable();
-    }
-
-    private Single<Pair<InternalDelegate, ScanResultHelper>> processConsumer(Pair<InternalDelegate,
-            ScanResultHelper> pair) {
-
-        return pair.getKey().registerConsumers(moduleContext, pair.getValue())
-                .toSingleDefault(pair)
-                .onErrorResumeNext(ex -> {
-                    baseLogger.error("failed to register consumers", ex);
-                    return Single.just(pair);
-                })
-                .flatMap(p -> p.getKey()
-                                .startMessagePipelineManager(moduleContext, p.getValue())
-                                .toSingleDefault(p));
-    }
-
     private Completable createDelegatesAndRegisterConsumers() {
-        baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
-                ", applicationName: ", moduleContext.getAppName(),
-                ", applicationId: ", moduleContext.getApplicationId(),
-                ", manifestId: ", moduleContext.getManifestId(),
-                ", appversionId: ", moduleContext.getAppversionId(),
-                ", deploymentName: ", moduleContext.getDeploymentName()));
+
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
 
-        legacyDelegate = new LegacyApplicationVerticleDelegate(this);
-        this.internalDelegates.add(legacyDelegate);
-        this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
-        this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
+        // Legacy and DnpRx delegates needed for all module types
+        baseLogger.info("Creating Delegates");
+        baseLogger.info("Creating Legacy Delegate");
+        this.internalDelegates.add(new LegacyApplicationVerticleDelegate(this));
+        baseLogger.info("Creating Rx Delegate");
+        rxDelegate = new DnpApplicationVerticleDelegateRx(this);
+        this.internalDelegates.add(rxDelegate);
 
-        if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
+            // DnpJs delegate only needed for JavaScript modules
+            baseLogger.info("Creating JS Delegate");
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
-            baseLogger.debug(
-                    "The directory {} does not exist. Therefore no JavaScript modules or handlers will be loaded.",
-                    JsUtils.JS_DIRECTORY);
+            // Dnp delegate only needed for Java modules
+            baseLogger.info("Creating Non JS Delegate");
+            this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        TitleBanner.logSection(baseLogger, "SCANNING ANNOTATIONS");
+        AnnotationProcessor annotationProcessor =
+                new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
-        JavaAnnotationScanner javaAnnotationScanner =
-                new JavaAnnotationScanner(getBasePackageForHandlers(), baseLogger);
-        Single<ScanResultHelper> scanResultHelperSingle =
-                javaAnnotationScanner.scanForAnnotations(vertx, moduleContext, annotationProcessor);
+        baseLogger.debug("Creating scanners for JS, Annotations, and proxy");
+        TLAppScanner appScanner =
+                new TLAppScanner(vertx, moduleContext, annotationProcessor, getBasePackageForEvents(), baseLogger);
 
-        var scanResultAndDelegates = scanResultHelperSingle
-                    .map(result -> internalDelegates.stream()
-                            .map(delegate -> Pair.of(delegate, result))
-                            .collect(Collectors.toList())
-                    )
-                    .flatMapObservable(Observable::fromIterable);
+        // Scan for annotations, JS, and proxy Handlers
+        var scanResultAndDelegates =
+                appScanner.performScan()
+                        .doOnSuccess(scanResults -> TitleBanner.logSection(baseLogger, scanResults.toString()))
+                        .map(results -> internalDelegates.stream()
+                                .map(delegate -> Pair.of(delegate,
+                                        TLAppScannerResultsHelper.getSubset(results, delegate.getClass())))
+                                .collect(Collectors.toList()))
+                        .flatMapObservable(Observable::fromIterable);
 
-        var initializeDelegates = scanResultAndDelegates
-                .flatMap(this::setupDelegate)
-                .toList()
-                .flatMap(pair -> loadAuthzSecretKeyFromVault()
-                        .andThen(Completable.defer(this::createPolicyLoader))
-                        .toSingleDefault(pair));
+        // After scanning setup each delegate
+        // Then setup secret key and policy loading
+        var initializeDelegates =
+                scanResultAndDelegates
+                        .doOnComplete(() -> TitleBanner.logSection(baseLogger, "SETUP DELEGATES"))
+                        .toFlowable(BackpressureStrategy.BUFFER)
+                        .parallel()
+                        .runOn(Schedulers.io())
+                        .flatMap(this::setupDelegate)
+                        .sequential()
+                        .toList()
+                        .flatMap(pairList -> loadAuthzSecretKeyFromVault()
+                                .toSingleDefault(pairList));
 
         return initializeDelegates
-                .flatMap(list -> Single.merge(list.stream()
-                        .map(this::processConsumer)
-                        .collect(Collectors.toList()))
-                        .toList())
-                .ignoreElement();
-    }
-
-    private Completable createPolicyLoader() {
-        ContextLogger policyLogger = Utils.createLogger(
-                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
-                getClass(), null, moduleContext);
-
-        this.policyLoader = TLPolicyLoader.create(vertx,
-                OpaConfigurationConstants.OPA_CLIENT_PORT, moduleContext.getApplicationId(),
-                legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                policyLogger, moduleContext.getAppName(), opaClient);
-
-        return Completable.complete();
-    }
-
-    /**
-     * Note that at the moment only the legacy delegate can initialize the PolicyLoader
-     * since it relies on the legacy context
-     */
-    private Completable initializePolicyClient() {
-        if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            return Objects.requireNonNull(policyLoader)
-                    .startPolicyLoading(legacyDelegate.startupContext);
-        } else {
-            return Completable.complete();
-        }
+                .flatMapCompletable(list -> Observable.fromIterable(list)
+                        .flatMapCompletable(pair -> Single.just(pair)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::registerDelegateConsumers)
+                                .ignoreElement()))
+                .andThen(Completable.defer(this::registerDefaultEventHandlers))
+                .andThen(Completable.defer(this::logSchemasForApp));
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
+        baseLogger.info("Setup secret manager");
         if (vaultKeyLoader != null) {
+            TitleBanner.logAlert(baseLogger, "NO VAULT KEY LOADED DECLARED!!");
             return Completable.complete();
         }
 
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
+                + (propertiesUtils.skipVaultInit() ? "ENABLED" : "DISABLED") + "]");
         if (propertiesUtils.debugVaultInst()) {
+            TitleBanner.logAlert(baseLogger, "DEBUG VAULT INST: [ENABLED]");
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
             return vaultKeyLoader.loadSecretFromVault()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
-            return legacyDelegate.createContext()
+            return rxDelegate.createStartupContext(moduleContext, config)
+                    .toSingle()
+                    .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
-                    .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
+                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                    .doOnError(ex -> LivenessManager.getInstance()
+                            .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         } else {
-            return legacyDelegate.createContext()
+            return rxDelegate.createStartupContext(moduleContext, config)
+                    .toSingle()
+                    .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
+                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                    .doOnError(ex -> LivenessManager.getInstance()
+                            .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         }
     }
 
-    private Completable startHealthChecks() {
-        ApplicationHealthCheck.init(getVertx(), 1000L);
+    private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
+            Pair<InternalDelegate, TLAppScannerResults> pair) {
+
+        return pair.getKey().initialize(moduleContext)
+                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
+                .map(delegate -> pair);
+    }
+
+    private Single<Pair<InternalDelegate, TLAppScannerResults>> registerDelegateConsumers(
+            Pair<InternalDelegate, TLAppScannerResults> pair) {
+
+        return pair.getKey().registerConsumers(moduleContext, pair.getValue())
+                .toSingleDefault(pair)
+                .onErrorResumeNext(ex -> {
+                    baseLogger.error("Failed to register consumers", ex);
+                    return Single.just(pair);
+                })
+                .flatMap(p -> p.getKey()
+                        .startMessagePipelineManager(moduleContext, p.getValue())
+                        .toSingleDefault(p));
+    }
+
+    private Completable startAppHealthChecks() {
+        ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
         }
+        if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
+            ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
+        }
+        if (PropertiesUtils.enableRedisHealthCheck()) {
+            ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
+        }
+        if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
+                .enableKafkaHealthCheck()) {
+            ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));
+        }
         return Completable.complete();
+    }
+
+    private Completable registerDefaultEventHandlers() {
+        TitleBanner.logSection(baseLogger, "REGISTER DEFAULT CRUDQB EVENT HANDLERS");
+        var config = JsonObject.of(moduleContext.getConfigMap());
+        DefaultEventHandlerRegistrant registrant =
+                new DefaultEventHandlerRegistrant(config, internalDelegates, baseLogger);
+        return registrant.registerHandlers();
+    }
+
+    private Completable logSchemasForApp() {
+        TitleBanner.logSection(baseLogger, "APPLICATION SCHEMAS");
+        String appName = moduleContext.getAppName();
+        return SchemasRepo.getInstance(vertx, baseLogger)
+                .getSchemasForApp(appName)
+                .map(Map::keySet)
+                .doOnSuccess(schemas -> {
+                    baseLogger.info("Loaded {} schemas for application '{}'", schemas.size(), appName);
+                    schemas.forEach(name -> baseLogger.info("-- Schema name : {}", name));
+                })
+                .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
+    private Completable sendHealthCheckPeriodically() {
+        PeriodicHealthSender periodicHealthSender = new PeriodicHealthSender(internalDelegates,baseLogger);
+        return periodicHealthSender.schedulePeriodicHealthCheck();
     }
 
     abstract static class InternalDelegate {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
         InitialSettings initialSettings;
+        List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
+        List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
+        List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
             this.parent = parent;
             this.defaultLogger = Utils.createLogger(
-                    Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
-                    this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
+                    GlobalConstants.STARTUP_DATASPACE, GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), logLicensePlate.generateChildLicensePlate(),
+                    parent.moduleContext);
         }
 
-        /**
-         * Method to register consumers
-         */
-        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+        protected abstract ApplicationVerticleType getType();
 
-            defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
-                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
-                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
-                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
+        Flowable<InternalDelegate> initialize(ModuleContext moduleContext) {
+            return Flowable.just(moduleContext)
+                    .doOnEach(ctx -> defaultLogger.info("Initializing delegate " + this.getClass().getSimpleName()))
+                    .map(ctx -> new InitialSettings(moduleContext.getConfigMap(), moduleContext))
+                    .map(settings -> {
+                        if (Objects.isNull(settings.getInternalHeader())) {
+                            defaultLogger.error("Failed to create internal header, "
+                                            + "missing required configuration settings.  Config={}",
+                                    Json.encode(moduleContext.getConfigMap()));
+                            throw new IllegalArgumentException("Failed to create internal header");
+                        }
+
+                        initialSettings = settings;
+                        return this;
+                    })
+                    .flatMapSingle(ign -> onInitialize().toSingleDefault(this))
+                    .doOnError(ex -> defaultLogger.error("Error While generating initial settings for module", ex));
+        }
+
+        protected Completable onInitialize() {
+            return Completable.complete();
+        }
+
+        protected Completable onConfigChange(Map<String, Object> configMap) {
+            return Completable.complete();
+        }
+
+        Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
+                                                        TLAppScannerResults scannerResults) {
+            TitleBanner.logSection(defaultLogger, "LOAD SCHEMAS FOR APPLICATION");
+            return Single.just(scannerResults)
+                    .map(TLAppScannerResults::getAppModules)
+                    .flatMapCompletable(scanRecords -> loadSchemasToCacheRepo(moduleContext, scanRecords))
+                    .toSingleDefault(this);
+        }
+
+        protected abstract Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
+                                                              List<ScanRecord> scanRecords);
+
+        Completable registerConsumers(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
 
             return Try.run(() -> {
                 if (parent.getBasePackageForEvents().length() == 0
@@ -318,45 +451,22 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toMaybe()
                     .ignoreElement()
                     .andThen(Completable.defer(() ->
-                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
+                            registerHandlersAndAppModules(moduleContext, scannerResults)));
         }
 
-        protected void onConfigChange(Map<String, Object> configMap) {
+        protected abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
+                                                                     TLAppScannerResults scannerResults);
+
+        protected io.vertx.reactivex.core.Vertx getVertex() {
+            return parent.vertx;
         }
 
-        protected Single<InternalDelegate> initialize(ModuleContext moduleContext) {
-            return Try.of(() -> {
-                defaultLogger.info("Initializing delegate " + this.getClass().getName());
-                initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
-                if (Objects.isNull(initialSettings.getInternalHeader())) {
-                    defaultLogger.error("Failed to create internal header, "
-                                    + "missing required configuration settings.  Config={}",
-                            Json.encode(moduleContext.getConfigMap()));
-                    throw new IllegalArgumentException("Failed to create internal header");
-                }
-                return initialSettings;
-            }).onFailure(err -> defaultLogger.error("Error While generating initial settings for module", err))
-                    .map(x -> this)
-                    .toSingle();
+        protected Single<ModuleContext> getModuleContext() {
+            return Single.just(parent.moduleContext);
         }
-
-        private Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
-                                                                ScanResultHelper scanResultHelper) {
-            return Completable.fromAction(() ->
-                    defaultLogger.info("Loading schemas for " + this.getClass().getName()))
-                    .toSingleDefault(scanResultHelper.getModulesMap()
-                            .getOrDefault(this.getClass(), Lists.newArrayList()))
-                    .flatMapCompletable(moduleClasses -> loadSchemasToCacheRepo(moduleContext, moduleClasses))
-                    .toSingleDefault(this);
-        }
-
-        abstract Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes);
-
-        abstract Completable registerHandlersAndAppModules(ModuleContext moduleContext,
-                                                           ScanResultHelper scanResultHelper);
 
         abstract Completable startMessagePipelineManager(ModuleContext moduleContext,
-                                                         ScanResultHelper scanResultHelper);
+                                                         TLAppScannerResults scannerResults);
 
         /**
          * This method is implemented by all Application Verticles
@@ -382,12 +492,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          */
         abstract Completable rxUnRegisterConsumers();
 
-        io.vertx.reactivex.core.Vertx getVertex() {
-            return parent.vertx;
-        }
-
-        Single<ModuleContext> getModuleContext() {
-            return Single.just(parent.moduleContext);
-        }
+        /**
+         *  This method is implemented by delegates to return their Module Health
+         * @return List
+         */
+        abstract List<ModuleHealthCheck> getModuleHealthChecks();
     }
 }

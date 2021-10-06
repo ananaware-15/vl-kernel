@@ -9,9 +9,12 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -19,37 +22,43 @@ import java.util.List;
 
 /**
  * The interface for message processor
- *
  */
 public interface TLMessageProcessor {
     /**
      * Register with Message handlers Repo
-     * @param context   - TLContext
+     *
+     * @param context                TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
-    Completable register(TLContext context);
+    Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry);
 
     /**
      * Unregister with Message handlers Repo
-     * @param context  - TLContext
+     *
+     * @param context                TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
-    Completable unregister(TLContext context);
+    Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry);
 
     /**
      * Get prefix for message handlers
+     *
      * @return prefix
      */
     String getPrefix();
 
     /**
      * Get name for message handlers
+     *
      * @return name
      */
     String getName();
 
     /**
      * Handle message
+     *
      * @param mpfIntermidateMessage - input
      * @return output
      */
@@ -57,6 +66,7 @@ public interface TLMessageProcessor {
 
     /**
      * Get FQN for message handlers
+     *
      * @return FQN(fullyQualifiedName)
      */
     default String getFQN() {
@@ -64,7 +74,15 @@ public interface TLMessageProcessor {
     }
 
     /**
+     * Getter for moduleContext.
+     *
+     * @return Value of moduleContext
+     */
+    ModuleContext getModuleContext();
+
+    /**
      * Return if disable routing
+     *
      * @return disable routing or not
      */
     default boolean disableRouting() {

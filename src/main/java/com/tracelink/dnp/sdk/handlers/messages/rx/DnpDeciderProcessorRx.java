@@ -9,103 +9,66 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Completable;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive decider processor
- *
  */
-public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
-
-
-    private TLDeciderMessageHandlerRx deciderMessageHandler;
-
-    private String messageService;
-    private String messageType;
+public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements DnpMessageProcessorRx {
 
     /**
      * The constructor method for DnpDeciderProcessorRx
-     * @param vertx                         - vertx
-     * @param threadPool                    - thread pool to execute non-reactive message handlers
-     * @param moduleConfig                  - module configs
-     * @param moduleContext                 - module context
-     * @param deciderMessageHandler         - decider handler
-     * @param licensePlate                  - license plate
+     *
+     * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpDeciderProcessorRx(Vertx vertx,
-                                 ExecutorService threadPool,
-                                 JsonObject moduleConfig,
-                                 ModuleContext moduleContext,
-                                 TLDeciderMessageHandlerRx deciderMessageHandler,
-                                 String licensePlate) {
+    public DnpDeciderProcessorRx(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.deciderMessageHandler = deciderMessageHandler;
+        super(builder);
+        initMessageServiceAndType();
 
-        getAnnotationInformation()
-                .onSuccess(annotations -> {
-                    this.messageService = annotations.messageService();
-                    this.messageType = annotations.messageType();
-                })
-                .orElseThrow(err -> {
-                    String errMsg = String.format("Fail to get message handler annotation for %s",
-                            this.getClass().getSimpleName());
-                    throw new IllegalArgumentException(errMsg, err);
-                });
-    }
-
-    @Override
-    public Completable register(TLContext context) {
-        return super.register(context)
-                .andThen(Completable.fromRunnable(() ->
-                        decidersRepo.addDeciderMessageService(messageService, messageType))
-                );
     }
 
     /**
      * Get annotation for non-reactive decider handler
-     * @return  Try of TLMessageHandler
+     *
+     * @return Try of TLMessageHandler
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(deciderMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(deciderMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
-
-    @Override
-    public String getName() {
-        return String.format("%s:%s", messageService, messageType);
-    }
-
 
     @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .flatMap(x -> mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
-                        mpfIntermidateMessage.getPayload()))
-                        .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
-                        .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())
-                );
+                .flatMap(dnpContextRx -> {
+                    Timer.Sample sample = Timer.start();
+                    return Try.of(() -> deciderMessageHandlerRx
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
+                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                            MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                            .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
+                }));
     }
+
+
 }

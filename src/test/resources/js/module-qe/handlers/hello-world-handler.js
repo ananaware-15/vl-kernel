@@ -1,4 +1,4 @@
-import { Worker } from './common/Worker'
+import { Worker } from '../common/Worker'
 
 /**
  * Handle event "qe:hello-request:v1".
@@ -10,7 +10,7 @@ function handleEvent(context, event) {
     const id = Math.floor((Math.random() * 100) + 1);
 
     console.log('Handler1 "' + event.message + '" : ' + id)
-    const work = new Worker();
+    const work = new Worker(id);
     work.beginWork()
     const result = work.endWork()
 
@@ -19,8 +19,4 @@ function handleEvent(context, event) {
     }
 
     return response;
-}
-
-module.exports = {
-    handleEvent: handleEvent
 }

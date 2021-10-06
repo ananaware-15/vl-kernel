@@ -10,81 +10,66 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
+import java.util.Optional;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
-public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
+public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
 
-    protected TLDecidersRepo decidersRepo;
-    protected ContextLogger defaultLogger;
+    protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
-    protected final Vertx vertx;
-    protected final ExecutorService threadPool;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
-
-    protected DnpBaseDeciderProcessor(Vertx vertx,
-                                      ExecutorService threadPool,
-                                      JsonObject moduleConfig,
-                                      ModuleContext moduleContext,
-                                      String licensePlate) {
-
-        this.decidersRepo = TLDecidersRepo.getInstance();
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
-        this.defaultLogger = createStartupLogger(licensePlate);
+    protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
+        super(builder);
     }
 
     /**
      * Register decider processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.addDecider(this));
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().addDecider(this))
+                .andThen(Completable.fromRunnable(() ->
+                        messageHandlerRegistry.getDeciderHandlers()
+                                .addDeciderMessageService(messageService, messageType)
+                ));
     }
 
     /**
      * Un-Register decider processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.removeDecider(this));
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDecider(this));
     }
 
     /**
@@ -93,17 +78,6 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
-    /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
-    }
 
     /**
      * Get prefix for decider
@@ -120,17 +94,27 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
     }
 
-    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
+                .getMessageInternal()
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
+        String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
-        });
+        }).flatMap(message ->
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -149,23 +133,30 @@ public abstract class DnpBaseDeciderProcessor implements TLMessageProcessor {
         }
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
-        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlFactMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(),
-                            tlFactMessage.getPayload()
-                    );
-                })
-                .toList();
+        Single<List<MessageInternal>> factsInternal =
+                getTargetArgs(mpfIntermidateMessage)
+                        .flatMap(translateClient -> Single.just(factMessages)
+                                .flatMapObservable(Observable::fromIterable)
+                                .flatMapSingle(tlFactMessage -> {
+                                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
+                                            .clone();
+                                    return NotificationMessageUtils.createFactMessageInternal(
+                                            this.defaultLogger,
+                                            messageInternal.getDnpMessageHeaderInternal(),
+                                            tlFactMessage.getMessageType(),
+                                            tlFactMessage.getPayload(),
+                                            Optional.of(translateClient)
+                                    );
+                                })
+                                .toList());
 
-        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
-                .flatMap(tlDeciderMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
-                });
+        Single<MessageInternal> decisionInternal = getTargetArgs(mpfIntermidateMessage)
+                .flatMap(translateClient -> Single.just(deciderMessage)
+                        .flatMap(tlDeciderMessage -> {
+                            MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
+                                    messageInternal, tlDeciderMessage, translateClient);
+                        }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
             List<MessageInternal> messageInternals = new ArrayList<>();

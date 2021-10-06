@@ -78,13 +78,28 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
     @Override
     public String getAppName() {
         return notNull(eventHeaders) ? eventHeaders.appName() :
-                messageHeaderInternal.getAppName();
+                messageHeaderInternal.getPublishingAppName();
+        //The message header field is called publishingAppName, but in the current implementation it will ALWAYS be
+        //  overridden with the 'mpf-system' value if message header is present.
+        //This is due to storing MPF values in a specific 'mpf-system' folder.
     }
 
     @Override
     public String getDataSpace() {
         return notNull(eventHeaders) ? eventHeaders.dataSpace() :
                 messageHeaderInternal.getDataSpace();
+    }
+
+    @Override
+    public String getProcessNetworkId() {
+        return notNull(eventHeaders) ? eventHeaders.processNetworkId() :
+                messageHeaderInternal.getProcessNetworkId();
+    }
+
+    @Override
+    public String getContextualOwner() {
+        return notNull(eventHeaders) ? eventHeaders.contextualOwner() :
+                messageHeaderInternal.getContextualOwner();
     }
 
 

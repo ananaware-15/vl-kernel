@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
+import java.util.Objects;
 
 public class WorldviewDeleteResultImpl implements DeleteResult {
 
@@ -48,5 +49,23 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
     @Override
     public List<String> keys() {
         return keys;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof WorldviewDeleteResultImpl)) {
+            return false;
+        }
+        WorldviewDeleteResultImpl that = (WorldviewDeleteResultImpl) obj;
+        return dbTxId == that.dbTxId
+                && Objects.equals(keys, that.keys);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(keys, dbTxId);
     }
 }

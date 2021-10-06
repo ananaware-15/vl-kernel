@@ -10,28 +10,31 @@ package com.tracelink.dnp.sdk.mpf.processor;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -44,41 +47,44 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
+@PrepareForTest({
+    JsonSchemaManager.class
+})
 @RunWith(PowerMockRunner.class)
 public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     private volatile DnpDeciderProcessorRx dnpDeciderProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
-    private TLContext context = mock(TLContext.class);
+    private DnpContextRx context = mock(DnpContextRx.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
-    private static ModuleContext moduleContext;
+    private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpDeciderProcessorRxTest.class));
+        System.out.println("**** Begin Test " + DnpDeciderProcessorRxTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpDeciderProcessorRxTest.class));
+        System.out.println("**** End Test " + DnpDeciderProcessorRxTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -89,27 +95,37 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext configModuleContext = ModuleContext.fromConfig(config);
-        moduleContext = ModuleContext.builder(configModuleContext)
-                .withModuleClassLoader(classLoader).build();
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         init();
     }
+
 
     public void init() {
         super.init();
         deciderMessageHandlerRx = mock(Decider.class);
-        messageInternal = MPFBaseUtil.createMockDeciderMessageInternal();
         context = mock(DnpContextRx.class);
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
 
         Vertx vertx = mock(Vertx.class);
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
-        JsonObject moduleCofig = mock(JsonObject.class);
-        dnpDeciderProcessorRx = new DnpDeciderProcessorRx(vertx, threadPool,
-                moduleCofig, moduleContext, deciderMessageHandlerRx, "lp");
+        JsonObject moduleConfig = mock(JsonObject.class);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(deciderMessageHandlerRx)
+                .withLicensePlate("lp");
+        dnpDeciderProcessorRx = new DnpDeciderProcessorRx(messageProcessorBuilder);
         dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        initTranslationMocks(messageInternal, context, logger);
     }
 
     @After
@@ -119,7 +135,6 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
 
     @Test
     public void deciderPositiveTest() {
-
         TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
         TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
@@ -134,6 +149,29 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .processMessage(mpfIntermidateMessage)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void deciderTranslatePositiveTest() {
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
     }
 
     @Test

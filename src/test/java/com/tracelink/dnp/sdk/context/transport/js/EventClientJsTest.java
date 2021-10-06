@@ -20,10 +20,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,7 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 public class EventClientJsTest extends JsTestBase {
 
-    private static final String scriptLocation = "src/test/resources/js/context/event/eventClientTest.js";
+    private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";
@@ -118,7 +118,8 @@ public class EventClientJsTest extends JsTestBase {
         asyncExecute(request)
                 .doOnError(ex -> {
                     assertThat(ex, is(not(nullValue())));
-                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: Bad request'"));
+                    assertThat(ex.getMessage(), is("Bad request"));
+                    assertThat(ex.getStackTrace().length, is(greaterThan(0)));
                     complete.set(true);
                 })
                 .test()

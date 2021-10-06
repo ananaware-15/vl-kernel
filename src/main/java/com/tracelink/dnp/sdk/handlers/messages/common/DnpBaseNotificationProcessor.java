@@ -8,90 +8,82 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
+import java.util.Optional;
 
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor {
+public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
 
-    protected TLNotificationHandlersRepo notificationHandlersRepo;
-    protected ContextLogger defaultLogger;
+    protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
-    protected final Vertx vertx;
-    protected final ExecutorService threadPool;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
-
-    protected DnpBaseNotificationProcessor(Vertx vertx,
-                                           ExecutorService threadPool,
-                                           JsonObject moduleConfig,
-                                           ModuleContext moduleContext,
-                                           String licensePlate) {
-
-        this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
-        this.defaultLogger = createStartupLogger(licensePlate);
+    protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
+        super(builder);
     }
 
     /**
      * Register notification processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
-        return Completable.fromRunnable(() ->
-                notificationHandlersRepo.addNotificationHandler(this)
-        );
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable
+                .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
+                .andThen(Completable.fromRunnable(() -> {
+                    messageHandlerRegistry.getNotificationHandlers()
+                            .addNotificationMessageService(messageService, messageType);
+                }));
     }
 
     /**
      * Un-Register notification processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable.fromRunnable(() ->
-                notificationHandlersRepo.removeNotificationHandler(this)
+                messageHandlerRegistry.getNotificationHandlers().removeNotificationHandler(this)
         );
     }
 
     /**
      * Get prefix for notification handler
-     * @return  prefix
+     *
+     * @return prefix
      */
     @Override
     public String getPrefix() {
@@ -100,18 +92,8 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     }
 
     /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
-    }
-
-    /**
      * Abstract method to get annotations for reactive or nonreactive notification handlers
+     *
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
@@ -122,6 +104,8 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
@@ -129,11 +113,19 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     }
 
-    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
+                .getMessageInternal()
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
+        String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
-        });
+        }).flatMap(message ->
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -150,28 +142,36 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
                 .getStartProcessingMessages();
         List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();
 
-        Single<List<MessageInternal>> startsInternal = Single.just(startProcessingMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlStartProcessingMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return DeciderMessageUtils.createStartMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlStartProcessingMessage.getMessageType(),
-                            tlStartProcessingMessage.getMessageService(),
-                            tlStartProcessingMessage.getPayload()
-                    );
-                }).toList();
+        Single<List<MessageInternal>> startsInternal =
+                getTargetArgs(mpfIntermidateMessage)
+                        .flatMap(translateClient -> Single.just(startProcessingMessages)
+                                .flatMapObservable(Observable::fromIterable)
+                                .flatMapSingle(tlStartProcessingMessage -> {
+                                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
+                                            .clone();
+                                    return DeciderMessageUtils.createStartMessageInternal(
+                                            this.defaultLogger,
+                                            messageInternal.getDnpMessageHeaderInternal(),
+                                            tlStartProcessingMessage.getMessageType(),
+                                            tlStartProcessingMessage.getMessageService(),
+                                            tlStartProcessingMessage.getPayload(),
+                                            Optional.of(translateClient)
+                                    );
+                                }).toList());
 
-        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlFactMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(),
-                            tlFactMessage.getPayload()
-                    );
-                }).toList();
+        Single<List<MessageInternal>> factsInternal =  getTargetArgs(mpfIntermidateMessage)
+                .flatMap(translateClient -> Single.just(factMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> {
+                            MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                            return NotificationMessageUtils.createFactMessageInternal(
+                                    this.defaultLogger,
+                                    messageInternal.getDnpMessageHeaderInternal(),
+                                    tlFactMessage.getMessageType(),
+                                    tlFactMessage.getPayload(),
+                                    Optional.of(translateClient)
+                            );
+                        }).toList());
 
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
             List<MessageInternal> messageInternals = new ArrayList<>();

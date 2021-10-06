@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -12,10 +13,15 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
@@ -27,17 +33,21 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     }
 
     @Override
-    protected Type getType() {
-        return Type.Dnp;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.Dnp;
     }
 
     @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpApplicationModule.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
-                .map(DnpApplicationModuleHolder::new);
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return JavaApplicationVerticleDelegateHelper
+                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger)
+                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
+    }
+
+    @Override
+    protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
+        return JavaApplicationVerticleDelegateHelper
+                .createModule(scanRecord, defaultLogger, DnpApplicationModule.class, DnpApplicationModuleHolder::new);
     }
 
     @Override
@@ -49,51 +59,43 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildNonRx();
     }
 
     @Override
-    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpEventHandler.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
-                .flatMap(handler ->
-                        new DnpEventProcessorBuilder()
+    protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return JavaApplicationVerticleDelegateHelper
+                .createEventProcessor(scanRecord,
+                        defaultLogger,
+                        DnpEventHandler.class,
+                        handler -> new DnpEventProcessorBuilder()
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
-                                .withOpaClient(parent.getOpaClient())
-                                .withModuleConfig(configMapAsJsonObject)
+                                .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(TLBaseVerticle.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
-                                .withPolicyLoader(parent.getPolicyLoader())
                                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                                .withPolicyVerifier(parent.getPolicyVerifier())
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
 
-    /**
-     * createMessageProcessor implementation for DnpApplicationVerticleDelegate
-     * @param clazz                     - Class with message handler annotations
-     * @param configMapAsJsonObject     - module config
-     * @return Single of TLMessageProcessor
-     */
     @Override
-    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .flatMap(messageHandler ->
-                    new DnpMessageProcessorBuilder()
-                            .withMessageHandler(messageHandler)
-                            .withVertx(getVertex())
-                            .withModuleConfig(configMapAsJsonObject)
-                            .withModuleContext(parent.moduleContext)
-                            .withThreadPool(parent.messageHandlersThreadPool)
-                            .withLicensePlate(defaultLogger.getLicensePlate())
-                            .buildNonRx());
+    protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
+        return JavaApplicationVerticleDelegateHelper
+                .createMessageProcessor(scanRecord,
+                        defaultLogger,
+                        handler -> new DnpMessageProcessorBuilder()
+                                .withMessageHandler(handler)
+                                .withVertx(getVertex())
+                                .withModuleConfig(config)
+                                .withModuleContext(parent.moduleContext)
+                                .withLicensePlate(defaultLogger.getLicensePlate())
+                                .buildNonRx());
     }
 
     @Override
@@ -107,5 +109,17 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()))
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                   List<ScanRecord> conditionHandlers) {
+        return Single.just(new HashMap<>());
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                    List<ScanRecord> transitionHandlers) {
+        return Single.just(new HashMap<>());
     }
 }

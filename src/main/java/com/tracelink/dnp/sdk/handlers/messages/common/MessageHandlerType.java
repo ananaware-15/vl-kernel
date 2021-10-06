@@ -21,6 +21,10 @@ public enum MessageHandlerType {
      */
     DECIDER_RX,
     /**
+     * Represents for TLDeciderMessageHandlerJs
+     */
+    DECIDER_JS,
+    /**
      * Represents for TLActivityMessageHandler
      */
     ACTIVITY,
@@ -29,11 +33,19 @@ public enum MessageHandlerType {
      */
     ACTIVITY_RX,
     /**
+     * Represents for TLActivityMessageHandlerJs
+     */
+    ACTIVITY_JS,
+    /**
      * TLNotificationMessageHandler
      */
     NOTIFICATION,
     /**
      * TLNotificationMessageHandlerRx
      */
-    NOTIFICATION_RX
+    NOTIFICATION_RX,
+    /**
+     * TLNotificationMessageHandlerJs
+     */
+    NOTIFICATION_JS
 }

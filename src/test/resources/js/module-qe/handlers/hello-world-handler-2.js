@@ -1,4 +1,4 @@
-import { Worker } from './common/Worker'
+import { Worker } from '../common/Worker'
 
 /**
  * Handle event "qe:hello-request2:v1".
@@ -10,7 +10,7 @@ function handleEvent(context, event) {
     const id = Math.floor((Math.random() * 100) + 1);
 
     console.log('Handler2 "' + event.message + '" : ' + id)
-    const work = new Worker();
+    const work = new Worker(id);
     work.beginWork()
     const result = work.endWork()
 
@@ -29,10 +29,11 @@ function handleEvent(context, event) {
 }
 
 function preDestroy(context) {
-     console.log('***** Pre-Destroy handler2 ');
+     console.log('***** Pre-Destroy handler2');
      console.log('Transport Instance = ' + context.transport());
 }
 
 module.exports = {
-    handleEvent: handleEvent
+    handleEvent: handleEvent,
+    preDestroy: preDestroy
 }

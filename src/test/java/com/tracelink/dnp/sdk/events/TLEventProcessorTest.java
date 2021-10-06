@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -18,8 +19,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -27,13 +26,14 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Maybe;
@@ -48,6 +48,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -56,6 +57,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -71,11 +73,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static java.lang.String.format;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -86,7 +85,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -95,61 +94,52 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class,
-        EventUtils.class, TLAuthzClient.class})
+        EventUtils.class, TLAuthzClient.class, Schedulers.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;
-    private final ExecutorService threadPool = Executors.newFixedThreadPool(20);
+    private static Vertx vertx;
     private final ModuleContext moduleContext = ModuleContext.builder().withModuleName("TLEventProcessorTest").build();
     private VaultKeyLoader vaultKeyLoader;
 
     @Mock
     private ContextLogger contextLogger;
-    
-    @Mock
-    private TLOpaClient opaClient;
-
-    @Mock
-    private Counter processEventSuccess;
-
-    @Mock
-    private Counter processEventFailed;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLEventProcessorTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + TLEventProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
+        vertx = mock(Vertx.class);
+        PowerMockito.when(vertx.getDelegate()).thenReturn(delegate);
+        VertxUtils.getInstance().init(vertx);
+
+        MetricTestUtils.setupRegistry();
     }
 
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", TLEventProcessorTest.class.getSimpleName()));
+        System.out.println("**** End Test " + TLEventProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
     @Before
     public void setUp() throws Exception {
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
-        processEventSuccess = PowerMockito.mock(Counter.class);
-        processEventFailed = PowerMockito.mock(Counter.class);
-
         vaultKeyLoader = mock(VaultKeyLoader.class);
-        opaClient = mock(TLOpaClient.class);
-
-        MetricTestUtils metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(processEventSuccess, "success");
-        metricTestUtils.addCounter(processEventFailed, "failed");
-        metricTestUtils.mockTimers();
 
         TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
-        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Maybe.just(tlAuthzClient));
         PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
+
+        TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
     }
 
     @Test
@@ -159,17 +149,13 @@ public class TLEventProcessorTest {
         moduleConfigMap.put("key2", "");
         moduleConfigMap.put("key3", null);
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood handler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(handler))
-                .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -178,16 +164,12 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerBad badHandler = new TLEventHandlerBad();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -209,16 +191,12 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testGetAnnotationInformationSuccess() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -237,20 +215,20 @@ public class TLEventProcessorTest {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testExtractHeadersAndBuildContextSuccess() throws Exception {
+    public void testExtractHeadersAndBuildContextSuccess()
+            throws Exception {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -304,7 +282,8 @@ public class TLEventProcessorTest {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testExtractHeadersAndBuildContextFailure() throws Exception {
+    public void testExtractHeadersAndBuildContextFailure()
+            throws Exception {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
 
@@ -312,11 +291,8 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -375,16 +351,12 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNullEventFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -428,16 +400,12 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextNoHeaderFailure() {
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -489,17 +457,13 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextBadHeaderFailure() {
-        Vertx vertx = mock(Vertx.class);
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -548,6 +512,10 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        Counter processEventSuccess = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.success");
+        Counter processEventFailed = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.failed");
+
         String configJson = "{"
                 + "\"s3bucket\":\"my-bucket\","
                 + "\"logging\":{"
@@ -560,17 +528,13 @@ public class TLEventProcessorTest {
                 "\"initialOwner\":\"me\"}";
         JsonObject configObj = new JsonObject(configJson);
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleConfigMap(configObj.getMap())
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -633,7 +597,8 @@ public class TLEventProcessorTest {
         ArgumentCaptor<String> strCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> objCaptor = ArgumentCaptor.forClass(String.class);
         // 'Before' log
-        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), strCaptor.capture(), objCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(1))
+                .info(msgCaptor.capture(), strCaptor.capture(), objCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), containsString("handleEvent enter"));
         assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
         assertThat(objCaptor.getAllValues().get(0), is(true));
@@ -653,24 +618,23 @@ public class TLEventProcessorTest {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testInvokeHandlerRxSuccess() throws InterruptedException {
+    public void testInvokeHandlerRxSuccess()
+            throws InterruptedException {
 
         Map<String, Object> moduleConfig = Map.of("logging",
                 Map.of(ContextKeys.BUSINESS_CONTEXT,
-                        Map.of(HelloRequest.class.getSimpleName(), List.of(new Rule("req", "$.message"), new Rule("hi", "$.hello[*].intValue")),
-                                HelloResponse.class.getSimpleName(), List.of(new Rule("res", "$.message"), new Rule("hi", "$.hello[*].strValue")))));
+                        Map.of(HelloRequest.class.getSimpleName(),
+                                List.of(new Rule("req", "$.message"), new Rule("hi", "$.hello[*].intValue")),
+                                HelloResponse.class.getSimpleName(),
+                                List.of(new Rule("res", "$.message"), new Rule("hi", "$.hello[*].strValue")))));
 
-        Vertx vertx = mock(Vertx.class);
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleConfigMap(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -740,7 +704,8 @@ public class TLEventProcessorTest {
         ArgumentCaptor<String> ctxKeyCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> ctxValueCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.times(2)).addContextParam(ctxKeyCaptor.capture(), ctxValueCaptor.capture());
-        assertThat(ctxKeyCaptor.getAllValues().stream().allMatch(key -> key.equals(ContextKeys.BUSINESS_CONTEXT)), is(true));
+        assertThat(ctxKeyCaptor.getAllValues().stream().allMatch(key -> key.equals(ContextKeys.BUSINESS_CONTEXT)),
+                is(true));
         List<String> values = ctxValueCaptor.getAllValues();
         assertThat(values.get(0), containsString("\"req:DEMO PAYLOAD\""));
         assertThat(values.get(1), containsString("\"res:Hello:DEMO PAYLOAD\""));
@@ -753,11 +718,8 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -829,11 +791,8 @@ public class TLEventProcessorTest {
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -901,10 +860,12 @@ public class TLEventProcessorTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> val1Captor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> val2Captor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture(), val1Captor.capture(), val2Captor.capture());
+        Mockito.verify(contextLogger, Mockito.times(2))
+                .info(msgCaptor.capture(), val1Captor.capture(), val2Captor.capture());
         List<String> infoLogs = msgCaptor.getAllValues();
         assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent enter")).count(), is(1L));
-        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit") && log.contains("error")).count(), is(1L));
+        assertThat(infoLogs.stream().filter(log -> log.contains("handleEvent exit") && log.contains("error")).count(),
+                is(1L));
         assertThat(val1Captor.getAllValues().stream().allMatch(msg -> msg.equals(header.getEventName())), is(true));
 
         List<Object> val2s = val2Captor.getAllValues();
@@ -913,20 +874,20 @@ public class TLEventProcessorTest {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testHandlerFullPipeSuccess() throws InterruptedException {
+    public void testHandlerFullPipeSuccess()
+            throws InterruptedException {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1000,20 +961,20 @@ public class TLEventProcessorTest {
     }
 
     @Test
-    public void testHandlerFullPipeHandlerExceptionFailure() throws InterruptedException {
+    public void testHandlerFullPipeHandlerExceptionFailure()
+            throws InterruptedException {
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerAlwaysThrow badHandler = new TLEventHandlerAlwaysThrow();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(badHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1092,21 +1053,21 @@ public class TLEventProcessorTest {
     }
 
     @Test
-    public void testHandlerFullPipeServiceUnavailable() throws InterruptedException {
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+    public void testHandlerFullPipeServiceUnavailable()
+            throws InterruptedException {
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
         TLEventProcessor processor = TLEventProcessor.builder()
                 .withVertx(vertx)
                 .withEventHandlerData(createEventHandlerData(goodHandler))
-                .withThreadPool(threadPool)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1228,10 +1189,20 @@ public class TLEventProcessorTest {
                 .orElse((EventHandlerData) null);
     }
 
+    private void mockTLAuthzClient(TLEventProcessor processor) {
+        Try.run(() -> {
+            EventUtils eventUtils = (EventUtils) FieldUtils.readDeclaredField(processor, "eventUtils", true);
+            EventUtils eventUtilsSpy = PowerMockito.spy(eventUtils);
+            PowerMockito.doReturn(Maybe.just(mock(TLAuthzClient.class))).when(eventUtilsSpy, "createTLAuthzClient", ArgumentMatchers.any(ContextLogger.class));
+            FieldUtils.writeDeclaredField(processor, "eventUtils", eventUtilsSpy, true);
+        }).onFailure(Throwable::printStackTrace);
+    }
+
     public static class TLEventHandlerBad extends TLEventHandler<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest tlObject) throws HttpCodedException {
+        public HelloResponse processEvent(Context context, HelloRequest tlObject)
+                throws HttpCodedException {
             return null;
         }
     }
@@ -1243,7 +1214,8 @@ public class TLEventProcessorTest {
     public static class TLEventHandlerGood extends TLEventHandler<HelloRequest, HelloResponse> {
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+        public HelloResponse processEvent(Context context, HelloRequest event)
+                throws HttpCodedException {
             HelloResponse helloResponse = new HelloResponse();
             helloResponse.setMessage("Hello:" + event.getMessage());
             return helloResponse;
@@ -1273,7 +1245,8 @@ public class TLEventProcessorTest {
         public static final String ERROR_MSG = "DEMO";
 
         @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
+        public HelloResponse processEvent(Context context, HelloRequest event)
+                throws HttpCodedException {
             throw new HttpCodedException(HandlerErrorCode._404_NOT_FOUND, ERROR_MSG);
         }
     }
@@ -1287,7 +1260,6 @@ public class TLEventProcessorTest {
         @Override
         public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
             return Single.error(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO"));
-//            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
         }
     }
 }

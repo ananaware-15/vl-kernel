@@ -1,95 +1,68 @@
 package com.tracelink.dnp.sdk.context.policy;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
-import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
-import com.tracelink.dnp.sdk.authzclient.opa.EventInfo;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.utils.DnpOpaUtils;
-import com.tracelink.dnp.sdk.authzclient.utils.PolicyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
-import java.util.List;
 import java.util.Map;
 
 public class DnpPolicyClientImpl implements PolicyClient {
-
-    private final ContextLogger logger;
-    private final EventInfo eventInfo;
-    private final JsonObject tokenJson;
-    private final Map<String, Object> moduleConfig;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
+    private final DnpOpaInput dnpOpaInput;
+    private final SolutionClient solutionClient;
+    private final PolicyVerifier policyVerifier;
 
     /**
-     *
-     * @param builder context builder
-     * @param tokenClient auth token client
+     * @param builder        context builder
+     * @param tokenClient    auth token client
+     * @param solutionClient solution client
      */
-    public DnpPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
-        logger = builder.getLogger();
-        this.eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
-                .withCallingMethod(builder.getHeader().getFromMethod())
-                .withRequestDataspace(builder.getHeader().getDataspace()).build();
-        this.tokenJson = tokenClient.getAuthzClaims();
-        this.moduleConfig = builder.getModuleContext().getConfigMap();
-        this.opaClient = builder.getOpaClient();
-        this.policyLoader = builder.getPolicyLoader();
+    public DnpPolicyClientImpl(DnpContextBuilder builder,
+                               TLAuthzTokenClient tokenClient,
+                               SolutionClient solutionClient) {
+        JsonObject tokenJson = tokenClient.getAuthzClaims();
+        HeadersInternalRequestHeaderV2 headers = builder.getHeader();
+        Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
+        this.policyVerifier = builder.getPolicyVerifier();
+        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig, builder.getLogger());
+        this.solutionClient = solutionClient;
     }
 
     @Override
     public Try<Boolean> verify(String policyName) {
-        DnpOpaInput opaInputJson =
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig));
-        return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInput,
+                solutionClient.id(),
+                policyName));
     }
 
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
-        DnpOpaInput opaInputJson =
-                new DnpOpaInput(DnpOpaUtils.generatePolicyInputPayload(tokenJson, eventInfo, moduleConfig), jsonObject);
-        return Try.of(() -> verifyMultiplePolicies(opaInputJson, policyName));
+        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName));
     }
 
-    private Boolean verifyMultiplePolicies(DnpOpaInput opaInputJson, String policyName) throws DnpException {
-        if (opaInputJson == null) {
-            return false;
-        }
-
-        logger.debug("NonRx-verifyMultiplePolicies(): policy to verify {}", policyName);
-        logger.debug("NonRx-verifyMultiplePolicies(): input to  verify {}", opaInputJson.toJson().toString());
-        PolicyUtils policyUtils = initialize();
-        List<String> availablePolicies
-                = policyUtils.sortAvailablePolicies(policyLoader.searchPolicyEndWith(policyName));
-
-        logger.debug("Available policies {} ", availablePolicies.size());
-
-        if (availablePolicies.size() == 0) {
-            logger.debug("No policy found with policy name {} ", policyName);
-            return false;
-        }
-
-        for (String curPolicy : availablePolicies) {
-            Boolean curVerificationRes = Try.of(() -> policyUtils
-                    .verifySinglePolicy(curPolicy, opaInputJson.toJson().toString())
-                    .doOnError(err -> logger.error("Failed to verify policy:" + err))
-                    .blockingGet())
-                    .orElseThrow(ex -> new InternalServerErrorException("Internal server error", ex));
-            if (!curVerificationRes) {
-                return false;
-            }
-        }
-        return true;
+    @Override
+    public Try<JsonObject> evaluate(String policyName) {
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInput,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
     }
 
-    private PolicyUtils initialize() {
-        logger.debug("initialize the OPA Client ..");
-        return new PolicyUtils(opaClient,logger);
+    @Override
+    public Try<JsonObject> evaluate(String policyName, JsonObject data) {
+        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
     }
 }

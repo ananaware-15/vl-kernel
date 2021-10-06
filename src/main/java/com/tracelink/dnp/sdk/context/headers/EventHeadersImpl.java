@@ -1,89 +1,50 @@
 package com.tracelink.dnp.sdk.context.headers;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.graalvm.polyglot.HostAccess;
 
-public class EventHeadersImpl implements EventHeaders {
+@JsClass(displayName = "EventHeaders",
+        extend = CoreHeadersImpl.class,
+        description = "View the Event headers")
+public class EventHeadersImpl extends CoreHeadersImpl implements EventHeaders {
 
-    private final HeadersInternalRequestHeaderV2 eventHeaders;
-    private final TLAuthzTokenClient tokenClient;
-
-    public EventHeadersImpl(HeadersInternalRequestHeaderV2 eventHeaders, TLAuthzTokenClient tokenClient) {
-        this.eventHeaders = eventHeaders;
-        this.tokenClient = tokenClient;
+    /**
+     * Construct EventHeadersImpl.
+     *
+     * @param moduleContext - Module context
+     * @param eventHeaders  - Event headers
+     * @param tokenClient   - Authz token client
+     * @param logger        - Context logger
+     */
+    public EventHeadersImpl(ModuleContext moduleContext,
+                            HeadersInternalRequestHeaderV2 eventHeaders,
+                            TLAuthzTokenClient tokenClient,
+                            ContextLogger logger) {
+        super(moduleContext, eventHeaders, tokenClient, logger);
     }
 
+    @JsFunction(description = "Input event topic",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Input event topic"))
     @Override
     @HostAccess.Export
     public String eventTopic() {
         return eventHeaders.getEventName();
     }
 
-    @Override
-    @HostAccess.Export
-    public String licensePlate() {
-        return eventHeaders.getLicensePlate();
-    }
-
-    @Override
-    @HostAccess.Export
-    public String localizationCode() {
-        return eventHeaders.getLocalizationCode();
-    }
-
+    @JsFunction(description = "Return the publisher",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Publisher"))
     @Override
     @HostAccess.Export
     public String publisher() {
         return eventHeaders.getContext().getPublisher();
-    }
-
-    @Override
-    @HostAccess.Export
-    public String ownerId() {
-        return eventHeaders.getContext().getOwnerId();
-    }
-
-    /**
-     * The Network Node Id.
-     * @return The network node identifier.
-     */
-    @Override
-    @HostAccess.Export
-    public String networkNodeId() {
-        return this.tokenClient.getNetworkNodeId();
-    }
-
-    /**
-     * The User Id.
-     * @return The user identifier.
-     */
-    @Override
-    @HostAccess.Export
-    public String userId() {
-        return this.tokenClient.getUserId();
-    }
-
-    /**
-     * The User Email.
-     * @return The user's email address.
-     */
-    @Override
-    @HostAccess.Export
-    public String userEmail() {
-        return this.tokenClient.getUserEmail();
-    }
-
-    @Override
-    @HostAccess.Export
-    public String appName() {
-        return eventHeaders.getContext().getAppName();
-    }
-
-    @Override
-    @HostAccess.Export
-    public String dataSpace() {
-        return eventHeaders.getDataspace();
     }
 }

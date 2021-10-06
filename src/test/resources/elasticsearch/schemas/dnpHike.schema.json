@@ -1,0 +1,175 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnp-hike-schema",
+  "javaType": "com.tracelink.dnp.hike",
+  "id": "tlqe:dnpHike",
+  "schemaId": "masterSchema",
+  "schemaType": "es",
+  "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "tlqe:dnpHike",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "ownerId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "objectType": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "dataVersion": {
+      "es_type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "es_type": "text"
+    },
+    "unmappedField": {
+      "es_type": "text"
+    },
+    "tlqe:dnpHike": {
+      "es_type": "object",
+      "properties": {
+        "fkPartnerNetworkNodeId": {
+          "es_type": "text"
+        },
+        "fkProcessNetworkId": {
+          "es_type": "text"
+        },
+        "name": {
+          "es_type": "object",
+          "properties": {
+            "local": {
+              "es_type": "text"
+            },
+            "translations": {
+              "es_type": "array",
+              "items": {
+                "es_type": "object",
+                "properties": {
+                  "language": {
+                    "es_type": "text"
+                  },
+                  "value": {
+                    "es_type": "text"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "address": {"es_type": "text"},
+        "notes": {
+          "es_type": "object",
+          "properties": {
+            "level": {"es_type": "text"},
+            "height": {
+              "es_type": "object",
+              "properties": {
+                "conversion": {"es_type": "text"},
+                "value": {"es_type": "text"}
+              }
+            },
+            "safetyMeasures": {"es_type": "text"}
+          }
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-schemaId",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "schemaId"
+      ]
+    },
+    {
+      "indexName": "index-schemaVersion",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "schemaVersion"
+      ]
+    },
+    {
+      "indexName": "index-language",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/tlqe:dnpHike/name/translations/*/language"
+      ]
+    },
+    {
+      "indexName": "index-fts-localname",
+      "category": "ELASTICSEARCH_FTS",
+      "analyzer": "",
+      "dataType": "string",
+      "fields": [
+        "/tlqe:dnpHike/name/local"
+      ]
+    },
+    {
+      "indexName": "index-translations",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/tlqe:dnpHike/name/translations/*/value"
+      ]
+    },
+    {
+      "indexName": "index-keyword-notes",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/tlqe:dnpHike/notes/level",
+        "/tlqe:dnpHike/notes/height/value",
+        "/tlqe:dnpHike/notes/safetyMeasures"
+      ]
+    },
+    {
+      "indexName": "index-stored-address",
+      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "dataType": "string",
+      "fields": [
+        "/tlqe:dnpHike/address"
+      ]
+    }
+  ]
+}

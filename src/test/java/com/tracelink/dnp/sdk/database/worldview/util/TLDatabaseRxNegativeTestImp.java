@@ -34,7 +34,8 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String QUERY_ERROR_MSG = "Expected mocking error for negative tests for query()";
     public static String SCAN_ERROR_MSG = "Expected mocking error for negative tests for scan()";
     public static String INVALID_TRANSITION = "Invalid transition";
-    public static String TRANSITION_FAILED = "TLDB Write succeeded, but transition failed.";
+    public static String TRANSITION_FAILED = "The event saved changes to your object and transitioned, "
+            + "but post-transition events failed.";
     public static String INVALID_BASE_STATE_FOR_TRANSITION = "Invalid BaseState for Transition";
     public static String WORKFLOW_MANAGER_ERROR = "Could not reach workflow manager";
 
@@ -101,5 +102,16 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     @Override
     public Single<String> getSchema(String s, int i) {
         return null;
+    }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1) {
+        return Single.just(List.of("index1"));
+    }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
+                                                         String s) {
+        return Single.just(List.of("index1"));
     }
 }

@@ -45,3 +45,51 @@ function handleEventForData(context, event) {
             throw err;
         });
 }
+
+/**
+ * Evaluate incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function evaluateEvent(context, event) {
+    console.log('Hello from evaluateEvent: ' + event.message);
+
+    return context.policy().evaluate(event.message)
+        .then(function (result) {
+            console.log('Policy evaluated: ' + JSON.stringify(result));
+            return {
+                'result': result
+            };
+        })
+        .catch(function (err) {
+            console.log('Got error: ' + err.name + ' : ' + err.message);
+            throw err;
+        });
+}
+
+/**
+ * Evaluate incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function evaluateEventForData(context, event) {
+    console.log('Hello from evaluateEventForData: ' + event.message);
+
+    var data = {
+        'policyInfo': event.hello
+    };
+
+    return context.policy().evaluate(event.message, data)
+        .then(function (result) {
+            console.log('Policy evaluated: ' + JSON.stringify(result));
+            return {
+                'result': result
+            };
+        })
+        .catch(function (err) {
+            console.log('Got error: ' + err.name + ' : ' + err.message);
+            throw err;
+        });
+}

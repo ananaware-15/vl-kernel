@@ -1,0 +1,29 @@
+{
+  "id": "123",
+  "schemaId": "tlqe:dnpHike",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "objectType": "tlqe:dnpHike",
+  "tlqe:dnpHike": {
+    "name": {
+      "local": "Preikestolen",
+      "translations":[
+        {
+          "language": "English",
+          "value": "Pulpit Rock"
+        }
+      ]
+    },
+    "address": "4129 Songesand, Norway",
+    "notes": {
+      "level": "hard",
+      "height": {
+        "conversion": "metric",
+        "value": "604"
+      },
+      "safetyMeasures": "false"
+    },
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1",
+    "fkProcessNetworkId": "processNetworkId1"
+  }
+}

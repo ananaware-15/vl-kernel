@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -8,58 +7,66 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 @SuppressWarnings("rawtypes")
 public class ProcessorTestHelper {
 
-    private static final ExecutorService threadPool = Executors.newFixedThreadPool(20);
-    private static Vertx defaultVertx;
-    private static JsonObject defaultConfig;
+    private static Vertx vertx;
+    private static JsonObject config;
     private static VaultKeyLoader vaultKeyLoader;
-    private static TLOpaClient opaClient;
+    private static PolicyVerifier policyVerifier;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    private static ModuleContext moduleContext;
 
-    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader,
-                     TLOpaClient opaClient,
-                     Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
-        defaultConfig = config;
-        defaultVertx = vertx;
+    static void init(Vertx vertx,
+                     JsonObject config,
+                     VaultKeyLoader vaultKeyLoader,
+                     PolicyVerifier policyVerifier,
+                     PrefixLookupManagerVertex prefixLookupManager,
+                     Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
+                     ModuleContext moduleContext) {
+
+        ProcessorTestHelper.vertx = vertx;
+        ProcessorTestHelper.config = config;
         ProcessorTestHelper.vaultKeyLoader = vaultKeyLoader;
+        ProcessorTestHelper.policyVerifier = policyVerifier;
+        ProcessorTestHelper.prefixLookupManager = prefixLookupManager;
         ProcessorTestHelper.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        ProcessorTestHelper.moduleContext = moduleContext;
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
-        return buildProcessor(handler, defaultConfig);
+        return buildProcessor(handler, config);
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
                                                    Vertx vertx) {
-        return buildProcessor(handler, vertx, defaultConfig);
+        return buildProcessor(handler, vertx, config);
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
                                                    JsonObject config) {
-        return buildProcessor(handler, defaultVertx, config);
+        return buildProcessor(handler, vertx, config);
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
@@ -67,30 +74,31 @@ public class ProcessorTestHelper {
                                                    JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withThreadPool(threadPool)
                 .withModuleConfig(config)
-                .withModuleContext(buildModuleContext())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManagerVertex(prefixLookupManager)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .buildNonRx("test")
                 .blockingGet();
     }
 
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler) {
-        return buildProcessor(handler, defaultConfig);
+        return buildProcessor(handler, config);
     }
 
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
                                                      Vertx vertx) {
-        return buildProcessor(handler, vertx, defaultConfig);
+        return buildProcessor(handler, vertx, config);
     }
 
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
                                                      JsonObject config) {
-        return buildProcessor(handler, defaultVertx, config);
+        return buildProcessor(handler, vertx, config);
     }
 
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
@@ -98,20 +106,17 @@ public class ProcessorTestHelper {
                                                      JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withThreadPool(threadPool)
                 .withModuleConfig(config)
-                .withModuleContext(buildModuleContext())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
-                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManagerVertex(prefixLookupManager)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .buildRx("test")
                 .blockingGet();
-    }
-
-    private static ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
     }
 
     public static class TLEventHandlerBad extends DnpEventHandler<HelloRequest, HelloResponse> {

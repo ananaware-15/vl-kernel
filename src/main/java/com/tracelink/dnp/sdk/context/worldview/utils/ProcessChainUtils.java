@@ -1,0 +1,286 @@
+package com.tracelink.dnp.sdk.context.worldview.utils;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.util.json.JsonUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class ProcessChainUtils {
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
+
+    /**
+     * extract schemaId from TLDB request payload
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static String extractSchemaId(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_ID);
+            if (node != null) {
+                return jsonNode.get(JsonAttributes.SCHEMA_ID).asText();
+            }
+            return null;
+        }).getOrElseGet(ex -> null);
+    }
+
+    /**
+     * extract schema version from TLDB request payload, if nothing found, then return -1
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static int extractSchemaVersion(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
+            if (node != null && node.isInt()) {
+                return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
+            }
+            return -1;
+        }).getOrElseGet(ex -> -1);
+    }
+
+    /**
+     * extract id from TLDB request payload
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return id
+     */
+    public static String extractId(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+            if (idNode != null) {
+                return jsonNode.get(JsonAttributes.ID).asText();
+            } else {
+                String id = Guid.type1();
+                ObjectNode objectNode = (ObjectNode) jsonNode;
+                objectNode.put(JsonAttributes.ID, id);
+                return id;
+            }
+        }).getOrElseGet(ex -> null);
+    }
+
+    /**
+     * create empty jsonNode
+     * @return empty jsonNode
+     */
+    public static JsonNode createEmptyNode() {
+        ObjectMapper objectMapper = new ObjectMapper();
+        return objectMapper.createObjectNode();
+    }
+
+    /**
+     * create a new PipelineRequestContextPack
+     * @param contextLogger contextLogger
+     * @return PipelineRequestContextPack
+     */
+    public static PipelineRequestContextPack createPipelineRequestContextPack(ContextLogger contextLogger) {
+        PipelineRequestContextPack pipelineRequestContextPack = new PipelineRequestContextPack();
+        pipelineRequestContextPack.setContextLogger(contextLogger);
+        pipelineRequestContextPack.setPipelineRequestContextList(new ArrayList<>());
+        return pipelineRequestContextPack;
+    }
+
+    /**
+     * if DeltaCalculation is needed
+     * @param businessRuleValidatorManager businessRuleValidatorManager
+     * @param dataModel dataModel
+     * @return if DeltaCalculation is needed or not
+     */
+    public static boolean isDeltaCalculationNeeded(BusinessRuleValidatorManager businessRuleValidatorManager,
+                                                   JsonNode dataModel) {
+        return businessRuleValidatorManager != null || getDataMeshFact(dataModel);
+    }
+
+    /**
+     * convert string to jsonNode
+     * @param jsonString jsonString
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNode(String jsonString) throws Exception {
+        return JsonUtils.fromString(jsonString);
+    }
+
+    /**
+     * convert list of strings to jsonNode
+     * @param jsonStrings list of strings
+     * @return list of JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static List<JsonNode> convertToJsonNode(List<String> jsonStrings) throws Exception {
+        List<JsonNode> jsonNodes = new ArrayList<>();
+        for (String jsonString : jsonStrings) {
+            jsonNodes.add(JsonUtils.fromString(jsonString));
+        }
+        return jsonNodes;
+    }
+
+    /**
+     * convert jsonObject to jsonNode
+     *
+     * @param jsonObject jsonObject
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
+        return convertToJsonNode(jsonObject == null ? "{}" : jsonObject.toString());
+    }
+
+    /**
+     * get isDataMeshFact from data model
+     * @param jsonNode data model
+     * @return isDataMeshFact field
+     */
+    public static boolean getDataMeshFact(JsonNode jsonNode) {
+        if (jsonNode != null) {
+            JsonNode dataNode = jsonNode.get("data");
+            if (dataNode != null) {
+                JsonNode dataMeshNode = dataNode.get("dataMesh");
+                if (dataMeshNode != null) {
+                    return dataMeshNode.get("isDataMeshFact").asBoolean();
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * extract data section of TLDB data payload
+     * @param jsonNode jsonNode of TLDB data payload
+     * @return data section of payload
+     * @throws Exception if data field is missing
+     */
+    public static JsonNode getDataNode(JsonNode jsonNode) throws Exception {
+        // have docSlice means, data is from TLDB, otherwise, it is from request
+        if (jsonNode.get("docSlice") != null) {
+            JsonNode docNode = jsonNode.get("docSlice");
+            JsonNode dataNode = docNode.get("data");
+            JsonNode node = convertToJsonNode(dataNode.asText());
+            return node == null ? null : node.get("data");
+        } else {
+            return jsonNode.get("data");
+        }
+    }
+
+    /**
+     * inject ownerId and id into payload if missing
+     * @param json - json payload
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return - modified json
+     */
+    public static String injectIdAndOwnerId(String json, String ownerId, ContextLogger contextLogger) {
+        return Try.of(() -> {
+            JsonNode jsonNode = convertToJsonNode(json);
+            ObjectNode objectNode = (ObjectNode) jsonNode;
+            if (ownerId != null) {
+                objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+            } else {
+                objectNode.remove(JsonAttributes.OWNER_ID);
+            }
+
+            JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+            if (idNode == null) {
+                String id = Guid.type1();
+                objectNode.put(JsonAttributes.ID, id);
+            }
+            return JsonUtils.toJsonString(objectNode);
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
+            return null;
+        });
+    }
+
+    /**
+     * inject ownerId and id into payloads if missing
+     * @param jsons - json payloads
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return - modified jsons
+     */
+    public static List<String> injectIdAndOwnerId(List<String> jsons, String ownerId, ContextLogger contextLogger) {
+        return Try.of(() -> {
+            List<JsonNode> jsonNodes = convertToJsonNode(jsons);
+            List<String> modifiedJson = new ArrayList<>();
+            for (JsonNode jsonNode : jsonNodes) {
+                ObjectNode objectNode = (ObjectNode) jsonNode;
+                if (ownerId != null) {
+                    objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+                } else {
+                    objectNode.remove(JsonAttributes.OWNER_ID);
+                }
+
+                JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+                if (idNode == null) {
+                    String id = Guid.type1();
+                    objectNode.put(JsonAttributes.ID, id);
+                }
+                modifiedJson.add(JsonUtils.toJsonString(objectNode));
+            }
+            return modifiedJson;
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
+            return null;
+        });
+    }
+
+    /**
+     * inject id and ownerId to write batch
+     * @param batch - write batch
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return WriteBatchImpl
+     */
+    public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
+                                                           ContextLogger contextLogger) {
+
+        return Try.of(() -> {
+            WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
+            Map<FactGenerator.Action, List<String>> map = tldbWriteBatch.getJsonMap();
+            for (FactGenerator.Action action : map.keySet()) {
+                if (action.equals(FactGenerator.Action.DELETE)) {
+                    continue;
+                }
+                List<String> jsons = map.get(action);
+                List<JsonNode> jsonNodes = convertToJsonNode(jsons);
+                List<String> modifiedJson = new ArrayList<>();
+                for (JsonNode jsonNode : jsonNodes) {
+                    ObjectNode objectNode = (ObjectNode) jsonNode;
+                    if (ownerId != null) {
+                        objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+                    } else {
+                        objectNode.remove(JsonAttributes.OWNER_ID);
+                    }
+
+                    JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+                    if (idNode == null) {
+                        String id = Guid.type1();
+                        objectNode.put(JsonAttributes.ID, id);
+                    }
+                    modifiedJson.add(JsonUtils.toJsonString(objectNode));
+                }
+                map.put(action, modifiedJson);
+            }
+            return tldbWriteBatch;
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
+            return null;
+        });
+    }
+}
+

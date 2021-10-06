@@ -16,6 +16,9 @@ function handleEvent(context, event) {
         case 'number':
             return getNumber(config, key, subKey);
 
+        case 'boolean':
+            return getBoolean(config, key, subKey);
+
         case 'object':
             return getObject(config, key, subKey);
 
@@ -45,6 +48,15 @@ function getNumber(config, key, subKey) {
     };
 }
 
+function getBoolean(config, key, subKey) {
+    var defaultVal = true;
+    return {
+        'key': config.getBoolean(key, defaultVal),
+        'subKey': config.getBoolean(subKey, defaultVal),
+        'missing': config.getBoolean('invalidPath', defaultVal)
+    };
+}
+
 function getObject(config, key, subKey) {
     var defaultVal = { 'name': 'NotFound' };
     var data = {
@@ -67,9 +79,9 @@ function getArray(config, key, subKey) {
         'empty': config.getArray('invalidPath')
     };
 
-    console.log('data.key[0] = ' + data.key[0]);
-    console.log('data.subKey[0] = ' + data.subKey[0]);
-    console.log('data.missing[0] = ' + data.missing[0]);
+    console.log('data.key = ' + data.key);
+    console.log('data.subKey = ' + data.subKey);
+    console.log('data.missing = ' + data.missing);
     console.log('data.empty = ' + data.empty);
     return data;
 }

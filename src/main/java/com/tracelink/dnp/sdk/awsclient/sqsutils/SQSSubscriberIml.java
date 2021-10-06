@@ -5,9 +5,12 @@ import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
@@ -40,11 +43,19 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private int numberOfMessages;
     private Disposable poller;
     private ContextLogger contextLogger;
+    private ModuleContext moduleContext;
 
 
-    public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger) {
+    /**
+     * Constructor for SQSSubscriberIml class
+     * @param sqsClient sqsClient
+     * @param contextLogger logger instance
+     * @param moduleContext moduleContext
+     */
+    public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger, ModuleContext moduleContext) {
         this.sqsClient = sqsClient;
         this.contextLogger = contextLogger;
+        this.moduleContext = moduleContext;
     }
 
     /**
@@ -77,7 +88,10 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
             throw new NullPointerException("queue name and queue url is empty, at least provide one");
         }
         init();
-        TLThreadHelper.submit(this);
+
+        Completable.fromRunnable(this)
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**
@@ -128,6 +142,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                     this.metrics,
                     this.processFunction,
                     this.errorCounter,
+                    this.moduleContext,
                     this.contextLogger)
                              .subscribe();
         }

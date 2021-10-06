@@ -4,18 +4,24 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -43,6 +49,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
 
     private static S3ClientImpl clientUnderTest1, clientUnderTest2;
 
@@ -51,24 +58,22 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
      */
     @BeforeClass
     public static void createS3ClientsUnderTest() throws Exception {
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = new ArrayList<>();
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
+
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        }).onFailure(throwable -> {
-            System.out.println("Failed to initialize SchemaValidator");
         });
 
         // mock event headers
@@ -78,7 +83,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         DnpContext dnpContextMock = Mockito.mock(DnpContext.class);
         Mockito.when(dnpContextMock.headers()).thenReturn(headersMock);
@@ -88,19 +93,24 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientImplMock.verify("policy that returns false")).thenReturn(Try.success(false));
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+
+        EventClient eventClientRxMock = Mockito.mock(EventClient.class);
+        SolutionClient solutionClientRxMock = Mockito.mock(SolutionClient.class);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                                                                    linkingOffObjectTypes);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock,
+                isLinkingOn,
+                linkingOffObjectTypes,
+                contextLogger);
 
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", client1_networkNodeId1);
+        metadata.put("partnerNetworkNodeId", ownerId);
 
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
@@ -108,32 +118,31 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
+                Mockito.mock(MessageClient.class),
+                Mockito.mock(RedisClient.class),
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
         clientUnderTest1 = Mockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         clientUnderTest2 = Mockito.spy(client);
         PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any(), Mockito.anyBoolean());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     @Test
     public void testGetModeledObject_hasAccess() {
-        System.out.println("-- testGetModeledObject_hasAccess --");
         String testKey = "testGetModeledObject_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -154,7 +163,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
             JsonObject result = clientUnderTest1.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
             Assert.assertNotNull(result);
             Assert.assertNotNull(result.getMap());
-            System.out.println(result.getMap());
         } catch (Exception e) {
             e.printStackTrace();
             Assert.fail();
@@ -163,7 +171,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testGetModeledObject_hasNoAccess() {
-        System.out.println("-- testGetModeledObject_hasNoAccess --");
         String testKey = "testGetModeledObject_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -192,9 +199,9 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", client1_networkNodeId1)
+                        .put("partnerNetworkNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

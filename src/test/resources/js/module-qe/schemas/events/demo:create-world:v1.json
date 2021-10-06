@@ -1,0 +1,40 @@
+{
+  "$schema" : "http://json-schema.org/draft-04/schema#",
+  "type" : "object",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "display" : {
+    "name" : "Demo MOTD",
+    "description" : "Demo MOTD",
+    "icon" : "laptop"
+  },
+  "definitions" : {
+    "data" : {
+      "type" : "object",
+      "properties" : {
+        "message" : {
+          "title" : "Message",
+          "description" : "Message",
+          "type" : "string"
+        },
+        "name" : {
+          "title" : "Name",
+          "description" : "Name",
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ "message" ]
+    }
+  },
+  "properties" : {
+    "id" : {
+      "type" : "string"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
+    }
+  },
+  "required" : [ "data" ],
+  "title" : "demo:create-world:v1"
+}

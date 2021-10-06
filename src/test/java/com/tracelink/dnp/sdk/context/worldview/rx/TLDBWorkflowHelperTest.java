@@ -1,0 +1,522 @@
+/*
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
+import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Test Class for TLDB Workflow Helper methods.
+ *
+ * Created on 01FEB2021
+ * @author mmei
+ */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({DnpContextRx.class, TLDBClientRxImpl.class})
+public class TLDBWorkflowHelperTest {
+
+    private static DnpContextRx context;
+    private static WorldviewClientRx worldview;
+    private static TLDBClientRxImpl tldb;
+    private static Headers headers;
+    private static EventHeaders eventHeaders;
+    private static TransportClientRx transport;
+    private static EventClientRx events;
+    private static JavaScriptClientRx javascript;
+    private static MessageClientRx messages;
+    private static SolutionClient solution;
+    private static RedisClient redisClient;
+
+    @BeforeClass
+    public static void beforeClass() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", TLDBWorkflowHelperTest.class.getSimpleName()));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void afterClass() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", TLDBWorkflowHelperTest.class.getSimpleName()));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void before() {
+        context = spy(DnpContextRx.class);
+        when(context.log()).thenReturn(mock(ContextLogger.class));
+        headers = mock(Headers.class);
+        when(context.headers()).thenReturn(headers);
+        transport = mock(TransportClientRx.class);
+        when(context.transport()).thenReturn(transport);
+        events = mock(EventClientRx.class);
+        when(transport.events()).thenReturn(events);
+        eventHeaders = mock(EventHeaders.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        worldview = mock(WorldviewClientRx.class);
+        when(context.worldview()).thenReturn(worldview);
+        when(worldview.tldb()).thenReturn(tldb);
+        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
+        javascript = mock(JavaScriptClientRx.class);
+        when(context.javaScript()).thenReturn(javascript);
+        solution = mock(SolutionClient.class);
+        when(context.solution()).thenReturn(solution);
+        when(solution.id()).thenReturn("mockSolutionId");
+        redisClient = mock(RedisClient.class);
+        messages = mock(MessageClientRx.class);
+        when(transport.messages()).thenReturn(messages);
+
+        PowerMockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+            .thenReturn(Single.just("false"));
+        when(messages.publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class)))
+            .thenReturn(Completable.complete());
+    }
+
+    @Test
+    public void testValidTransition_noChanges() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockSameJsonObject(), new CommonConditionV1(), tldb,
+                redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testValidTransition_baseToBase() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
+                redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testValidTransition_baseToSub() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextSubStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb,
+                redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testValidTransition_subToSub() {
+        doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextSubStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb,
+                redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testValidTransition_subToBase() {
+        doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
+                redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testWorkflowSuspended() {
+        doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        PowerMockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+            .thenReturn(Single.just("true"));
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
+            redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(messages, times(0)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    @Test
+    public void testWorkflowSuspended_failedToHitRedis() {
+        doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+        PowerMockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+            .thenReturn(Single.error(new InternalServerErrorException("error")));
+        TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
+            redisClient)
+            .doOnComplete(() ->System.out.println("success: "))
+            .doOnError(ex -> System.out.println("error: " + ex))
+            .test()
+            .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(messages, times(1)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    private String mockJson() {
+        return "{\n"
+                + "    \"id\": \"mockId123456,\"\n"
+                + "    \"schemaId\": \"mockSchemaId123\"\n"
+                + "}";
+    }
+
+    private JsonObject mockSameJsonObject() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockExistingBaseState1");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject1() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject2() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
+        jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "mockNewSubState1");
+        return jsonObject;
+    }
+
+    private static Single<ReadResult> getMockedReadResultBaseState() {
+
+        MetadataImpl metadataBuilder = new MetadataImpl("schema1", 1, "pk1", 1, "", 0);
+        ReadResultEntryImpl entry = new ReadResultEntryImpl(metadataBuilder, "schema1#pk1",
+            "{\n"
+                + "  \"id\" : \"mockId\",\n"
+                + "  \"schemaId\" : \"mockSchemaId\",\n"
+                + "  \"objectType\" : \"module:mockObjectType:v1\",\n"
+                + "  \"currentBaseState\" : \"mockExistingBaseState1\"\n"
+                + "}");
+        List<ReadResultEntryImpl> entries = new ArrayList<>();
+        entries.add(entry);
+        return Single.just(new ReadResultImpl(entries));
+    }
+
+    private static Single<ReadResult> getMockedReadResultSubState() {
+
+        MetadataImpl metadataBuilder = new MetadataImpl("schema1", 1, "pk1", 1, "", 0);
+        ReadResultEntryImpl entry = new ReadResultEntryImpl(metadataBuilder, "schema1#pk1",
+            "{\n"
+                + "  \"id\" : \"mockId\",\n"
+                + "  \"schemaId\" : \"mockSchemaId\",\n"
+                + "  \"objectType\" : \"module:mockObjectType:v1\",\n"
+                + "  \"currentBaseState\" : \"mockExistingBaseState1\",\n"
+                + "  \"currentSubState\" : \"mockExistingSubState1\"\n"
+                + "}");
+        List<ReadResultEntryImpl> entries = new ArrayList<>();
+        entries.add(entry);
+        return Single.just(new ReadResultImpl(entries));
+    }
+
+    private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockNextBaseStateResponse() {
+        NextTransition transition = new NextTransition();
+        transition.setBaseState("mockNewBaseState1");
+        List<NextTransition> transitions = new ArrayList<>();
+        transitions.add(transition);
+        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+            .withData(new GetNextWorkflowStateTransitionResponseData()
+                .withTransitions(transitions)));
+    }
+
+    private Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> mockNextSubStateResponse() {
+        NextTransition transition = new NextTransition();
+        transition.setBaseState("mockNewBaseState1");
+        transition.setSubState("mockNewSubState1");
+        List<NextTransition> transitions = new ArrayList<>();
+        transitions.add(transition);
+        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+            .withData(new GetNextWorkflowStateTransitionResponseData()
+                .withTransitions(transitions)));
+    }
+
+    private Single<TLObject> mockConditionResponse() {
+        return Single.just(new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true)));
+    }
+
+    private Single<WorkflowManagerGetTransitionConditionsResponseV1> mockGetConditionSnippetResponse() {
+        List<CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new CodeSnippetTypeDefinition().withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionConditionsResponseV1()
+            .withData(new GetTransitionConditionsResponseData()
+                .withCustomTransitionConditionSnippets(snippets)));
+    }
+
+    private Single<WorkflowManagerGetTransitionActionsResponseV1> mockGetTransitionActionSnippetResponse() {
+        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
+            .withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
+            .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+    }
+
+    private Single<String> mockJavascriptResponse(boolean success) {
+        return Single.just(Boolean.toString(success));
+    }
+
+    private static class ReadResultImpl implements ReadResult {
+
+        List<ReadResultEntry> documents = new ArrayList<>();
+
+        public ReadResultImpl(List<ReadResultEntryImpl> document) {
+            documents.addAll(document);
+        }
+
+        @Override
+        public List<ReadResultEntry> documents() {
+            return documents;
+        }
+
+        @Override
+        public List<Facet> facets() {
+            return null;
+        }
+
+        @Override
+        public String pagingInfo() {
+            return null;
+        }
+
+        @Override
+        public long getDbTxId() {
+            return 0;
+        }
+
+        public void setDocuments(List<ReadResultEntry> documents) {
+            this.documents = documents;
+        }
+    }
+
+    private static class ReadResultEntryImpl implements ReadResultEntry {
+        Metadata metadata;
+        String primaryKey;
+        String payload;
+
+        public ReadResultEntryImpl(MetadataImpl metadata, String primaryKey, String payload) {
+            this.metadata = metadata;
+            this.primaryKey = primaryKey;
+            this.payload = payload;
+        }
+
+        @Override
+        public Optional<String> primaryKey() {
+            return Optional.of(primaryKey);
+        }
+
+        @Override
+        public Optional<String> payload() {
+            return Optional.of(payload);
+        }
+
+        @Override
+        public Optional<Metadata> metadata() {
+            return Optional.of(metadata);
+        }
+
+        public void setPayload(String payload) {
+            this.payload = payload;
+        }
+    }
+
+    private static class MetadataImpl implements Metadata {
+        String schemaId;
+        int schemaVersion;
+        String primaryKey;
+        int dataVersion;
+        String indexTarget;
+        long dbTxId;
+
+        public MetadataImpl(String schemaId, int schemaVersion, String primaryKey,
+                            int dataVersion, String indexTarget, long dbTxId) {
+            this.schemaId = schemaId;
+            this.schemaVersion = schemaVersion;
+            this.primaryKey = primaryKey;
+            this.dataVersion = dataVersion;
+            this.indexTarget = indexTarget;
+            this.dbTxId = dbTxId;
+
+        }
+
+        @Override
+        public String getSchemaId() {
+            return schemaId;
+        }
+
+        public void setSchemaId(String schemaId) {
+            this.schemaId = schemaId;
+        }
+
+        @Override
+        public int getSchemaVersion() {
+            return schemaVersion;
+        }
+
+        public void setSchemaVersion(int schemaVersion) {
+            this.schemaVersion = schemaVersion;
+        }
+
+        @Override
+        public String getPrimaryKey() {
+            return primaryKey;
+        }
+
+        public void setPrimaryKey(String primaryKey) {
+            this.primaryKey = primaryKey;
+        }
+
+        @Override
+        public int getDataVersion() {
+            return dataVersion;
+        }
+
+        public void setDataVersion(int dataVersion) {
+            this.dataVersion = dataVersion;
+        }
+
+        @Override
+        public String getIndexTarget() {
+            return indexTarget;
+        }
+
+        public void setIndexTarget(String indexTarget) {
+            this.indexTarget = indexTarget;
+        }
+
+        @Override
+        public long getDbTxId() {
+            return dbTxId;
+        }
+
+        public void setDbTxId(long dbTxId) {
+            this.dbTxId = dbTxId;
+        }
+    }
+}

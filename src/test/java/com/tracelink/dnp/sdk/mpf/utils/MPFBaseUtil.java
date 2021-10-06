@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
@@ -14,25 +15,26 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import io.vertx.kafka.client.producer.RecordMetadata;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
- *
+ * <p>
  * Create 08JUL2020
+ *
  * @author jlaske
  */
 public class MPFBaseUtil {
@@ -46,25 +48,27 @@ public class MPFBaseUtil {
     public static final String MOCK_S3_BUCKET = "platinum-olymtest01-dnp-dynamic";
     public static final String MOCK_SEED_FILE_PATH = "seeddata/applicationmanagerdep-seed.json";
     public static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
-    public static final String MOCK_INITIAL_OWNER = "prometheus";
+    public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
-    public static final String FACT_MESSAGE_TYPE = APP_NAME +":fact:v1";
-    public static final String DECIDER_MESSAGE_TYPE = APP_NAME +":decider:v1";
-    public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME +":activity:v1";
+    public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
 
-    public static final String FACT_MESSAGE_SERVICE = APP_NAME +":fact-service:v1";
-    public static final String DECIDER_MESSAGE_SERVICE = APP_NAME +":decider-service:v1";
-    public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME +":activity-service:v1";
+    public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
+    public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
+    public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
 
-    public static final String PAYLOAD_SCHEMA_NAME = APP_NAME +":payload:v1";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
+            "message-service-manager:submit-message-timer:v1";
+
+    public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
 
     public static final String DATASPACE = "dataspace";
     public static final String LICENSE_PLATE = "licensePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
+    public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
-    public static final String MOCK_S3_OBJECT_ID = "mockS3ObjectId";
-    public static final String MOCK_S3_OBJECT_VERSION = "mockS3ObjectVersion";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
@@ -116,6 +120,8 @@ public class MPFBaseUtil {
             + "  \"required\" : [ \"result\" ]\n"
             + "}";
 
+    public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
+
     /**************
      * Helper methods
      */
@@ -127,6 +133,8 @@ public class MPFBaseUtil {
         moduleConfigMap.put("seedFilePath", MOCK_SEED_FILE_PATH);
         moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
         moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
+        moduleConfigMap.put("moduleHealthcheck", new ModuleHealthCheckConfig()
+                .withMilliSecondFrequency(HEALTH_CHECK_FREQUENCY_MS));
         defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
         defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
         defaultConfigMap.put("provider", MOCK_PROVIDER);
@@ -202,7 +210,7 @@ public class MPFBaseUtil {
         return messageService;
     }
 
-    public static AppMessageInfo getMockAppMessageInfo(){
+    public static AppMessageInfo getMockAppMessageInfo() {
         List<MessagePipeline> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline());
 
@@ -248,36 +256,60 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setCorrelationId(CORRELATION_ID);
         headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
+        headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return headersInternalRequestHeaderV2;
     }
 
-    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal());
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal(ContextLogger contextLogger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal(contextLogger),
+                contextLogger);
     }
 
-    public static MPFKafkaMessageInternal createMockActivityRequestMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockActivityRequestMessageInternal());
+    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternalLargePayload(
+            ContextLogger contextLogger) {
+        return MessageUtils
+                .createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternalLarge(contextLogger), 
+                        contextLogger);
+    }
+    
+    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger contextLogger) {
+        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(contextLogger),
+                contextLogger);
     }
 
-    public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal() {
-        return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal());
+    public static MessageInternal createMockDeciderMessageInternalLarge(ContextLogger logger) {
+        MessagePayload payload = new MessagePayload();
+        payload.setName(createLargePayload());
+        return createMockDeciderMessageInternal(logger, payload);
     }
 
-    public static MessageInternal createMockDeciderMessageInternal() {
-        return DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+    public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger) {
+        return createMockDeciderMessageInternal(logger, new MessagePayload());
     }
 
-    public static MessageInternal createMockActivityRequestMessageInternal() {
-        MessageInternal messageInternal = DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+    public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger,
+                                                                   MessagePayload messagePayload) {
+        return DeciderMessageUtils.createStartMessageInternal(logger, createMockDNPMessageHeaderInternal(),
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload, Optional.empty()).blockingGet();
+    }
+
+    public static MessageInternal createMockActivityRequestMessageInternal(ContextLogger logger) {
+        return createMockActivityRequestMessageInternal(logger, new MessagePayload());
+    }
+
+    public static MessageInternal createMockActivityRequestMessageInternal(ContextLogger logger,
+                                                                           MessagePayload messagePayload) {
+        MessageInternal messageInternal = DeciderMessageUtils
+                .createStartMessageInternal(logger, createMockDNPMessageHeaderInternal(),
+                        DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload, Optional.empty()).blockingGet();
 
         MessageUtils.updateMPFContextForHistory(messageInternal);
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
         stackEntryInternal.setSequenceNumber(1);
         stackEntryInternal.setInputMessgeType(messageInternal.getMpfHeaderInternal().getInputMessageType());
         stackEntryInternal.setMessageClass(MPFMessageClass.REQUEST);
-        stackEntryInternal.setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
+        stackEntryInternal
+                .setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
         messageInternal.getMpfContextInternal().getMpfStackInternal().getStack().add(stackEntryInternal);
 
         messageInternal.getMpfHeaderInternal().setInputMessageType(ACTIVITY_MESSAGE_TYPE);
@@ -285,9 +317,22 @@ public class MPFBaseUtil {
         return messageInternal;
     }
 
-    public static MessageInternal createMockFactMessageInternal() {
-        return NotificationMessageUtils.createFactMessageInternal(createMockDNPMessageHeaderInternal(),
-                FACT_MESSAGE_TYPE, new MessagePayload()).blockingGet();
+    public static MessageInternal createMockFactMessageInternal(ContextLogger logger) {
+        return createMockFactMessageInternal(logger, new MessagePayload());
+    }
+
+    public static MessageInternal createMockFactMessageInternal(ContextLogger logger, MessagePayload messagePayload) {
+        return NotificationMessageUtils.createFactMessageInternal(logger, createMockDNPMessageHeaderInternal(),
+                FACT_MESSAGE_TYPE, messagePayload,Optional.empty()).blockingGet();
+    }
+
+    private static String createLargePayload(){
+        int size = 1024 * 1024 + 1;
+        StringBuilder o=new StringBuilder(size);
+        for(int i=0;i<size;i++){
+            o.append("f");
+        }
+        return o.toString();
     }
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
@@ -329,11 +374,12 @@ public class MPFBaseUtil {
     public static DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setAppName(APP_NAME);
+        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
         dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
         dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
         dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
         dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
+        dnpMessageHeaderInternal.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return dnpMessageHeaderInternal;
     }
 

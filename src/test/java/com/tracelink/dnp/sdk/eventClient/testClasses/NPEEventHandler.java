@@ -1,32 +1,25 @@
 package com.tracelink.dnp.sdk.eventClient.testClasses;
 
-
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import io.reactivex.Single;
 
 @com.tracelink.dnp.api.annotation.TLHandler(
         input = "demo:npe-request:v1",
         output = "demo:hello-response:v1"
 )
-public class NPEEventHandler extends TLEventHandler<HelloSchema, HelloResponseSchema> {
+public class NPEEventHandler extends DnpEventHandlerRx<HelloSchema, HelloResponseSchema> {
 
-    public void preRegister(Context context) {
+    @Override
+    public Single<HelloResponseSchema> processEvent(DnpContextRx dnpContextRx, HelloSchema hello) {
+        return Single.fromCallable(() -> {
+            if (1 == 1) {
+                throw new NullPointerException("A null pointer exception.");
+            }
 
-    }
-
-    public HelloResponseSchema processEvent(Context context, HelloSchema inputMessage) {
-        if (1==1) {
-            throw new NullPointerException("A null pointer exception.");
-        }
-        System.out.println("Have a message");
-        final HelloResponseSchema helloResponseSchema = new HelloResponseSchema();
-        helloResponseSchema.setMessage("Hello: " + inputMessage.getMessage() );
-        return helloResponseSchema;
-    }
-
-    public void preDestroy(Context context) {
+            return new HelloResponseSchema().withMessage("Hello: " + hello.getMessage());
+        });
     }
 }
-

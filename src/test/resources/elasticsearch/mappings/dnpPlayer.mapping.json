@@ -1,0 +1,148 @@
+{
+  "properties": {
+    "appName": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "dataspace": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "ownerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "contextualOwnerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "id": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
+    "tiebreakerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "objectType": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "dataVersion": {
+      "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "lastUpdatedDateTime": {
+      "type": "long",
+      "index": false,
+      "store": false
+    },
+    "dnpPlayer": {
+      "properties": {
+        "firstName": {
+          "type": "text",
+          "analyzer": "standard",
+          "index": true,
+          "store": true
+        },
+        "lastName": {
+          "type": "text",
+          "analyzer": "standard",
+          "index": true,
+          "store": true
+        },
+        "age": {
+          "type": "integer",
+          "index": true,
+          "store": true
+        },
+        "phone": {
+          "type": "text",
+          "index": false,
+          "store": false
+        },
+        "fkPartnerNetworkNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "address": {
+          "properties": {
+            "addressLine1": {
+              "type": "text",
+              "analyzer": "standard",
+              "index": true,
+              "store": true
+            },
+            "addressLine2": {
+              "type": "text",
+              "analyzer": "standard",
+              "index": true,
+              "store": true
+            },
+            "country": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "state": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "city": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "zip": {
+              "type": "integer",
+              "index": true,
+              "store": true
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+

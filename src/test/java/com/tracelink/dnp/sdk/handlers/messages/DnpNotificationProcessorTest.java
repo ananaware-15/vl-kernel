@@ -13,11 +13,11 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -25,7 +25,7 @@ import org.junit.Test;
  * The test class for DnpNotificationProcessor
  *
  */
-public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTest{
+public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTest {
 
     private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
     private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
@@ -67,8 +67,13 @@ public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTe
 
     @Test
     public void createDnpNotificationProcessorTest() {
-        DnpNotificationProcessor notificationProcessorTest = new DnpNotificationProcessor(vertx, threadPool, moduleConfig,
-                moduleContext, new Notification1(), licensePlate);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new Notification1())
+                .withLicensePlate(licensePlate);
+        DnpNotificationProcessor notificationProcessorTest = new DnpNotificationProcessor(messageProcessorBuilder);
 
         Assert.assertEquals(notificationProcessorTest.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
     }

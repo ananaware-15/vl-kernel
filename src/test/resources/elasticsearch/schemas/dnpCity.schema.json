@@ -1,0 +1,119 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnpCity",
+  "javaType": "com.tracelink.dnp.city",
+  "id": "dnpCity",
+  "schemaId": "masterSchema",
+  "schemaType": "es",
+  "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dnpCity",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "ownerId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "objectType": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "dataVersion": {
+      "es_type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "es_type": "text"
+    },
+    "dnpCity": {
+      "es_type": "object",
+      "properties": {
+        "id": {
+          "es_type": "text"
+        },
+        "city": {
+          "es_type": "text"
+        },
+        "state": {
+          "es_type": "text"
+        },
+        "zip": {
+          "es_type": "text"
+        }
+      },
+      "required": [
+            "id",
+            "zip"
+      ]
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-normal-id",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "int",
+      "fields": [
+        "/dnpCity/id"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-state",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpCity/state"
+      ]
+    },
+    {
+      "indexName": "index-keyword-address-city",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpCity/city"
+      ]
+    },
+    {
+      "indexName": "index-normal-zip",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpCity/zip"
+      ]
+    }
+  ]
+}

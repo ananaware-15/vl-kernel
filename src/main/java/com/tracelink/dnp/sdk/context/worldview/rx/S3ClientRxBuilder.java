@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
@@ -22,6 +24,8 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
 
     //fields specific to S3RxClient
     private PolicyClientRx policyClientRx;
+    private EventClientRx eventClientRx;
+    private MessageClientRx messageClientRx;
 
     public S3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -35,6 +39,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
 
     /**
      * Set the policyClientRx to use on this builder
+     *
      * @param policyClientRx the policy client to use
      * @return S3ClientRxBuilder
      */
@@ -43,9 +48,33 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return this;
     }
 
+    public S3ClientRxBuilder withMessageClientRx(MessageClientRx messageClientRx) {
+        this.messageClientRx = messageClientRx;
+        return this;
+    }
+
     //getters
     public PolicyClientRx getPolicyClientRx() {
         return policyClientRx;
+    }
+
+    /**
+     * Set the eventClientRx
+     *
+     * @param eventClientRx eventClientRx
+     * @return S3ClientRxBuilder
+     */
+    public S3ClientRxBuilder withEventClientRx(EventClientRx eventClientRx) {
+        this.eventClientRx = eventClientRx;
+        return this;
+    }
+
+    public EventClientRx getEventClientRx() {
+        return eventClientRx;
+    }
+
+    public MessageClientRx getMessageClientRx() {
+        return messageClientRx;
     }
 
     /**
@@ -64,15 +93,20 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return "S3ClientRxBuilder{"
                 + " contextLogger=" + this.getContextLogger()
                 + ", policyClientRx=" + this.getPolicyClientRx()
+                + ", solutionClient=" + this.getSolutionClient()
+                + ", redisClient=" + this.getRedisClient()
+                + ", eventClientRx=" + this.getEventClientRx()
+                + ", messageClientRx=" + this.getMessageClientRx()
                 + ", vertx=" + this.getVertx()
                 + ", schemaValidator=" + this.getSchemaValidator()
-                + ", s3MetricRegistry=" + this.getS3MetricRegistry()
+                + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()
                 + ", s3Client=" + this.getS3Client()
                 + ", s3AsyncClient=" + this.getS3AsyncClient()
                 + ", awsClientConfiguration=" + this.getAwsClientConfiguration()
                 + ", moduleContext=" + this.getModuleContext()
                 + ", dnpHeaders=" + this.getDnpHeaderData()
                 + ", wvAccessControls=" + this.getWvAccessControls()
+                + ", wvFactGenerationConfig=" + this.getWvFactGenerationConfig()
                 + '}';
     }
 

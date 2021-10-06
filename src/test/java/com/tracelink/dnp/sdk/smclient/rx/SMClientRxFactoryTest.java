@@ -1,0 +1,82 @@
+package com.tracelink.dnp.sdk.smclient.rx;
+
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sm.VaultClient;
+import io.reactivex.Completable;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PrepareForTest({VaultClient.class, SMClientRxFactory.class})
+public class SMClientRxFactoryTest {
+    @Mock
+    private ConfigurationClient configurationClient;
+
+    @Mock
+    private TransportClientRx transportClientRx;
+
+    @Mock
+    private DnpContextBuilder dnpContextBuilder;
+
+    @Mock
+    private HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2;
+
+    @Mock
+    private HeaderContextV2 headerContextV2;
+
+    @Mock
+    private VaultClient vaultClient;
+
+    @Mock
+    private ContextLogger logger;
+
+    @Before
+    public void beforeEach() throws Exception {
+        when(dnpContextBuilder.getHeader()).thenReturn(headersInternalRequestHeaderV2);
+        when(dnpContextBuilder.getLogger()).thenReturn(logger);
+        when(headersInternalRequestHeaderV2.getContext()).thenReturn(headerContextV2);
+        when(headerContextV2.getAppName()).thenReturn("testApp");
+        SMClientRxFactory.resetSecretClientRx();
+
+        vaultClient = mock(VaultClient.class);
+        PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
+    }
+
+    @Test
+    public void testGetInstance_clientEnabled() {
+        when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(true);
+        when(vaultClient.initialize()).thenReturn(Completable.complete());
+
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
+
+        verify(vaultClient, times(1)).initialize();
+    }
+
+    @Test
+    public void testGetInstance_clientDisabled() {
+        when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(false);
+        when(vaultClient.initialize()).thenReturn(Completable.complete());
+
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
+        verify(vaultClient, times(1)).initialize();
+    }
+}

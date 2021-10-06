@@ -2,227 +2,416 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.HealthCheck;
+import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
-    protected List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
     private final TLMessagePipelineManager messagePipelineManager;
-
-
-    enum Type {
-        Dnp,
-        DnpRx,
-        DnpJs
-    }
+    private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
-        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager();
+        parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
+                parent.getMessageHandlerRegistry());
+        messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
     }
-
-    @Override
-    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
-        return Observable.fromIterable(appModuleClasses)
-                .flatMapCompletable(appModuleClass ->
-                        SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
-                                .loadJarSchemasToCacheRepo(moduleContext, appModuleClass)
-                                .doOnError(error ->
-                                        defaultLogger.error("Failed to load " + getType() + " schemas ", error)))
-                .doOnError(error -> defaultLogger.error("Failed " + getType() + " schema loading ", error))
-                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
-    }
-
-    protected abstract Type getType();
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
+        String ownerId = configMapAsJsonObject.getString("initialOwner");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(ownerId)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
-                .withOwnerId(configMapAsJsonObject.getString("initialOwner"))
+                .withOwnerId(ownerId)
                 .withAuthzToken("");
         return headers;
+    }
+
+    protected Completable loadSdkSchemasToCacheRepo(ModuleContext moduleContext) {
+        return copySdkSchemasToTempDir(moduleContext.getAppName())
+                .flatMap(this::loadSdkSchemas)
+                .flatMapCompletable(moduleCtx -> Completable.fromAction(() ->
+                        FileUtils.deleteQuietly(new File(moduleCtx.getDeployedAt()))));
+    }
+
+    private Single<ModuleContext> copySdkSchemasToTempDir(String appName) {
+        return Single.fromCallable(() -> {
+            Path tempDir = Files.createTempDirectory("dnp").toAbsolutePath();
+            Path schemasDir = tempDir.resolve("schemas");
+            Files.createDirectories(schemasDir);
+            ResourceUtils.copyContentsResourceDirectory("/schemas", schemasDir.toString());
+            return ModuleContext.builder().withDeployedAt(tempDir.toString()).withAppName(appName).build();
+        });
+    }
+
+    private Single<ModuleContext> loadSdkSchemas(ModuleContext moduleContext) {
+        // Use loadJsSchemasToCacheRepo because schemas have already been extracted to local disk
+        return SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                .loadJsSchemasToCacheRepo(moduleContext)
+                .doOnSuccess(schemasForApp ->
+                        defaultLogger.info("{} schemas loaded for app:{} from SDK",
+                                schemasForApp.size(), moduleContext.getAppName()))
+                .flatMapSingle(ign -> Single.just(moduleContext))
+                .onErrorResumeNext(ex -> Single.just(moduleContext));
+    }
+
+    @Override
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        JsonObject config = JsonObject.of(configMap);
+
+        return super.onConfigChange(configMap)
+                .andThen(Maybe.defer(() -> createStartupContext(parent.moduleContext, config)))
+                .flatMapCompletable(ctx -> Single.just(appModuleHolders)
+                        .flatMapCompletable(appModules -> Observable.fromIterable(appModules)
+                                .flatMapCompletable(appModule -> appModule.onConfigChange(ctx))));
     }
 
     /**
      * Method to register event handlers, message handlers and start application module
      *
-     * @param moduleContext    - module context
-     * @param scanResultHelper - scan result that carry event handlers, message handlers and application modules
+     * @param moduleContext  - Module context
+     * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
      * @return Completable
      */
     @Override
-    Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-        JsonObject configMapAsJson = JsonObject.of(moduleContext.getConfigMap());
-        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap()
-                .getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> modulesClasses = scanResultHelper.getModulesMap()
-                .getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> messageHandlersClasses = scanResultHelper.getMessageHandlersMap()
-                .getOrDefault(this.getClass(), new ArrayList<>());
+    protected Completable registerHandlersAndAppModules(ModuleContext moduleContext,
+                                                        TLAppScannerResults scannerResults) {
 
-        String errMsg = "Error While registering {} with {}";
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
 
-        return registerApplicationModules(parent.moduleContext, modulesClasses)
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
-                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, modulesClasses))
-                .andThen(Maybe.defer(() -> createStartupContext(moduleContext, configMapAsJson)))
+        return registerApplicationModules(moduleContext, scannerResults.getAppModules())
+                .doOnError(err -> logRegisterError("modules", err))
+                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
+                .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
-                .doOnError(err -> defaultLogger.error("fail to build startupContext"))
+                .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .ignoreElement()
-                .andThen(Completable.defer(() -> registerEventHandlers(configMapAsJson, eventHandlersClasses)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
-                .andThen(Completable.defer(() -> registerMessageHandlers(configMapAsJson, messageHandlersClasses)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
-                .andThen(Completable.defer(() -> postRegistration(moduleContext, scanResultHelper)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "post event handler registration", err));
+                .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
+                .doOnError(err -> logRegisterError("event handlers", err))
+                .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
+                .doOnError(err -> logRegisterError("proxy event handlers", err))
+                .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
+                .doOnError(err -> logRegisterError("message handlers", err))
+                .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
+                .doOnError(err -> logRegisterError("condition/transition handlers", err))
+                .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
+                .doOnError(err -> logRegisterError("post registration", err));
     }
 
-    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Single.just(modulesClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(appModuleClass ->
-                                createModule(appModuleClass)
-                                        .map(appModuleHolders::add)
-                                        .ignoreElement()
-                                        // ignore the error if modules fails to register or fail to load schemas,
-                                        // move to next
-                                        .onErrorComplete()))
+    private void logRegisterError(String msgSuffix, Throwable err) {
+        String msg = String.format("Error while registering %s with %s", getType(), msgSuffix);
+        defaultLogger.error(msg, err);
+    }
+
+    private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return Flowable.fromIterable(scanRecords)
+                .flatMapCompletable(record -> createModule(record)
+                        .doOnSuccess(e -> appModuleHolders.add(e))
+                        .doOnError(err -> defaultLogger.error("Error While Creating Module Holder Record", err))
+                        .ignoreElement()
+                        // Ignore error if module fails to register
+                        .onErrorComplete())
                 .doOnComplete(() ->
                         defaultLogger.debug("Registered {} {} Application Modules for module {}",
                                 appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 
-    protected abstract Single<TLApplicationModuleHolder> createModule(Class clazz);
+    protected abstract Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord);
 
-    protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext,
-                                                             JsonObject configMapAsJsonObject);
+    protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject config);
 
-    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                                List<Class> handlersClasses) {
-        return Single.just(handlersClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler ->
-                                createAndRegisterProcessor(classHandler, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
+    private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER EVENT HANDLERS");
+        return Flowable.fromIterable(scanRecords)
+                .parallel(4)
+                .runOn(Schedulers.io())
+                .flatMap(record -> createEventProcessor(record, config)
+                        .doOnSuccess(eventProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} event handler [{}]",
+                                getType(), proc.getInput()))
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " event handler", ex))
+                        .flatMapCompletable(proc -> proc.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
+                                        getType(), proc.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " event handler [" + proc.getInput() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
+                        .toFlowable())
+                .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
-                        getType(), eventProcessors.size()));
+                        getType(), eventProcessors.size()))
+                .ignoreElements();
     }
 
-    private Completable createAndRegisterProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return createEventProcessor(clazz, configMapAsJsonObject)
-                .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
+    protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);
+
+    private Completable registerProxyEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        int eventHandlerCount = eventProcessors.size();
+        TitleBanner.logSection(defaultLogger, "REGISTER PROXY EVENT HANDLERS");
+        return Flowable.fromIterable(scanRecords)
+                .flatMapCompletable(record -> createProxyEventProcessor(record, config)
+                        .doOnSuccess(eventProcessors::add)
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " proxy event handler", ex))
+                        .flatMapCompletable(processor -> processor.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} proxy event handler [{}]",
+                                        getType(), processor.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " proxy event handler [" + processor.getInput() + "]", ex)))
+                        // Ignore error if event handler fails to register
+                        .onErrorComplete())
+                .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
+                        getType(), eventProcessors.size() - eventHandlerCount));
     }
 
-    abstract Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject);
+    private Single<TLEventProcessor> createProxyEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(ProxyEventScanRecord.class::cast)
+                .map(ProxyEventScanRecord::getProxyEvent)
+                .flatMap(this::validateProxyEvent)
+                .map(ProxyEventHandlerRx::new)
+                .flatMap(handler -> setupEventProcessorBuilder(config, handler)
+                        .buildProxy(parent.moduleContext.getPrefix()));
+    }
 
-    /**
-     * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
-     * to register message handlers
-     *
-     * @param configMapAsJsonObject  - module config
-     * @param messageHandlersClasses - a list of scanned message handler classes
-     * @return Completable
-     */
-    protected Completable registerMessageHandlers(JsonObject configMapAsJsonObject,
-                                                  List<Class> messageHandlersClasses) {
-        return Single.just(messageHandlersClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(classHandler ->
-                                createAndRegisterMessageHandlerProcessor(classHandler, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
+    private Single<ProxyEvent> validateProxyEvent(ProxyEvent proxyEvent) {
+        return Single.fromCallable(() -> {
+            List<String> missing = Lists.newArrayList();
+            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getOutput(), proxyEvent.getTargetAppName())) {
+                if (StringUtils.isEmpty(proxyEvent.getInput())) {
+                    missing.add("input");
+                }
+                if (StringUtils.isEmpty(proxyEvent.getOutput())) {
+                    missing.add("output");
+                }
+                if (StringUtils.isEmpty(proxyEvent.getTargetAppName())) {
+                    missing.add("targetAppName");
+                }
+                throw new IllegalArgumentException("Invalid proxy event [" + proxyEvent + "], missing: " + missing);
+            }
+
+            return proxyEvent;
+        });
+    }
+
+    private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
+        return Flowable.fromIterable(scanRecords)
+                .parallel(4)
+                .runOn(Schedulers.io())
+                .flatMap(record -> createMessageProcessor(record, config)
+                        .doOnSuccess(messageProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} message handler [{}]",
+                                getType(), proc.getName()))
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " message handler", ex))
+                        .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
+                                        getType(), proc.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " message handler [" + proc.getName() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
+                        .toFlowable())
+                .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
-                        getType(), messageProcessors.size()));
+                        getType(), messageProcessors.size()))
+                .ignoreElements();
     }
 
-    /**
-     * The common logic for both reactive and non-reactive DnpApplicationVerticleDelegate
-     * to create each message handler processor
-     *
-     * @param clazz                 - message handler class
-     * @param configMapAsJsonObject - module config
-     * @return Completable
-     */
-    private Completable createAndRegisterMessageHandlerProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return createMessageProcessor(clazz, configMapAsJsonObject)
-                .doOnSuccess(messageProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(e -> defaultLogger.error("failed to register {} message handler, error: ", getType(), e))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
-    }
-
-    /**
-     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
-     * to create different type of message handler processor
-     *
-     * @param clazz                 - message handler class
-     * @param configMapAsJsonObject - module config
-     * @return Single of TLMessageProcessor
-     */
-    abstract Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject);
+    protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);
 
     /**
      * Any application vertical delegate can execute specific functionality regarding registering services by
      * overriding this method, called at the very end of the registration process.
      *
-     * @param moduleContext    - module context
-     * @param scanResultHelper - scan result that carry event handlers, message handlers and application modules
+     * @param moduleContext  - Module context
+     * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
      * @return Completable
      */
-    protected Completable postRegistration(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+    protected Completable registerConditionTransitions(ModuleContext moduleContext,
+                                                       TLAppScannerResults scannerResults) {
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        return createCommonEventHandlerHelper(moduleContext, scannerResults)
+                .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
+    }
+
+    /**
+     * Builds object with transition and condition handler maps.
+     *
+     * @param moduleContext  Module information
+     * @param scannerResults Contains raw condition and transition information
+     * @return helper with condition/transition maps
+     */
+    protected Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(
+            ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        var conditionMaps = buildConditionMap(moduleContext, scannerResults.getConditionHandlers());
+        var transitionMaps = buildTransitionMap(moduleContext, scannerResults.getTransitionHandlers());
+
+        return Single.zip(conditionMaps, transitionMaps,
+                (conditions, transitions) -> new CommonEventHandlerHelper()
+                        .withConditions(conditions)
+                        .withTransitions(transitions));
+    }
+
+    /**
+     * Builds a map of each unique transition type with its corresponding handler.
+     *
+     * @param moduleContext     Module information
+     * @param conditionHandlers Scanned files for handlers
+     * @return Map of key, handler
+     */
+    protected abstract Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                            List<ScanRecord> conditionHandlers);
+
+    /**
+     * Builds a map of each unique transition type with its corresponding handler.
+     *
+     * @param moduleContext      Module information
+     * @param transitionHandlers Scanned files for handlers
+     * @return Map of key, handler
+     */
+    protected abstract Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                             List<ScanRecord> transitionHandlers);
+
+    /**
+     * Registers a copy of every common event handler not specific to the module.
+     *
+     * @param moduleContext         Module information
+     * @param configMapAsJsonObject module config
+     * @param commonHelper          Contains objects needed to instantiate common helpers
+     * @return Completable for registration
+     */
+    protected Completable registerCommonEventHandlers(ModuleContext moduleContext,
+                                                      JsonObject configMapAsJsonObject,
+                                                      CommonEventHandlerHelper commonHelper) {
+        return createConditionProcessor(configMapAsJsonObject, commonHelper,
+                new CommonConditionEventHandler(moduleContext, commonHelper.getConditions(), getType()))
+                .andThen(Completable.defer(() -> createTransitionProcessor(configMapAsJsonObject, commonHelper,
+                        new CommonTransitionEventHandler(moduleContext, commonHelper.getTransitions(),
+                                getType()))));
+    }
+
+    /**
+     * Function to create the CommonConditionHandler - must be specific to type of delegate.
+     *
+     * @param commonHandler         handler to register
+     * @param configMapAsJsonObject map of config
+     * @param commonHelper          Map of condition information
+     * @return Completable
+     */
+    protected Completable createConditionProcessor(JsonObject configMapAsJsonObject,
+                                                   CommonEventHandlerHelper commonHelper,
+                                                   CommonConditionEventHandler commonHandler) {
+        return conditionMapsEmpty(commonHelper) ? Completable.complete()
+                                                : Single.fromCallable(() -> commonHandler)
+                       .map(DnpEventHandlerRx.class::cast)
+                       .doOnError(ex -> defaultLogger.error(
+                               "This not a valid condition event handler", ex))
+                       .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
+                       .flatMapCompletable(this::registerCommonEventProcessor)
+                       .doOnComplete(() -> defaultLogger.info("Total {} Condition Handlers registered: {}",
+                               getType(), commonHelper.getConditions().size()));
+    }
+
+    /**
+     * Function to create the CommonTransitionHandler - must be specific to type of delegate.
+     *
+     * @param commonHandler         Handler to register
+     * @param configMapAsJsonObject map of config
+     * @param commonHelper          Map of transition information
+     * @return Completable
+     */
+    protected Completable createTransitionProcessor(JsonObject configMapAsJsonObject,
+                                                    CommonEventHandlerHelper commonHelper,
+                                                    CommonTransitionEventHandler commonHandler) {
+        return transitionMapsEmpty(commonHelper) ? Completable.complete()
+                                                 : Single.fromCallable(() -> commonHandler)
+                       .map(DnpEventHandlerRx.class::cast)
+                       .doOnError(ex -> defaultLogger.error(
+                               "This not a valid transition event handler", ex))
+                       .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
+                       .flatMapCompletable(this::registerCommonEventProcessor)
+                       .doOnComplete(() -> defaultLogger.info("Total {} Transition Handlers registered: {}",
+                               getType(), commonHelper.getTransitions().size()));
+    }
+
+    /**
+     * Called when all registrations are complete.
+     *
+     * @param moduleContext  - Module context
+     * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
+     * @return Completable
+     */
+    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         return Completable.complete();
     }
 
     @Override
-    Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-
-        if (scanResultHelper.getMessageHandlersMap().size() == 0) {
-            // No message handler scanned, no need to start message pipeline manager
-            return Completable.complete();
-        } else {
-            return messagePipelineManager.start()
-                    .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                    .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
-        }
+    Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        // If no message handlers found by the scan, then no need to start message pipeline manager
+        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+                       || PropertiesUtils.disableLocalMessageHandlers()
+               ? Completable.complete()
+               : messagePipelineManager.start(createContextReqsCarrier())
+                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override
@@ -234,14 +423,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         var appStarters = appModuleHolders.stream()
                 .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .map(moduleHolder ->
-                        startModule(moduleHolder)
-                                .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
-                                        + " application module", ex)))
+                .map(moduleHolder -> startModule(moduleHolder)
+                        .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
+                                + " " + moduleHolder, ex))
+                        .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
+                                .doOnError(ex ->
+                                        defaultLogger.error("Failed to create or start health check on "
+                                                + getType() + " " + moduleHolder, ex))
+                                .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
+                                        + getType() + " " + moduleHolder)))))
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
-                .andThen(Completable.defer(() -> parent.getPolicyLoader().initializePolicyMapFromOpa()))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }
 
@@ -269,29 +462,167 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
+        return Completable.merge(List.of(unregisterEventProcessors(), unregisterMessageProcessors()));
+    }
 
-        var unregisterProcessorsCompletable = eventProcessors.stream()
-                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: "
-                        + eventProcessor.getClass().getName()))
-                .map(processor -> processor.unregister(startupContext))
-                .collect(Collectors.toList());
-
-        return Completable.merge(unregisterProcessorsCompletable)
+    private Completable unregisterMessageProcessors() {
+        return Single.just(messageProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor ->
+                                processor.unregister(startupContext, parent.getMessageHandlerRegistry())
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
                 .doOnComplete(() -> {
-                    defaultLogger.debug("Successfully unregistered ({}) {} event handlers and processors",
+                    defaultLogger.info("Unregistered ({}) {} message handlers and processors",
+                            messageProcessors.size(), getType());
+                    messageProcessors.clear();
+                });
+    }
+
+    private Completable unregisterEventProcessors() {
+        return Single.just(eventProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor -> processor.unregister(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Unregistered {} event handler [{}]",
+                                        getType(), processor.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                        + " event handler [" + processor.getInput() + "]", ex))
+                                .onErrorComplete()))
+                .doOnComplete(() -> {
+                    defaultLogger.info("Unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
-                })
-                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
-                        + " event handlers and processors", ex))
-                .onErrorComplete();
+                });
+    }
+
+    @Override
+    List<ModuleHealthCheck> getModuleHealthChecks() {
+        return moduleHealthChecks;
+    }
+
+    private MPFContextReqsCarrier createContextReqsCarrier() {
+        return new MPFContextReqsCarrier(
+                parent.getVaultKeyLoader(),
+                parent.getPrefixLookupManager(),
+                parent.getPolicyVerifier(),
+                parent.getContextPoolConductor()::getPoolForHandler);
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {
         return moduleHolder.onStart(startupContext);
     }
 
+    private Completable createAndRegisterModuleHealthCheck(TLApplicationModuleHolder moduleHolder) {
+        CircuitBreakerOptions circuitBreakerOptions = new CircuitBreakerOptions();
+        circuitBreakerOptions.setMaxFailures(parent.moduleContext.getModuleHealthcheck().getMaxFailures());
+        circuitBreakerOptions.setTimeout(parent.moduleContext.getModuleHealthcheck().getTimeout());
+
+        return Completable.fromRunnable(() -> {
+            HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
+                    .withName(parent.moduleContext.getModuleName())
+                    .withId(parent.moduleContext.moduleHash())
+                    .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
+                    .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withModuleContext(parent.moduleContext)
+                    .withVertx(parent.getVertx())
+                    .withLogger(defaultLogger);
+
+            ModuleContext moduleContext = parent.moduleContext;
+            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(
+                    configs,
+                    parent.moduleContext,
+                    moduleHolder,
+                    () -> createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap())));
+            ApplicationHealthCheck.register(moduleHealthCheck);
+            moduleHealthChecks.add(moduleHealthCheck);
+        });
+    }
+
+    private Completable unregisterModuleHealthCheck() {
+        return Completable.fromRunnable(() -> {
+            if (!moduleHealthChecks.isEmpty()) {
+                moduleHealthChecks.forEach(ApplicationHealthCheck::unregister);
+                moduleHealthChecks.clear();
+            }
+        });
+    }
+
     private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.onFinish(startupContext);
+        return unregisterModuleHealthCheck()
+                .andThen(Completable.defer(() -> moduleHolder.onFinish(startupContext)));
+    }
+
+    /**
+     * Takes a handler and registers the appropriate processor.
+     *
+     * @param configMapAsJsonObject map of config
+     * @param handler               event handler being registered
+     * @return Event Processor
+     */
+    @SuppressWarnings("rawtypes")
+    protected Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
+                                                              DnpEventHandlerRx handler) {
+        return setupEventProcessorBuilder(configMapAsJsonObject, handler)
+                .buildRx(parent.moduleContext.getPrefix());
+    }
+
+    /**
+     * Builds the event processor.
+     *
+     * @param configMapAsJsonObject map of config
+     * @param handler               event handler being registered
+     * @return Event Processor
+     */
+    @SuppressWarnings("rawtypes")
+    protected DnpEventProcessorBuilder setupEventProcessorBuilder(JsonObject configMapAsJsonObject,
+                                                                  DnpEventHandlerRx handler) {
+        return new DnpEventProcessorBuilder()
+                .withEventHandler(handler)
+                .withVertx(getVertex())
+                .withModuleConfig(configMapAsJsonObject)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withVaultKeyLoader(parent.vaultKeyLoader)
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withPolicyVerifier(parent.getPolicyVerifier())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
+    }
+
+    /**
+     * Registers an event processor.
+     *
+     * @param processor Event processor being registered
+     * @return Status of registration
+     */
+    protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
+        return processor.register(startupContext)
+                .doOnComplete(() -> eventProcessors.add(processor))
+                .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
+                // ignore error if handler fails to register, we want to keep proceeding
+                .onErrorComplete();
+    }
+
+    /**
+     * Checks if there are condition handlers.
+     *
+     * @param helper Contains java condition handler map
+     * @return true if no conditions anywhere
+     */
+    protected boolean conditionMapsEmpty(CommonEventHandlerHelper helper) {
+        return helper.getConditions().isEmpty();
+    }
+
+    /**
+     * Checks if there are transition handlers.
+     *
+     * @param helper Contains java transition handler map
+     * @return true if no transitions anywhere
+     */
+    protected boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
+        return helper.getTransitions().isEmpty();
     }
 }

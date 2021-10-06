@@ -1,20 +1,60 @@
-handlers:
-  - input: 'demo:hello-world:v1'
-    output: 'demo:hello-world-response:v1'
-    handler: /handlers/handler1.js
-
-  - input: 'demo:bye-world:v1'
-    output: 'demo:bye-world-response:v1'
-    handler: /handlers/handler2.js
-moduleAnnotationData:
-  entry: mod.js
+handlersInformation:
+  eventHandlers:
+    - input: 'demo:hello-world:v1'
+      output: 'demo:hello-world-response:v1'
+      handler: /handlers/handler1.js
+    - input: 'demo:bye-world:v1'
+      output: 'demo:bye-world-response:v1'
+      handler: /handlers/handler2.js
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handler/messageHandler.js
+      handlerType: 'notification'
+      transitions:
+        - fromState: "Begin"
+          toState: "Original"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+        - fromState: "Original"
+          toState: "draft"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+  conditionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType: 'demo:hello:v2'
+      handler: /handler/condition.js
+  transitionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType: 'demo:hello:v2'
+      handler: /handler/transition.js
+moduleInformation:
+  moduleFileName: mod.js
   dataObjects:
-    - 'demo:world:v1'
+    types:
+      - "demo:hello:v1"
+      - "test-workflow:testDocument:v1"
+    relationships:
+      - 'demo:wnvContainsWorld:v1'
   uses:
-    - 'application-manager:create-application:v1'
-    - 'environment-manager:read-deployment-information:v1'
+    types:
+      - 'application-manager:create-application:v1'
+    relationships:
+      - 'application-manager:projectImplementsApplication:v1'
+    actions:
+      - 'environment-manager:read-deployment-information:v1'
+      - 'application-manager:read-application:v1'
+      - 'environment-manager:get-deployment-info:v1'
   customActions:
-    - 'demo:bye-world:v1'
-  policies:
-    - 'deny:user1'
-    - 'allow:user2'
+    - 'tde:start-build:v1'
+    - 'tde:read-build:v1'
+    - 'metadata-manager:get-schema:v1'
+  enforcementPoints:
+    - "createApplicationPolicy"
+    - "applicationManagerPolicy"
+    - "readProjectPolicy"
+  permissions:
+    - "canCreatePolicy"
+    - "canDeletePolicy"

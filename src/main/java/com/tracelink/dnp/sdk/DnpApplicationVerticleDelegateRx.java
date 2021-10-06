@@ -1,29 +1,44 @@
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
-import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
+
     DnpApplicationVerticleDelegateRx(TLApplicationVerticle parent) {
         super(parent);
         //All singletons, caches specific to this type are initialized here
@@ -32,17 +47,24 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    protected Type getType() {
-        return Type.DnpRx;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.DnpRx;
     }
 
     @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpApplicationModuleRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
-                .map(DnpApplicationModuleHolderRx::new);
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return JavaApplicationVerticleDelegateHelper
+                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger)
+                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
+    }
+
+    @Override
+    protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
+        return JavaApplicationVerticleDelegateHelper
+                .createModule(scanRecord,
+                        defaultLogger,
+                        DnpApplicationModuleRx.class,
+                        DnpApplicationModuleHolderRx::new);
     }
 
     @Override
@@ -54,39 +76,34 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildRx();
     }
 
     @Override
-    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpEventHandlerRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
-                .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler));
+    protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return JavaApplicationVerticleDelegateHelper
+                .createEventProcessor(scanRecord,
+                        defaultLogger,
+                        DnpEventHandlerRx.class,
+                        handler -> buildEventProcessor(config, handler));
     }
 
-    /**
-     * createMessageProcessor implementation for DnpApplicationVerticleDelegateRx
-     *
-     * @param clazz                 - Class with message handler annotations
-     * @param configMapAsJsonObject - module config
-     * @return Single of TLMessageProcessor
-     */
     @Override
-    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .flatMap(messageHandler ->
-                        new DnpMessageProcessorBuilder()
-                                .withMessageHandler(messageHandler)
+    public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
+        return JavaApplicationVerticleDelegateHelper
+                .createMessageProcessor(scanRecord,
+                        defaultLogger,
+                        handler -> new DnpMessageProcessorBuilder()
+                                .withMessageHandler(handler)
                                 .withVertx(getVertex())
-                                .withModuleConfig(configMapAsJsonObject)
-                                .withThreadPool(parent.messageHandlersThreadPool)
+                                .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
+                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                                 .buildRx());
     }
 
@@ -102,107 +119,94 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 
+    /**
+     * Register a one-off event processor.  Used by the app verticle when creating a generic CRUDQB handler.
+     *
+     * @param handler - Event handler
+     * @param config  - Config
+     * @return Completable
+     */
+    Completable createAndRegisterGenericEventProcessor(GenericEventHandlerRx handler, JsonObject config) {
+        defaultLogger.debug("Attempting register of generic event handler type [{}] for data object [{}]",
+                handler.getEventType(), handler.getDataObject());
+        return setupEventProcessorBuilder(config, handler)
+                .buildGeneric(parent.moduleContext.getPrefix())
+                .doOnSuccess(eventProcessors::add)
+                .flatMapCompletable(proc -> proc.register(startupContext))
+                .doOnComplete(() -> defaultLogger.info("Registered {} generic event handler [{}]",
+                        getType(), handler.getInput()))
+                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                        + " generic event handler [" + handler.getInput() + "]", ex));
+    }
+
     @Override
-    protected Completable postRegistration(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-        JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
-        CommonEventHandlerHelper commonEventHelper = getCommonEventHelper(scanResultHelper);
-        return registerCommonEventHandlers(configMapAsJsonObject, commonEventHelper);
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                   List<ScanRecord> scanRecords) {
+        return Single.just(scanRecords)
+                .flatMap(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
+                                .createTransitionKey(record, defaultLogger, getConditionKeyFunction()))
+                        .toMap(Pair::getLeft, Pair::getRight));
     }
 
-    /**
-     * Builds a common event helper from the various objects required for common handlers.
-     *
-     * @param scanResultHelper Contains objects needed to instantiate common helpers
-     * @return object with packed information
-     */
-    private CommonEventHandlerHelper getCommonEventHelper(ScanResultHelper scanResultHelper) {
-        return scanResultHelper.getCommonHandlerInfo()
-                .getOrDefault(this.getClass(), new CommonEventHandlerHelper());
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                    List<ScanRecord> scanRecords) {
+        return Single.just(scanRecords)
+                .flatMap(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
+                                .createTransitionKey(record, defaultLogger, getTransitionKeyFunction()))
+                        .toMap(Pair::getLeft, Pair::getRight));
     }
 
-    /**
-     * Registers a copy of every common event handler not specific to the module.
-     *
-     * @param configMapAsJsonObject module config
-     * @param commonHelper          Contains objects needed to instantiate common helpers
-     * @return Completable for registration
-     */
-    private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
-                                                    CommonEventHandlerHelper commonHelper) {
-        return createConditionProcessor(configMapAsJsonObject, commonHelper)
-                .andThen(createTransitionProcessor(configMapAsJsonObject, commonHelper));
-
+    @Override
+    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        return super.postRegistration(moduleContext, scannerResults)
+                .andThen(Completable.defer(() -> setupContextPoolMonitoring(moduleContext)));
     }
 
-    /**
-     * Creates a processor for Condition handlers.
-     *
-     * @param configMapAsJsonObject map of config
-     * @param helper                Common Event Handler Helper
-     * @return Event Processor
-     */
-    private Completable createConditionProcessor(JsonObject configMapAsJsonObject,
-                                                 CommonEventHandlerHelper helper) {
-        return helper.getConditions().isEmpty() ? Completable.complete()
-                : Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
-                .map(DnpEventHandlerRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "This not a valid condition event handler", ex))
-                .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerProcessor);
-    }
+    private Completable setupContextPoolMonitoring(ModuleContext moduleContext) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate("");
 
-    /**
-     * Creates a processor for Condition handlers.
-     *
-     * @param configMapAsJsonObject map of config
-     * @param helper                Common Event Handler Helper
-     * @return Event Processor
-     */
-    private Completable createTransitionProcessor(JsonObject configMapAsJsonObject,
-                                                  CommonEventHandlerHelper helper) {
-        return helper.getTransitions().isEmpty() ? Completable.complete()
-                : Single.fromCallable(() -> new CommonTransitionEventHandler(helper.getTransitions()))
-                .map(DnpEventHandlerRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "This not a valid transition event handler", ex))
-                .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerProcessor);
-    }
+        ContextLogger logger = Utils.createLogger(STARTUP_DATASPACE,
+                "context-pool-monitor",
+                "prometheus",
+                ContextPoolConductor.class,
+                logLicensePlate.get(),
+                moduleContext);
 
-    /**
-     * Takes a handler and registers the appropriate processor.
-     *
-     * @param configMapAsJsonObject map of config
-     * @param handler               event handler being registered
-     * @return Event Processor
-     */
-    private Single<DnpEventProcessorRx> buildDnpProcessor(JsonObject configMapAsJsonObject, DnpEventHandlerRx handler) {
-        return new DnpEventProcessorBuilder()
-                .withEventHandler(handler)
-                .withVertx(getVertex())
-                .withModuleConfig(configMapAsJsonObject)
-                .withModuleContext(parent.moduleContext)
-                .withThreadPool(TLBaseVerticle.threadPool)
-                .withLicensePlate(defaultLogger.getLicensePlate())
-                .withVaultKeyLoader(parent.vaultKeyLoader)
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .buildRx(parent.moduleContext.getPrefix());
-    }
+        logger.info("setupContextPoolMonitoring");
 
-    /**
-     * Registers an event processor.
-     *
-     * @param processor Event processor being registered
-     * @return Status of registration
-     */
-    private Completable registerProcessor(TLEventProcessor processor) {
-        return processor.register(startupContext)
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
+        return Try.ofNullable(startupContext)
+                .mapTry(DnpContextRx.class::cast)
+                .onSuccess(context -> context.timer()
+                        .schedulePeriodicTask(60000, ctx -> parent.getContextPoolConductor().logStats(logger)))
+                .toMaybe()
+                .ignoreElement()
                 .onErrorComplete();
+    }
+
+    /**
+     * Gets the function necessary to populate the key for a map of condition handlers.
+     *
+     * @return key function
+     */
+    private Function<Class<?>, TransitionKey> getConditionKeyFunction() {
+        return annotatedClass -> AnnotationProcessor
+                .getAnnotation(annotatedClass, TLConditionHandler.class)
+                .map(handler -> new TransitionKey(handler.fromState(),
+                        handler.toState(), handler.objectType())).get();
+    }
+
+    /**
+     * Gets the function necessary to populate the key for a map of transition handlers.
+     *
+     * @return key function
+     */
+    private Function<Class<?>, TransitionKey> getTransitionKeyFunction() {
+        return annotatedClass -> AnnotationProcessor
+                .getAnnotation(annotatedClass, TLTransitionEventHandler.class)
+                .map(handler -> new TransitionKey(handler.fromState(),
+                        handler.toState(), handler.objectType())).get();
     }
 }

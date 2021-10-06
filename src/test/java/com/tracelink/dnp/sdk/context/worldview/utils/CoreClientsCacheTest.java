@@ -148,7 +148,7 @@ public class CoreClientsCacheTest {
         System.out.println("Trying to add S3Client to cache with key - " + key);
         try {
             clientsCache.putClient(region, dataspace, AwsClient.class, awsClient);
-            Assert.fail("Was able to add ElasticSearchClient client -> Wrong!!");
+            Assert.fail("Was able to add ElasticsearchClient client -> Wrong!!");
             clientKeys.add(key);
         } catch (Exception e) {
             System.out.println("Exception while adding S3Client to cache with key - " + key);

@@ -1,18 +1,31 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2021. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.api.context.Clients;
+import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -24,11 +37,18 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
+import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -36,6 +56,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.mockito.internal.verification.VerificationModeFactory;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -43,8 +64,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import io.vertx.reactivex.core.Vertx;
+
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.REQUEST;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -52,19 +76,23 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
  * Test class for message utils.
  * Created on 6/3/20
+ *
  * @author Alex Stucki
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class})
-public class MessageUtilsTest {
+@PrepareForTest({Utils.class,Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
+        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
+public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
@@ -79,6 +107,13 @@ public class MessageUtilsTest {
     private static final long PROCESS_TIME = 10L;
     private static final long PUBLISH_TIME = 11L;
     private static final int SEQUENCE_NUMBER = 1;
+    private static MessageClientRxImpl messageClientRx;
+    private static MessageClientRxImpl spiedMessageClientRx;
+    private static MPFConfigRetriever mpfConfigRetriever;
+    private static Vertx vertx;
+    private static DnpContextRx context;
+    private static TransportClientRx clients;
+    private static EventClientRx eventClient;
 
     @BeforeClass
     public static void beforeClass() {
@@ -87,6 +122,7 @@ public class MessageUtilsTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -96,6 +132,7 @@ public class MessageUtilsTest {
 
     @Before
     public void before() throws Exception {
+        init();
         contextLogger = mock(ContextLogger.class);
         PowerMockito.mockStatic(Utils.class);
         when(Utils.createLogger(anyString(), anyString(), anyString(), anyString(),
@@ -109,21 +146,26 @@ public class MessageUtilsTest {
         var contextImpl = MessageUtils.buildMpfContext(getMessage());
         assertNotNull(contextImpl);
         assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
+        assertEquals("test-app", contextImpl.publishingAppName());
         assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
+
         assertEquals(1, contextImpl.mpfHistory().history().size());
         var historyEntry = contextImpl.mpfHistory().history().get(0);
         assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
         assertEquals(PUBLISH_TIME, historyEntry.publishTime());
         assertEquals(PROCESS_TIME, historyEntry.processTime());
         assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
+
         var historyHeader = historyEntry.mpfHeader();
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
         assertEquals(REQUEST, historyHeader.messageClass());
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         var stackEntry = contextImpl.mpfStack().peek();
         verifyStackEntry(stackEntry);
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         stackEntry = contextImpl.mpfStack().pop();
         verifyStackEntry(stackEntry);
         assertTrue(contextImpl.mpfStack().isEmpty());
@@ -232,6 +274,66 @@ public class MessageUtilsTest {
         assertEquals(msgInternal.getMpfContextInternal().getVersion(), 4);
     }
 
+    @Test
+    public void testTimerPublishFact() {
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withOwnerId("OwnerPerson")
+                .withAppName("TestApp")
+                .withAuthzToken("AuthToken");
+        HeadersInternalRequestHeaderV2 headersV2 = new HeadersInternalRequestHeaderV2()
+                .withContext(contextV2)
+                .withLicensePlate("ILOVNY")
+                .withLocalizationCode("locale")
+                .withDataspace("Spaaaace")
+                .withProcessNetworkId("412")
+                .withContextualOwner("416")
+                .withSpanId("Spinspan")
+                .withTraceId("Tracetrack")
+                .withStack(new HashMap<>());
+
+        clients = Mockito.mock(TransportClientRx.class);
+        eventClient = Mockito.mock(EventClientRx.class);
+        context = Mockito.mock(DnpContextRx.class);
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
+        vertx = Mockito.mock(Vertx.class);
+        messageClientRx = new MessageClientRxImpl(contextLogger,
+                createMockHeadersInternalRequestHeaderV2(),
+                moduleContext,
+                vertx,
+                eventClient);
+        spiedMessageClientRx = spy(messageClientRx);
+        MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
+                createMockHeadersInternalRequestHeaderV2(),
+                moduleContext,
+                vertx,
+                eventClient);
+        spiedMessageClientRx = spy(messageClientRx);
+        MessageServiceManagerTimerMessagePayloadV1 message = new MessageServiceManagerTimerMessagePayloadV1();
+
+        TimerFactHolder factHolder = new TimerFactHolder(
+                spiedMessageClientRx, "type",
+                message, "AuthTokenOVERWRITE",
+                "licensePlateOVERWRITE",
+                "localeOVERWRITE",
+                "pnId",
+                "contextualOwner",
+                "ownerId","{\"id\":\"value\"}");
+
+        DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
+
+        assertEquals("AuthTokenOVERWRITE" ,headers.getAuthzToken());
+        assertEquals("licensePlateOVERWRITE" ,headers.getLicensePlate());
+        assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
+    }
+
+    @Test
+    public void testS3Censor(){
+        String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
+        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+    }
+
     private void verifyStackEntry(MPFStackEntry stackEntry) {
         assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
         assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
@@ -285,6 +387,12 @@ public class MessageUtilsTest {
         return header;
     }
 
+    private DNPMessageHeaderInternal getMessageHeader() {
+        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
+        messageHeader.setPublishingAppName("test-app");
+        return messageHeader;
+    }
+
     private MPFContextInternal getContext() {
         var context = new MPFContextInternal();
         context.setMessageProcessingId(MPF_ID_1);
@@ -296,9 +404,12 @@ public class MessageUtilsTest {
     private MessageInternal getMessage() {
         var msg = new MessageInternal();
         msg.setMpfContextInternal(getContext());
+
         var header = getHeader();
         header.setInputMessageType(MESSAGE_TYPE_2);
         msg.setMpfHeaderInternal(header);
+
+        msg.setDnpMessageHeaderInternal(getMessageHeader());
         return msg;
     }
 }

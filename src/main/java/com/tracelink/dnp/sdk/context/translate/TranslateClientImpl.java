@@ -293,21 +293,21 @@ public class TranslateClientImpl implements TranslateClient {
                                                  String solId, String local,
                                                  Map<String, Object> payload) {
         String language = StringUtils.defaultIfEmpty(lang, headerV2.getLocalizationCode());
-        String locale = StringUtils.defaultIfEmpty(local,"default");
+        String locale = StringUtils.defaultIfEmpty(local, "default");
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
-        Map<String,String> rootSolutionId;
+        Map<String, String> rootSolutionId;
         List<String> appNames = Arrays.stream(keys)
                 .filter(key -> checkIfKeysHaveRootSolnKeys(List.of(key)))
                 .map(rootSolnKey -> StringUtils.substringBetween(rootSolnKey, APP_KEY_FORMAT_START, "."))
                 .distinct()
                 .collect(Collectors.toList());
-        rootSolutionId = Objects.isNull(eventClient) ?
-                appNames.stream().filter(StringUtils::isNotEmpty)
-                        .map(this::getRootSolutionsRx)
-                        .collect(Collectors.toMap(Pair::getLeft, Pair::getRight)) :
-                appNames.stream().filter(StringUtils::isNotEmpty)
-                        .map(this::getRootSolutionsNonRx)
-                        .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+        rootSolutionId = Objects.isNull(eventClient)
+                ? appNames.stream().filter(StringUtils::isNotEmpty)
+                .map(this::getRootSolutionsRx)
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight))
+                : appNames.stream().filter(StringUtils::isNotEmpty)
+                .map(this::getRootSolutionsNonRx)
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));

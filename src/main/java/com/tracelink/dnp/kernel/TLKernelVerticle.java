@@ -390,14 +390,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Completable triggerDeploymentStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.deploymentStarted().doOnComplete(() ->
-                kernelLogger.debug("Successfully triggered MPF deployment started notification."));
+        return pipelineManagerRegistry.deploymentStarted()
+                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment started notification."))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment started notification", ex));
     }
 
     private Completable triggerDeploymentFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.deploymentFinished().doOnComplete(() ->
-                kernelLogger.debug("Successfully triggered MPF deployment finished notification."));
+        return pipelineManagerRegistry.deploymentFinished()
+                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment finished notification."))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment finished notification", ex));
     }
 
     private void getKernelConfig(JsonObject obj) {

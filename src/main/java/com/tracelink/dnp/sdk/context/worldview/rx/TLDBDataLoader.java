@@ -15,8 +15,6 @@ import java.util.Map;
 import static com.tracelink.wvcache.rx.impl.MemCacheObject.OBJFLAG_NOT_FND;
 import static com.tracelink.wvcache.rx.impl.MemCacheObject.OBJFLAG_VAL_SET;
 
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.isEnableAccessControl;
-
 public abstract class TLDBDataLoader implements DataLoader {
     private ReadResult readResult;
     private DataCacheConfig dataCacheConfig;
@@ -49,14 +47,16 @@ public abstract class TLDBDataLoader implements DataLoader {
         // If the entry is a marker, compare the document from TLDB with the marker
         TLDBCacheMarker marker = (TLDBCacheMarker) markers.get(key);
         int versionInMarker = marker.getValue();
-        if (versionInMarker != -1) { // For a TLDB update operation
+        if (versionInMarker != -1) {
+            // For a TLDB update operation
             if (valueType == OBJFLAG_VAL_SET) {
                 int versionFromTLDB = getVersionFromTLDB(value);
                 return versionFromTLDB >= versionInMarker;
             } else {
                 return false;
             }
-        } else {                     // For a TLDB delete operation
+        } else {
+            // For a TLDB delete operation
             return valueType == OBJFLAG_NOT_FND;
         }
     }

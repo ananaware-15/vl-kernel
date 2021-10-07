@@ -358,12 +358,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .sequential()
                 .ignoreElements();
 
-        return undeployWork.flatMap(x -> deployWork)
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentStarted()
+                .andThen(undeployWork)
+                .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
-                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
+                .doFinally(pipelineManagerRegistry::deploymentFinished);
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
@@ -374,13 +379,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
+                .doOnSuccess(modules -> pipelineManagerRegistry.deploymentStarted())
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel()
                         .runOn(Schedulers.io())
                         .flatMap(mod -> deployVerticle(mod).toFlowable())
                         .map(Pair::getLeft)
                         .sequential()
-                        .toList());
+                        .toList())
+                .doFinally(pipelineManagerRegistry::deploymentFinished);
     }
 
     private void getKernelConfig(JsonObject obj) {
@@ -429,30 +436,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
         ContextLogger logger = kernelLogger.createChildLogger();
-
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         VerticleDeployer verticleDeployer =
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
-        return pipelineManagerRegistry.deploymentStarted()
-                .andThen(verticleDeployer.deploy(moduleContext))
+        return verticleDeployer.deploy(moduleContext)
                 .doOnSuccess(res -> {
                     storeDeploymentId(res, logger);
                     //save the verticle so we can notify it for reset-cache calls
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
-                })
-                .flatMap(resp -> pipelineManagerRegistry.deploymentFinished()
-                        .andThen(Single.just(resp)));
+                });
     }
 
     private Completable undeployVerticle(String deploymentID) {
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-
-        return pipelineManagerRegistry.deploymentStarted()
-                .andThen(vertx.rxUndeploy(deploymentID))
-                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID))
-                .andThen(pipelineManagerRegistry.deploymentFinished());
+        return vertx.rxUndeploy(deploymentID)
+                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

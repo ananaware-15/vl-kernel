@@ -8,7 +8,6 @@ import com.tracelink.wvcache.rx.impl.TLDBCacheMarker;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.multiregion.MultiRegionAttributes.INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX;
 
@@ -21,9 +20,9 @@ import static com.tracelink.wv.common.util.multiregion.MultiRegionAttributes.INV
  */
 public class CategorizedMemCacheEntriesTLDBImpl implements CategorizedMemCacheEntries {
 
-    private Map<String, MemCacheObject> fromMemCacheRx;
-    private Map<String, MemCacheObject> docsFoundInCache = new HashMap<>();
-    private Map<String, CacheMarker> markersFoundInCache = new HashMap<>();
+    private final Map<String, MemCacheObject> fromMemCacheRx;
+    private final Map<String, MemCacheObject> docsFoundInCache = new HashMap<>();
+    private final Map<String, CacheMarker> markersFoundInCache = new HashMap<>();
 
     /**
      * Initialize the CategorizedMemCacheEntries instance itself with entries from MemCacheRx
@@ -37,7 +36,7 @@ public class CategorizedMemCacheEntriesTLDBImpl implements CategorizedMemCacheEn
                 .filter(entry -> entry.getValue() != null)
                 .filter(entry -> entry.getValue().getObject() != null)
                 .filter(entry -> entry.getValue().isFlagSet(MemCacheObject.OBJFLAG_VAL_SET))
-                .peek(entry -> {
+                .forEach(entry -> {
                     String key = entry.getKey();
                     String valueString = entry.getValue().getObject().toString();
                     if (valueString.startsWith(INVALIDATED_WV_CACHE_TLDB_VALUE_VERSION_PREFIX)) {
@@ -46,7 +45,7 @@ public class CategorizedMemCacheEntriesTLDBImpl implements CategorizedMemCacheEn
                     } else {
                         docsFoundInCache.put(key, entry.getValue());
                     }
-                }).collect(Collectors.toList());
+                });
     }
 
     /**

@@ -134,8 +134,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
-        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY,
-                Collections.emptyMap());
+        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Collections.emptyMap());
     }
 
     @Override
@@ -155,8 +154,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY,
-                payload);
+        return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, payload);
     }
 
     @Override
@@ -181,8 +179,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, String... keys) {
-        return applyTranslation(keys, Strings.EMPTY, language,
-                Strings.EMPTY, locale, Collections.emptyMap());
+        return applyTranslation(keys, language, Strings.EMPTY, locale, Collections.emptyMap());
     }
 
     @Override
@@ -212,8 +209,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, Strings.EMPTY, language,
-                Strings.EMPTY, locale, payload);
+        return applyTranslation(keys, language, Strings.EMPTY, locale, payload);
     }
 
     @Override
@@ -249,8 +245,7 @@ public class TranslateClientImpl implements TranslateClient {
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          String... keys) {
-        return applyTranslation(keys, applicationName, language,
-                solutionId, locale, Collections.emptyMap());
+        return applyTranslation(keys, language, solutionId, locale, Collections.emptyMap());
     }
 
 
@@ -291,72 +286,84 @@ public class TranslateClientImpl implements TranslateClient {
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, applicationName, language,
-                solutionId, locale, payload);
+        return applyTranslation(keys, language, solutionId, locale, payload);
     }
 
-    private Map<String, String> applyTranslation(String[] keys, String appName, String lang,
+    private Map<String, String> applyTranslation(String[] keys, String lang,
                                                  String solId, String local,
                                                  Map<String, Object> payload) {
         String language = StringUtils.defaultIfEmpty(lang, headerV2.getLocalizationCode());
         String locale = StringUtils.defaultIfEmpty(local,"default");
-        String applicationName = StringUtils.defaultIfEmpty(appName, headerV2.getContext().getAppName());
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
-        String rootSolutionId;
-        if (Objects.isNull(eventClient)) {
-            rootSolutionId = ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
-                    GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
-                    eventClientRx, logger))
-                    .onFailure(error -> logger.error("No Root solution found using default value", error))
-                    .orElse("rootDefault");
-        } else {
-            rootSolutionId = SolutionIdCache.getSolutionId(applicationName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                    GlobalConstants.PROMETHEUS_OWNER_ID, eventClient, logger).orElse("rootDefault");
-        }
+        Map<String,String> rootSolutionId;
+        List<String> appNames = Arrays.stream(keys)
+                .filter(key -> checkIfKeysHaveRootSolnKeys(List.of(key)))
+                .map(rootSolnKey -> StringUtils.substringBetween(rootSolnKey, APP_KEY_FORMAT_START, "."))
+                .distinct()
+                .collect(Collectors.toList());
+        rootSolutionId = Objects.isNull(eventClient) ?
+                appNames.stream().filter(StringUtils::isNotEmpty)
+                        .map(this::getRootSolutionsRx)
+                        .collect(Collectors.toMap(Pair::getLeft, Pair::getRight)) :
+                appNames.stream().filter(StringUtils::isNotEmpty)
+                        .map(this::getRootSolutionsNonRx)
+                        .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
-                + applicationName + " solutionId-" + solutionId + " rootSolutionId-" + rootSolutionId + " keys"
+                + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys),
-                solutionId, applicationName);
+                solutionId);
         Map<String, String> rootSolnResourceKeyValueMap = new HashMap<>();
         if (checkIfKeysHaveRootSolnKeys(Arrays.asList(keys))) {
-            String rootSolutionTable = String.format(RESOURCE_REDIS_KEY, rootSolutionId);
-            rootSolnResourceKeyValueMap.putAll(getValuesFromRedis(getRootKeysKeys(Arrays.asList(keys)),
-                    rootSolutionTable, false, applicationName));
+            rootSolutionId.forEach((key, value) -> rootSolnResourceKeyValueMap
+                    .putAll(getValuesFromRedis(getRootKeysKeys(Arrays.asList(keys)),
+                            String.format(RESOURCE_REDIS_KEY, value), key)));
         }
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
             payload.put("locale", locale);
         }
         return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, rootSolnResourceKeyValueMap,
-                language, payload, applicationName))
+                language, payload))
                 .getOrElseGet(ign -> new HashMap<>());
+    }
+
+    private Pair<String, String> getRootSolutionsNonRx(String appName) {
+        return Pair.of(appName, SolutionIdCache.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                GlobalConstants.PROMETHEUS_OWNER_ID, eventClient, logger).orElse("rootDefault"));
+    }
+
+    private Pair<String, String> getRootSolutionsRx(String applicationName) {
+        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
+                GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
+                eventClientRx, logger))
+                .onFailure(error -> logger.error("No Root solution found using default value", error))
+                .orElse("rootDefault"));
     }
 
     private Map<String, String> getTranslations(String[] keys, Map<String, String> resourceKeyValueMap,
                                                 Map<String, String> rootResourceKeyValueMap,
-                                                String language, Map<String, Object> payload, String appName) {
+                                                String language, Map<String, Object> payload) {
         return Arrays.stream(keys)
                 .map(key -> translateKeys(resourceKeyValueMap, rootResourceKeyValueMap, language, payload,
-                        key, appName))
+                        key))
                 .distinct()
                 .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
     }
 
-    private Pair<String, String> translateKeys(Map<String, String> resourceKeyValueMap, 
+    private Pair<String, String> translateKeys(Map<String, String> resourceKeyValueMap,
                                                Map<String, String> rootResourceKeyValueMap,
                                                String language, Map<String, Object> payload,
-                                               String key, String appName) {
-        String redisKey = reverseComputeRedisKey(key,
-                !checkIfKeysHaveRootSolnKeys(List.of(key)), appName);
+                                               String key) {
+
         String translatedValue;
         if (checkIfKeysHaveRootSolnKeys(List.of(key))) {
-            translatedValue = rootResourceKeyValueMap.containsKey(redisKey)
-                    ? resolveRedisTranslation(rootResourceKeyValueMap.get(redisKey), key, language)
+            translatedValue = rootResourceKeyValueMap.containsKey(key)
+                    ? resolveRedisTranslation(rootResourceKeyValueMap.get(key), key, language)
                     : logWarningReturnKey(key);
         } else {
-            translatedValue = resourceKeyValueMap.containsKey(redisKey)
-                    ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
+            translatedValue = resourceKeyValueMap.containsKey(key)
+                    ? resolveRedisTranslation(resourceKeyValueMap.get(key), key, language)
                     : logWarningReturnKey(key);
         }
         if (MapUtils.isNotEmpty(payload)) {
@@ -405,9 +412,9 @@ public class TranslateClientImpl implements TranslateClient {
                 .orElse(value);
     }
 
-    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId, String appName) {
+    private Map<String, String> getResourceValuesFromRedis(List<String> keys, String solnId) {
         String tableName = String.format(RESOURCE_REDIS_KEY, solnId);
-        return new HashMap<>(getValuesFromRedis(keys, tableName, true, appName));
+        return new HashMap<>(getValuesFromRedis(keys, tableName, ""));
     }
 
 
@@ -421,26 +428,33 @@ public class TranslateClientImpl implements TranslateClient {
                 && StringUtils.endsWithIgnoreCase(key,KEY_FORMAT_END)).distinct().collect(Collectors.toList());
     }
 
-    private Map<String, String> getValuesFromRedis(List<String> keys, String tableName,
-                                                   boolean isSoln, String appName) {
+    private Map<String, String> getValuesFromRedis(List<String> keys, String tableName, String appName) {
         List<String> convertedKeys;
-        convertedKeys = keys.stream().map(key -> reverseComputeRedisKey(key, isSoln, appName))
+        convertedKeys = keys.stream().map(key -> extractField(key, appName))
                 .filter(StringUtils::isNotBlank)
                 .distinct().collect(Collectors.toList());
-
         return filterResponse(convertedKeys.isEmpty() ? Maps.newHashMap() :
                 ScheduledRxUtils.tryFromSingle(redisClient.rxGetMultiHashFieldValue(tableName, convertedKeys))
                         .onFailure(error -> logger
                                 .error("Error while retrieving key-values {} from redis hash key {}", keys,
                                         tableName, error))
-                        .orElse(Maps.newHashMap()));
+                        .orElse(Maps.newHashMap()))
+                .entrySet().stream()
+                .collect(Collectors.toMap(entry -> convertBackToKeys(entry.getKey(),appName), Map.Entry::getValue));
     }
 
 
-    private String reverseComputeRedisKey(String key, boolean isSoln, String appName) {
-        return isSoln ? Optional.ofNullable(StringUtils
+    private String extractField(String key, String appName) {
+        return StringUtils.isEmpty(appName) ? Optional.ofNullable(StringUtils
                 .substringBetween(key, SOLUTION_KEY_FORMAT_START, KEY_FORMAT_END)).orElse("")
                 : Optional.ofNullable(StringUtils
                 .substringBetween(key, String.format(APP_KEY_FORMAT, appName), KEY_FORMAT_END)).orElse("");
+    }
+
+    private String convertBackToKeys(String key, String appName) {
+        return StringUtils.isEmpty(appName) ? Optional.of(
+                StringUtils.join(SOLUTION_KEY_FORMAT_START, key, KEY_FORMAT_END)).orElse("")
+                : Optional.of(StringUtils.join(String.format(APP_KEY_FORMAT, appName), key, KEY_FORMAT_END))
+                .orElse("");
     }
 }

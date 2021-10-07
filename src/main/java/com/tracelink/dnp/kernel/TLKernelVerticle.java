@@ -358,17 +358,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .sequential()
                 .ignoreElements();
 
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.deploymentStarted()
+        return triggerDeploymentStarted()
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
-                .doFinally(pipelineManagerRegistry::deploymentFinished);
+                .doFinally(this::triggerDeploymentFinished);
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
@@ -379,7 +377,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
-                .doOnSuccess(modules -> pipelineManagerRegistry.deploymentStarted())
+                .doOnSuccess(modules -> triggerDeploymentStarted())
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel()
                         .runOn(Schedulers.io())
@@ -387,7 +385,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .map(Pair::getLeft)
                         .sequential()
                         .toList())
-                .doFinally(pipelineManagerRegistry::deploymentFinished);
+                .doFinally(this::triggerDeploymentFinished);
+    }
+
+    private Completable triggerDeploymentStarted() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentStarted().doOnComplete(() ->
+                kernelLogger.debug("Successfully triggered MPF deployment started notification."));
+    }
+
+    private Completable triggerDeploymentFinished() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentFinished().doOnComplete(() ->
+                kernelLogger.debug("Successfully triggered MPF deployment finished notification."));
     }
 
     private void getKernelConfig(JsonObject obj) {

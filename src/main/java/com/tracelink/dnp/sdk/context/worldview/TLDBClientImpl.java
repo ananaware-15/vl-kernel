@@ -383,8 +383,6 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GENERATED_FACT_MESSAGE).get()
-                .increment();
         return Single.just(contextPack)
                 .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
                         .concatMapSingle(context -> {
@@ -394,6 +392,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
+                                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                            .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     Try<Void> result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage());

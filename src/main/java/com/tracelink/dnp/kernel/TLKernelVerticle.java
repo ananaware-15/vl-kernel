@@ -105,6 +105,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
         DeployConfigUtil.setLogger(kernelLogger);
+        LivenessManager.getInstance().setLogger(kernelLogger);
 
         setupConfigChange();
 
@@ -472,13 +473,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {
-        return Observable.fromIterable(deploymentDataList)
-                .flatMapSingle(this::getModuleDef)
-                .toList()
-                .map(this::buildRuntimeDeploymentMessage)
-                .flatMap(rdm -> Json.encode(rdm).toSingle())
-                .doOnSuccess(this::sendRuntimeDeploymentMessage)
-                .ignoreElement();
+        if (LivenessManager.getInstance().getLivenessStatus().getIsAlive()) {
+            return Observable.fromIterable(deploymentDataList)
+                    .flatMapSingle(this::getModuleDef)
+                    .toList()
+                    .map(this::buildRuntimeDeploymentMessage)
+                    .flatMap(rdm -> Json.encode(rdm).toSingle())
+                    .doOnSuccess(this::sendRuntimeDeploymentMessage)
+                    .ignoreElement();
+        } else {
+            // Liveness is failed, do not send startup-complete message
+            return Completable.complete();
+        }
     }
 
     private void sendRuntimeDeploymentMessage(String payload) {

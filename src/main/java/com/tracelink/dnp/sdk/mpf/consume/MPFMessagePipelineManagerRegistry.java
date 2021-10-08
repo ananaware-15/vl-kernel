@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.consume;
@@ -12,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 /**
@@ -45,9 +44,30 @@ public class MPFMessagePipelineManagerRegistry {
     public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
                                   TLMessageHandlerRegistry messageHandlerRegistry) {
         if (!initialized) {
-            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx,
-                    messageHandlerRegistry);
+            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, vertx, messageHandlerRegistry);
             initialized = true;
         }
+    }
+
+    /**
+     * Inform the pipeline manager registry that a manifest/appversion deployment has started
+     *
+     * @return Completable
+     */
+    public Completable deploymentStarted() {
+        return initialized
+                ? tlMessagePipelineManager.pausePipelinesForDeployment()
+                : Completable.complete();
+    }
+
+    /**
+     * Inform the pipeline manager registry that a manifest/appversion deployment has finished
+     *
+     * @return Completable
+     */
+    public Completable deploymentFinished() {
+        return initialized
+                ? tlMessagePipelineManager.resumePipelinesAfterDeployment()
+                : Completable.complete();
     }
 }

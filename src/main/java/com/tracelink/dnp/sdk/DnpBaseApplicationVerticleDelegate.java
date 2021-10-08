@@ -160,7 +160,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                     .subscribe(Functions.emptyConsumer(),
                                             ex -> logRegisterError("Timer [ " + id + " ] callback failed", ex),
                                             Functions.EMPTY_ACTION)
-                            );
+                    );
                 }))
                 .doOnError(err -> logRegisterError("verify registered event handlers", err));
     }

@@ -36,6 +36,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
@@ -56,6 +57,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
     private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
+    private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -149,7 +151,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
-                .doOnError(err -> logRegisterError("post registration", err));
+                .doOnError(err -> logRegisterError("post registration", err))
+                .andThen(Completable.fromAction(() -> {
+                    getVertex().setTimer(1000,
+                            (id) -> Maybe.empty()
+                                    .flatMap(ign -> verifyRegisteredEventHandlers().toMaybe())
+                                    .subscribeOn(Schedulers.io())
+                                    .subscribe(Functions.emptyConsumer(),
+                                            ex -> logRegisterError("Timer [ " + id + " ] callback failed", ex),
+                                            Functions.EMPTY_ACTION)
+                            );
+                }))
+                .doOnError(err -> logRegisterError("verify registered event handlers", err));
     }
 
     private void logRegisterError(String msgSuffix, Throwable err) {
@@ -197,6 +210,29 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()))
                 .ignoreElements();
+    }
+
+    private Completable verifyRegisteredEventHandlers() {
+        return Observable.just(eventProcessors)
+                .flatMapIterable(eventProcessors -> {
+                    eventProcessors.stream().forEach(eventProcessor -> {
+                        if (!eventProcessor.isRegistered()) {
+                            if (!knownFailedRegisterEventTopics.contains(eventProcessor.getEventTopic())) {
+                                // TODO: do something meaningful with result e.g. trigger healthcheck, metric
+                                defaultLogger.error("Event handler [" + eventProcessor.getEventTopic()
+                                        + "] is not registered");
+                                knownFailedRegisterEventTopics.add(eventProcessor.getEventTopic());
+                            }
+                        } else {
+                            if (knownFailedRegisterEventTopics.contains(eventProcessor.getEventTopic())) {
+                                knownFailedRegisterEventTopics.remove(eventProcessor.getEventTopic());
+                                defaultLogger.debug("Event handler [" + eventProcessor.getEventTopic()
+                                        + "] was not registered but is now registered");
+                            }
+                        }
+                    });
+                    return eventProcessors;
+                }).ignoreElements();
     }
 
     protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);

@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -59,6 +60,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
                                         internalHeader.getLicensePlate(),
                                         moduleContext);
 
+
         final PrefixLookupManagerVertex []  prefixLookupManagers = new PrefixLookupManagerVertex[1];
         createPrefixLookupManager(contextLogger, vertx, moduleContext)
                 .doOnSuccess(mgr -> prefixLookupManagers[0] = mgr)
@@ -70,6 +72,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
                 .withHeader(internalHeader)
                 .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManagers[0]);
+
 
         var eventClientRx = new EventClientRxImpl(dnpContextBuilder);
         return eventClientRx.send(eventName, appName, data, clazz);
@@ -124,4 +127,5 @@ public class ExternalClientServiceImpl implements ExternalClientService {
                 .flatMap(manager -> manager.initializeRedisClient()
                         .subscribeOn(Schedulers.io()));
     }
+
 }

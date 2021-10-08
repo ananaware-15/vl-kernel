@@ -11,12 +11,14 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.cluster.NodeInfo;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import io.vertx.spi.cluster.ignite.util.ConfigHelper;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.logger.slf4j.Slf4jLogger;
 
 import java.net.URL;
@@ -111,11 +113,19 @@ public class TLLauncher extends TLLauncherInternal {
         ((VertxInternal) vertx).haManager().stop();
 
         if (!PropertiesUtils.isLocal() || PropertiesUtils.isLocalIgnite()) {
-            UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-            String nodeInfo = clusterManager.getNodeInfo().toString();
             var task = Schedulers.io().schedulePeriodicallyDirect(() -> {
-                boolean active = Try.success(true)
-                        .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+                UUID localNodeId = Try.ofNullable(clusterManager.getNodeId())
+                        .filter(StringUtils::isNotEmpty)
+                        .map(UUID::fromString)
+                        .orElse((UUID) null);
+
+                String nodeInfo = Try.ofNullable(clusterManager.getNodeInfo())
+                        .map(NodeInfo::toString)
+                        .orElse(StringUtils.EMPTY);
+
+                boolean active = Try.ofNullable(localNodeId)
+                        .filter(nodeId -> StringUtils.isNotEmpty(nodeInfo))
+                        .map(nodeId -> clusterManager.getIgniteInstance().cluster().pingNode(nodeId))
                         .orElse(false);
 
                 if (!active) {

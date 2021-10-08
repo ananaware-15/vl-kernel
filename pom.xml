@@ -189,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.7.0-integration-TLNK-40009-support-kafka-topic-update-SNAPSHOT</version>
+            <version>1.7.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

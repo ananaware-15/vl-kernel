@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -49,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 
 /**
@@ -264,11 +266,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Observable.fromIterable(modifiedJsons).flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
             .processWorkflow(modifiedJson, dnpContext, bypassWorkflow, conditionMap.get(JsonObject
                 .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), this, redisClient)
-            .doOnError(x -> errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                    + ":" + x.getMessage())))
-            .andThen(errorList.isEmpty()
+            .onErrorResumeNext(x -> {
+                errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                    + ":" + x.getMessage());
+                return Completable.complete();
+            }))
+            .andThen(Completable.defer(() -> errorList.isEmpty()
                 ? Completable.complete()
-                : Completable.error(new ValidationException(String.join(",", errorList))))
+                : Completable.error(new RuntimeException(String.join(",", errorList)))))
             .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
             .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))

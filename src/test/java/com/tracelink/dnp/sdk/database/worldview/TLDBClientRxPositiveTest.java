@@ -553,6 +553,8 @@ public class TLDBClientRxPositiveTest {
 
         assertEquals(expectedResult, actualResult);
 
+        verify(internalTLDB,
+            times(1)).saveMany(any(), any());
         verify(dnpContext.transport().events(),
             times(2)).sendCondition(any());
         verify(dnpContext.transport().events(),

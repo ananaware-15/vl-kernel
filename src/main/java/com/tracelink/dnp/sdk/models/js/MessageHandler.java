@@ -100,6 +100,11 @@ public class MessageHandler {
             }
 
             @Override
+            public boolean disableTranslation() {
+                return false;
+            }
+
+            @Override
             public String messageService() {
                 return messageService;
             }

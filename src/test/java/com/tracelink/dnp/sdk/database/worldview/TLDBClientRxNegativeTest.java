@@ -583,6 +583,134 @@ public class TLDBClientRxNegativeTest {
     }
 
     @Test
+    public void saveManyWithWorkflowOneInvalidConditionNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response1 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
+        CommonConditionResponseV1 response2 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState(), mockGetNextState2());
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1), Single.just(response2));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        try {
+            clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(dnpContext.transport().events(), times(2)).sendCondition(any());
+        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+        verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void saveManyWithWorkflowMultipleInvalidConditionsNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response1 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState(), mockGetNextState2());
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        try {
+            clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
+                + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(dnpContext.transport().events(), times(2)).sendCondition(any());
+        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+        verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void saveManyWithWorkflowOneInvalidConditionSnippetEvaluationNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response1 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState(), mockGetNextState2());
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any()))
+            .thenReturn(mockJavascriptResponse(true), mockJavascriptResponse(false));
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        try {
+            clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().equals("456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(dnpContext.transport().events(), times(2)).sendCondition(any());
+        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+        verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void saveManyWithWorkflowMultipleInvalidConditionSnippetEvaluationsNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+            .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response1 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState(), mockGetNextState2());
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response1));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(false));
+        List<String> jsons = new ArrayList<>();
+        jsons.add(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"));
+        jsons.add(TLDBTestUtils.jsonWithState2("TestSecondState2", "newSub2"));
+        try {
+            clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
+                + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+        verify(dnpContext.transport().events(), times(2)).sendCondition(any());
+        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+        verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
+    }
+
+    @Test
     public void deleteManyNegativeTest() {
         try {
             clientRx.deleteMany(generateRandomDnpUsers(3), mockWriteContext()).blockingGet();

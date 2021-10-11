@@ -268,7 +268,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), this, redisClient)
             .onErrorResumeNext(x -> {
                 errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                    + ":" + x.getMessage());
+                        + ":" + x.getMessage());
                 return Completable.complete();
             }))
             .andThen(Completable.defer(() -> errorList.isEmpty()
@@ -281,12 +281,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMapSingle(modifiedJson -> TLDBWorkflowHelper.processTransition(conditionMap.get(JsonObject
                     .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), bypassWorkflow, dnpContext, result,
                 redisClient)
-                .doOnError(x -> errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                    + ":" + x.getMessage())))
+                .doOnError(x ->
+                    errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                            + ":" + x.getMessage())))
                 .toList()
-                .flatMap((pair -> errorList.isEmpty()
+                .flatMap((pair -> Single.defer(() -> errorList.isEmpty()
                     ? Single.just(result)
-                    : Single.error(new ValidationException(String.join(",", errorList))))));
+                    : Single.error(new RuntimeException(String.join(",", errorList)))))));
     }
 
     @Override

@@ -281,9 +281,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMapSingle(modifiedJson -> TLDBWorkflowHelper.processTransition(conditionMap.get(JsonObject
                     .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), bypassWorkflow, dnpContext, result,
                 redisClient)
-                .doOnError(x ->
+                .onErrorResumeNext(x -> {
                     errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                            + ":" + x.getMessage())))
+                            + ":" + x.getMessage());
+                    return Single.just(Pair.of(false, null));
+                }))
                 .toList()
                 .flatMap((pair -> Single.defer(() -> errorList.isEmpty()
                     ? Single.just(result)

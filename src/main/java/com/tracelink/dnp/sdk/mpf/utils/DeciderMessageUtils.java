@@ -57,15 +57,20 @@ public class DeciderMessageUtils {
     public static Single<MessageInternal> createDecisionMessageInternal(ContextLogger defaultLogger,
                                                                         MessageInternal preMessageInternal,
                                                                         TLDeciderMessage deciderMessage,
-                                                                        TranslateClient translate) {
+                                                                        Optional<TranslateClient> translate) {
 
         String messageType = deciderMessage.getMessageType();
         String messageService = deciderMessage.getMessageService();
-        String payload = translatePayloadAct(Json.encode(deciderMessage.getPayload())
+        String payload = translate.isEmpty() ? Json.encode(deciderMessage.getPayload())
                 .onFailure(error -> defaultLogger
                         .error("Error occurred during createDecisionMessageInternal encoding"
                                 + " of translated payload:", error))
-                .orElseThrow(IllegalArgumentException::new),translate);
+                .orElseThrow(IllegalArgumentException::new)
+                : translatePayloadAct(Json.encode(deciderMessage.getPayload())
+                .onFailure(error -> defaultLogger
+                        .error("Error occurred during createDecisionMessageInternal encoding"
+                                + " of translated payload:", error))
+                .orElseThrow(IllegalArgumentException::new), translate.get());
 
         return MPFErrorHandlingUtil.validateDeciderMessage(deciderMessage)
                 .andThen(Single.fromCallable(() -> MessageUtils.updateMPFContextForHistory(preMessageInternal)))

@@ -66,7 +66,7 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
 
             @Override
             public boolean disableTranslation() {
-                return false;
+                return eventHandler.isDisableTranslate();
             }
 
             @Override

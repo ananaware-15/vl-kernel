@@ -151,8 +151,7 @@ public class DnpContextImpl implements DnpContext {
             this.tokenClient = tc;
             return this;
         }).map(dnpContext -> {
-            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMpfContext(), builder.getLogger());
+            this.headers = new HeadersImpl(builder, this.tokenClient);
             return this;
         }).flatMapMaybe(dnpContext -> createSolutionClient(builder))
                 .map(solutionClient -> {

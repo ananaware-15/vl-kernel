@@ -10,7 +10,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "Headers",
@@ -23,17 +25,18 @@ public class HeadersImpl implements Headers {
     /**
      * Construct HeadersImpl.
      *
-     * @param moduleContext - Module context
-     * @param eventHeaders  - Event headers
+     * @param builder       - DNP Context Builder
      * @param tokenClient   - Authz token client
-     * @param mpfContext    - MPF context
-     * @param logger        - Context logger
      */
-    public HeadersImpl(ModuleContext moduleContext,
-                       HeadersInternalRequestHeaderV2 eventHeaders,
-                       TLAuthzTokenClient tokenClient,
-                       MPFContext mpfContext,
-                       ContextLogger logger) {
+    public HeadersImpl(DnpContextBuilder builder,
+                       TLAuthzTokenClient tokenClient) {
+        ModuleContext moduleContext = builder.getModuleContext();
+        MPFContext mpfContext = builder.getMpfContext();
+        ContextLogger logger = builder.getLogger();
+
+        EventUtils eventUtils = new EventUtils(builder);
+        HeadersInternalRequestHeaderV2 eventHeaders = eventUtils.createHeaderV2(builder.getHeader());
+
         this.eventHeaders = new EventHeadersImpl(moduleContext, eventHeaders, tokenClient, logger);
         this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, logger, mpfContext);
     }

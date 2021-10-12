@@ -29,10 +29,8 @@ import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
-import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -59,6 +57,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -140,6 +139,16 @@ public class EventUtils {
     /**
      * Function for creating the headers
      *
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
+        return createHeaderV2(existingHeader, null, null);
+    }
+
+    /**
+     * Function for creating the headers
+     *
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
@@ -152,17 +161,21 @@ public class EventUtils {
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
 
+        AtomicReference<String> appNameRef = new AtomicReference<>(
+                defaultIfEmpty(appName, existingHeader.getContext().getAppName()));
+        AtomicReference<String> topicRef = new AtomicReference<>(defaultIfEmpty(topic, existingHeader.getEventName()));
+
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
                             .withEventId(uuid())
-                            .withAppName(appName)
+                            .withAppName(appNameRef.get())
                             .withTimestamp(utcNow());
 
-                    hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, fromEvent))
+                    hdr.withEventName(topicRef.get())
+                            .withFromMethod(createFromMethod(appNameRef.get(), fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {

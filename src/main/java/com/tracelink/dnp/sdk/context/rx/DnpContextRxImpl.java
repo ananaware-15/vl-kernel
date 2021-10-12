@@ -159,8 +159,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             this.tokenClient = tc;
             return this;
         }).map(dnpContextRx -> {
-            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMpfContext(), builder.getLogger());
+            this.headers = new HeadersImpl(builder, this.tokenClient);
             return this;
         })
         .flatMapMaybe(dnpContextRx -> createSolutionClient(builder))

@@ -209,7 +209,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GB", new String[]{k1});
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, new String[]{k1});
         Assert.assertEquals(v1, translateResult.get(k1));
     }
 

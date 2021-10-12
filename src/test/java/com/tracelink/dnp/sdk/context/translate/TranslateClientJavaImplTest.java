@@ -319,7 +319,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
+        Map<String, String> translateResult = dnpContext.translate().translate("solution1",
                 lang1,"de_DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1,translateResult.get(k1));
@@ -388,7 +388,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
+        Map<String, String> translateResult = dnpContext.translate().translate("solution1",
                 lang1,"fr_FR",
                 Map.of("unitPrice", unitPrice), k1, k2, k3);
         Assert.assertEquals(v1, translateResult.get(k1));

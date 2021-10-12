@@ -167,19 +167,14 @@ public class TranslateClientImpl implements TranslateClient {
                     ),
                     @JsParameter(
                             type = String.class,
-                            name = "locale",
-                            description = "Target Locale"
-                    ),
-                    @JsParameter(
-                            type = String.class,
                             isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
-    public Map<String, String> translate(String language, String locale, String... keys) {
-        return applyTranslation(keys, language, Strings.EMPTY, locale, Collections.emptyMap());
+    public Map<String, String> translate(String language, String... keys) {
+        return applyTranslation(keys, language, Strings.EMPTY, Strings.EMPTY, Collections.emptyMap());
     }
 
     @Override
@@ -222,18 +217,8 @@ public class TranslateClientImpl implements TranslateClient {
                     ),
                     @JsParameter(
                             type = String.class,
-                            name = "applicationName",
-                            description = "target applicationName"
-                    ),
-                    @JsParameter(
-                            type = String.class,
                             name = "language",
                             description = "Target language"
-                    ),
-                    @JsParameter(
-                            type = String.class,
-                            name = "locale",
-                            description = "Target locale"
                     ),
                     @JsParameter(
                             type = String.class,
@@ -243,9 +228,8 @@ public class TranslateClientImpl implements TranslateClient {
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
-    public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
-                                         String... keys) {
-        return applyTranslation(keys, language, solutionId, locale, Collections.emptyMap());
+    public Map<String, String> translate(String solutionId, String language, String... keys) {
+        return applyTranslation(keys, language, solutionId, Strings.EMPTY, Collections.emptyMap());
     }
 
 
@@ -256,11 +240,6 @@ public class TranslateClientImpl implements TranslateClient {
                             type = String.class,
                             name = "solutionId",
                             description = "target solutionId"
-                    ),
-                    @JsParameter(
-                            type = String.class,
-                            name = "applicationName",
-                            description = "target applicationName"
                     ),
                     @JsParameter(
                             type = String.class,
@@ -284,7 +263,7 @@ public class TranslateClientImpl implements TranslateClient {
                     )},
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
-    public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
+    public Map<String, String> translate(String solutionId, String language, String locale,
                                          Map<String, Object> payload, String... keys) {
         return applyTranslation(keys, language, solutionId, locale, payload);
     }

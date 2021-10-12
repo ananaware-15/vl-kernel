@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
+import com.tracelink.dnp.sdk.exceptions.PrefixLookupException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -487,7 +488,7 @@ public class EventClientBase {
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.error(exceptionMessage, ex);
-                        return Single.error(new TLRedisClientException(exceptionMessage, ex));
+                        return Single.error(new PrefixLookupException(exceptionMessage, ex));
                     })
                     .map(mapper);
         }
@@ -545,8 +546,7 @@ public class EventClientBase {
                                 "Company is homed in current region, will check for local event routes."))
                                 : Single.just(response);
                     }
-                })
-                .doOnError(ex -> logger.error(tlRegionNotFoundMessage, ex));
+                });
     }
 
     private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {

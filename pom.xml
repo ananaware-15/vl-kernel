@@ -23,6 +23,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -100,6 +101,12 @@
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
             <version>2.40.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-utils</artifactId>
+            <version>1.10.0-integration-TLNK-41276-memoryusage-SNAPSHOT</version>
         </dependency>
 
         <dependency>

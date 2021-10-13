@@ -153,7 +153,7 @@ public class VerticleDeployer {
                 .peek(dd -> logger.info("DEPLOY built deployment data"))
                 .toMaybe()
                 .doOnSuccess(dd -> logger.info("DEPLOY converted to maybe"))
-                .flatMap(VerticleDeployer::expandJarToTmpDir)
+                .flatMap(dd -> expandJarToTmpDir(dd, logger))
                 .doOnSuccess(dd -> logger.info("DEPLOY expanded jar to tmp dir"))
                 .flatMap(VerticleDeployer::createTemplateVerticle)
                 .doOnSuccess(dd -> logger.info("DEPLOY created template verticle"))
@@ -165,9 +165,12 @@ public class VerticleDeployer {
                 .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
     }
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
+    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd, ContextLogger logger) {
+        logger.info("DEPLOY 2 in expandJarToTmpDir");
         return ResourceUtils.expandJarToTempDirectory(dd.getArtifact().getPath())
+                .peek(path -> logger.info("DEPLOY 2 expanded jar"))
                 .toMaybe()
+                .doOnSuccess(path -> logger.info("DEPLOY 2 converted to maybe"))
                 .map(Path::toAbsolutePath)
                 .map(Path::normalize)
                 .map(dd::withExpandedPath);

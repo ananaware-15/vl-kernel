@@ -48,6 +48,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -526,6 +527,102 @@ public class TLDBClientRxPositiveTest {
         WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
         assertEquals(expectedResult, writeResult);
 
+        verify(dnpContext.transport().events(),
+                times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(2)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void insertManyWithWorkflowOneTransitionFailsTest() {
+        List<String> docs = List.of(
+                TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
+                TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")
+        );
+
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+                .thenReturn(Single.just("false"));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
+                .thenReturn(mockGetNextState());
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class)))
+                .thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(dnpContext.transport().events().sendTransition(any()))
+                .thenReturn(Single.just(new CommonTransitionResponseV1()
+                        .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                                .withIsTransitionSuccess(true))),
+                        Single.just(new CommonTransitionResponseV1()
+                        .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                                .withIsTransitionSuccess(false))));
+
+        try {
+            clientRx.insertMany(docs, mockWriteContext()).blockingGet();
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("456: The event saved changes to your object and transitioned, "
+                    + "but post-transition events failed."));
+        }
+
+        verify(clientRx, times(1)).insertMany(any(), any());
+        verify(dnpContext.transport().events(),
+                times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(2)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void insertManyWithWorkflowTransitionsFailsTest() {
+        List<String> docs = List.of(
+                TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
+                TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")
+        );
+
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+                .thenReturn(Single.just("false"));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
+                .thenReturn(mockGetNextState());
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class)))
+                .thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(dnpContext.transport().events().sendTransition(any()))
+                .thenReturn(Single.just(new CommonTransitionResponseV1()
+                                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                                        .withIsTransitionSuccess(false))),
+                        Single.just(new CommonTransitionResponseV1()
+                                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                                        .withIsTransitionSuccess(false))));
+
+        try {
+            clientRx.insertMany(docs, mockWriteContext()).blockingGet();
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("123: The event saved changes to your object and transitioned, "
+                    + "but post-transition events failed."));
+            assertTrue(e.getMessage().contains("456: The event saved changes to your object and transitioned, "
+                    + "but post-transition events failed."));
+        }
+
+        verify(clientRx, times(1)).insertMany(any(), any());
         verify(dnpContext.transport().events(),
                 times(2)).sendTransition(any());
         verify(dnpContext.transport().messages(),

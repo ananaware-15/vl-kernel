@@ -555,7 +555,7 @@ public class TLDBClientRxNegativeTest {
             assertTrue(e.getMessage().contains("456: Invalid BaseState for Transition"));
         }
 
-        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(internalTLDB, never()).insertMany(any(), any());
         verify(dnpContext.transport().events(), never()).sendTransition(any());
         verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
     }
@@ -600,7 +600,7 @@ public class TLDBClientRxNegativeTest {
             assertTrue(e.getMessage().contains("456: Invalid BaseState for Transition"));
         }
 
-        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(internalTLDB, never()).insertMany(any(), any());
         verify(dnpContext.transport().events(), never()).sendTransition(any());
         verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
     }

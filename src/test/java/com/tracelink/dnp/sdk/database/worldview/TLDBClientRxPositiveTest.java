@@ -62,6 +62,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -487,6 +488,48 @@ public class TLDBClientRxPositiveTest {
 
         WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext()).blockingGet();
         assertEquals(expectedResult, writeResult);
+    }
+
+    @Test
+    public void insertManyWithWorkflowPositiveTest() {
+        List<String> docs = List.of(
+                TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
+                TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")
+        );
+
+        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).insertMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+                .thenReturn(Single.just("false"));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
+                .thenReturn(mockGetNextState());
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class)))
+                .thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any()))
+                .thenReturn(mockJavascriptResponse(true));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(dnpContext.transport().events().sendTransition(any()))
+                .thenReturn(Single.just(new CommonTransitionResponseV1()
+                    .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data()
+                            .withIsTransitionSuccess(true))));
+
+        WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
+        assertEquals(expectedResult, writeResult);
+
+        verify(dnpContext.transport().events(),
+                times(2)).sendTransition(any());
+        verify(dnpContext.transport().messages(),
+                times(2)).publishFact(anyString(), any());
     }
 
     @Test

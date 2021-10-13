@@ -257,4 +257,14 @@ public class TLDBTestUtils {
                 + "}";
     }
 
+    public static String jsonWithState2(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"456\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
+    }
 }

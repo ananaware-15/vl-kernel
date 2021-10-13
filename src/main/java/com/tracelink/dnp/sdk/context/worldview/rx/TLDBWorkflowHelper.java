@@ -38,12 +38,17 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.SingleSource;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -256,6 +261,36 @@ public class TLDBWorkflowHelper {
     }
 
     /**
+     * If an object successfully saves a state change, trigger the transition aspect of workflow.
+     *
+     * @param context              Context for making requests
+     * @param result               Result of bulk operation
+     * @param bulkOperationHelper Helper object for bulk operations with workflows
+     * @return Status of the transition and write result
+     */
+    public static Single<WriteResult> processMultipleTransitions(DnpContextRx context,
+                                                                 WriteResult result,
+                                                                 BulkOperationHelper bulkOperationHelper) {
+        return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
+                .flatMapSingle(modifiedJson ->
+                        TLDBWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
+                                        .get(JsonObject.fromJson(modifiedJson)
+                                        .get().getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(), context,
+                                result, bulkOperationHelper.getRedisClient())
+                                .onErrorResumeNext(err -> {
+                                    bulkOperationHelper.getErrorList()
+                                            .add(JsonObject.fromJson(modifiedJson).get()
+                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                    return Single.just(Pair.of(false, result));
+                                }))
+                .toList()
+                .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
+                        ? Single.just(result)
+                        : Single.error(new RuntimeException(String.join(",",
+                        bulkOperationHelper.getErrorList()))))));
+    }
+
+    /**
      * Publishes the transition message and then invokes the transition handler
      *
      * @param condition   Condition request to be populated
@@ -268,6 +303,7 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
+        //result.documents().stream().forEach(entry -> condition.getData().setPayloadRef(entry.payload()));
         condition.getData().setPayloadRef(result.documents().get(0).payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
@@ -406,6 +442,37 @@ public class TLDBWorkflowHelper {
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                 ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
+    }
+
+    /**
+     * If an object is being inserted for the first time, its initial workflow state must be populated.
+     * Will be skipped if the user passed in the flag to bypass workflow.
+     *
+     * @param context              Context for making requests
+     * @param bulkOperationHelper  Helper object for bulk operations with workflows
+     * @return Single List of json objects update with transition info
+     */
+    public static Single<List<String>> beginMultipleTransitions(DnpContextRx context,
+                                                                BulkOperationHelper bulkOperationHelper) {
+        return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
+                .flatMapSingle(modifiedJson ->
+                        TLDBWorkflowHelper
+                                .beginTransition(modifiedJson, context, bulkOperationHelper.isBypassWorkflow(),
+                                        bulkOperationHelper.getConditionMap()
+                                                .get(JsonObject.fromJson(modifiedJson).get()
+                                                        .getString(JsonAttributes.ID)),
+                                        bulkOperationHelper.getRedisClient())
+                                .onErrorResumeNext(err -> {
+                                    bulkOperationHelper.getErrorList()
+                                            .add(JsonObject.fromJson(modifiedJson).get()
+                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                    return Single.just(modifiedJson);
+                                }))
+                .toList()
+                .flatMap(writeJson -> bulkOperationHelper.getErrorList().isEmpty()
+                        ? Single.just(writeJson)
+                        : Single.error(new RuntimeException(String.join(",",
+                        bulkOperationHelper.getErrorList()))));
     }
 
     /**
@@ -858,5 +925,131 @@ public class TLDBWorkflowHelper {
             .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
             .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
             .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+    }
+
+    /**
+     * The type Bulk operation helper.
+     */
+    public static class BulkOperationHelper {
+        private List<String> modifiedJsons;
+        private boolean bypassWorkflow;
+        private Map<String, CommonConditionV1> conditionMap = new HashMap<>();
+        private List<String> errorList;
+        private RedisClient redisClient;
+
+        /**
+         * Instantiates a new Bulk operation helper.
+         *
+         * @param modifiedJsons  A list of jsons, each json represents one record to insert.
+         * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
+         * @param errorList      List of errors that occur during operation
+         * @param redisClient    the redis client
+         */
+        public BulkOperationHelper(List<String> modifiedJsons, boolean bypassWorkflow,
+                                   List<String> errorList,
+                                   RedisClient redisClient) {
+            this.modifiedJsons = modifiedJsons;
+            this.bypassWorkflow = bypassWorkflow;
+            this.errorList = errorList;
+            this.redisClient = redisClient;
+            this.conditionMap = buildConditionMap(modifiedJsons);
+        }
+
+        private Map<String, CommonConditionV1> buildConditionMap(List<String> modifiedJsons) {
+            modifiedJsons.forEach(modifiedJson -> conditionMap.put(JsonObject.fromJson(modifiedJson).get()
+                    .getString(JsonAttributes.ID), new CommonConditionV1()));
+            return conditionMap;
+        }
+
+        /**
+         * Gets modified jsons.
+         *
+         * @return the modified jsons
+         */
+        public List<String> getModifiedJsons() {
+            return modifiedJsons;
+        }
+
+        /**
+         * Sets modified jsons.
+         *
+         * @param modifiedJsons the modified jsons
+         */
+        public void setModifiedJsons(List<String> modifiedJsons) {
+            this.modifiedJsons = modifiedJsons;
+        }
+
+        /**
+         * Is bypass workflow boolean.
+         *
+         * @return the boolean
+         */
+        public boolean isBypassWorkflow() {
+            return bypassWorkflow;
+        }
+
+        /**
+         * Sets bypass workflow.
+         *
+         * @param bypassWorkflow the bypass workflow
+         */
+        public void setBypassWorkflow(boolean bypassWorkflow) {
+            this.bypassWorkflow = bypassWorkflow;
+        }
+
+        /**
+         * Gets condition map.
+         *
+         * @return the condition map
+         */
+        public Map<String, CommonConditionV1> getConditionMap() {
+            return conditionMap;
+        }
+
+        /**
+         * Sets condition map.
+         *
+         * @param conditionMap the condition map
+         */
+        public void setConditionMap(
+                Map<String, CommonConditionV1> conditionMap) {
+            this.conditionMap = conditionMap;
+        }
+
+        /**
+         * Gets error list.
+         *
+         * @return the error list
+         */
+        public List<String> getErrorList() {
+            return errorList;
+        }
+
+        /**
+         * Sets error list.
+         *
+         * @param errorList the error list
+         */
+        public void setErrorList(List<String> errorList) {
+            this.errorList = errorList;
+        }
+
+        /**
+         * Gets redis client.
+         *
+         * @return the redis client
+         */
+        public RedisClient getRedisClient() {
+            return redisClient;
+        }
+
+        /**
+         * Sets redis client.
+         *
+         * @param redisClient the redis client
+         */
+        public void setRedisClient(RedisClient redisClient) {
+            this.redisClient = redisClient;
+        }
     }
 }

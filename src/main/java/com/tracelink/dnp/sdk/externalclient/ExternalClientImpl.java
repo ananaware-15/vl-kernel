@@ -1,14 +1,13 @@
 package com.tracelink.dnp.sdk.externalclient;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.externalclient.ExternalClientService;
+import com.tracelink.dnp.adminutils.externalclient.ExternalClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -18,7 +17,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
-public class ExternalClientServiceImpl implements ExternalClientService {
+public class ExternalClientImpl implements ExternalClient {
 
     private final Vertx vertx;
     private final ModuleContext moduleContext;
@@ -29,7 +28,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
      *
      * @param dnpContextRx  Startup Context
      */
-    public ExternalClientServiceImpl(DnpContextRx dnpContextRx) {
+    public ExternalClientImpl(DnpContextRx dnpContextRx) {
         this.dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
         this.vertx = VertxUtils.getInstance().getVertx().orElse(null);
         this.moduleContext = dnpContextRxImpl.getModuleContext();
@@ -56,7 +55,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
         ContextLogger contextLogger = Utils.createLogger(internalHeader.getDataspace(),
                                         eventName,
                                         internalHeader.getContext().getOwnerId(),
-                                        ExternalClientServiceImpl.class,
+                                        ExternalClientImpl.class,
                                         internalHeader.getLicensePlate(),
                                         moduleContext);
 
@@ -96,7 +95,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
         ContextLogger contextLogger = Utils.createLogger(internalHeader.getDataspace(),
                 eventName,
                 internalHeader.getContext().getOwnerId(),
-                ExternalClientServiceImpl.class,
+                ExternalClientImpl.class,
                 internalHeader.getLicensePlate(),
                 moduleContext);
 

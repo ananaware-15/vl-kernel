@@ -28,6 +28,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.translatePayloadAct;
 
@@ -47,7 +48,7 @@ public class ActivityMessageUtils {
      * @return a new MessageInternal instance
      */
     public static Single<MessageInternal> createActivityMessageInternal(ContextLogger logger,
-                                                                        TranslateClient translateCl,
+                                                                        Optional<TranslateClient> translateCl,
                                                                         MPFIntermidateMessage mpfIntermidateMessage,
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
@@ -64,10 +65,17 @@ public class ActivityMessageUtils {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     messageInternal.setDnpMessageHeaderInternal(preMessageInternal.getDnpMessageHeaderInternal());
-                    messageInternal.setPayload(translatePayloadAct(Json.encode(successMsg.getResponsePayload())
-                            .onFailure(error -> logger.error("Error occurred during "
-                                    + "createActivityMessageInternal encoding of translated payload:", error))
-                            .orElseThrow(IllegalArgumentException::new), translateCl));
+                    messageInternal.setPayload(
+                            translateCl.isEmpty() ? Json.encode(successMsg.getResponsePayload())
+                                    .onFailure(error -> logger.error("Error occurred during "
+                                                    + "createActivityMessageInternal encoding of translated payload:",
+                                            error))
+                                    .orElseThrow(IllegalArgumentException::new) :
+                                    translatePayloadAct(Json.encode(successMsg.getResponsePayload())
+                                            .onFailure(error -> logger.error("Error occurred during "
+                                                    + "createActivityMessageInternal encoding of translated"
+                                                    + " payload:", error))
+                                            .orElseThrow(IllegalArgumentException::new), translateCl.get()));
                     messageInternal.setMpfContextInternal(preMessageInternal.getMpfContextInternal());
                     return messageInternal;
                 });

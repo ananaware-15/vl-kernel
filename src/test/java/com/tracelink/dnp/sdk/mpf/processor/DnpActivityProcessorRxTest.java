@@ -66,6 +66,8 @@ import static org.mockito.Mockito.times;
 public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLActivityMessageHandlerRx<TLObject> activityMessageHandlerRx;
     private volatile DnpActivityProcessorRx dnpActivityProcessorRx;
+    private volatile TLActivityMessageHandlerRx<TLObject> disableTranslateActivityMessageHandler;
+    private volatile DnpActivityProcessorRx disableTranslateDnpActivityProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
@@ -123,6 +125,15 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRx(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
+        disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
+        DnpMessageProcessorBuilder disableMessageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(disableTranslateActivityMessageHandler)
+                .withLicensePlate("lp");
+        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRx(disableMessageProcessorBuilder);
+        disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -173,6 +184,26 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTest() {
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        disableTranslateDnpActivityProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
     @Test
@@ -276,6 +307,18 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
             messageService = "app-name:activity-service:v1"
     )
     public static class Activity extends TLActivityMessageHandlerRx<TLObject>{
+
+        @Override
+        public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
+    }
+    @TLMessageHandler(
+            messageType = "app-name:activity:v1",
+            messageService = "app-name:activity-service:v1",
+            disableTranslation = true
+    )
+    public static class DisableTranslateActivity extends TLActivityMessageHandlerRx<TLObject>{
 
         @Override
         public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {

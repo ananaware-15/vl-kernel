@@ -167,6 +167,7 @@ public class EventUtils {
 
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
+                    defaultLogger.info("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
@@ -179,6 +180,9 @@ public class EventUtils {
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
+                    defaultLogger.warn(String.format(
+                            "Failed to make deep copy of internal header %s, making shallow copy instead",
+                            existingHeader.toString()), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)
@@ -195,7 +199,7 @@ public class EventUtils {
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
                             .withFromMethod(createFromMethod(appName, fromEvent))
-                            .withStack(existingHeader.getStack())
+                            .withStack(Maps.newHashMap(existingHeader.getStack()))
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())

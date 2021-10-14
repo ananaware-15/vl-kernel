@@ -305,10 +305,9 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
-        List<WriteResultEntry> matchingEntry = result.documents().stream()
+        condition.getData().setPayloadRef(result.documents().stream()
                 .filter(entry -> entry.payload().contains(condition.getId()))
-                .collect(Collectors.toList());
-        condition.getData().setPayloadRef(matchingEntry.get(0).payload());
+                .findAny().get().payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result, redisClient));

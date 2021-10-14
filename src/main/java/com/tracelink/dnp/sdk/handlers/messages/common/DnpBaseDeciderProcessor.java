@@ -98,9 +98,9 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(mpfIntermidateMessage1 -> {
+                .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
-                    return preProcess(mpfIntermidateMessage1)
+                    return preProcess(message)
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
                 .flatMap(this::handleMessage)

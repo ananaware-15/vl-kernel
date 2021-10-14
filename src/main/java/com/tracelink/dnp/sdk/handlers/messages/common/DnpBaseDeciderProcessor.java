@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -24,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -40,8 +42,16 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
+    private final Timer preProcessTimer;
+    private final Timer postProcessTimer;
+
     protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        preProcessTimer = metricRegistry.timer(DnpBaseDeciderProcessor.class, "preprocess.latency");
+        postProcessTimer = metricRegistry.timer(DnpBaseDeciderProcessor.class, "postprocess.latency");
     }
 
     /**
@@ -103,6 +113,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        Timer.Sample sample = Timer.start();
         String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -114,14 +125,16 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+                                topicName, this.defaultLogger).toSingleDefault(message))
+                .doOnEvent((resp, ex) -> sample.stop(preProcessTimer));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
-
-        return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
+        Timer.Sample sample = Timer.start();
+        return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn)
+                .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessTimer));
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

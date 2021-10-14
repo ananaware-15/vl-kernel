@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -45,8 +47,16 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
+    private final Timer preProcessTimer;
+    private final Timer postProcessTimer;
+
     protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        preProcessTimer = metricRegistry.timer(DnpBaseNotificationProcessor.class, "preprocess.latency");
+        postProcessTimer = metricRegistry.timer(DnpBaseNotificationProcessor.class, "postprocess.latency");
     }
 
     /**
@@ -114,6 +124,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        Timer.Sample sample = Timer.start();
         String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -125,19 +136,22 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+                                topicName, this.defaultLogger).toSingleDefault(message))
+                .doOnEvent((resp, ex) -> sample.stop(preProcessTimer));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLNotificationMessageReturnSuccess notificationMessageReturn) {
-
-        return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn);
+        Timer.Sample sample = Timer.start();
+        return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn)
+                .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessTimer));
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                               TLNotificationMessageReturnSuccess
                                                                       notificationMessageReturnSuccess) {
+        Timer.Sample sample = Timer.start();
         List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess
                 .getStartProcessingMessages();
         List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();

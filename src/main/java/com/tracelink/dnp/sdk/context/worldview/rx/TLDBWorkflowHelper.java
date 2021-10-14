@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -272,21 +273,22 @@ public class TLDBWorkflowHelper {
                                                                  WriteResult result,
                                                                  BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
-                .flatMapSingle(modifiedJson ->
+                .flatMapSingle(modifiedJson -> Single.defer(() ->
                         TLDBWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
                                         .get(JsonObject.fromJson(modifiedJson)
-                                        .get().getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(), context,
-                                result, bulkOperationHelper.getRedisClient())
+                                        .get().getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
+                                context, result, bulkOperationHelper.getRedisClient())
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
                                             .add(JsonObject.fromJson(modifiedJson).get()
-                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
                                     return Single.just(Pair.of(false, result));
-                                }))
+                                })
+                ))
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(result)
-                        : Single.error(new RuntimeException(String.join(",",
+                        : Single.error(new RuntimeException(String.join(", ",
                         bulkOperationHelper.getErrorList()))))));
     }
 
@@ -303,8 +305,10 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
-        //result.documents().stream().forEach(entry -> condition.getData().setPayloadRef(entry.payload()));
-        condition.getData().setPayloadRef(result.documents().get(0).payload());
+        List<WriteResultEntry> matchingEntry = result.documents().stream()
+                .filter(entry -> entry.payload().contains(condition.getId()))
+                .collect(Collectors.toList());
+        condition.getData().setPayloadRef(matchingEntry.get(0).payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result, redisClient));
@@ -471,7 +475,7 @@ public class TLDBWorkflowHelper {
                 .toList()
                 .flatMap(writeJson -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(writeJson)
-                        : Single.error(new RuntimeException(String.join(",",
+                        : Single.error(new RuntimeException(String.join(", ",
                         bulkOperationHelper.getErrorList()))));
     }
 

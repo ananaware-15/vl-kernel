@@ -262,7 +262,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, writeJson)
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.insertMany(writeJson, packContext)))
-                .doOnError(err -> bulkOperationHelper.getErrorList().add(err.getMessage()))
                 .flatMap(result -> TLDBWorkflowHelper
                         .processMultipleTransitions(dnpContext, result, bulkOperationHelper));
     }

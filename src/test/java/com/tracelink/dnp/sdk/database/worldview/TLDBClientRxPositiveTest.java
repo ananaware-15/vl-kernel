@@ -56,6 +56,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -222,8 +223,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
@@ -274,8 +275,8 @@ public class TLDBClientRxPositiveTest {
                         TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")),
                         Single.just(Map.of(GlobalConstants.PROMETHEUS_OWNER_ID + ":workflow:object:v1", "mockWorkflowVersionId",
                                 TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
@@ -378,8 +379,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOneConditionSuccessfulPositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
@@ -498,8 +499,8 @@ public class TLDBClientRxPositiveTest {
                 TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")
         );
 
-        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).insertMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getBatchInsertWriteResult(), true);
 
         when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
@@ -535,6 +536,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertManyWithWorkflowOneTransitionFailsTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
         List<String> docs = List.of(
                 TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
                 TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")
@@ -582,6 +584,7 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertManyWithWorkflowTransitionsFailsTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
         List<String> docs = List.of(
                 TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
                 TLDBTestUtils.jsonWithState2("TestSecondState", "newSub")

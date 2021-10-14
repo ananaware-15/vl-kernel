@@ -234,6 +234,34 @@ public class TLDBTestUtils {
         return Single.just(WorldviewBatchWriteResult.builder().addDocument(wre).build());
     }
 
+    public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchInsertWriteResult() {
+        WriteResultEntry wre = WriteResultEntry.builder()
+                .withPrimaryKey("123")
+                .withPayload("123")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        WriteResultEntry wre2 = WriteResultEntry.builder()
+                .withPrimaryKey("456")
+                .withPayload("456")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
+                .addDocument(wre)
+                .addDocument(wre2)
+                .build();
+    }
+
+    public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getSingleWriteResult() {
+        WriteResultEntry wre = WriteResultEntry.builder()
+                .withPrimaryKey("123")
+                .withPayload("123")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
+                .addDocument(wre)
+                .build();
+    }
+
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"

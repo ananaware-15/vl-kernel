@@ -384,14 +384,14 @@ public class TLDBWorkflowHelper {
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return checkRebuildFlag(context, redisClient)
                 .flatMap(flagValue -> context.transport().events().sendTransition(transition)
-                .onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
+                .onErrorResumeNext(err -> Single.error(new WorkflowProcessingException("The event saved changes to "
                         + "your object and transitioned, but "
                         + "post-transition events failed with the following error: " + err.getMessage(), err)))
                 .flatMap(response -> {
                     if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
                     } else {
-                        return Single.error(new ValidationException(
+                        return Single.error(new WorkflowProcessingException(
                                 "The event saved changes to your object and transitioned, "
                                         + "but post-transition events failed."));
                     }
@@ -474,7 +474,7 @@ public class TLDBWorkflowHelper {
                 .toList()
                 .flatMap(writeJson -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(writeJson)
-                        : Single.error(new RuntimeException(String.join(", ",
+                        : Single.error(new WorkflowProcessingException(String.join(", ",
                         bulkOperationHelper.getErrorList()))));
     }
 

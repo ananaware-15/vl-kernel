@@ -7,6 +7,7 @@ public class EventHandler {
     private String input;
     private String output;
     private String handler;
+    private boolean disableTranslate = false;
     private String[] enforcementPoints = new String[0];
 
     EventHandler() {
@@ -59,6 +60,7 @@ public class EventHandler {
                 .append(input, that.input)
                 .append(output, that.output)
                 .append(handler, that.handler)
+                .append(disableTranslate, that.disableTranslate)
                 .append(enforcementPoints, that.enforcementPoints)
                 .isEquals();
     }
@@ -69,7 +71,16 @@ public class EventHandler {
                 .append(input)
                 .append(output)
                 .append(handler)
+                .append(disableTranslate)
                 .append(enforcementPoints)
                 .toHashCode();
+    }
+
+    public boolean isDisableTranslate() {
+        return disableTranslate;
+    }
+
+    public void setDisableTranslate(boolean disableTranslate) {
+        this.disableTranslate = disableTranslate;
     }
 }

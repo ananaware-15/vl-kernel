@@ -449,14 +449,24 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
+                                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                    .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     var result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage())
-                                            .doOnError(e -> contextPack.getContextLogger().error(
-                                                    "TLDBClientRxImpl: Failed to publish fact message, "
-                                                            + "error: {}", e))
-                                            .doOnComplete(() -> contextPack.getContextLogger().info(
-                                                        "TLDBClientRxImpl: Successfully published fact message"));
+                                            .doOnError(e -> {
+                                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                        .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                                contextPack.getContextLogger().error(
+                                                        "TLDBClientRxImpl: Failed to publish fact message, "
+                                                                + "error: {}", e);
+                                            })
+                                            .doOnComplete(() -> {
+                                                tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                        .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                                contextPack.getContextLogger().info(
+                                                        "TLDBClientRxImpl: Successfully published fact message");
+                                            });
 
                                     if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
                                         return result

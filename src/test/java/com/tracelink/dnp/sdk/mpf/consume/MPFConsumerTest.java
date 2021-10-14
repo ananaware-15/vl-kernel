@@ -442,10 +442,10 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startPollSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+    public void startPollTrueSuccessTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -469,15 +469,39 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void stopPollSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+    public void startPollFalseSuccessTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxCommitTransaction();
+    }
+
+    @Test
+    public void stopPollSuccessTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(true)
                 .andThen(spiedMpfConsumer.stopPoll())
                 .test()
                 .assertResult()
                 .await();
-        assertTrue(spiedMpfConsumer.isShuttingdown());
+        assertTrue(spiedMpfConsumer.isShuttingDown());
     }
 
     @Test
@@ -485,12 +509,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         consumerRecordObservable = Observable.defer(() -> Observable.just(getMockLargeKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
 
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -516,11 +540,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
@@ -546,11 +570,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingdown());
+        assertFalse(spiedMpfConsumer.isShuttingDown());
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
-        spiedMpfConsumer.startPoll()
+        spiedMpfConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);

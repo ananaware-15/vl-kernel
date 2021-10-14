@@ -8,12 +8,8 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
@@ -25,13 +21,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -143,7 +137,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();
 
         Single<List<MessageInternal>> startsInternal =
-                getTargetArgs(mpfIntermidateMessage)
+                getTranslateClient(mpfIntermidateMessage)
                         .flatMap(translateClient -> Single.just(startProcessingMessages)
                                 .flatMapObservable(Observable::fromIterable)
                                 .flatMapSingle(tlStartProcessingMessage -> {
@@ -155,11 +149,11 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            Optional.of(translateClient)
+                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 }).toList());
 
-        Single<List<MessageInternal>> factsInternal =  getTargetArgs(mpfIntermidateMessage)
+        Single<List<MessageInternal>> factsInternal =  getTranslateClient(mpfIntermidateMessage)
                 .flatMap(translateClient -> Single.just(factMessages)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(tlFactMessage -> {
@@ -169,7 +163,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    Optional.of(translateClient)
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient)
                             );
                         }).toList());
 

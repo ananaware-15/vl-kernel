@@ -110,15 +110,22 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(this::preProcess)
+                .flatMap(mpfIntermidateMessage1 -> {
+                    Timer.Sample sample = Timer.start();
+                    return preProcess(mpfIntermidateMessage1)
+                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
+                .flatMap(notificationMessageReturn -> {
+                    Timer.Sample sample = Timer.start();
+                    return postProcess(mpfIntermidateMessage, notificationMessageReturn)
+                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+                });
 
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        Timer.Sample sample = Timer.start();
         String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -130,16 +137,13 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message))
-                .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLNotificationMessageReturnSuccess notificationMessageReturn) {
-        Timer.Sample sample = Timer.start();
-        return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn)
-                .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+        return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn);
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

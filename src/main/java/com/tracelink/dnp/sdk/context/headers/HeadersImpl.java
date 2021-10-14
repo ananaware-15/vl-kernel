@@ -25,18 +25,17 @@ public class HeadersImpl implements Headers {
     /**
      * Construct HeadersImpl.
      *
-     * @param builder       - DNP Context Builder
+     * @param moduleContext - Module context
+     * @param eventHeaders  - Event headers
      * @param tokenClient   - Authz token client
+     * @param mpfContext    - MPF context
+     * @param logger        - Context logger
      */
-    public HeadersImpl(DnpContextBuilder builder,
-                       TLAuthzTokenClient tokenClient) {
-        ModuleContext moduleContext = builder.getModuleContext();
-        MPFContext mpfContext = builder.getMpfContext();
-        ContextLogger logger = builder.getLogger();
-
-        EventUtils eventUtils = new EventUtils(builder);
-        HeadersInternalRequestHeaderV2 eventHeaders = eventUtils.createHeaderV2(builder.getHeader());
-
+    public HeadersImpl(ModuleContext moduleContext,
+                       HeadersInternalRequestHeaderV2 eventHeaders,
+                       TLAuthzTokenClient tokenClient,
+                       MPFContext mpfContext,
+                       ContextLogger logger) {
         this.eventHeaders = new EventHeadersImpl(moduleContext, eventHeaders, tokenClient, logger);
         this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, logger, mpfContext);
     }

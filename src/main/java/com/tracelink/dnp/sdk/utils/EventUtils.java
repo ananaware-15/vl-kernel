@@ -56,7 +56,6 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -630,7 +629,7 @@ public class EventUtils {
             Map<String, String> translatedMap = context instanceof DnpContextRx ? ((DnpContextRx)context)
                     .translate().translate(finalKeys) : context instanceof DnpContextJs ? ((DnpContextJs)context)
                     .translate().translate(finalKeys) : ((DnpContext)context).translate().translate(finalKeys);
-            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeHtml4)
+            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeJson)
                     .toArray(String[]::new);
             return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
         } else {

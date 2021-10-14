@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -18,13 +17,11 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -223,8 +220,8 @@ public class EventUtilsTest extends JavaTestBase {
 
         String expectedResponse = "\"payload\": {\n" +
                 "\t\t\"translatedResult\": [\n" +
-                "\t\t\t\"" + StringEscapeUtils.escapeHtml4(v1) + "\",\n" +
-                "\t\t\t\"" + StringEscapeUtils.escapeHtml4(v2) + "\"\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v1) + "\",\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v2) + "\"\n" +
                 "\t\t]\n" +
                 "\t}";
 

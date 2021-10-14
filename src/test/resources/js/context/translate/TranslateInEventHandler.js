@@ -58,7 +58,7 @@ function testLocaleAndLanguageKeysOnlyTranslateSuccess(context, event) {
     let k1 = "i18n.solution.incident.currency.i18n";
     console.log('** Performing Translation: ');
     keys = [k1];
-    const translationResult = context.translate().translate("English", "en-GB", keys);
+    const translationResult = context.translate().translate("English", keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],
@@ -150,7 +150,7 @@ function testSolutionIdPayloadSubstitutionTranslateSuccess(context, event) {
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
     keys = [k1];
-    const translationResult = context.translate().translate("solution1", "apt", "English", "fr_FR", payload, keys);
+    const translationResult = context.translate().translate("solution1", "English", "fr_FR", payload, keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],
@@ -168,15 +168,19 @@ function testAppNamePayloadSubstitutionTranslateSuccess(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);
     let k1 = "i18n.app.apt.incident.currency.i18n";
+    let k2 = "i18n.app.mdm.incident.currency.i18n";
+    let k3 = "i18n.app.test-app.incident.currency.i18n";
     let unitPrice = 1.63;
     let payload = new Map();
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
-    keys = [k1];
-    const translationResult = context.translate().translate("solution1", "apt", "English", "de_DE", payload, keys);
+    keys = [k1,k2,k3];
+    const translationResult = context.translate().translate("solution1", "English", "de_DE", payload, keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],
+        [k2]: translationResult[k2],
+        [k3]: translationResult[k3],
         result: translationResult
     };
 }

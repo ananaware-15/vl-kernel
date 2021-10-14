@@ -394,7 +394,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("DEPLOY about to trigger deployment started");
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted()
-                .doOnComplete(() -> kernelLogger.info("Triggered MPF deployment started notification."))
+                .doOnComplete(() -> kernelLogger.info("SHARK Triggered MPF deployment started notification."
+                        + " Has pipelines is " + pipelineManagerRegistry.getTlMessagePipelineManager()
+                        .hasMessagePipelines() + ". Has started is "
+                        + pipelineManagerRegistry.getTlMessagePipelineManager().hasStarted()))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment started notification", ex));
     }
 
@@ -402,7 +405,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("DEPLOY about to trigger deployment finished");
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished()
-                .doOnComplete(() -> kernelLogger.info("Triggered MPF deployment finished notification."))
+                .doOnComplete(() -> kernelLogger.info("SHARK Triggered MPF deployment finished notification."
+                        + " Has pipelines is " + pipelineManagerRegistry.getTlMessagePipelineManager()
+                        .hasMessagePipelines() + ". Has started is "
+                        + pipelineManagerRegistry.getTlMessagePipelineManager().hasStarted()))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment finished notification", ex));
     }
 

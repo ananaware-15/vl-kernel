@@ -363,7 +363,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
-                .doFinally(this::triggerDeploymentFinished);
+                .flatMap(ids -> triggerDeploymentFinished().andThen(Single.just(ids)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
     }
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
@@ -377,7 +378,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
-                .doOnSuccess(modules -> triggerDeploymentStarted())
+                .flatMap(modules -> triggerDeploymentStarted().andThen(Single.just(modules)))
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel()
                         .runOn(Schedulers.io())
@@ -385,7 +386,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .map(Pair::getLeft)
                         .sequential()
                         .toList())
-                .doFinally(this::triggerDeploymentFinished);
+                .flatMap(dd -> triggerDeploymentFinished().andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
     }
 
     private Completable triggerDeploymentStarted() {

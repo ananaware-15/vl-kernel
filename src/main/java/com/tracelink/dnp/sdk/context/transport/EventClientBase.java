@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
-import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixLookupException;
+import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
@@ -169,11 +169,10 @@ public class EventClientBase {
      * Checks if an exception means the route it tried to reach doesn't exist.
      *
      * @param ex Exception being thrown
-     * @return true if the exception is TLRedisClientException with "Failed to resolve prefix" in the message
+     * @return true if the exception is a PrefixNotFoundException
      */
     private boolean checkRouteDoesNotExist(Throwable ex) {
-        return ex instanceof TLRedisClientException && StringUtils.isNotEmpty(ex.getMessage())
-                && ex.getMessage().contains(FAILED_TO_RESOLVE_PREFIX);
+        return ex instanceof PrefixNotFoundException;
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -488,7 +487,7 @@ public class EventClientBase {
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.error(exceptionMessage, ex);
-                        return Single.error(new PrefixLookupException(exceptionMessage, ex));
+                        return Single.error(new PrefixNotFoundException(exceptionMessage, ex));
                     })
                     .map(mapper);
         }

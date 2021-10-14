@@ -34,16 +34,8 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
-    private final Timer preProcessingTimer;
-    private final Timer postProcessingTimer;
-
     protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
-
-        //Metrics
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        preProcessingTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "preprocess.latency");
-        postProcessingTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "postprocess.latency");
     }
 
     /**

@@ -42,16 +42,8 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
-    private final Timer preProcessingTimer;
-    private final Timer postProcessingTimer;
-
     protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
-
-        //Metrics
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        preProcessingTimer = metricRegistry.timer(DnpBaseDeciderProcessor.class, "preprocess.latency");
-        postProcessingTimer = metricRegistry.timer(DnpBaseDeciderProcessor.class, "postprocess.latency");
     }
 
     /**

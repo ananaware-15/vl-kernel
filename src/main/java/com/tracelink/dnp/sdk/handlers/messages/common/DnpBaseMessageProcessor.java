@@ -72,6 +72,9 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
 
+    protected final Timer preProcessingTimer;
+    protected final Timer postProcessingTimer;
+
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
     private static final String MESSAGE_CLASS_TIMER_TAG_KEY = "message.class";
@@ -98,6 +101,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
+        this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
+        this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
     }
 
     protected final void initMessageServiceAndType() {

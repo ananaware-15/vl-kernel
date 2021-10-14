@@ -41,16 +41,8 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
-    private final Timer preProcessingTimer;
-    private final Timer postProcessingTimer;
-
     protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
-
-        //Metrics
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        preProcessingTimer = metricRegistry.timer(DnpBaseNotificationProcessor.class, "preprocess.latency");
-        postProcessingTimer = metricRegistry.timer(DnpBaseNotificationProcessor.class, "postprocess.latency");
     }
 
     /**

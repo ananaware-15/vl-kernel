@@ -145,20 +145,14 @@ public class VerticleDeployer {
         logger.info("Starting deployment [{}]", artifact);
 
         return Try.of(DeploymentData::new)
-                .peek(dd -> logger.info("DEPLOY in try chain"))
                 .map(dd -> dd.withModuleContext(moduleContext))
                 .map(dd -> dd.withArtifactName(artifact))
                 .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
                 .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
-                .peek(dd -> logger.info("DEPLOY built deployment data"))
                 .toMaybe()
-                .doOnSuccess(dd -> logger.info("DEPLOY converted to maybe"))
                 .flatMap(dd -> expandJarToTmpDir(dd, logger))
-                .doOnSuccess(dd -> logger.info("DEPLOY expanded jar to tmp dir"))
                 .flatMap(VerticleDeployer::createTemplateVerticle)
-                .doOnSuccess(dd -> logger.info("DEPLOY created template verticle"))
                 .map(dd -> createDeploymentOptions(isoGroup, dd, logger))
-                .doOnSuccess(dd -> logger.info("DEPLOY created deployment options"))
                 .flatMapSingle(dd -> vertxDeployVerticle(dd, logger))
                 .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> logger.info("Finished deploying [{}]", artifact))
@@ -166,11 +160,8 @@ public class VerticleDeployer {
     }
 
     private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd, ContextLogger logger) {
-        logger.info("DEPLOY 2 in expandJarToTmpDir");
         return ResourceUtils.expandJarToTempDirectory(dd.getArtifact().getPath())
-                .peek(path -> logger.info("DEPLOY 2 expanded jar"))
                 .toMaybe()
-                .doOnSuccess(path -> logger.info("DEPLOY 2 converted to maybe"))
                 .map(Path::toAbsolutePath)
                 .map(Path::normalize)
                 .map(dd::withExpandedPath);

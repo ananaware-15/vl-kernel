@@ -150,7 +150,7 @@ public class VerticleDeployer {
                 .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
                 .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
                 .toMaybe()
-                .flatMap(dd -> expandJarToTmpDir(dd, logger))
+                .flatMap(VerticleDeployer::expandJarToTmpDir)
                 .flatMap(VerticleDeployer::createTemplateVerticle)
                 .map(dd -> createDeploymentOptions(isoGroup, dd, logger))
                 .flatMapSingle(dd -> vertxDeployVerticle(dd, logger))
@@ -159,7 +159,7 @@ public class VerticleDeployer {
                 .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
     }
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd, ContextLogger logger) {
+    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
         return ResourceUtils.expandJarToTempDirectory(dd.getArtifact().getPath())
                 .toMaybe()
                 .map(Path::toAbsolutePath)

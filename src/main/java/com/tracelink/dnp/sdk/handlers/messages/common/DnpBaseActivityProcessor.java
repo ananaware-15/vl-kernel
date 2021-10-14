@@ -34,16 +34,16 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
-    private final Timer preProcessTimer;
-    private final Timer postProcessTimer;
+    private final Timer preProcessingTimer;
+    private final Timer postProcessingTimer;
 
     protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        preProcessTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "preprocess.latency");
-        postProcessTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "postprocess.latency");
+        preProcessingTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "preprocess.latency");
+        postProcessingTimer = metricRegistry.timer(DnpBaseActivityProcessor.class, "postprocess.latency");
     }
 
     /**
@@ -120,7 +120,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
                                 topicName, this.defaultLogger).toSingleDefault(message))
-                .doOnEvent((resp, ex) -> sample.stop(preProcessTimer));
+                .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -128,7 +128,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         Timer.Sample sample = Timer.start();
         return handleSuccessReturn(mpfIntermidateMessage, activityMessageReturnSuccess)
-                .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessTimer));
+                .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

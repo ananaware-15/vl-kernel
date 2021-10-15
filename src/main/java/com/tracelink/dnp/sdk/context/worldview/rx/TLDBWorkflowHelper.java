@@ -119,7 +119,7 @@ public class TLDBWorkflowHelper {
                 }))
             .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                 ? Completable.complete()
-                : Completable.error(new RuntimeException(String.join(",", helper.getErrorList())))));
+                : Completable.error(new WorkflowProcessingException(String.join(",", helper.getErrorList())))));
     }
 
     /**

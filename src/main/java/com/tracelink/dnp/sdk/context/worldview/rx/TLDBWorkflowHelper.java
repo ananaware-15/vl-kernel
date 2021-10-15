@@ -100,6 +100,29 @@ public class TLDBWorkflowHelper {
     }
 
     /**
+     * Processes multiple workflow objects.
+     *
+     * @param context - dnp context
+     * @param helper - helper class to hold bulk operation values
+     * @return completes if all object transitions are valid, returns list of errors otherwise
+     */
+    public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
+        return Observable.fromIterable(helper.getModifiedJsons())
+            .flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
+                .processWorkflow(modifiedJson, context, helper.isBypassWorkflow(),
+                    helper.getConditionMap().get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)),
+                    helper.getTldbClient(), helper.getRedisClient())
+                .onErrorResumeNext(x -> {
+                    helper.getErrorList().add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                            + ":" + x.getMessage());
+                    return Completable.complete();
+                }))
+            .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
+                ? Completable.complete()
+                : Completable.error(new RuntimeException(String.join(",", helper.getErrorList())))));
+    }
+
+    /**
      * Triggers workflow pre condition handler.
      *
      * @param json      string representation of the object.
@@ -939,6 +962,7 @@ public class TLDBWorkflowHelper {
         private Map<String, CommonConditionV1> conditionMap = new HashMap<>();
         private List<String> errorList;
         private RedisClient redisClient;
+        private TLDBClientRxImpl tldbClient;
 
         /**
          * Instantiates a new Bulk operation helper.
@@ -1053,6 +1077,29 @@ public class TLDBWorkflowHelper {
          */
         public void setRedisClient(RedisClient redisClient) {
             this.redisClient = redisClient;
+        }
+
+        /**
+         * Gets tldb client.
+         *
+         * @return the tldb client
+         */
+        public TLDBClientRxImpl getTldbClient() {
+            return tldbClient;
+        }
+
+        /**
+         * Sets tldb client.
+         *
+         * @param tldbClient the tldb client
+         */
+        public void setTldbClient(TLDBClientRxImpl tldbClient) {
+            this.tldbClient = tldbClient;
+        }
+
+        public BulkOperationHelper withTldbClient(TLDBClientRxImpl tldbClient) {
+            this.tldbClient = tldbClient;
+            return this;
         }
     }
 }

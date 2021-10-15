@@ -930,7 +930,7 @@ public class TLDBClientRxPositiveTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail("Failed. Should not reach this.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("456:" + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+            assertTrue(e.getMessage().contains("456: " + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, times(1)).saveMany(any(), any());
@@ -972,8 +972,8 @@ public class TLDBClientRxPositiveTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail("Failed. Should not reach this.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED + ","
-                + "456:" + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+            assertTrue(e.getMessage().contains("123: " + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED + ", "
+                + "456: " + TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, times(1)).saveMany(any(), any());

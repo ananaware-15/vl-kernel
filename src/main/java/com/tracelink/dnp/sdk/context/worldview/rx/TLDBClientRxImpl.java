@@ -244,17 +244,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return insertMany(jsons, writeContext, bypassWorkflow());
     }
 
-    /**
-     * Insert many records into LogicalDB.
-     * If some of records are already in the DB, no record will be inserted,
-     * and an exception will be thrown.
-     *
-     * @param jsons A list of jsons, each json represents one record to insert.
-     * @param writeContext write request context
-     * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
-     * @return An observable that displays result of inserting multiple records.
-     */
-    public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, Boolean bypassWorkflow) {
+    @Override
+    public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
@@ -280,37 +271,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        Map<String, CommonConditionV1> conditionMap = new HashMap<>();
-        List<String> errorList = new ArrayList<>();
-        modifiedJsons.forEach(modifiedJson -> conditionMap.put(JsonObject.fromJson(modifiedJson).get()
-                .getString(JsonAttributes.ID), new CommonConditionV1()));
-        return Observable.fromIterable(modifiedJsons).flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
-            .processWorkflow(modifiedJson, dnpContext, bypassWorkflow, conditionMap.get(JsonObject
-                .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), this, redisClient)
-            .onErrorResumeNext(x -> {
-                errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                        + ":" + x.getMessage());
-                return Completable.complete();
-            }))
-            .andThen(Completable.defer(() -> errorList.isEmpty()
-                ? Completable.complete()
-                : Completable.error(new RuntimeException(String.join(",", errorList)))))
+        TLDBWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                new TLDBWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
+                    redisClient).withTldbClient(this);
+
+        return TLDBWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
             .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
             .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
-            .flatMap(result -> Observable.fromIterable(modifiedJsons)
-                .flatMapSingle(modifiedJson -> TLDBWorkflowHelper.processTransition(conditionMap.get(JsonObject
-                    .fromJson(modifiedJson).get().getString(JsonAttributes.ID)), bypassWorkflow, dnpContext, result,
-                redisClient)
-                .onErrorResumeNext(x -> {
-                    errorList.add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                            + ":" + x.getMessage());
-                    return Single.just(Pair.of(false, null));
-                }))
-                .toList()
-                .flatMap((pair -> Single.defer(() -> errorList.isEmpty()
-                    ? Single.just(result)
-                    : Single.error(new RuntimeException(String.join(",", errorList)))))));
+            .flatMap(result -> TLDBWorkflowHelper.processMultipleTransitions(dnpContext, result, bulkOperationHelper));
     }
 
     @Override

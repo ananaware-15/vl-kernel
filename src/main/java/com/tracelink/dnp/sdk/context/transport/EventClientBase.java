@@ -414,7 +414,7 @@ public class EventClientBase {
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
-                if (ex instanceof TLRedisClientException) {
+                if (ex instanceof PrefixNotFoundException) {
                     error = Single.error(ex);
                 }
                 return error;
@@ -438,7 +438,7 @@ public class EventClientBase {
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
-                if (ex instanceof TLRedisClientException) {
+                if (ex instanceof PrefixNotFoundException) {
                     error = Single.error(ex);
                 }
                 return error;

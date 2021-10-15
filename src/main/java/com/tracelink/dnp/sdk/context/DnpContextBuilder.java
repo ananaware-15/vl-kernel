@@ -229,6 +229,7 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> build() {
         Maybe<TLContext> builtContext;
+        header = copyInternalHeader();
         switch (builderType) {
             case RX:
                 builtContext = buildRx();

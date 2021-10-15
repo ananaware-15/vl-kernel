@@ -38,6 +38,15 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
 
     private final EventClientRx eventClient;
 
+    /**
+     * Construct a MessageClientRxImpl.
+     *
+     * @param logger        - Context logger
+     * @param header        - Internal header
+     * @param moduleContext - Module context
+     * @param vertx         - Vert.x instance
+     * @param eventClient   - Rx Event client
+     */
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                                ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
         super(logger, header, moduleContext, vertx);

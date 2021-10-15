@@ -39,7 +39,8 @@ public class CallStackUtils {
      *
      * @param context - Module context
      * @param logger  - Context logger
-     * @param headers - Event headers
+     * @param headers - Internal header
+     * @return Internal header with updated stack
      */
     public static HeadersInternalRequestHeaderV2 pushEventToCallStack(ModuleContext context,
                                                                       ContextLogger logger,
@@ -51,6 +52,7 @@ public class CallStackUtils {
      * Add current event to the stack.
      *
      * @param headers - Internal header
+     * @return Internal header with updated stack
      */
     public HeadersInternalRequestHeaderV2 pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
         if (Objects.isNull(headers.getStack())) {

@@ -236,30 +236,30 @@ public class TLDBTestUtils {
 
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchInsertWriteResult() {
         WriteResultEntry wre = WriteResultEntry.builder()
-            .withPrimaryKey("123")
-            .withPayload("123")
-            .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
-            .build();
+                .withPrimaryKey("123")
+                .withPayload("123")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
         WriteResultEntry wre2 = WriteResultEntry.builder()
-            .withPrimaryKey("456")
-            .withPayload("456")
-            .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
-            .build();
+                .withPrimaryKey("456")
+                .withPayload("456")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
         return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
-            .addDocument(wre)
-            .addDocument(wre2)
-            .build();
+                .addDocument(wre)
+                .addDocument(wre2)
+                .build();
     }
 
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getSingleWriteResult() {
         WriteResultEntry wre = WriteResultEntry.builder()
-            .withPrimaryKey("123")
-            .withPayload("123")
-            .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
-            .build();
+                .withPrimaryKey("123")
+                .withPayload("123")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
         return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
-            .addDocument(wre)
-            .build();
+                .addDocument(wre)
+                .build();
     }
 
     public static String getRegularJson() {
@@ -287,12 +287,12 @@ public class TLDBTestUtils {
 
     public static String jsonWithState2(String baseState, String subState) {
         return "{\n"
-            + "\t\"id\": \"456\",\n"
-            + "\t\"dataVersion\": 1,\n"
-            + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
-            + "\t\"objectType\": \"workflow:object2:v1\",\n"
-            + "\t\"currentBaseState\": \"" + baseState + "\",\n"
-            + "\t\"currentSubState\": \"" + subState + "\"\n"
-            + "}";
+                + "\t\"id\": \"456\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
     }
 }

@@ -134,7 +134,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
         Single<List<MessageInternal>> factsInternal =
-                getTargetArgs(mpfIntermidateMessage)
+                getTranslateClient(mpfIntermidateMessage)
                         .flatMap(translateClient -> Single.just(factMessages)
                                 .flatMapObservable(Observable::fromIterable)
                                 .flatMapSingle(tlFactMessage -> {
@@ -145,17 +145,18 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),
-                                            Optional.of(translateClient)
+                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 })
                                 .toList());
 
-        Single<MessageInternal> decisionInternal = getTargetArgs(mpfIntermidateMessage)
+        Single<MessageInternal> decisionInternal = getTranslateClient(mpfIntermidateMessage)
                 .flatMap(translateClient -> Single.just(deciderMessage)
                         .flatMap(tlDeciderMessage -> {
                             MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
                             return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
-                                    messageInternal, tlDeciderMessage, translateClient);
+                                    messageInternal, tlDeciderMessage, disableTranslate ? Optional.empty()
+                                            : Optional.of(translateClient));
                         }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {

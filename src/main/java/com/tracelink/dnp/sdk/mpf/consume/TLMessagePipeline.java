@@ -89,7 +89,7 @@ public class TLMessagePipeline {
         //This will only affect the initial startup when a pod is first started/restarted.
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
-        //activePauseTypes.put(PauseType.DEPLOYMENT, 1);
+        activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {

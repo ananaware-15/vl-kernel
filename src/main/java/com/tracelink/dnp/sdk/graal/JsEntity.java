@@ -90,12 +90,16 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
 
-        dnpContextJs.log().info("JsEntity: asyncExecute : {} : {}", funcArgs, fileExports);
+        dnpContextJs.log().info("JsEntity asyncExecute : {} : {}", funcName, fileExports);
         return CollectionUtils.isNotEmpty(fileExports) && fileExports.contains(funcName)
                 ? Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
+                .doOnSuccess(ign -> dnpContextJs.log().info("JsEntity asyncExecute : {}", funcName))
                 .observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, contextPool, ctx, funcName, funcArgs))
-                : Single.error(new UnsupportedOperationException("Unable to find JavaScript function: " + funcName));
+                : Single.error(() -> {
+                    dnpContextJs.log().info("JsEntity asyncExecute : {} : NOT SUPPORTED", funcName);
+                    return new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
+                });
     }
 
     /**

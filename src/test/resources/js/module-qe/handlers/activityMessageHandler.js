@@ -32,3 +32,11 @@ function handleMessage(context, mpfContextJs, tlObject) {
     console.log('***** ABOUT TO RETURN FROM JS: ' + JSON.stringify(response));
     return response;
 }
+
+function doNothing() {
+}
+
+module.exports = {
+    handleMessage: handleMessage,
+    doNothing: doNothing
+}

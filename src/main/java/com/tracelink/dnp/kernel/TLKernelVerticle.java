@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -372,9 +373,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .sequential()
                 .ignoreElements();
 
-        return undeployWork.flatMap(x -> deployWork)
+        return triggerDeploymentStarted()
+                .andThen(undeployWork)
+                .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
-                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
+                .flatMap(ids -> triggerDeploymentFinished().andThen(Single.just(ids)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
     }
 
     private Single<List<String>> createUndeployWork(Collection<String> artifactsToUndeploy) {
@@ -400,13 +405,30 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
+                .flatMap(modules -> triggerDeploymentStarted().andThen(Single.just(modules)))
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel()
                         .runOn(Schedulers.io())
                         .flatMap(mod -> deployVerticle(mod).toFlowable())
                         .map(Pair::getLeft)
                         .sequential()
-                        .toList());
+                        .toList())
+                .flatMap(dd -> triggerDeploymentFinished().andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
+    }
+
+    private Completable triggerDeploymentStarted() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentStarted()
+                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment started notification."))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment started notification", ex));
+    }
+
+    private Completable triggerDeploymentFinished() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.deploymentFinished()
+                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment finished notification."))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment finished notification", ex));
     }
 
     private void getKernelConfig(JsonObject obj) {

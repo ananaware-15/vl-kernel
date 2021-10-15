@@ -617,6 +617,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowOneInvalidTransitionNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -638,7 +640,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(1)).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());
@@ -648,6 +650,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowMultipleInvalidTransitionsNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -666,7 +670,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
                 + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), never()).sendCondition(any());
@@ -677,6 +681,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowOneInvalidConditionNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -699,7 +705,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());
@@ -709,6 +715,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowMultipleInvalidConditionsNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -730,7 +738,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
                 + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
@@ -741,6 +749,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowOneInvalidConditionSnippetEvaluationNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -763,7 +773,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+            assertTrue(e.getMessage().contains("456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());
         verify(internalTLDB, never()).saveMany(any(), any());
@@ -773,6 +783,8 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveManyWithWorkflowMultipleInvalidConditionSnippetEvaluationsNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -794,7 +806,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.saveMany(jsons, mockWriteContext()).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().equals("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
+            assertTrue(e.getMessage().contains("123:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION + ","
                 + "456:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(), times(2)).sendCondition(any());

@@ -14,12 +14,13 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
+import java.io.FileFilter;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FileMonitor {
 
-    private static final long INVALID_TASK_ID =  -1;
+    private static final long INVALID_TASK_ID = -1;
     private final Vertx vertx;
     private final ContextLogger logger;
     private final String rootDirectory;
@@ -39,7 +40,8 @@ public class FileMonitor {
 
         // Initialize watcher
         FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.messenger, logger);
-        fileAlterationObserver = new FileAlterationObserver(Path.of(rootDirectory).toFile());
+        fileAlterationObserver = new FileAlterationObserver(
+                Path.of(rootDirectory).toFile(), new MonitorFileFilter(rootDirectory));
         fileAlterationObserver.initialize();
         fileAlterationObserver.addListener(fileMonitorListener);
 
@@ -150,6 +152,30 @@ public class FileMonitor {
 
                 return new FileMonitor(this);
             });
+        }
+    }
+
+    private static class MonitorFileFilter implements FileFilter {
+
+        private final Path rootDirectory;
+
+        MonitorFileFilter(String rootDirectory) {
+            this.rootDirectory = Path.of(rootDirectory);
+        }
+
+        @Override
+        public boolean accept(File pathname) {
+            String path = Try.ofNullable(pathname)
+                    .map(File::getAbsolutePath)
+                    .map(Path::of)
+                    .map(rootDirectory::relativize)
+                    .map(Path::toString)
+                    .orElse("");
+
+            return StringUtils.isNotEmpty(path)
+                    && (path.equals("node_modules")
+                    || path.startsWith("node_modules/@tracelink")
+                    || !path.startsWith("node_modules/"));
         }
     }
 

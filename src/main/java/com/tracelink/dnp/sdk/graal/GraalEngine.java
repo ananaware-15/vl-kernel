@@ -469,7 +469,7 @@ public class GraalEngine {
         final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
 
         // Override the default load function to allow proper mapping of file for debugging
-        bindings.putMember("load", new GraalFunction<Object, Value>() {
+        GraalFunction<Object, Value> loadFunction = new GraalFunction<>() {
             @Override
             public Value apply(Object value) {
 
@@ -560,7 +560,9 @@ public class GraalEngine {
                     throw new RuntimeException(e);
                 }
             }
-        });
+        };
+
+        bindings.putMember("load", loadFunction);
 
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
@@ -583,7 +585,7 @@ public class GraalEngine {
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        return new GraalContext(context, io, loggerJs);
+        return new GraalContext(context, io, loggerJs, loadFunction);
     }
 
     /**

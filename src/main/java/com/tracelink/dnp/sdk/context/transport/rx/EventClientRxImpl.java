@@ -8,8 +8,16 @@ import io.reactivex.Single;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
+    /**
+      * Construct an EventClientRxImpl.
+      *
+      * @param builder - Context builder
+      */
     public EventClientRxImpl(DnpContextBuilder builder) {
         super(builder);
+        builder.getLogger().info("Creating rx event client with stack: ");
+        builder.getHeader().getStack().forEach((key, val) ->
+                builder.getLogger().info("Key: " + key + ", Value: " + val));
     }
 
     /**

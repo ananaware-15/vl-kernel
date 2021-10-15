@@ -59,6 +59,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -140,6 +141,16 @@ public class EventUtils {
     /**
      * Function for creating the headers
      *
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
+        return createHeaderV2(existingHeader, null, null);
+    }
+
+    /**
+     * Function for creating the headers
+     *
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
@@ -152,20 +163,28 @@ public class EventUtils {
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
 
+        AtomicReference<String> appNameRef = new AtomicReference<>(
+                defaultIfEmpty(appName, existingHeader.getContext().getAppName()));
+        AtomicReference<String> topicRef = new AtomicReference<>(defaultIfEmpty(topic, existingHeader.getEventName()));
+
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
+                    defaultLogger.info("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
                             .withEventId(uuid())
-                            .withAppName(appName)
+                            .withAppName(appNameRef.get())
                             .withTimestamp(utcNow());
 
-                    hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, fromEvent))
+                    hdr.withEventName(topicRef.get())
+                            .withFromMethod(createFromMethod(appNameRef.get(), fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
+                    defaultLogger.warn(String.format(
+                            "Failed to make deep copy of internal header %s, making shallow copy instead",
+                            existingHeader.toString()), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)
@@ -182,7 +201,7 @@ public class EventUtils {
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
                             .withFromMethod(createFromMethod(appName, fromEvent))
-                            .withStack(existingHeader.getStack())
+                            .withStack(Maps.newHashMap(existingHeader.getStack()))
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())

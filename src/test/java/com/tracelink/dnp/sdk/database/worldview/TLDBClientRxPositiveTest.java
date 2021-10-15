@@ -221,8 +221,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
@@ -273,8 +273,8 @@ public class TLDBClientRxPositiveTest {
                         TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")),
                         Single.just(Map.of(GlobalConstants.PROMETHEUS_OWNER_ID + ":workflow:object:v1", "mockWorkflowVersionId",
                                 TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
@@ -377,8 +377,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOneConditionSuccessfulPositiveTest() {
-        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
@@ -520,8 +520,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveManyWithWorkflowPositiveTest() {
-        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
-        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getBatchInsertWriteResult(), true);
 
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
@@ -751,6 +751,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveManyWithWorkflowOnePostTransitionNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
@@ -796,6 +798,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveManyWithWorkflowMultiplePostTransitionsNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
+
         com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
             .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
         com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils

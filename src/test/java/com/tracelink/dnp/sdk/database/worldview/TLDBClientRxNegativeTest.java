@@ -415,7 +415,7 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void saveOneTransitionFailedNegativeTest() {
-        doReturn(TLDBTestUtils.getPositiveBatchSaveForNegativeTest()).when(internalTLDB).saveMany(any(),any());
+        doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
 
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));

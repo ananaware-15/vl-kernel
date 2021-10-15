@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -397,13 +396,19 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
+                                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                            .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     Try<Void> result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
+                                        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
                                         contextPack.getContextLogger().info("TLDBClientImpl: "
                                                 + "Successfully published fact message");
                                     } else {
+                                        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                .TOTAL_FAILED_FACT_MESSAGE).get().increment();
                                         contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
                                                 + "fact message", result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -19,13 +20,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
-public class AwsHub {
+import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
+import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
+
+public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
+    private final ContextLogger logger;
+    private final Vertx vertx;
     private SchemaValidator schemaValidator;
 
     // supported client classes
@@ -47,43 +54,20 @@ public class AwsHub {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         // (cache size: 50, time to live: 60 minutes)
         this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
+        this.logger = contextLogger;
+        this.vertx = vertx;
+    }
 
-        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-
-        for (var schemaType: SchemaType.values()) {
-            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
-
-            // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
-            //  that takes two params: appName and schemaType
-            //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
-            //  validation to consume the sdk SchemaValidator.
-            List<String> schemas = Collections.EMPTY_LIST;
-            if (schemaType == SchemaType.S3) {
-                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
-            } else if (schemaType == SchemaType.TLDB) {
-                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
-            } else if (schemaType == SchemaType.ELASTICSEARCH) {
-                schemas = schemasRepo.getListOfESSchemasForAppNonRx(moduleContext.getAppName());
-            }
-
-            if (schemas.size() > 0) {
-                List<String> finalSchemas = schemas;
-                schemaValidator.toRegistryInfoList(schemas)
-                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
-                        .onSuccess(() -> {
-                            contextLogger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
-                            schemaValidator.getAllSchemas()
-                                    .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
-                                            + ", version:" + schema.getSchemaVersion()));
-                        })
-                        .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                        .get();
-                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
-                //Normally is should be chained with other Trys.
-            } else {
-                contextLogger.warn("No app schemas found to validate. Skipping registry.");
-            }
-        }
+    /**
+     * Initialization method to pass self in as a SchemasRepo listener after construction.
+     */
+    private AwsHub initialize(ModuleContext moduleContext) {
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
+        logger.info("Adding AwsHub schema listener...");
+        schemasRepo.addListener(this);
+        logger.info("Adding schemas to SchemaValidator...");
+        refreshSchemas(schemasRepo, moduleContext.getAppName());
+        return this;
     }
 
     /**
@@ -96,7 +80,8 @@ public class AwsHub {
      */
     public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         String module = moduleContext.getModuleName();
-        return CONCURRENT_HUBMAP.computeIfAbsent(module, name -> new AwsHub(vertx, moduleContext, contextLogger));
+        return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
+                new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
     }
 
     /**
@@ -186,5 +171,52 @@ public class AwsHub {
             }
         }
         return null;
+    }
+
+    @Override
+    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        logger.info("New schemas detected, refreshing SchemaValidator...");
+        refreshSchemas(repo, appName);
+    }
+
+    @Override
+    public void remove(SchemasRepo repo, String appName) {
+    }
+
+    private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
+        for (var schemaType: SchemaType.values()) {
+            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+
+            // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
+            //  that takes two params: appName and schemaType
+            //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
+            //  validation to consume the sdk SchemaValidator.
+            List<String> schemas = Collections.EMPTY_LIST;
+            if (schemaType == SchemaType.S3) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
+            } else if (schemaType == SchemaType.TLDB) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
+            } else if (schemaType == SchemaType.ELASTICSEARCH) {
+                schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
+            }
+
+            if (schemas.size() > 0) {
+                List<String> finalSchemas = schemas;
+                schemaValidator.toRegistryInfoList(schemas)
+                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+                        .onSuccess(() -> {
+                            logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
+                            schemaValidator.getAllSchemas()
+                                    .forEach(schema -> logger.info("id:" + schema.getSchemaId()
+                                            + ", version:" + schema.getSchemaVersion()));
+                        })
+                        .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
+                        .get();
+                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+                //Normally is should be chained with other Trys.
+            } else {
+                logger.warn("No app schemas found to validate. Skipping registry.");
+            }
+        }
     }
 }

@@ -694,10 +694,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .map(url -> {
                     Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
+                    assertTrue(signedHeaders.length > 1);
+                    // todo: SSE will be temporarily rolled back. Need to put it back for 2021.4
+                    assertTrue(!signedHeaders[1].contains("x-amz-server-side-encryption"));
                     return url;
                 })
                 .test()
-                .awaitCount(1);
+                .awaitCount(1)
+                .assertNoErrors();
 
         // generate presigned url to put object with url parameters
         String contentDisposition = "myTextFile";
@@ -841,7 +846,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.eTag());
-                    Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertEquals(ServerSideEncryption.AES256, putObjectResponse.serverSideEncryption());
                 })

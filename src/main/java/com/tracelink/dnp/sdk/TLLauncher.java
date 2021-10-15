@@ -5,29 +5,34 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.uber.rxdogtag.RxDogTag;
-import io.vertx.core.Launcher;
+import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
+import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.spi.cluster.NodeInfo;
+import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import io.vertx.spi.cluster.ignite.util.ConfigHelper;
-import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.logger.slf4j.Slf4jLogger;
 
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Paths;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
-public class TLLauncher extends Launcher {
+public class TLLauncher extends TLLauncherInternal {
+    private static final long CLUSTER_PING_MS = 2000;
+    private static final AtomicBoolean SHUTDOWN_IN_PROGRESS = new AtomicBoolean(false);
     private IgniteClusterManager clusterManager;
-    private static AtomicBoolean shutdownInitiated = new AtomicBoolean();
 
     /**
      * Main entrypoint for program
@@ -40,12 +45,16 @@ public class TLLauncher extends Launcher {
                 "io.vertx.core.logging.SLF4JLogDelegateFactory");
         var argsList = Lists.newArrayList(args);
         argsList.add("-cluster");
-        new TLLauncher().dispatch(argsList.toArray(new String[argsList.size()]));
+        new TLLauncher().dispatch(argsList.toArray(new String[0]));
+    }
+
+    public static void setShutdownInProgress() {
+        SHUTDOWN_IN_PROGRESS.set(true);
     }
 
     @Override
     public void beforeStartingVertx(VertxOptions options) {
-        final boolean isLocal = new PropertiesUtils().isLocal();
+        final boolean isLocal = PropertiesUtils.isLocal();
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
         final String localIgnitePath = "/ignite.xml";
         URL url;
@@ -100,53 +109,46 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        PropertiesUtils propertiesUtils = new PropertiesUtils();
+        AtomicReference<Disposable> clusterPingTask = new AtomicReference<>();
+        ((VertxInternal) vertx).haManager().stop();
 
-        if (!propertiesUtils.isLocal() || propertiesUtils.isLocalIgnite()) {
-            UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
-            String nodeInfo = clusterManager.getNodeInfo().toString();
-            vertx.setPeriodic(2000L, aLong -> {
-                boolean active = Try.success(true)
-                        .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
+        if (!PropertiesUtils.isLocal() || PropertiesUtils.isLocalIgnite()) {
+            var task = Schedulers.io().schedulePeriodicallyDirect(() -> {
+                UUID localNodeId = Try.ofNullable(clusterManager.getNodeId())
+                        .filter(StringUtils::isNotEmpty)
+                        .map(UUID::fromString)
+                        .orElse((UUID) null);
+
+                String nodeInfo = Try.ofNullable(clusterManager.getNodeInfo())
+                        .map(NodeInfo::toString)
+                        .orElse(StringUtils.EMPTY);
+
+                boolean active = Try.ofNullable(localNodeId)
+                        .filter(nodeId -> StringUtils.isNotEmpty(nodeInfo))
+                        .map(nodeId -> clusterManager.getIgniteInstance().cluster().pingNode(nodeId))
                         .orElse(false);
 
                 if (!active) {
-                    shutdown(vertx, nodeInfo, localNodeId);
+                    if (!SHUTDOWN_IN_PROGRESS.get()) {
+                        shutdown(nodeInfo, localNodeId);
+                    }
+                    Optional.ofNullable(clusterPingTask.get()).ifPresent(Disposable::dispose);
                 }
-            });
+            }, CLUSTER_PING_MS, CLUSTER_PING_MS, TimeUnit.MILLISECONDS);
+            clusterPingTask.set(task);
         }
     }
 
-    private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {
+    private void shutdown(String nodeInfo, UUID localNodeId) {
 
-        // Note: Once vertx is shutdown it will not accept further connections and
-        // kubernetes will automatically kill the pod if liveness probe is configured.
+        // Trusting Kubernetes to automatically kill the pod due to liveness probe
         LivenessManager.getInstance()
                 .setAliveStatusFalse("clusterManager ping failed");
 
         System.out.printf("Liveness failed with reason: %s\n",
                 LivenessManager.getInstance().getLivenessStatus().getReasonCode());
 
-        if (shutdownInitiated.getAndSet(true)) {
-            //if shutdownInitiated is true just close vertex.
-            vertx.close();
-        } else {
-            System.out.printf(
-                    "%s with nodeId %s has left the cluster and is not active any more. "
-                            + "Thread [%s] Initiating Vertx shutdown...\n",
-                    nodeInfo, localNodeId, Thread.currentThread().getName());
-            vertx.close(closeResult -> {
-                if (closeResult.succeeded()) {
-                    System.out.printf("Vertx shutdown: %s", closeResult.succeeded());
-                } else {
-                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause());
-                }
-                System.exit(1);
-            });
-        }
-    }
-
-    private static boolean isLocalMetricsEnabled() {
-        return Boolean.valueOf(System.getProperty("localMetricsEnabled","false"));
+        System.out.printf("%s with nodeId %s has left the cluster and is not active any more\n", nodeInfo, localNodeId);
+        System.out.println("Awaiting shutdown by Liveness probe");
     }
 }

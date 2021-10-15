@@ -158,7 +158,8 @@ public class DnpContextImpl implements DnpContext {
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
-                    this.translateClient = new TranslateClientImpl(builder, solutionClient, transportClient.events());
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            transportClient.events());
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,

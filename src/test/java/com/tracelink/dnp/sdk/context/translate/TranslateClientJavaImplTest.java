@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate;
 
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -44,7 +44,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
-    private SolutionClient solutionClient;
 
     @Before
     public void beforeEach()
@@ -53,9 +52,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClient.class);
-        when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient,
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
@@ -212,7 +209,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GB", new String[]{k1});
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, new String[]{k1});
         Assert.assertEquals(v1, translateResult.get(k1));
     }
 
@@ -319,10 +316,10 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
+        Map<String, String> translateResult = dnpContext.translate().translate("solution1",
                 lang1,"de_DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1,translateResult.get(k1));
@@ -331,32 +328,80 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testAppNamePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
-        String v1 = "Your total is 1,63 \u20AC";
+        String k2 = String.format(APP_KEY_FORMAT, "mdm" , detailedKey3);
+        String k3 = String.format(APP_KEY_FORMAT, "test-app" , detailedKey3);
+        String v1 = "APT Your total is 1,63 \u20AC";
+        String v2 = "MDM Your total is 1,63 \u20AC";
+        String v3 = "Test-app Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")
                 .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
+                .withValue(v1)
+                .withLanguage(lang1)
+                .withIsRef(false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v2)
+                .withLanguage(lang1)
+                .withIsRef(false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v3)
                 .withLanguage(lang1)
                 .withIsRef(false);
 
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv3 = List.of(localizedValueTypeDefinitionv3);
+
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Data data3 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv3);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
+        Single<Map<String, String>> allKeysAndValues2 =
+                Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data2)));
+        Single<Map<String, String>> allKeysAndValues3 =
+                Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
         when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
                         dnpContext.transport().events(), contextLogger))
         .thenReturn(Single.just("rootSolution"));
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS,
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution2"));
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS,
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
+                List.of(detailedKey3));
+        doReturn(allKeysAndValues2)
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution2}",
+                List.of(detailedKey3));
+        doReturn(allKeysAndValues3)
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution3}",
                 List.of(detailedKey3));
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate("solution1","apt",
+        Map<String, String> translateResult = dnpContext.translate().translate("solution1",
                 lang1,"fr_FR",
-                Map.of("unitPrice", unitPrice), k1);
+                Map.of("unitPrice", unitPrice), k1, k2, k3);
         Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
+        Assert.assertEquals(v3, translateResult.get(k3));
+    }
+
+    @Test
+    public void testAvailableLocales() {
+        List<String> localeList = List.of("zh_CN", "zh_TW", "en_IN", "en_GB", "en_US", "fr_BE", "fr_CA", "fr_FR",
+                "fr_LU", "fr_CH", "de_AT", "de_DE", "de_LU", "de_CH", "it_IT", "it_CH", "pt_BR", "pt_PT", "ru_RU",
+                "es_PR", "es_ES", "es_US");
+        Assert.assertTrue(localeList.stream().allMatch(locale -> LocaleUtils
+                .isAvailableLocale(LocaleUtils.toLocale(locale))));
     }
 }

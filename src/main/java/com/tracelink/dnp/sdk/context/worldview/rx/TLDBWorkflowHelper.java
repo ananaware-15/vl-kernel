@@ -288,7 +288,7 @@ public class TLDBWorkflowHelper {
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(result)
-                        : Single.error(new RuntimeException(String.join(", ",
+                        : Single.error(new WorkflowProcessingException(String.join(", ",
                         bulkOperationHelper.getErrorList()))))));
     }
 

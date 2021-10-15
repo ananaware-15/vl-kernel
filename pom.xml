@@ -111,7 +111,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.33.0-integration-TLNK-41170-prefix-error-SNAPSHOT</version>
+            <version>1.33.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

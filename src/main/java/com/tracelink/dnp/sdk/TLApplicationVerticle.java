@@ -263,7 +263,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMap(pairList -> loadAuthzSecretKeyFromVault()
                                 .toSingleDefault(pairList));
 
-        return loadSdkSchemasToCacheRepo()
+        return Completable.complete()
+                .observeOn(Schedulers.io())
+                .andThen(Completable.defer(this::loadSdkSchemasToCacheRepo))
                 .andThen(Completable.defer(() -> initializeDelegates
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)

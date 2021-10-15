@@ -96,6 +96,8 @@ public class EventClientBase {
                                                                         String appName,
                                                                         T data,
                                                                         Class<V> clazz) {
+        logger.info("Sending event with stack: ");
+        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
@@ -110,6 +112,8 @@ public class EventClientBase {
                                                                       T data,
                                                                       Class<V> clazz,
                                                                       HeadersInternalRequestHeaderV2 headerV2) {
+        logger.info("Sending event with stack: ");
+        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
         return createEvent(eventName, appName, data, headerV2)
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
@@ -125,6 +129,8 @@ public class EventClientBase {
     }
 
     protected Single<String> sendRx(String eventName, String appName, String data) {
+        logger.info("Sending event with stack: ");
+        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));

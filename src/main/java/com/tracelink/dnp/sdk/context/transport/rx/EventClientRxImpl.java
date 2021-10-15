@@ -10,6 +10,9 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
 
     public EventClientRxImpl(DnpContextBuilder builder) {
         super(builder);
+        builder.getLogger().info("Creating rx event client with stack: ");
+        builder.getHeader().getStack().forEach((key, val) ->
+            builder.getLogger().info("Key: " + key + ", Value: " + val));
     }
 
     /**

@@ -42,6 +42,8 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
                                ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
         super(logger, header, moduleContext, vertx);
         this.eventClient = eventClient;
+        logger.info("Creating rx message client with stack: ");
+        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
     }
 
     /**

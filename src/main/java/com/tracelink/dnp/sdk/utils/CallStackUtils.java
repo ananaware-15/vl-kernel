@@ -41,10 +41,10 @@ public class CallStackUtils {
      * @param logger  - Context logger
      * @param headers - Event headers
      */
-    public static void pushEventToCallStack(ModuleContext context,
-                                            ContextLogger logger,
-                                            HeadersInternalRequestHeaderV2 headers) {
-        new CallStackUtils(context, logger).pushEventToCallStack(headers);
+    public static HeadersInternalRequestHeaderV2 pushEventToCallStack(ModuleContext context,
+                                                                      ContextLogger logger,
+                                                                      HeadersInternalRequestHeaderV2 headers) {
+        return new CallStackUtils(context, logger).pushEventToCallStack(headers);
     }
 
     /**
@@ -52,7 +52,7 @@ public class CallStackUtils {
      *
      * @param headers - Internal header
      */
-    public void pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
+    public HeadersInternalRequestHeaderV2 pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
         if (Objects.isNull(headers.getStack())) {
             headers.withStack(Maps.newHashMap());
         }
@@ -63,6 +63,7 @@ public class CallStackUtils {
         headers.getStack().put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
+        return headers;
     }
 
     /**

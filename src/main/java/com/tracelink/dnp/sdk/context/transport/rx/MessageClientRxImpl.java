@@ -23,6 +23,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.Arrays;
@@ -52,7 +53,11 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         super(logger, header, moduleContext, vertx);
         this.eventClient = eventClient;
         logger.info("Creating rx message client with stack: ");
-        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
+        if (MapUtils.isEmpty(header.getStack())) {
+            logger.info("Empty stack.");
+        } else {
+            header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
+        }
     }
 
     /**

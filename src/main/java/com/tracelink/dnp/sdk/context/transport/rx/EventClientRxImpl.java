@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
@@ -16,8 +17,12 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     public EventClientRxImpl(DnpContextBuilder builder) {
         super(builder);
         builder.getLogger().info("Creating rx event client with stack: ");
-        builder.getHeader().getStack().forEach((key, val) ->
-                builder.getLogger().info("Key: " + key + ", Value: " + val));
+        if (MapUtils.isEmpty(builder.getHeader().getStack())) {
+            builder.getLogger().info("Empty stack.");
+        } else {
+            builder.getHeader().getStack().forEach((key, val) ->
+                    builder.getLogger().info("Key: " + key + ", Value: " + val));
+        }
     }
 
     /**

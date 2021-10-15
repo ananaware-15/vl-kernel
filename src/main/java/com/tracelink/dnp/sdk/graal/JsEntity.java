@@ -90,6 +90,7 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
 
+        dnpContextJs.log().info("JsEntity: asyncExecute : {} : {}", funcArgs, fileExports);
         return CollectionUtils.isNotEmpty(fileExports) && fileExports.contains(funcName)
                 ? Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
                 .observeOn(Schedulers.io())

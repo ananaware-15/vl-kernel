@@ -167,7 +167,7 @@ public class EventUtils {
 
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
-                    defaultLogger.info("Successfully made deep copy of internal header");
+                    defaultLogger.debug("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)

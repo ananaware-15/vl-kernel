@@ -115,8 +115,6 @@ public class EventClientBase {
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
-        logger.info("Sending event with stack: ");
-        header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));

@@ -18,12 +18,8 @@ import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
-
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.Arrays;

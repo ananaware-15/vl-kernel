@@ -56,6 +56,11 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
             }
 
             @Override
+            public boolean disableTranslation() {
+                return handlerInfo.isDisableTranslate();
+            }
+
+            @Override
             public String output() {
                 return handlerInfo.getOutput();
             }

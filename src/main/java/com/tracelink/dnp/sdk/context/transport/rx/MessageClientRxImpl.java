@@ -39,25 +39,10 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
 
     private final EventClientRx eventClient;
 
-    /**
-     * Construct a MessageClientRxImpl.
-     *
-     * @param logger        - Context logger
-     * @param header        - Internal header
-     * @param moduleContext - Module context
-     * @param vertx         - Vert.x instance
-     * @param eventClient   - Rx Event client
-     */
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                                ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
         super(logger, header, moduleContext, vertx);
         this.eventClient = eventClient;
-        logger.info("Creating rx message client with stack: ");
-        if (MapUtils.isEmpty(header.getStack())) {
-            logger.info("Empty stack.");
-        } else {
-            header.getStack().forEach((key, val) -> logger.info("Key: " + key + ", Value: " + val));
-        }
     }
 
     /**

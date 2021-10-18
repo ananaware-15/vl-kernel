@@ -49,7 +49,6 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
-
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -57,7 +56,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -161,9 +159,8 @@ public class EventUtils {
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
 
-        AtomicReference<String> appNameRef = new AtomicReference<>(
-                defaultIfEmpty(appName, existingHeader.getContext().getAppName()));
-        AtomicReference<String> topicRef = new AtomicReference<>(defaultIfEmpty(topic, existingHeader.getEventName()));
+        String appNameRef = defaultIfEmpty(appName, existingHeader.getContext().getAppName());
+        String topicRef = defaultIfEmpty(topic, existingHeader.getEventName());
 
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
@@ -172,17 +169,17 @@ public class EventUtils {
                     hdr.getContext()
                             .withAuthzToken(authz)
                             .withEventId(uuid())
-                            .withAppName(appNameRef.get())
+                            .withAppName(appNameRef)
                             .withTimestamp(utcNow());
 
-                    hdr.withEventName(topicRef.get())
-                            .withFromMethod(createFromMethod(appNameRef.get(), fromEvent))
+                    hdr.withEventName(topicRef)
+                            .withFromMethod(createFromMethod(appNameRef, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
                     defaultLogger.warn(String.format(
                             "Failed to make deep copy of internal header %s, making shallow copy instead",
-                            existingHeader.toString()), ex);
+                            existingHeader), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)

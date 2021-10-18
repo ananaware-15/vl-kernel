@@ -58,6 +58,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private final TLMessagePipelineManager messagePipelineManager;
     private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
+    private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -153,12 +154,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .andThen(Completable.fromAction(() -> {
-                    getVertex().setTimer(1000,
+                    getVertex().setPeriodic(VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL,
                             (id) -> Maybe.empty()
                                     .flatMap(ign -> verifyRegisteredEventHandlers().toMaybe())
                                     .subscribeOn(Schedulers.io())
                                     .subscribe(Functions.emptyConsumer(),
-                                            ex -> logRegisterError("Timer [ " + id + " ] callback failed", ex),
+                                            ex -> logRegisterError(
+                                                    "VerifyRegisteredEventHandlers Timer [ "
+                                                            + id + " ] callback failed", ex),
                                             Functions.EMPTY_ACTION)
                     );
                 }))

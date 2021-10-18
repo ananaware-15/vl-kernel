@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -228,6 +229,7 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> build() {
         Maybe<TLContext> builtContext;
+        header = copyInternalHeader();
         switch (builderType) {
             case RX:
                 builtContext = buildRx();
@@ -242,6 +244,14 @@ public class DnpContextBuilder {
                 throw new IllegalArgumentException("Invalid context type for building TLContext.");
         }
         return builtContext;
+    }
+
+    /**
+     * Make an immutable copy of the header originally passed into the builder.
+     */
+    private HeadersInternalRequestHeaderV2 copyInternalHeader() {
+        EventUtils eventUtils = new EventUtils(this);
+        return eventUtils.createHeaderV2(header);
     }
 
     /**

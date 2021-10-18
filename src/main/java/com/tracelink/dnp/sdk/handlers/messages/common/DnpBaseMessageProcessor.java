@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -41,7 +40,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -57,6 +55,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
+    protected boolean disableTranslate = false;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -105,6 +104,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .onSuccess(annotations -> {
                     this.messageService = annotations.messageService();
                     this.messageType = annotations.messageType();
+                    this.disableTranslate = annotations.disableTranslation();
                 })
                 .orElseThrow(err -> {
                     String errMsg = String.format("Fail to get message handler annotation for %s",
@@ -230,7 +230,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected Single<TranslateClient> getTargetArgs(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {
 
         TLContext context = ScheduledRxUtils.tryFromSingle(mpfIntermidateMessage.getContext().toSingle())
                 .onFailure(error -> defaultLogger.error("Failed to get TLContext from mpfIntermidateMessage", error))

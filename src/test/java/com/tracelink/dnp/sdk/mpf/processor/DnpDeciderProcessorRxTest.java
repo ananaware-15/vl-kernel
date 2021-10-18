@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -65,6 +66,8 @@ import static org.mockito.Mockito.times;
 public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     private volatile DnpDeciderProcessorRx dnpDeciderProcessorRx;
+    private volatile TLDeciderMessageHandlerRx disableTranslateDeciderMessageHandler;
+    private volatile DnpDeciderProcessorRx disableTranslateDnpDeciderProcessor;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
@@ -121,6 +124,15 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .withLicensePlate("lp");
         dnpDeciderProcessorRx = new DnpDeciderProcessorRx(messageProcessorBuilder);
         dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
+        disableTranslateDeciderMessageHandler = mock(DisableTranslateDecider.class);
+        DnpMessageProcessorBuilder disableTranslateProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(disableTranslateDeciderMessageHandler)
+                .withLicensePlate("lp");
+        disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorRx(disableTranslateProcessorBuilder);
+        disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -172,6 +184,29 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTest() {
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        disableTranslateDnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
     @Test
@@ -275,6 +310,19 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
             messageService = "app-name:decider-service:v1"
     )
     public static class Decider extends TLDeciderMessageHandlerRx{
+
+        @Override
+        public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx,
+                                                             MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
+    }
+    @TLMessageHandler(
+            messageType = "app-name:decider:v1",
+            messageService = "app-name:decider-service:v1",
+            disableTranslation = true
+    )
+    public static class DisableTranslateDecider extends TLDeciderMessageHandlerRx{
 
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx,

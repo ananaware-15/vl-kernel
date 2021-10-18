@@ -42,6 +42,11 @@ public class DnpProxyEventProcessor extends DnpEventProcessorRx<GenericTLObject,
             }
 
             @Override
+            public boolean disableTranslation() {
+                return false;
+            }
+
+            @Override
             public String output() {
                 return eventHandler.getOutput();
             }

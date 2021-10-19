@@ -79,6 +79,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 @SuppressWarnings("UnstableApiUsage")
 public class TLKernelVerticle extends TLBaseVerticle {
 
+    private static final int MAX_PARALLEL_DEPLOYS = 4;
     private static String bucket_name = "";
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
@@ -120,6 +121,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
                 .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
+                .doOnSuccess(x -> logRuntimeInfo())
                 .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
                 .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
                 .flatMap(this::setUpKafkaListCluster)
@@ -159,6 +161,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 });
 
         return Completable.complete();
+    }
+
+    private void logRuntimeInfo() {
+        Runtime runtime = Runtime.getRuntime();
+        kernelLogger.info("Runtime info: availableProcessors:{}, freeMemory:{}, maxMemory:{}, totalMemory:{}",
+                runtime.availableProcessors(), runtime.freeMemory(), runtime.maxMemory(), runtime.totalMemory());
     }
 
     private Single<JsonObject> setUpKafkaListCluster(JsonObject config) {
@@ -354,7 +362,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 });
 
         var deployWork = Flowable.fromIterable(deployList)
-                .parallel()
+                .parallel(MAX_PARALLEL_DEPLOYS)
                 .runOn(Schedulers.io())
                 .flatMap(mod -> deployVerticle(mod).toFlowable())
                 .map(Pair::getLeft)
@@ -407,7 +415,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .flatMap(modules -> triggerDeploymentStarted().andThen(Single.just(modules)))
                 .flatMap(modules -> Flowable.fromIterable(modules)
-                        .parallel()
+                        .parallel(MAX_PARALLEL_DEPLOYS)
                         .runOn(Schedulers.io())
                         .flatMap(mod -> deployVerticle(mod).toFlowable())
                         .map(Pair::getLeft)

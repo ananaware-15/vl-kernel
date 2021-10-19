@@ -558,7 +558,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
@@ -611,7 +612,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
@@ -665,7 +667,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(contextLogger, messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()

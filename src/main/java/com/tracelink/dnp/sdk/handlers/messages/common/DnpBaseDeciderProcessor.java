@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -24,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -31,6 +33,7 @@ import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -95,10 +98,18 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(this::preProcess)
+                .flatMap(message -> {
+                    Timer.Sample sample = Timer.start();
+                    return preProcess(message)
+                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
+                .flatMap(deciderMessageReturn -> {
+                    Timer.Sample sample = Timer.start();
+                    return postProcess(mpfIntermidateMessage, deciderMessageReturn)
+                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+                });
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
@@ -111,15 +122,14 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
         }).flatMap(message ->
-            JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                    topicName, this.defaultLogger).toSingleDefault(message));
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
-
         return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
     }
 
@@ -132,23 +142,31 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         }
         List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
 
-        Single<List<MessageInternal>> factsInternal = Single.just(factMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(tlFactMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return NotificationMessageUtils.createFactMessageInternal(
-                            messageInternal.getDnpMessageHeaderInternal(),
-                            tlFactMessage.getMessageType(),
-                            tlFactMessage.getPayload()
-                    );
-                })
-                .toList();
+        Single<List<MessageInternal>> factsInternal =
+                getTranslateClient(mpfIntermidateMessage)
+                        .flatMap(translateClient -> Single.just(factMessages)
+                                .flatMapObservable(Observable::fromIterable)
+                                .flatMapSingle(tlFactMessage -> {
+                                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal()
+                                            .clone();
+                                    return NotificationMessageUtils.createFactMessageInternal(
+                                            this.defaultLogger,
+                                            messageInternal.getDnpMessageHeaderInternal(),
+                                            tlFactMessage.getMessageType(),
+                                            tlFactMessage.getPayload(),
+                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                    );
+                                })
+                                .toList());
 
-        Single<MessageInternal> decisionInternal = Single.just(deciderMessage)
-                .flatMap(tlDeciderMessage -> {
-                    MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
-                    return DeciderMessageUtils.createDecisionMessageInternal(messageInternal, tlDeciderMessage);
-                });
+        Single<MessageInternal> decisionInternal = getTranslateClient(mpfIntermidateMessage)
+                .flatMap(translateClient -> Single.just(deciderMessage)
+                        .flatMap(tlDeciderMessage -> {
+                            MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
+                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
+                                    messageInternal, tlDeciderMessage, disableTranslate ? Optional.empty()
+                                            : Optional.of(translateClient));
+                        }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
             List<MessageInternal> messageInternals = new ArrayList<>();

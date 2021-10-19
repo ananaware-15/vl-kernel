@@ -2,11 +2,14 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
@@ -30,6 +33,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -51,7 +55,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
-
+    protected boolean disableTranslate = false;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -66,6 +70,9 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+
+    protected final Timer preProcessingTimer;
+    protected final Timer postProcessingTimer;
 
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
@@ -93,6 +100,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
+        this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
+        this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
     }
 
     protected final void initMessageServiceAndType() {
@@ -100,6 +109,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .onSuccess(annotations -> {
                     this.messageService = annotations.messageService();
                     this.messageType = annotations.messageType();
+                    this.disableTranslate = annotations.disableTranslation();
                 })
                 .orElseThrow(err -> {
                     String errMsg = String.format("Fail to get message handler annotation for %s",
@@ -117,6 +127,32 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContextJs -> Triple.of(dnpContextJs,
                         new MPFContextJs(mpfContext, dnpContextJs.getJsWrapper()),
+                        mpfIntermidateMessage.getPayload()));
+    }
+
+
+    protected static Single<Triple<DnpContext, MPFContext, TLObject>> getHandlerArgumentsNonRx(
+            MPFIntermidateMessage mpfIntermidateMessage) {
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .map(DnpContext.class::cast)
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContext")))
+                .toSingle()
+                .map(dnpContext -> Triple.of(dnpContext,
+                        mpfContext,
+                        mpfIntermidateMessage.getPayload()));
+    }
+
+
+    protected static Single<Triple<DnpContextRx, MPFContext, TLObject>> getHandlerArgumentsRx(
+            MPFIntermidateMessage mpfIntermidateMessage) {
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .map(DnpContextRx.class::cast)
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
+                .toSingle()
+                .map(dnpContextRx -> Triple.of(dnpContextRx,
+                        mpfContext,
                         mpfIntermidateMessage.getPayload()));
     }
 
@@ -198,6 +234,25 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
+
+    protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {
+
+        TLContext context = ScheduledRxUtils.tryFromSingle(mpfIntermidateMessage.getContext().toSingle())
+                .onFailure(error -> defaultLogger.error("Failed to get TLContext from mpfIntermidateMessage", error))
+                .orElseThrow(error -> new RuntimeException("Could not load TLContext from mpfIntermidateMessage",
+                        error));
+
+        if (context instanceof DnpContextRx) {
+            return getHandlerArgumentsRx(mpfIntermidateMessage)
+                    .map(handleArgs -> handleArgs.getLeft().translate());
+
+        } else if (context instanceof DnpContext) {
+            return getHandlerArgumentsNonRx(mpfIntermidateMessage)
+                    .map(handleArgs -> handleArgs.getLeft().translate());
+        }
+        return getHandlerArguments(mpfIntermidateMessage)
+                .map(handleArgs -> handleArgs.getLeft().translate());
+    }
 
     private ContextLogger createStartupLogger(String licensePlate) {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,

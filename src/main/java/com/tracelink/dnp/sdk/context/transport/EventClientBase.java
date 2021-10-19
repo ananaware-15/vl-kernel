@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -46,6 +47,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Objects;
 import java.util.Optional;
 
 public class EventClientBase {
@@ -57,8 +59,9 @@ public class EventClientBase {
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
-    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":getTLRegion:v1";
+    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
     private static final String REGION_CONFIG_KEY = "region";
+    private static final String FAILED_TO_RESOLVE_PREFIX = "Failed to resolve prefix";
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;
@@ -132,8 +135,8 @@ public class EventClientBase {
             .flatMap(response -> Json.decodeValue(response, CommonConditionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonConditionResponseV1> resp;
-                // check if error is the key not found, if so return successful response
-                if (ex instanceof KeyNotFoundException) {
+                // check if error is the Redis entry not found, if so return successful response
+                if (checkRouteDoesNotExist(ex)) {
                     resp = Single.just(new CommonConditionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
                 } else {
@@ -150,8 +153,8 @@ public class EventClientBase {
             .flatMap(response -> Json.decodeValue(response, CommonTransitionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonTransitionResponseV1> resp;
-                // check if error is the key not found, if so return successful response
-                if (ex instanceof KeyNotFoundException) {
+                // check if error is the Redis entry not found, if so return successful response
+                if (checkRouteDoesNotExist(ex)) {
                     resp = Single.just(new CommonTransitionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
                 } else {
@@ -159,6 +162,17 @@ public class EventClientBase {
                 }
                 return resp;
             }));
+    }
+
+    /**
+     * Checks if an exception means the route it tried to reach doesn't exist.
+     *
+     * @param ex Exception being thrown
+     * @return true if the exception is TLRedisClientException with "Failed to resolve prefix" in the message
+     */
+    private boolean checkRouteDoesNotExist(Throwable ex) {
+        return ex instanceof TLRedisClientException && StringUtils.isNotEmpty(ex.getMessage())
+                && ex.getMessage().contains(FAILED_TO_RESOLVE_PREFIX);
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -221,7 +235,7 @@ public class EventClientBase {
 
     private Single<String> sendMsg(VertxEvent event) {
         String address;
-        if (propertiesUtils.disableRouting()) {
+        if (PropertiesUtils.disableRouting()) {
             address = event.topic();
         } else if (event.prefix().startsWith(FORWARDING_SERVICE_COMMON_ADDR)) {
             address = event.prefix();
@@ -232,7 +246,9 @@ public class EventClientBase {
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
-            logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
+            String msg = String.format("Failed to send event [%s] : %s: %s",
+                    event.topic(), ex.getClass().getName(), ex.getMessage());
+            logger.error(msg);
             if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
@@ -246,12 +262,12 @@ public class EventClientBase {
                                 .flatMap(pair -> {
                                     if (pair.getLeft() instanceof ServiceTemporaryUnavailableException) {
                                         String metricAppName;
-                                        if (propertiesUtils.disableRouting()) {
+                                        if (PropertiesUtils.disableRouting()) {
                                             metricAppName = event.topic().split(":")[0];
                                         } else {
                                             metricAppName = event.prefix().replace(":", ".");
                                         }
-                                        metricAppName.replace("-", "");
+                                        metricAppName = metricAppName.replace("-", "");
 
                                         EventBusMetrics.getInstance(moduleContext)
                                                 .countRetry(metricAppName, pair.getRight());
@@ -398,7 +414,7 @@ public class EventClientBase {
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
-                if (ex instanceof KeyNotFoundException) {
+                if (ex instanceof TLRedisClientException) {
                     error = Single.error(ex);
                 }
                 return error;
@@ -422,7 +438,7 @@ public class EventClientBase {
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
-                if (ex instanceof KeyNotFoundException) {
+                if (ex instanceof TLRedisClientException) {
                     error = Single.error(ex);
                 }
                 return error;
@@ -463,7 +479,16 @@ public class EventClientBase {
                     .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
                     .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
                     .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
-                    .doOnError(ex -> logger.error("Failed to resolve prefix.", ex))
+                    .onErrorResumeNext(ex -> {
+                        HeaderContextV2 headerContextV2 = headerV2.getContext();
+                        String exceptionMessage = String.format(
+                                FAILED_TO_RESOLVE_PREFIX
+                                        + " for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
+                                headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
+                                headerV2.getContextualOwner());
+                        logger.error(exceptionMessage, ex);
+                        return Single.error(new TLRedisClientException(exceptionMessage, ex));
+                    })
                     .map(mapper);
         }
     }

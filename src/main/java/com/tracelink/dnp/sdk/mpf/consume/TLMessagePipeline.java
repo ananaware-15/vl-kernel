@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.consume;
@@ -12,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -20,7 +19,10 @@ import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -38,11 +40,17 @@ public class TLMessagePipeline {
     private long shutdownCheckMaxWaitingTime;
     private TLMessageHandlerRegistry messageHandlerRegistry;
 
+    private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
+    private boolean areConsumersPaused;
+    private long healthCheckTimerId;
+    private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
+    private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
+
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
-    private List<MPFConsumer> mpfConsumers;
+    private final List<MPFConsumer> mpfConsumers;
     private MPFContextReqsCarrier contextReqs;
-    // a 30 second buffer
+    // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
     /**
@@ -75,6 +83,13 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
+        this.areConsumersPaused = false;
+
+        //Set the DEPLOYMENT pause to 1 since the pipeline is created after the pause is normally invoked.
+        //This will only affect the initial startup when a pod is first started/restarted.
+        Arrays.stream(PauseType.values())
+                .forEach(value -> activePauseTypes.put(value, 0));
+        activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -106,11 +121,12 @@ public class TLMessagePipeline {
                     consumerConfig, contextReqs));
         }
 
-        return startPolls();
+        return startHealthCheckTimer()
+                .andThen(startPolls());
     }
 
     /**
-     * The method to shutdown message pipeline
+     * The method to shut down message pipeline
      *
      * @return Completable
      */
@@ -120,6 +136,7 @@ public class TLMessagePipeline {
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
                     contextLogger.info("Successfully shutdown the message pipeline.");
+                    stopHealthCheckTimer();
                 })
                 .doOnError(err -> {
                     contextLogger.error("Fail to shutdown the message pipeline", err);
@@ -129,7 +146,7 @@ public class TLMessagePipeline {
     private Completable startPolls() {
 
         List<Completable> consumerStarts = mpfConsumers.stream()
-                .map(MPFConsumer::startPoll)
+                .map(consumer -> consumer.startPoll(false))
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStarts);
@@ -145,6 +162,85 @@ public class TLMessagePipeline {
         return Completable.merge(consumerStops);
     }
 
+    /**
+     * Pauses message consumption on all consumers for a given pause type.
+     *
+     * @param pauseType Type of the pause to pause for
+     * @return Completable
+     */
+    Completable pauseAllConsumers(PauseType pauseType) {
+        activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
+        areConsumersPaused = true;
+
+        contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
+                + " due to " + pauseType.name());
+
+        return Completable.mergeDelayError(mpfConsumers.stream()
+                .map(MPFConsumer::pauseMessageConsumption)
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Resumes message consumption on all consumers for a given pause type.
+     * If there are other pause types or more than one pause for the given pause type, consumption will not resume yet.
+     *
+     * @param pauseType Type of the pause to resume from
+     * @return Completable
+     */
+    Completable resumeAllConsumers(PauseType pauseType) {
+        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+        areConsumersPaused = activePauseTypes.values().stream()
+                .anyMatch(count -> count > 0);
+
+        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
+                + " after pause for " + pauseType.name());
+
+        return areConsumersPaused
+                ? Completable.complete()
+                : Completable.mergeDelayError(mpfConsumers.stream()
+                .map(MPFConsumer::resumeMessageConsumption)
+                .collect(Collectors.toList()));
+    }
+
+    private Completable startHealthCheckTimer() {
+        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
+                id -> checkApplicationHealthCheck().subscribe());
+        contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
+                healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        return checkApplicationHealthCheck();
+    }
+
+    private void stopHealthCheckTimer() {
+        vertx.cancelTimer(this.healthCheckTimerId);
+        contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
+    }
+
+    private Completable checkApplicationHealthCheck() {
+        contextLogger.debug(() -> "Checking application health checks. "
+                + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
+                + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
+                + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
+        if (ApplicationHealthCheck.isHealthy()) {
+            if (areConsumersPaused) {
+                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+            }
+        } else if (!getBypassHealthCheckConfigValue()) {
+            if (!areConsumersPaused) {
+                return pauseAllConsumers(PauseType.HEALTH_CHECK);
+            }
+        } else {
+            contextLogger.info("Health check is failing, but message processing pause is bypassed");
+            if (areConsumersPaused) {
+                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+            }
+        }
+        return Completable.complete();
+    }
+
+    private boolean getBypassHealthCheckConfigValue() {
+        return (boolean) moduleContext.getConfigMap()
+                .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
+    }
 
     public String getName() {
         return name;
@@ -153,5 +249,18 @@ public class TLMessagePipeline {
 
     public MessagePipeline getConfig() {
         return config;
+    }
+
+    /**
+     * Clears out any deployment pauses from the constructor.
+     * ONLY FOR USE IN UNIT TESTS.
+     */
+    void clearDeploymentPause() {
+        activePauseTypes.put(PauseType.DEPLOYMENT, 0);
+    }
+
+    enum PauseType {
+        HEALTH_CHECK,
+        DEPLOYMENT
     }
 }

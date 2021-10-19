@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -24,6 +28,7 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
@@ -44,11 +49,15 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
@@ -64,6 +73,8 @@ public class EventUtils {
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
+    private final Pattern pattern = Pattern
+            .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private final DnpContextBuilder builder;
@@ -126,6 +137,16 @@ public class EventUtils {
     /**
      * Function for creating the headers
      *
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
+        return createHeaderV2(existingHeader, null, null);
+    }
+
+    /**
+     * Function for creating the headers
+     *
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
@@ -138,20 +159,27 @@ public class EventUtils {
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
 
+        String appNameRef = defaultIfEmpty(appName, existingHeader.getContext().getAppName());
+        String topicRef = defaultIfEmpty(topic, existingHeader.getEventName());
+
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
+                    defaultLogger.debug("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
                             .withEventId(uuid())
-                            .withAppName(appName)
+                            .withAppName(appNameRef)
                             .withTimestamp(utcNow());
 
-                    hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, fromEvent))
+                    hdr.withEventName(topicRef)
+                            .withFromMethod(createFromMethod(appNameRef, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
+                    defaultLogger.warn(String.format(
+                            "Failed to make deep copy of internal header %s, making shallow copy instead",
+                            existingHeader.toString()), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)
@@ -168,7 +196,7 @@ public class EventUtils {
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
                             .withFromMethod(createFromMethod(appName, fromEvent))
-                            .withStack(existingHeader.getStack())
+                            .withStack(Maps.newHashMap(existingHeader.getStack()))
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())
@@ -566,6 +594,60 @@ public class EventUtils {
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(SolutionClientImpl::new);
+        }
+    }
+    
+    /**
+     *
+     * Translate method used to substitute resource keys in eventResponse with resourceValues using translateClient.
+     * 
+     * example of substitution:
+     *
+     * input -
+     *  "payload": {
+     *     "translatedResult": {
+     *       "i18n.solution.incident.farewellMessage.i18n": "Bye {{name}} this is {{ID}}",
+     *       "i18n.solution.incident.welcomeMessage.i18n": "Hello {{name}} this is {{ID}}"
+     *     }
+     *   }
+     *   solutionId - local
+     *   headers - headers with AppName, language 'en'
+     *
+     *   resourceValues for language en (retrieved from 'RESOURCE_TABLE:{local}' hash) -
+     *        "incident.farewellMessage": "resourceValue1ForEn"
+     *        "incident.welcomeMessage": "resourceValue2ForEn"
+     *
+     *  output -
+     *  "payload": {
+     *           "translatedResult": {
+     *             "resourceValue1ForEn": "Bye {{name}} this is {{ID}}",
+     *             "resourceValue2ForEn": "Hello {{name}} this is {{ID}}"
+     *           }
+     *         }
+     *
+     *
+     *
+     *
+     * @param payload       the response payload.
+     * @param context       the TLContext of the internal message
+     *
+     * @return the translated payload or the same payload if there is an error.
+     */
+    public String translatePayload(String payload, TLContext context) {
+        Matcher matcher = pattern.matcher(payload);
+        String[] finalKeys = new String[0];
+        while (matcher.find()) {
+            finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
+        }
+        if (ArrayUtils.isNotEmpty(finalKeys)) {
+            Map<String, String> translatedMap = context instanceof DnpContextRx ? ((DnpContextRx)context)
+                    .translate().translate(finalKeys) : context instanceof DnpContextJs ? ((DnpContextJs)context)
+                    .translate().translate(finalKeys) : ((DnpContext)context).translate().translate(finalKeys);
+            String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeJson)
+                    .toArray(String[]::new);
+            return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
+        } else {
+            return payload;
         }
     }
 

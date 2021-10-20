@@ -59,6 +59,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
+    private long verifyRegisteredEventHandlersTimerId;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -154,7 +155,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
                 .andThen(Completable.fromAction(() -> {
-                    getVertex().setPeriodic(VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL,
+                    verifyRegisteredEventHandlersTimerId = getVertex().setPeriodic(
+                            VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL,
                             (id) -> Maybe.empty()
                                     .flatMap(ign -> verifyRegisteredEventHandlers().toMaybe())
                                     .subscribeOn(Schedulers.io())
@@ -534,6 +536,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     defaultLogger.info("Unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
+                    getVertex().cancelTimer(verifyRegisteredEventHandlersTimerId);
                 });
     }
 

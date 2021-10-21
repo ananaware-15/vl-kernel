@@ -70,6 +70,8 @@ public class PolicyVerifier {
 
     private abstract static class InternalVerifier {
         static final String ALLOW_KEY = "allow";
+        protected final List<JsonObject> bootstrapAllowResult = List.of(
+                new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
         protected final PolicyVerifier parent;
 
         protected InternalVerifier(PolicyVerifier parent) {
@@ -122,8 +124,6 @@ public class PolicyVerifier {
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
     //until Authz builds the policies bundles for them an their opa containers downloads them.
     private class StartupVerifier extends InternalVerifier {
-        private final List<JsonObject> bootstrapAllowResult = List.of(
-                new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
 
         private StartupVerifier(PolicyVerifier parent) {
             super(parent);
@@ -135,7 +135,7 @@ public class PolicyVerifier {
             var logger = opaInput.getLogger();
             if (opaInput.isAppOwnedByPrometheus() || opaInput.userBelongsToPrometheusCompany()) {
                 if (StringUtils.isEmpty(solutionId)) {
-                    logger.warn("The app doesn't have a solution id yet");
+                    logger.warn("The app doesn't have a Solution ID yet, permitting request.");
                     return Single.just(bootstrapAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
@@ -172,10 +172,19 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInput)) {
-                return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
-                        .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
-                        .toList();
+                if (opaInput.userBelongsToPrometheusCompany()) {
+                    if (StringUtils.isEmpty(solutionId)) {
+                        opaInput.getLogger().warn(
+                                "The app doesn't have a Solution ID, permitting request "
+                                        + "on the basis of Prometheus Company Membership.");
+                        return Single.just(bootstrapAllowResult);
+                    }
+                } else {
+                    return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
+                            .flatMapObservable(Observable::fromIterable)
+                            .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
+                            .toList();
+                }
             }
             return Single.error(new IllegalArgumentException("Opa input cannot be null"));
         }

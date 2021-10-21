@@ -138,11 +138,9 @@ public class EventClientBase {
                 Single<CommonConditionResponseV1> resp;
                 // check if error is the Redis entry not found, if so return successful response
                 if (checkRouteDoesNotExist(ex)) {
-                    logger.info("sendConditionRx: PrefixNotFoundError=true");
                     resp = Single.just(new CommonConditionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
                 } else {
-                    logger.info("sendConditionRx: PrefixNotFoundError=false", ex);
                     resp = Single.error(mapException(ex, CONDITION_HANDLER_EVENT, appName));
                 }
                 return resp;
@@ -158,11 +156,9 @@ public class EventClientBase {
                 Single<CommonTransitionResponseV1> resp;
                 // check if error is the Redis entry not found, if so return successful response
                 if (checkRouteDoesNotExist(ex)) {
-                    logger.info("sendTransitionRx: PrefixNotFoundError=true");
                     resp = Single.just(new CommonTransitionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
                 } else {
-                    logger.info("sendTransitionRx: PrefixNotFoundError=false", ex);
                     resp = Single.error(mapException(ex, TRANSITION_HANDLER_EVENT, appName));
                 }
                 return resp;
@@ -419,10 +415,7 @@ public class EventClientBase {
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
                 if (ex instanceof PrefixNotFoundException) {
-                    logger.info("createHeaderInfoForCondition: PrefixNotFoundError=true");
                     error = Single.error(ex);
-                } else {
-                    logger.info("createHeaderInfoForCondition: PrefixNotFoundError=false", ex);
                 }
                 return error;
             });
@@ -446,10 +439,7 @@ public class EventClientBase {
             .onErrorResumeNext(ex -> {
                 Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
                 if (ex instanceof PrefixNotFoundException) {
-                    logger.info("createHeaderInfoForTransition: PrefixNotFoundError=true");
                     error = Single.error(ex);
-                } else {
-                    logger.info("createHeaderInfoForTransition: PrefixNotFoundError=false", ex);
                 }
                 return error;
             });

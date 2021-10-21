@@ -79,7 +79,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 @SuppressWarnings("UnstableApiUsage")
 public class TLKernelVerticle extends TLBaseVerticle {
 
-    private static final int MAX_PARALLEL_DEPLOYS = 4;
+    private static final int MAX_PARALLEL_DEPLOYS = Runtime.getRuntime().availableProcessors() * 2;
     private static String bucket_name = "";
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
@@ -223,7 +223,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void performShutdown(RoutingContext routingContext) {
-        TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules");
+        TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules.  Request: "
+                + routingContext.getBodyAsJson());
 
         TLLauncher.setShutdownInProgress();
         var undeployWork = createUndeployWork(deploymentIds.keySet());

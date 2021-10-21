@@ -24,6 +24,7 @@ import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -119,8 +120,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return getTargetArgs(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
-                .createActivityMessageInternal(this.defaultLogger, translateClient, mpfIntermidateMessage,
+        return getTranslateClient(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
+                .createActivityMessageInternal(this.defaultLogger, disableTranslate ? Optional.empty()
+                                : Optional.of(translateClient), mpfIntermidateMessage,
                         activityMessageReturnSuccess));
     }
 

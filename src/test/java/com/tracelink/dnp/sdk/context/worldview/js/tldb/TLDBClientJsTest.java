@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -363,6 +364,22 @@ public class TLDBClientJsTest extends JsTestBase  {
                 })
                 .test()
                 .assertNoErrors();
+        assertThat(complete.get(), is(true));
+    }
+
+    @Test
+    public void testTLDBGetManyNullContext() {
+        final String message = "getManyNullContext";
+
+        HelloRequest request = new HelloRequest(message);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        asyncExecute(request)
+                .doOnError(ex -> contextLogger.error("getManyNullContext error", ex))
+                .doOnError(ex -> complete.set(true))
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("Read context cannot be null or undefined"));
         assertThat(complete.get(), is(true));
     }
 

@@ -29,10 +29,8 @@ import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
-import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
@@ -51,7 +49,6 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
-
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -140,6 +137,16 @@ public class EventUtils {
     /**
      * Function for creating the headers
      *
+     * @param existingHeader - existing header to build new header from
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
+        return createHeaderV2(existingHeader, null, null);
+    }
+
+    /**
+     * Function for creating the headers
+     *
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
@@ -152,20 +159,27 @@ public class EventUtils {
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
                         "none"));
 
+        String appNameRef = defaultIfEmpty(appName, existingHeader.getContext().getAppName());
+        String topicRef = defaultIfEmpty(topic, existingHeader.getEventName());
+
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
+                    defaultLogger.debug("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
                             .withEventId(uuid())
-                            .withAppName(appName)
+                            .withAppName(appNameRef)
                             .withTimestamp(utcNow());
 
-                    hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, fromEvent))
+                    hdr.withEventName(topicRef)
+                            .withFromMethod(createFromMethod(appNameRef, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
+                    defaultLogger.warn(String.format(
+                            "Failed to make deep copy of internal header %s, making shallow copy instead",
+                            existingHeader), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)
@@ -182,7 +196,7 @@ public class EventUtils {
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
                             .withFromMethod(createFromMethod(appName, fromEvent))
-                            .withStack(existingHeader.getStack())
+                            .withStack(Maps.newHashMap(existingHeader.getStack()))
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())

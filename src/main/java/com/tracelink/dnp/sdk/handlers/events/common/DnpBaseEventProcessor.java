@@ -330,7 +330,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
                 .flatMap(this::appendChildLicensePlate)
-                .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
+                .map(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -529,7 +529,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpIntermediateRequest<V> originalResponse,
             String replyTopic,
             Pair<DeliveryOptions, String> responsePair) {
-        String translatedPayload = eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
+        String translatedPayload = getAnnotationInformation()
+                .map(TLHandler::disableTranslation).orElse(false) ? responsePair.getRight()
+                : eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
         return Single.just(
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())

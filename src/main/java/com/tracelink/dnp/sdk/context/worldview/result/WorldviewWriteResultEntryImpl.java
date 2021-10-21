@@ -1,18 +1,20 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Objects;
 
+@JsClass(displayName = "WorldviewWriteResultEntry")
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
-    String primaryKey;
-    String payload;
-    Metadata metadata;
+    private final String primaryKey;
+    private final String payload;
+    private final Metadata metadata;
 
     /**
      * Constructor.
@@ -26,6 +28,9 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
         metadata = new WorldviewMetadataImpl(writeResultEntry.getMetadata());
     }
 
+    @JsProperty(type = String.class,
+            name = "primaryKey",
+            description = "Entry primary key")
     @JsonGetter("primaryKey")
     @HostAccess.Export
     @Override
@@ -33,6 +38,9 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
         return primaryKey;
     }
 
+    @JsProperty(type = String.class,
+            name = "primaryKey",
+            description = "Entry payload")
     @JsonGetter("payload")
     @HostAccess.Export
     @Override
@@ -40,6 +48,9 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
         return payload;
     }
 
+    @JsProperty(type = String.class,
+            name = "primaryKey",
+            description = "Entry metadata")
     @JsonGetter("metadata")
     @HostAccess.Export
     @Override

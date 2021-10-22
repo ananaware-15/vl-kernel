@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.10.0-integration-TLNK-41276-memoryusage-SNAPSHOT</version>
+            <version>1.10.0</version>
         </dependency>
 
         <dependency>

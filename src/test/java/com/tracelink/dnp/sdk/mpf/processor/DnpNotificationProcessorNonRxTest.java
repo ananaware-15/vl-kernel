@@ -68,6 +68,8 @@ import static org.mockito.Mockito.times;
 public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
     private volatile TLNotificationMessageHandler<TLObject> notificationMessageHandlerRx;
     private volatile DnpNotificationProcessor dnpNotificationProcessor;
+    private volatile TLNotificationMessageHandler<TLObject> disableTranslateNotificationMessageHandlerRx;
+    private volatile DnpNotificationProcessor disableTranslateDnpNotificationProcessor;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContext context = mock(DnpContext.class);
@@ -126,6 +128,15 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpNotificationProcessor = new DnpNotificationProcessor(messageProcessorBuilder);
         dnpNotificationProcessor = spy(dnpNotificationProcessor);
+        disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
+        DnpMessageProcessorBuilder disableTranslateProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(disableTranslateNotificationMessageHandlerRx)
+                .withLicensePlate("lp");
+        disableTranslateDnpNotificationProcessor = new DnpNotificationProcessor(disableTranslateProcessorBuilder);
+        disableTranslateDnpNotificationProcessor = spy(disableTranslateDnpNotificationProcessor);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -174,6 +185,25 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                 .processMessage(mpfIntermidateMessage).test()
                 .await()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTest() throws InterruptedException {
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLFactMessage tlFactMessage = new TLFactMessage();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        tlFactMessage.setPayload(messagePayload);
+        returnSuccess.setFacts(List.of(tlFactMessage));
+        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpNotificationProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
     @Test
@@ -347,6 +377,19 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
             messageService = "app-name:notification-service:v1"
     )
     public static class Notification extends TLNotificationMessageHandler<TLObject> {
+
+        @Override
+        public TLNotificationMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:notification:v1",
+            messageService = "app-name:notification-service:v1",
+            disableTranslation = true
+    )
+    public static class DisableTranslateNotification extends TLNotificationMessageHandler<TLObject> {
 
         @Override
         public TLNotificationMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {

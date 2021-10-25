@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -13,6 +14,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -63,6 +65,44 @@ public class DnpOpaInput {
                 .map(company -> company.getString("networkNodeId"))
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
+    }
+
+    /**
+     * @return true if the user has a special role/permission that is permitted
+     */
+    public boolean userHasSpecialPermission() {
+        // TODO handle case where admin entrypoint is (n-2) on stack
+        JsonObject stack = authorizationSection.getJsonObject("stack");
+        String lastStackEntry = stack.getString("1");
+        String appName = CallStackUtils.getAppName(lastStackEntry);
+        String ownerId = GlobalConstants.PROMETHEUS_OWNER_ID; // TODO figure out how to actually get this
+        return findAppMembership(appName, ownerId)
+                .map(membership -> membership.getJsonArray("roles"))
+                .flatMap(roles -> IntStream.range(0, roles.size())
+                            .mapToObj(roles::getJsonObject)
+                            .filter(role -> "SOLUTION_ROOT_IMPORTER".equals(role.getString("name"))) // TODO confirm
+                            .findAny())
+                .map(role -> role.getJsonArray("permissions"))
+                .flatMap(permissions -> {
+                    String eventOrMessageTopicName = CallStackUtils.getEventOrMessageTopicName(lastStackEntry);
+                    String permissionName = StringUtils.substringBeforeLast(eventOrMessageTopicName, "|");
+                    return IntStream.range(0, permissions.size())
+                            .mapToObj(permissions::getJsonObject)
+                            .filter(permission -> permissionName.equals(permission.getString("permissionName")))
+                            .findAny();
+                })
+                .isPresent();
+    }
+
+    private Optional<JsonObject> findAppMembership(String appName, String appOwnerId) {
+        return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
+                .map(principal -> principal.getJsonArray("ApplicationMemberships"))
+                .flatMap(appMemberships -> IntStream.range(0, appMemberships.size())
+                        .mapToObj(appMemberships::getJsonObject)
+                        .filter(membership -> appName.equals(membership.getString("applicationName")))
+                        .filter(membership -> appOwnerId.equals(
+                                membership.getString("applicationOwnerNetworkNodeId")))
+                        .findAny());
     }
 
     /**

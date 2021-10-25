@@ -146,6 +146,36 @@ public class CallStackUtils {
         return new CallStackUtils(context, logger).buildCallStackStartup();
     }
 
+    /**
+     * Extract the app name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entry
+     * @return The app name
+     */
+    public static String getAppName(String callStackEntry) {
+        List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+        return parts.get(1);
+    }
+
+    /**
+     * Extract the event/message topic name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entryr
+     * @return The event/message topic name
+     */
+    public static String getEventOrMessageTopicName(String callStackEntry) {
+        List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+        if (parts.size() == 4) {
+            // Event entry:  env|appName|moduleName|event
+            return parts.get(3);
+        } else if (parts.size() == 5) {
+            // Message entry:  env|appName|moduleName|messageType|messageService
+            return parts.get(3) + parts.get(4); // TODO confirm
+        } else {
+            return null;
+        }
+    }
+
     private Map<String, Object> buildCallStackStartup() {
         Map<String, Object> stack = Maps.newHashMap();
         // Event entry:  env|appName|moduleName|event

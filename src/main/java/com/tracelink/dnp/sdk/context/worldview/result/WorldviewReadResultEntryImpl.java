@@ -51,7 +51,7 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
     }
 
     @JsProperty(type = String.class,
-            name = "primaryKey",
+            name = "payload",
             description = "Entry payload")
     @HostAccess.Export
     @JsonSerialize(using = OptionalStringSerializer.class)
@@ -60,8 +60,8 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         return Optional.ofNullable(payload);
     }
 
-    @JsProperty(type = String.class,
-            name = "primaryKey",
+    @JsProperty(type = WorldviewMetadataImpl.class,
+            name = "metadata",
             description = "Entry metadata")
     @HostAccess.Export
     @JsonSerialize(using = OptionalObjectSerializer.class)

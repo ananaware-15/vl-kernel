@@ -39,7 +39,7 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
     }
 
     @JsProperty(type = String.class,
-            name = "primaryKey",
+            name = "payload",
             description = "Entry payload")
     @JsonGetter("payload")
     @HostAccess.Export
@@ -48,8 +48,8 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
         return payload;
     }
 
-    @JsProperty(type = String.class,
-            name = "primaryKey",
+    @JsProperty(type = WorldviewMetadataImpl.class,
+            name = "metadata",
             description = "Entry metadata")
     @JsonGetter("metadata")
     @HostAccess.Export

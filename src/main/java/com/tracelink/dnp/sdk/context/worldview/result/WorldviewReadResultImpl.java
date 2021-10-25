@@ -85,7 +85,7 @@ public class WorldviewReadResultImpl implements ReadResult {
         return pagingInfo;
     }
 
-    @JsProperty(type = String.class,
+    @JsProperty(type = Long.class,
             name = "dbTxId",
             description = "DB TX ID")
     @JsonGetter("dbTxId")

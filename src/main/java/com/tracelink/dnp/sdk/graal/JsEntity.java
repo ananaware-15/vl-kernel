@@ -6,6 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
@@ -14,6 +15,7 @@ import java.util.List;
 public class JsEntity {
     private final String sourceCodeLocation;
     private final List<String> defaultExports;
+    private List<String> fileExports;
     private GraalSource sourceCode = null;
     protected String name;
 
@@ -35,14 +37,16 @@ public class JsEntity {
     void reloadSourceFile() {
         Try.success(sourceCodeLocation)
                 .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
-                .mapTry(pair -> {
+                .mapTry(result -> {
+                    fileExports = result.getExports();
+
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"
                             : "application/javascript";
 
                     return GraalSource.builder()
-                            .withName(pair.getLeft())
-                            .withCharacters(pair.getRight())
+                            .withName(result.getName())
+                            .withCharacters(result.getCharacters())
                             .withMimeType(contentType)
                             .build(sourceCode);
                 })
@@ -85,10 +89,12 @@ public class JsEntity {
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
-        return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
+
+        return CollectionUtils.isNotEmpty(fileExports) && fileExports.contains(funcName)
+                ? Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
                 .observeOn(Schedulers.io())
-                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, contextPool,
-                        ctx, funcName, funcArgs));
+                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, contextPool, ctx, funcName, funcArgs))
+                : Single.error(new UnsupportedOperationException("Unable to find JavaScript function: " + funcName));
     }
 
     /**

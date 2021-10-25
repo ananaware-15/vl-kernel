@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.wv.client.result.FacetedResult;
 import org.graalvm.polyglot.HostAccess;
 
@@ -9,19 +10,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "Facet")
 public class WorldviewFacetImpl implements Facet {
 
-    private String indexName;
+    private final String indexName;
 
-    private List<String> path;
+    private final List<String> path;
 
-    private long matchedDocsCount;
+    private final long matchedDocsCount;
 
-    private long childFacetsCount;
+    private final long childFacetsCount;
 
     @JsonDeserialize(contentAs = FacetedCounterImpl.class)
-    private List<FacetedCounter> childFacets;
+    private final List<FacetedCounter> childFacets;
 
+    @JsClass(displayName = "FacetedCounter")
     public static class FacetedCounterImpl implements FacetedCounter {
 
         private final String facetedName;

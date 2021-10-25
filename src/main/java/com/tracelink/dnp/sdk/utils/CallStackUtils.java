@@ -43,8 +43,8 @@ public class CallStackUtils {
      * @return Internal header with updated stack
      */
     public static HeadersInternalRequestHeaderV2 pushEventToCallStack(ModuleContext context,
-                                            ContextLogger logger,
-                                            HeadersInternalRequestHeaderV2 headers) {
+                                                                      ContextLogger logger,
+                                                                      HeadersInternalRequestHeaderV2 headers) {
         return new CallStackUtils(context, logger).pushEventToCallStack(headers);
     }
 

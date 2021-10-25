@@ -179,7 +179,7 @@ public class EventUtils {
                 .getOrElseGet(ex -> {
                     defaultLogger.warn(String.format(
                             "Failed to make deep copy of internal header %s, making shallow copy instead",
-                            existingHeader.toString()), ex);
+                            existingHeader), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)

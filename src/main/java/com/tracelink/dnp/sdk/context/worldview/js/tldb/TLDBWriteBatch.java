@@ -1,10 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
 
+@JsClass(displayName = "TLDBWriteBatch")
 public class TLDBWriteBatch {
 
     WriteBatch batch;
@@ -19,10 +24,19 @@ public class TLDBWriteBatch {
 
     /**
      * Adds create operation to batch write.
+     *
      * @param json - The json to create.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds create operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to create")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch create(String json) throws Throwable {
         this.batch = batch.create(json).orElseThrow(e -> e);
@@ -31,10 +45,20 @@ public class TLDBWriteBatch {
 
     /**
      * Adds create operation to batch write.
+     *
      * @param list - The list to create.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Add create operations to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            isArray = true,
+                            name = "jsons",
+                            description = "Json of the objects to create")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch create(List<String> list) throws Throwable {
         this.batch = batch.create(list).orElseThrow(e -> e);
@@ -43,7 +67,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds create operation to batch write.
-     * @param json - The json to create.
+     *
+     * @param json         - The json to create.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -56,7 +81,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds create operation to batch write.
-     * @param list - The list to create.
+     *
+     * @param list         - The list to create.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -69,6 +95,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds update operation to batch write.
+     *
      * @param json - The json to update.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -81,6 +108,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds update operation to batch write.
+     *
      * @param list - The list to update.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -93,7 +121,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds update operation to batch write.
-     * @param json - The json to update.
+     *
+     * @param json         - The json to update.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -106,7 +135,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds update operation to batch write.
-     * @param list - The list to update.
+     *
+     * @param list         - The list to update.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -119,6 +149,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds save operation to batch write.
+     *
      * @param json - The json to save.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -131,6 +162,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds save operation to batch write.
+     *
      * @param list - The list to save.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -143,7 +175,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds save operation to batch write.
-     * @param json - The json to save.
+     *
+     * @param json         - The json to save.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -156,7 +189,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds save operation to batch write.
-     * @param list - The list to save.
+     *
+     * @param list         - The list to save.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -169,6 +203,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds delete operation to batch write.
+     *
      * @param json - The json to delete.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -181,6 +216,7 @@ public class TLDBWriteBatch {
 
     /**
      * Adds delete operation to batch write.
+     *
      * @param list - The list to delete.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -193,7 +229,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds delete operation to batch write.
-     * @param json - The json to delete.
+     *
+     * @param json         - The json to delete.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
@@ -206,7 +243,8 @@ public class TLDBWriteBatch {
 
     /**
      * Adds delete operation to batch write.
-     * @param list - The list to delete.
+     *
+     * @param list         - The list to delete.
      * @param writeContext - The write context.
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.

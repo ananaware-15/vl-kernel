@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -33,15 +32,19 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
+        logger.info("JsPromiseBase: before source.toObservable()");
         source.toObservable()
-                .blockingSubscribe(resp -> tryResolve(resp, onResolve, onReject),
-                        ex -> onReject.execute(exToValue(ex)));
+                .blockingSubscribe(resp -> {
+                    tryResolve(resp, onResolve, onReject);
+                    logger.info("JsPromiseBase: after tryResolve()");
+                }, ex -> onReject.execute(exToValue(ex)));
+        logger.info("JsPromiseBase: after blockingSubscribe()");
     }
 
     abstract Value convertResponseToValue(T resp);
 
     private void tryResolve(T resp, Value onResolve, Value onReject) {
-        logger.debug("JsJava: tryResolve resp={}", resp);
+        logger.info("JsPromiseBase: tryResolve resp={}", resp);
         try {
             Value data = convertResponseToValue(resp);
             onResolve.execute(data);

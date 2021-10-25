@@ -35,7 +35,7 @@ public class ContextCacheImpl<K, V> implements ContextCache<K, V> {
         return cache.getIfPresent(key);
     }
 
-    @JsFunction(description = "Get a value from the cache",
+    @JsFunction(description = "Get values from the cache",
             parameters = {
                     @JsParameter(type = JsAny.class,
                             name = "keys",

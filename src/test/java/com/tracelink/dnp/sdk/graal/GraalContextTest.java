@@ -53,12 +53,12 @@ public class GraalContextTest extends JsTestBase {
         contextLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
-        graalEngine = new GraalEngine(vertx, contextLogger, allowAccess);
+        graalEngine = new GraalEngine(vertx, contextLogger, allowAccess).withBuildOptions(buildOptions);
     }
 
     @Test
     public void testReuseContext() throws Throwable {
-        GraalContext context = graalEngine.newContext(buildOptions, ".");
+        GraalContext context = graalEngine.newContext();
 
         String now1 = executeAndTest(context, 1);
         Thread.sleep(250);

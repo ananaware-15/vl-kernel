@@ -32,19 +32,15 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        logger.info("JsPromiseBase: before source.toObservable()");
         source.toObservable()
-                .blockingSubscribe(resp -> {
-                    tryResolve(resp, onResolve, onReject);
-                    logger.info("JsPromiseBase: after tryResolve()");
-                }, ex -> onReject.execute(exToValue(ex)));
-        logger.info("JsPromiseBase: after blockingSubscribe()");
+                .blockingSubscribe(resp -> tryResolve(resp, onResolve, onReject),
+                        ex -> onReject.execute(exToValue(ex)));
     }
 
     abstract Value convertResponseToValue(T resp);
 
     private void tryResolve(T resp, Value onResolve, Value onReject) {
-        logger.info("JsPromiseBase: tryResolve resp={}", resp);
+        logger.debug("JsPromiseBase: tryResolve resp={}", resp);
         try {
             Value data = convertResponseToValue(resp);
             onResolve.execute(data);

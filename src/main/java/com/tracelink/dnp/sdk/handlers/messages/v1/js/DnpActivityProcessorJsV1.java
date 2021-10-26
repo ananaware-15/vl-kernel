@@ -6,34 +6,33 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.js;
+package com.tracelink.dnp.sdk.handlers.messages.v1.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
- * The class for java script decider message processor
+ * The class for java script activity message processor
  */
-public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements DnpMesssageProcessorJs {
-    private final JsMessageHandlerEntity<TLDeciderMessageReturn> messageHandler;
+public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 implements DnpMessageProcessorJsV1 {
+    private final JsMessageHandlerEntity<TLActivityMessageReturn> messageHandler;
 
     /**
-     * The constructor method for DnpDeciderProcessorJs
+     * The constructor method for DnpActivityProcessorJs
      *
-     * @param builder       - builder
+     * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpDeciderProcessorJs(DnpMessageProcessorBuilder builder) {
-
+    public DnpActivityProcessorJsV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
@@ -56,7 +55,7 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
@@ -65,12 +64,12 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
                     return messageHandler.processMessage(handlerArgs.getLeft(),
                                     handlerArgs.getMiddle(),
                                     handlerArgs.getRight(),
-                                    TLDeciderMessageReturnSuccess.class,
-                                    TLDeciderMessageReturnError.class)
+                                    TLActivityMessageReturnSuccess.class,
+                                    TLActivityMessageReturnError.class)
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
-                                    MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
-                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
                 });
     }
 }

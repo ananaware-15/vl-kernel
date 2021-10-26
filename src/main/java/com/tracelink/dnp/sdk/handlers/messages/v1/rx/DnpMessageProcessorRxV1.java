@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.messages.rx;
+package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -11,7 +11,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
-public interface DnpMessageProcessorRx {
+public interface DnpMessageProcessorRxV1 {
 
     /**
      * When policy enforcement is enabled for the module, it verifies message payload for all rx messages

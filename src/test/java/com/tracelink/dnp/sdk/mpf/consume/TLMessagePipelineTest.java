@@ -20,9 +20,9 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -116,11 +116,11 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class DeciderTestProcessor extends DnpDeciderProcessorRx {
+    public static class DeciderTestProcessorV1V1 extends DnpDeciderProcessorRxV1 {
 
         String name;
 
-        public DeciderTestProcessor(DnpMessageProcessorBuilder messageProcessorBuilder, String name) {
+        public DeciderTestProcessorV1V1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
             super(messageProcessorBuilder);
             this.name = name;
         }
@@ -201,17 +201,17 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         whenNew(ApplicationHealthCheck.class).withAnyArguments().thenReturn(applicationHealthCheck);
         Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
 
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(new TLDeciderTest())
                 .withLicensePlate(LICENSE_PLATE);
-        DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(messageProcessorBuilder,
+        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
+                new DeciderTestProcessorV1V1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
-        DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessor(messageProcessorBuilder,
+        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
+                new DeciderTestProcessorV1V1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();

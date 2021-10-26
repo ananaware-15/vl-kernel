@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.rx;
+package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -14,8 +14,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -25,14 +25,14 @@ import io.reactivex.Single;
 /**
  * The class for reactive notification processor
  */
-public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor implements DnpMessageProcessorRx {
+public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1 implements DnpMessageProcessorRxV1 {
 
     /**
      * The constructor method for DnpNotificationProcessorRx
      *
      * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpNotificationProcessorRx(DnpMessageProcessorBuilder builder) {
+    public DnpNotificationProcessorRxV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
         initMessageServiceAndType();

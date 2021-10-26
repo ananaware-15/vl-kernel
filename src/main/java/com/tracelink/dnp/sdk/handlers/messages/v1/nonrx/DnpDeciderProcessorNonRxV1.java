@@ -6,18 +6,18 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages;
+package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
@@ -25,41 +25,40 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
 /**
- * The class for non-reactive activity processor
+ * The class for non-reactive decider processor
  */
-public class DnpActivityProcessor extends DnpBaseActivityProcessor implements DnpMessageProcessor {
+public class DnpDeciderProcessorNonRxV1 extends DnpBaseDeciderProcessorV1 implements DnpMessageProcessorNonRxV1 {
 
     /**
-     * The constructor method for DnpActivityProcessor
+     * Constructor for DnpDeciderProcessor
      *
      * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpActivityProcessor(DnpMessageProcessorBuilder builder) {
+    public DnpDeciderProcessorNonRxV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
         initMessageServiceAndType();
     }
 
     /**
-     * Get annotations for non-reactive active handler
+     * Get annotation for non-reactive decider handler
      *
      * @return Try of TLMessageHandler
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(deciderMessageHandler.getClass(), TLMessageHandler.class);
     }
 
     @Override
-    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Single<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Single<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
@@ -67,22 +66,21 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
-                                MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
+                                MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
                                 MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
-                                .record(() -> activityMessageHandler
+                                .record(() -> deciderMessageHandler
                                         .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
-                        .flatMap(activityMessageReturn -> {
-                            if (!activityMessageReturn.isError()) {
-                                return Try.success(activityMessageReturn)
-                                        .map(TLActivityMessageReturnSuccess.class::cast);
+                        .flatMap(deciderMessageReturn -> {
+                            if (!deciderMessageReturn.isError()) {
+                                return Try.success(deciderMessageReturn)
+                                        .map(TLDeciderMessageReturnSuccess.class::cast);
                             } else {
-                                TLMessageErrorResponse errorResponse =
-                                        ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
+                                TLMessageErrorResponse errorResponse
+                                        = ((TLDeciderMessageReturnError) deciderMessageReturn).getErrorResponse();
                                 return Try.failure(MPFErrorHandlingUtil
                                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
                             }
-                        })
-                        .toSingle());
+                        }).toSingle());
     }
 }

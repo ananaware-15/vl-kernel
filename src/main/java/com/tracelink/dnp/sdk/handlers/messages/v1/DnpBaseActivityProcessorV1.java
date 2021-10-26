@@ -6,12 +6,11 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -31,11 +30,11 @@ import java.util.Optional;
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessorV1 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
-    protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
+    protected DnpBaseActivityProcessorV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
     }
 

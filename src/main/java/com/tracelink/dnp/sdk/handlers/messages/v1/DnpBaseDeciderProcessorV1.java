@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -38,11 +37,11 @@ import java.util.Optional;
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
-public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV1 {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
-    protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
+    protected DnpBaseDeciderProcessorV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
     }
 

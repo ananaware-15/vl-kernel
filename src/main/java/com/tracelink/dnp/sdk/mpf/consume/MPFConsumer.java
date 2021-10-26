@@ -19,7 +19,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -75,7 +75,7 @@ public class MPFConsumer {
     private final Vertx vertx;
     private ModuleContext moduleContext;
     private final ContextLogger contextLogger;
-    private final MPFConsumerConfig config;
+    private final MPFKafkaConsumerConfig config;
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
@@ -115,7 +115,7 @@ public class MPFConsumer {
      * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                       ContextLogger contextLogger, MPFConsumerConfig config,
+                       ContextLogger contextLogger, MPFKafkaConsumerConfig config,
                        MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
@@ -812,7 +812,7 @@ public class MPFConsumer {
                     Optional<TLMessageProcessor> messageProcessorOptional =
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN);
                     if (messageProcessorOptional.isEmpty()) {
-                        if (messageHandlersRepo instanceof TLDecidersRepo) {
+                        if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
                             messageLogger.debug("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN
@@ -831,7 +831,7 @@ public class MPFConsumer {
                 .toList();
     }
 
-    public static class MPFConsumerConfig {
+    public static class MPFKafkaConsumerConfig {
         private int consumerPollIntervalMs;
         private int consumerMaxPollRecords;
         private int maxMessageProcessingTimeInMins;
@@ -843,7 +843,7 @@ public class MPFConsumer {
             return deadletterQueueTopicName;
         }
 
-        public MPFConsumerConfig withDeadletterQueueTopicName(String deadletterQueueTopicName) {
+        public MPFKafkaConsumerConfig withDeadletterQueueTopicName(String deadletterQueueTopicName) {
             this.deadletterQueueTopicName = deadletterQueueTopicName;
             return this;
         }
@@ -852,7 +852,7 @@ public class MPFConsumer {
             return consumerPollIntervalMs;
         }
 
-        public MPFConsumerConfig withConsumerPollIntervalMs(int consumerPollIntervalMs) {
+        public MPFKafkaConsumerConfig withConsumerPollIntervalMs(int consumerPollIntervalMs) {
             this.consumerPollIntervalMs = consumerPollIntervalMs;
             return this;
         }
@@ -861,7 +861,7 @@ public class MPFConsumer {
             return consumerMaxPollRecords;
         }
 
-        public MPFConsumerConfig withConsumerMaxPollRecords(int consumerMaxPollRecords) {
+        public MPFKafkaConsumerConfig withConsumerMaxPollRecords(int consumerMaxPollRecords) {
             this.consumerMaxPollRecords = consumerMaxPollRecords;
             return this;
         }
@@ -870,7 +870,7 @@ public class MPFConsumer {
             return maxMessageProcessingTimeInMins;
         }
 
-        public MPFConsumerConfig withMaxMessageProcessingTimeInMins(int maxMessageProcessingTimeInMins) {
+        public MPFKafkaConsumerConfig withMaxMessageProcessingTimeInMins(int maxMessageProcessingTimeInMins) {
             this.maxMessageProcessingTimeInMins = maxMessageProcessingTimeInMins;
             return this;
         }
@@ -880,7 +880,7 @@ public class MPFConsumer {
             return consumerGroupName;
         }
 
-        public MPFConsumerConfig withConsumerGroupName(String consumerGroupName) {
+        public MPFKafkaConsumerConfig withConsumerGroupName(String consumerGroupName) {
             this.consumerGroupName = consumerGroupName;
             return this;
         }
@@ -890,7 +890,7 @@ public class MPFConsumer {
             return topicsToPoll;
         }
 
-        public MPFConsumerConfig withTopicsToPoll(Set<String> topicsToPoll) {
+        public MPFKafkaConsumerConfig withTopicsToPoll(Set<String> topicsToPoll) {
             this.topicsToPoll = topicsToPoll;
             return this;
         }

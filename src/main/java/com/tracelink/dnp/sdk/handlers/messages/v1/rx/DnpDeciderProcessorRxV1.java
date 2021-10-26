@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.rx;
+package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -15,8 +15,8 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -26,14 +26,14 @@ import io.reactivex.Single;
 /**
  * The class for reactive decider processor
  */
-public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements DnpMessageProcessorRx {
+public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implements DnpMessageProcessorRxV1 {
 
     /**
      * The constructor method for DnpDeciderProcessorRx
      *
      * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpDeciderProcessorRx(DnpMessageProcessorBuilder builder) {
+    public DnpDeciderProcessorRxV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
         initMessageServiceAndType();

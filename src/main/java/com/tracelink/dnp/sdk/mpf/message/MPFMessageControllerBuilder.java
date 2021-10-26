@@ -15,16 +15,16 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -122,19 +122,19 @@ public class MPFMessageControllerBuilder {
 
     private Maybe<TLContext> buildContext() {
         DnpContextBuilder.BuilderType builderType;
-        if (messageProcessor instanceof DnpDeciderProcessor
-                || messageProcessor instanceof DnpActivityProcessor
-                || messageProcessor instanceof DnpNotificationProcessor) {
+        if (messageProcessor instanceof DnpDeciderProcessorNonRxV1
+                || messageProcessor instanceof DnpActivityProcessorNonRxV1
+                || messageProcessor instanceof DnpNotificationProcessorNonRxV1) {
             builderType = DnpContextBuilder.BuilderType.NON_RX;
 
-        } else if (messageProcessor instanceof DnpDeciderProcessorRx
-                || messageProcessor instanceof DnpActivityProcessorRx
-                || messageProcessor instanceof DnpNotificationProcessorRx) {
+        } else if (messageProcessor instanceof DnpDeciderProcessorRxV1
+                || messageProcessor instanceof DnpActivityProcessorRxV1
+                || messageProcessor instanceof DnpNotificationProcessorRxV1) {
             builderType = DnpContextBuilder.BuilderType.RX;
 
-        } else if (messageProcessor instanceof DnpDeciderProcessorJs
-                || messageProcessor instanceof DnpActivityProcessorJs
-                || messageProcessor instanceof DnpNotificationProcessorJs) {
+        } else if (messageProcessor instanceof DnpDeciderProcessorJsV1
+                || messageProcessor instanceof DnpActivityProcessorJsV1
+                || messageProcessor instanceof DnpNotificationProcessorJsV1) {
             builderType = DnpContextBuilder.BuilderType.JS;
 
         } else {

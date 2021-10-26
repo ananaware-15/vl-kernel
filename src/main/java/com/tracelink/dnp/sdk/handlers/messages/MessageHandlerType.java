@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages;
 
 /**
  * enum for the different message handler types

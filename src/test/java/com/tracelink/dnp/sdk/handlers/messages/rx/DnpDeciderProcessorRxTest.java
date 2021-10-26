@@ -10,22 +10,18 @@ package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessorTest;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
+
 import io.reactivex.Single;
-import org.junit.After;
+
 import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -74,13 +70,13 @@ public class DnpDeciderProcessorRxTest extends DnpBaseDeciderProcessorTest {
 
     @Test
     public void createDnpDeciderProcessorTest() {
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(new DnpDeciderProcessorRxTest.Decider1Rx())
                 .withLicensePlate(licensePlate);
-        DnpDeciderProcessorRx deciderProcessorRx = new DnpDeciderProcessorRx(messageProcessorBuilder);
+        DnpDeciderProcessorRxV1 deciderProcessorRx = new DnpDeciderProcessorRxV1(messageProcessorBuilder);
 
         Assert.assertEquals(deciderProcessorRx.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
     }

@@ -8,16 +8,16 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 
 import java.util.Optional;
 
 /**
  * The singleton class to store all the decider message handler processor
  */
-public class TLDecidersRepo extends TLMessageHandlersRepo {
+public class TLDeciderHandlersRepo extends TLMessageHandlersRepo {
 
-    public TLDecidersRepo() {
+    public TLDeciderHandlersRepo() {
     }
 
     /**
@@ -25,7 +25,7 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
      *
      * @param deciderProcessor - decider message processor
      */
-    public void addDecider(DnpBaseDeciderProcessor deciderProcessor) {
+    public void addDecider(DnpBaseDeciderProcessorV1 deciderProcessor) {
         addMessageHandler(deciderProcessor);
     }
 
@@ -34,7 +34,7 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
      *
      * @param deciderProcessor - decider message processor
      */
-    public void removeDecider(DnpBaseDeciderProcessor deciderProcessor) {
+    public void removeDecider(DnpBaseDeciderProcessorV1 deciderProcessor) {
         removeMessageHandler(deciderProcessor);
     }
 
@@ -44,9 +44,9 @@ public class TLDecidersRepo extends TLMessageHandlersRepo {
      * @param deciderFQN - decider FQN
      * @return Optional of DnpBaseActivityProcessor
      */
-    public Optional<DnpBaseDeciderProcessor> getDecider(String deciderFQN) {
+    public Optional<DnpBaseDeciderProcessorV1> getDecider(String deciderFQN) {
         return super.getMessageHandler(deciderFQN)
-                .map(messageProcessor -> (DnpBaseDeciderProcessor) messageProcessor);
+                .map(messageProcessor -> (DnpBaseDeciderProcessorV1) messageProcessor);
     }
 
     /**

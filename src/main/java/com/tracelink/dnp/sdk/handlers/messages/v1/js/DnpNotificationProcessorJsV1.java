@@ -6,15 +6,15 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.js;
+package com.tracelink.dnp.sdk.handlers.messages.v1.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -24,7 +24,7 @@ import io.reactivex.Single;
 /**
  * The class for java script notification message processor
  */
-public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor implements DnpMesssageProcessorJs {
+public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1 implements DnpMessageProcessorJsV1 {
     private final JsMessageHandlerEntity<TLNotificationMessageReturn> messageHandler;
 
     /**
@@ -32,7 +32,7 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
      *
      * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpNotificationProcessorJs(DnpMessageProcessorBuilder builder) {
+    public DnpNotificationProcessorJsV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);

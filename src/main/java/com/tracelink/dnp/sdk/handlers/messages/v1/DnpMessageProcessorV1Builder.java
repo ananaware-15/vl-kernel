@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
@@ -17,16 +17,17 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
@@ -45,7 +46,7 @@ import static java.util.Objects.isNull;
  * The builder class to create different types of message handler processors
  */
 
-public class DnpMessageProcessorBuilder {
+public class DnpMessageProcessorV1Builder {
     private Vertx vertx;
     private JsonObject config;
     private String licensePlate;
@@ -66,7 +67,7 @@ public class DnpMessageProcessorBuilder {
      * @param vertx - Vertx
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withVertx(Vertx vertx) {
+    public DnpMessageProcessorV1Builder withVertx(Vertx vertx) {
         this.vertx = vertx;
         return this;
     }
@@ -77,7 +78,7 @@ public class DnpMessageProcessorBuilder {
      * @param moduleContext - module context
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+    public DnpMessageProcessorV1Builder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         return this;
     }
@@ -88,7 +89,7 @@ public class DnpMessageProcessorBuilder {
      * @param config - module config
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withModuleConfig(JsonObject config) {
+    public DnpMessageProcessorV1Builder withModuleConfig(JsonObject config) {
         this.config = config;
         return this;
     }
@@ -99,7 +100,7 @@ public class DnpMessageProcessorBuilder {
      * @param licensePlate - license plate
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withLicensePlate(String licensePlate) {
+    public DnpMessageProcessorV1Builder withLicensePlate(String licensePlate) {
         this.licensePlate = licensePlate;
         return this;
     }
@@ -110,7 +111,7 @@ public class DnpMessageProcessorBuilder {
      * @param deciderMessageHandler - non-reactive decider message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLDeciderMessageHandler deciderMessageHandler) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLDeciderMessageHandler deciderMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.deciderMessageHandler = deciderMessageHandler;
         messageHandlerType = MessageHandlerType.DECIDER;
@@ -123,7 +124,7 @@ public class DnpMessageProcessorBuilder {
      * @param deciderMessageHandlerRx - reactive decider message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLDeciderMessageHandlerRx deciderMessageHandlerRx) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLDeciderMessageHandlerRx deciderMessageHandlerRx) {
         preflightCheckMessageHandlerNotAssigned();
         this.deciderMessageHandlerRx = deciderMessageHandlerRx;
         messageHandlerType = MessageHandlerType.DECIDER_RX;
@@ -136,7 +137,7 @@ public class DnpMessageProcessorBuilder {
      * @param activityMessageHandler - non-reactive activity message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLActivityMessageHandler activityMessageHandler) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLActivityMessageHandler activityMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.activityMessageHandler = activityMessageHandler;
         messageHandlerType = MessageHandlerType.ACTIVITY;
@@ -149,7 +150,7 @@ public class DnpMessageProcessorBuilder {
      * @param activityMessageHandlerRx - reactive activity message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLActivityMessageHandlerRx activityMessageHandlerRx) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLActivityMessageHandlerRx activityMessageHandlerRx) {
         preflightCheckMessageHandlerNotAssigned();
         this.activityMessageHandlerRx = activityMessageHandlerRx;
         messageHandlerType = MessageHandlerType.ACTIVITY_RX;
@@ -162,7 +163,7 @@ public class DnpMessageProcessorBuilder {
      * @param notificationMessageHandler - non-reactive notification message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLNotificationMessageHandler notificationMessageHandler) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLNotificationMessageHandler notificationMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.notificationMessageHandler = notificationMessageHandler;
         messageHandlerType = MessageHandlerType.NOTIFICATION;
@@ -175,7 +176,7 @@ public class DnpMessageProcessorBuilder {
      * @param notificationMessageHandlerRx - reactive notification message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(TLNotificationMessageHandlerRx notificationMessageHandlerRx) {
+    public DnpMessageProcessorV1Builder withMessageHandler(TLNotificationMessageHandlerRx notificationMessageHandlerRx) {
         preflightCheckMessageHandlerNotAssigned();
         this.notificationMessageHandlerRx = notificationMessageHandlerRx;
         messageHandlerType = MessageHandlerType.NOTIFICATION_RX;
@@ -189,7 +190,7 @@ public class DnpMessageProcessorBuilder {
      * @param messageHandler - message handler class
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withMessageHandler(Object messageHandler) {
+    public DnpMessageProcessorV1Builder withMessageHandler(Object messageHandler) {
         if (messageHandler instanceof TLDeciderMessageHandler) {
             return withMessageHandler((TLDeciderMessageHandler) messageHandler);
         } else if (messageHandler instanceof TLDeciderMessageHandlerRx) {
@@ -213,7 +214,7 @@ public class DnpMessageProcessorBuilder {
      * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
+    public DnpMessageProcessorV1Builder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
         this.jsMessageHandlerInfo = jsMessageHandlerInfo;
         messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
         return this;
@@ -225,7 +226,7 @@ public class DnpMessageProcessorBuilder {
      * @param poolSupplier - poolSupplier that will be used by the message handler.
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withJsContextPoolSupplier(
+    public DnpMessageProcessorV1Builder withJsContextPoolSupplier(
             Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.jsContextPoolSupplier = poolSupplier;
         return this;
@@ -301,13 +302,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER:
-                messageProcessor = new DnpDeciderProcessor(this);
+                messageProcessor = new DnpDeciderProcessorNonRxV1(this);
                 break;
             case ACTIVITY:
-                messageProcessor = new DnpActivityProcessor(this);
+                messageProcessor = new DnpActivityProcessorNonRxV1(this);
                 break;
             case NOTIFICATION:
-                messageProcessor = new DnpNotificationProcessor(this);
+                messageProcessor = new DnpNotificationProcessorNonRxV1(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
@@ -333,13 +334,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER_RX:
-                messageProcessor = new DnpDeciderProcessorRx(this);
+                messageProcessor = new DnpDeciderProcessorRxV1(this);
                 break;
             case ACTIVITY_RX:
-                messageProcessor = new DnpActivityProcessorRx(this);
+                messageProcessor = new DnpActivityProcessorRxV1(this);
                 break;
             case NOTIFICATION_RX:
-                messageProcessor = new DnpNotificationProcessorRx(this);
+                messageProcessor = new DnpNotificationProcessorRxV1(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
@@ -356,13 +357,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER_JS:
-                messageProcessor = new DnpDeciderProcessorJs(this);
+                messageProcessor = new DnpDeciderProcessorJsV1(this);
                 break;
             case ACTIVITY_JS:
-                messageProcessor = new DnpActivityProcessorJs(this);
+                messageProcessor = new DnpActivityProcessorJsV1(this);
                 break;
             case NOTIFICATION_JS:
-                messageProcessor = new DnpNotificationProcessorJs(this);
+                messageProcessor = new DnpNotificationProcessorJsV1(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

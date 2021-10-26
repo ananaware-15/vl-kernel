@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.messages.js;
+package com.tracelink.dnp.sdk.handlers.messages.v1.js;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;

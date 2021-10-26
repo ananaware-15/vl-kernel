@@ -26,8 +26,8 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -67,9 +67,9 @@ import static org.mockito.Mockito.times;
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLNotificationMessageHandlerRx<TLObject> notificationMessageHandlerRx;
-    private volatile DnpNotificationProcessorRx dnpNotificationProcessorRx;
+    private volatile DnpNotificationProcessorRxV1 dnpNotificationProcessorRx;
     private volatile TLNotificationMessageHandlerRx<TLObject> disableTranslateNotificationMessageHandlerRx;
-    private volatile DnpNotificationProcessorRx disableTranslateDnpNotificationProcessorRx;
+    private volatile DnpNotificationProcessorRxV1 disableTranslateDnpNotificationProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -117,22 +117,22 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
                 mpfContext);
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(notificationMessageHandlerRx)
                 .withLicensePlate("lp");
-        dnpNotificationProcessorRx = new DnpNotificationProcessorRx(messageProcessorBuilder);
+        dnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
         disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
-        DnpMessageProcessorBuilder disableTranslateProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder disableTranslateProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateNotificationMessageHandlerRx)
                 .withLicensePlate("lp");
-        disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRx(disableTranslateProcessorBuilder);
+        disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);

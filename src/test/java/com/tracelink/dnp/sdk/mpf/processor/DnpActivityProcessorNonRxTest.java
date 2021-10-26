@@ -24,8 +24,8 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -50,8 +49,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
-
-import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -67,8 +64,8 @@ import static org.mockito.Mockito.times;
 public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
     private volatile TLActivityMessageHandler<TLObject> activityMessageHandler;
     private volatile TLActivityMessageHandler<TLObject> disableTranslateActivityMessageHandler;
-    private volatile DnpActivityProcessor disableTranslateDnpActivityProcessorRx;
-    private volatile DnpActivityProcessor dnpActivityProcessorRx;
+    private volatile DnpActivityProcessorNonRxV1 disableTranslateDnpActivityProcessorRx;
+    private volatile DnpActivityProcessorNonRxV1 dnpActivityProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContext context = mock(DnpContext.class);
@@ -116,22 +113,22 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
                 mpfContext);
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
             .withVertx(vertx)
             .withModuleConfig(moduleConfig)
             .withModuleContext(moduleContext)
             .withMessageHandler(activityMessageHandler)
             .withLicensePlate("lp");
-        dnpActivityProcessorRx = new DnpActivityProcessor(messageProcessorBuilder);
+        dnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
         disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
-        DnpMessageProcessorBuilder disableMessageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder disableMessageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateActivityMessageHandler)
                 .withLicensePlate("lp");
-        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessor(disableMessageProcessorBuilder);
+        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         redisClient = RedisClientHolder.getInstance(vertx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

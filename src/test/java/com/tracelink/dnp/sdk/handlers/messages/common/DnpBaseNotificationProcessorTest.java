@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -73,10 +75,10 @@ public class DnpBaseNotificationProcessorTest {
     @After
     public void clean() {}
 
-    static class NotificationTestProcessor extends DnpBaseNotificationProcessor {
+    static class NotificationTestProcessorV1 extends DnpBaseNotificationProcessorV1 {
 
         String name;
-        protected NotificationTestProcessor(DnpMessageProcessorBuilder builder, String name) {
+        protected NotificationTestProcessorV1(DnpMessageProcessorV1Builder builder, String name) {
             super(builder);
             this.name = name;
         }
@@ -102,15 +104,15 @@ public class DnpBaseNotificationProcessorTest {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
         TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withLicensePlate(licensePlate);
-        DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
-        DnpBaseNotificationProcessor dnpBaseNotificationProcessor2 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n2");
+        DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor1 =
+                new NotificationTestProcessorV1(messageProcessorBuilder, "n1");
+        DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor2 =
+                new NotificationTestProcessorV1(messageProcessorBuilder, "n2");
 
         Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseNotificationProcessor1.register(tlContext, registry).test();
@@ -123,13 +125,13 @@ public class DnpBaseNotificationProcessorTest {
 
     @Test
     public void prefixFQNTest() {
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
             .withVertx(vertx)
             .withModuleConfig(moduleConfig)
             .withModuleContext(moduleContext)
             .withLicensePlate(licensePlate);
-        DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
-            new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
+        DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor1 =
+            new NotificationTestProcessorV1(messageProcessorBuilder, "n1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseNotificationProcessor1.getPrefix();

@@ -11,7 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
+import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFKafkaConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
@@ -46,7 +46,7 @@ public class TLMessagePipeline {
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
-    private MPFConsumerConfig consumerConfig;
+    private MPFKafkaConsumerConfig consumerConfig;
     // List of mpfConsumers
     private final List<MPFConsumer> mpfConsumers;
     private MPFContextReqsCarrier contextReqs;
@@ -92,14 +92,14 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
-    private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
+    private MPFKafkaConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 .collect(Collectors.toSet());
 
-        return new MPFConsumerConfig()
+        return new MPFKafkaConsumerConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                 .withConsumerPollIntervalMs(config.getConsumerPollIntervalMs())
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())

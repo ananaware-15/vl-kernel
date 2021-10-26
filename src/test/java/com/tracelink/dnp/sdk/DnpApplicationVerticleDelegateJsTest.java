@@ -34,9 +34,9 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
-import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -573,7 +573,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredDeciderMessageHandlerSuccess() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpDeciderProcessorJs)
+                .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)
@@ -588,7 +588,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredDeciderMessageHandlerError() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpDeciderProcessorJs)
+                .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)
@@ -627,7 +627,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredActivityMessageHandlerSuccess() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateActivityInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpActivityProcessorJs)
+                .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)
@@ -642,7 +642,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredActivityMessageHandlerError() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateActivityInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpActivityProcessorJs)
+                .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)
@@ -681,7 +681,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredNotificationMessageHandlerSuccess() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateNotificationInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpNotificationProcessorJs)
+                .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)
@@ -696,7 +696,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void invokeProcessOnRegisteredNotificationMessageHandlerError() {
         MPFIntermidateMessage message = registerMessageHandlersAndCreateNotificationInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpNotificationProcessorJs)
+                .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
                 .findFirst()
                 .orElseThrow()
                 .processMessage(message)

@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -52,7 +53,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
-public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslate = false;
@@ -85,7 +86,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected static final String MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE = "non.rx";
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
 
-    DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
+    DnpBaseMessageProcessorV1(DnpMessageProcessorV1Builder builder) {
         this.vertx = builder.getVertx();
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();

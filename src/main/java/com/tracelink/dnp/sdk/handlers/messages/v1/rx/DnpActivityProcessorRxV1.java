@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.rx;
+package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -15,8 +15,8 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -26,14 +26,14 @@ import io.reactivex.Single;
 /**
  * The class for reactive activity processor
  */
-public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements DnpMessageProcessorRx {
+public class DnpActivityProcessorRxV1 extends DnpBaseActivityProcessorV1 implements DnpMessageProcessorRxV1 {
 
     /**
      * The constructor method for DnpActivityProcessorRx
      *
      * @param builder                  - DnpMessageProcessorBuilder
      */
-    public DnpActivityProcessorRx(DnpMessageProcessorBuilder builder) {
+    public DnpActivityProcessorRxV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
         initMessageServiceAndType();

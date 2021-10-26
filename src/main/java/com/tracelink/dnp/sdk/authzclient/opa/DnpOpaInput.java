@@ -85,7 +85,7 @@ public class DnpOpaInput {
                 .map(role -> role.getJsonArray("permissions"))
                 .flatMap(permissions -> {
                     String eventOrMessageTopicName = CallStackUtils.getEventOrMessageTopicName(lastStackEntry);
-                    String permissionName = StringUtils.substringBeforeLast(eventOrMessageTopicName, "|");
+                    String permissionName = StringUtils.substringBeforeLast(eventOrMessageTopicName, ":");
                     return IntStream.range(0, permissions.size())
                             .mapToObj(permissions::getJsonObject)
                             .filter(permission -> permissionName.equals(permission.getString("permissionName")))

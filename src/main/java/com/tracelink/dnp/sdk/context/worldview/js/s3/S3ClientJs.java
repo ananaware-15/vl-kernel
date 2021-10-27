@@ -1244,12 +1244,12 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = Buffer.class,
                             name = "data",
                             description = "ArrayBuffer to upload")
             },
             returnType = @JsReturnType(type = JsPromise.class,
-                    genericType = GenericTLObject.class,
+                    genericType = JsPutPresignedObjectBytesResponse.class,
                     description = "A JSON response that contains status code and http header"))
     @HostAccess.Export
     public Value putPresignedObjectBytes(String presignedUrl, Buffer data) {

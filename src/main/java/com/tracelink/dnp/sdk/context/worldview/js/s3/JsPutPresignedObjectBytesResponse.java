@@ -1,10 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+
 import java.net.http.HttpResponse;
 
 import static org.apache.commons.lang3.StringUtils.defaultString;
 
+@JsClass(displayName = "JsPutPresignedObjectBytesResponse", description = "S3 Put Presigned Object Bytes Response")
 public class JsPutPresignedObjectBytesResponse {
     private Integer statusCode;
     private String httpBody;
@@ -22,6 +26,9 @@ public class JsPutPresignedObjectBytesResponse {
                 .withHttpBody(defaultString(httpResponse.body()));
     }
 
+    @JsProperty(type = Integer.class,
+            name = "statusCode",
+            description = "Http status code when calling put using presigned URL.")
     @JsonProperty("statusCode")
     public Integer getStatusCode() {
         return statusCode;
@@ -36,6 +43,9 @@ public class JsPutPresignedObjectBytesResponse {
         return this;
     }
 
+    @JsProperty(type = String.class,
+            name = "httpBody",
+            description = "Http response body when calling put using presigned URL.")
     @JsonProperty("httpBody")
     public String getHttpBody() {
         return httpBody;

@@ -349,28 +349,32 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Optional.empty();
     }
 
-    private Single<Schema> getSchema(Try<JsonObject> jsonObject) throws Exception {
+    private Single<Schema> getSchema(Try<JsonObject> jsonObject) {
         if (jsonObject.isFailure()) {
-            throw new Exception("Failed to convert string input to json object", jsonObject.getCause());
+            return Single.error(new Exception("Failed to convert string input to json object", jsonObject.getCause()));
         }
 
         String schemaId;
         int schemaVersion;
 
         if (!jsonObject.get().containsKey(SCHEMA_ID)) {
-            throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
+            return Single.error(new NoSuchFieldException("field " + SCHEMA_ID + " not found"));
         } else {
             schemaId = jsonObject.get().getString(SCHEMA_ID);
         }
 
         if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
-            throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
+            return Single.error(new NoSuchFieldException("field " + SCHEMA_VERSION + " not found"));
         } else {
             schemaVersion = jsonObject.get().getInteger(SCHEMA_VERSION);
         }
-        return loadLatestSchemaFromRedis(schemaId)
-                .toSingle(() -> Optional.ofNullable(schemaValidator.getSchema(schemaId, schemaVersion))
-                        .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null")));
+        try {
+            return loadLatestSchemaFromRedis(schemaId)
+                    .toSingle(() -> Optional.ofNullable(schemaValidator.getSchema(schemaId, schemaVersion))
+                            .orElseThrow(() -> new Exception("SchemaManager: invalid input: schema is null")));
+        } catch (Throwable t) {
+            return Single.error(t);
+        }
     }
 
     /**

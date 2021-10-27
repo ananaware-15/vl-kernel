@@ -136,7 +136,7 @@ public abstract class BaseWorldviewClient {
             String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
-            throw new WvClientException("RedisClient passed to worldview client is null");
+            return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
         return redisClient.init().flatMap(tlRedisClient ->

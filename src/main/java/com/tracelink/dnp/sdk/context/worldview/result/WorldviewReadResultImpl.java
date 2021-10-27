@@ -1,23 +1,24 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
-
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "WorldviewReadResult")
 public class WorldviewReadResultImpl implements ReadResult {
     @JsonDeserialize(contentAs = WorldviewReadResultEntryImpl.class)
     private List<ReadResultEntry> documents;
     @JsonDeserialize(contentAs = WorldviewFacetImpl.class)
-    private List<Facet> facets;
+    private final List<Facet> facets;
     private String pagingInfo;
     private long dbTxId;
 
@@ -52,6 +53,10 @@ public class WorldviewReadResultImpl implements ReadResult {
         return this;
     }
 
+    @JsProperty(type = WorldviewReadResultEntryImpl.class,
+            isArray = true,
+            name = "documents",
+            description = "Documents")
     @JsonGetter("documents")
     @HostAccess.Export
     @Override
@@ -59,6 +64,10 @@ public class WorldviewReadResultImpl implements ReadResult {
         return documents;
     }
 
+    @JsProperty(type = WorldviewFacetImpl.class,
+            isArray = true,
+            name = "facets",
+            description = "Facets")
     @JsonGetter("facets")
     @HostAccess.Export
     @Override
@@ -66,6 +75,9 @@ public class WorldviewReadResultImpl implements ReadResult {
         return facets;
     }
 
+    @JsProperty(type = String.class,
+            name = "pagingInfo",
+            description = "Paging info")
     @JsonGetter("pagingInfo")
     @HostAccess.Export
     @Override
@@ -73,6 +85,10 @@ public class WorldviewReadResultImpl implements ReadResult {
         return pagingInfo;
     }
 
+    @JsProperty(type = Long.class,
+            name = "dbTxId",
+            description = "DB TX ID")
+    @JsonGetter("dbTxId")
     @HostAccess.Export
     @Override
     public long getDbTxId() {

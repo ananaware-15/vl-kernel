@@ -7,7 +7,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;

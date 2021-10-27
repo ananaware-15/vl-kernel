@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;

@@ -8,7 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;

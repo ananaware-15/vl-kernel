@@ -1,20 +1,20 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v1;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+
 import io.reactivex.Maybe;
 
 /**
- * The Intermidate class that contains required information and clients that can be used to execute message handlers
+ * The intermediate class that contains required information and clients that can be used to execute message handlers
  */
 public class MPFIntermidateMessage {
     private MessageInternal messageInternal;

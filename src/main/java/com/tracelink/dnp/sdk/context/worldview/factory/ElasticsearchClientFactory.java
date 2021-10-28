@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
@@ -27,8 +29,10 @@ public class ElasticsearchClientFactory extends ClientFactory {
                                       DnpHeaderData dnpHeaderData,
                                       ModuleContext moduleContext,
                                       Vertx vertx,
-                                      WvAccessControls wvAccessControls) {
-        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls);
+                                      WvAccessControls wvAccessControls,
+                                      RedisClient redisClient,
+                                      SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient, solutionClient);
         super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
@@ -49,7 +53,9 @@ public class ElasticsearchClientFactory extends ClientFactory {
                 awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
-                worldviewMetricRegistry);
+                worldviewMetricRegistry,
+                redisClient,
+                solutionClient);
     }
 
     /**

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
@@ -1548,6 +1549,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -2063,6 +2070,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -2512,6 +2525,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public static void mockMetadataForAnUnmodeledObject() throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
+        metadata.put("contextualOwnerId", contextualOwnerId);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }

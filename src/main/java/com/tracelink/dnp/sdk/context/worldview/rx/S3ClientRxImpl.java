@@ -388,8 +388,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger
             ).onErrorResumeNext(throwable -> {
                 // if memcached server is not reachable, fetch object from S3 as a fallback strategy
-                if (throwable instanceof CacheException &&
-                        ((CacheException) throwable).getCode() == CacheException.Code.SERVER_UNREACHABLE) {
+                if (throwable instanceof CacheException
+                        && ((CacheException) throwable).getCode() == CacheException.Code.SERVER_UNREACHABLE) {
                     return getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
                 } else {
                     return Maybe.error(throwable);

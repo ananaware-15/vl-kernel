@@ -8,7 +8,7 @@ import java.net.http.HttpResponse;
 
 import static org.apache.commons.lang3.StringUtils.defaultString;
 
-@JsClass(displayName = "JsPutPresignedObjectBytesResponse", description = "S3 Put Presigned Object Bytes Response")
+@JsClass(displayName = "S3PutPresignedObjectBytesResponse", description = "S3 Put Presigned Object Bytes Response")
 public class JsPutPresignedObjectBytesResponse {
     private Integer statusCode;
     private String httpBody;

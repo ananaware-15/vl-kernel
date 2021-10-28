@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -136,7 +137,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
-    protected final TLCustomizationCache tlCustomizationCache;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
@@ -169,10 +169,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
                            RedisClient redisClient,
+                           SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
@@ -189,8 +191,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-        this.tlCustomizationCache = TLCustomizationCache.getInstance();
-        this.tlCustomizationCache.init(schemaValidator);
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -205,22 +205,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClient messageClient, RedisClient redisClient,
+                           MessageClient messageClient, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, null, redisClient, wvFactGenerationConfig,
+                worldviewMetricRegistry, messageClient, null, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClientRx messageClientRx, RedisClient redisClient,
+                           MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, null, messageClientRx, redisClient, wvFactGenerationConfig,
+                worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
     }
 
@@ -1589,64 +1589,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
                 .map(() -> true);
-    }
-
-    /**
-     * Get latest customizations from cache
-     *
-     * @param solutionId    solutionId
-     * @param schemaId      schemaId
-     * @param eventClientRx eventClientRx
-     * @return Customization
-     * @throws WvClientException in case of event or solution client is null
-     */
-    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromCache(
-            String solutionId, String schemaId, EventClientRx eventClientRx)
-            throws WvClientException {
-        if (eventClientRx == null) {
-            throw new WvClientException("EventClientRx passed to S3ClientRx is null");
-        }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
-        return this.tlCustomizationCache
-                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
-                .map(resPair -> {
-                    if (resPair.getLeft().size() == 0) {
-                        throw new InternalServerErrorException(
-                                String.format("Cache did not return any customization for solutionId: %s "
-                                        + "and schemaIds: %s", solutionId, schemaIds));
-                    }
-                    return resPair.getLeft().get(Pair.of(solutionId, schemaId));
-                });
-    }
-
-    /**
-     * Get latest customizations from redis
-     *
-     * @param solutionId solutionId
-     * @param schemaId   schemaId
-     * @return Customization
-     * @throws WvClientException in case of redis client is null
-     */
-    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId)
-            throws WvClientException {
-        if (redisClient == null) {
-            throw new WvClientException("RedisClient passed to S3ClientRx is null");
-        }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
-        return redisClient.init().flatMap(tlRedisClient ->
-                this.tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
-                        .map(resPair -> {
-                            if (resPair.getLeft().size() == 0) {
-                                throw new InternalServerErrorException(
-                                        String.format("Redis did not return any customization for solutionId: %s "
-                                                + "and schemaIds: %s", solutionId, schemaIds));
-                            }
-                            return resPair.getLeft().get(Pair.of(solutionId, schemaId));
-                        })
-                        .doOnError(ex -> contextLogger.error(
-                                "Unable to fetch customization from Redis for solutionId: " + solutionId
-                                        + " and schemaIds: " + schemaIds, ex)));
     }
 
     /*

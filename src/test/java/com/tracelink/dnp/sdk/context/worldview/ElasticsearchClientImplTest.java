@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
@@ -13,11 +14,17 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.json.JsonAttributes;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.http.HttpHost;
@@ -38,6 +45,7 @@ import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.io.InputStream;
@@ -49,12 +57,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.readCSVIntoElasticsearchData;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.loadSchemaValidator;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the {@link ElasticsearchClientImpl} class
@@ -65,10 +73,21 @@ public class ElasticsearchClientImplTest {
     private static ElasticsearchClientImpl elasticsearchClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
+    private static SchemaValidator schemaValidator;
+    private static SolutionClient solutionClient;
     private static String ownerId = "prometheus";
     private static String appName = "ESClientApp-Tester";
     private static String dataspace = "default";
     private final String compartmentPrefix = ownerId + "_" + appName + "_" + dataspace + "_";
+    private static final String defaultSolutionId = "defaultSolutionId";
+
+    public static List<String> schemas = List.of(
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"));
+
 
     @BeforeClass
     public static void startContainers() throws Exception {
@@ -103,7 +122,7 @@ public class ElasticsearchClientImplTest {
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
 
-        SchemaValidator schemaValidator = loadSchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
@@ -112,12 +131,20 @@ public class ElasticsearchClientImplTest {
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientImpl.class, ModuleContext.builder().build());
 
-        elasticsearchClient = new ElasticsearchClientImpl(contextLogger,
+        solutionClient = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClient.id())
+                .thenReturn(defaultSolutionId);
+
+        elasticsearchClient = PowerMockito.spy(new ElasticsearchClientImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 schemaValidator,
                 wvAccessControls,
                 restHighLevelClient,
-                worldviewMetricRegistry);
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                solutionClient));
+
+        mockCustomizationFromRedis(elasticsearchClient);
 
         String payloadToBeDeleted = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
         String payloadToBeSearched1 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
@@ -129,6 +156,27 @@ public class ElasticsearchClientImplTest {
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);
+    }
+
+    public static void mockCustomizationFromRedis(ElasticsearchClientImpl esClient) throws Exception {
+        PowerMockito.doAnswer(invocation -> {
+            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+            String schemaId = invocation.getArgument(1);
+            org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper mapper = new org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper();
+            List<String> schemasMatched = new ArrayList<>();
+            for (String schemaStr : schemas) {
+                org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode schema = mapper.readTree(schemaStr);
+                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
+                    schemasMatched.add(schemaStr);
+                }
+            }
+            if (schemasMatched.size() > 0) {
+                List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
+                schemaValidator.loadSchema(schemaRegistryInfoList);
+                customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
+            }
+            return Single.just(customization);
+        }).when((BaseWorldviewClient) esClient, "getLatestCustomizationFromRedis", anyString(), anyString());
     }
 
     @Test
@@ -143,7 +191,7 @@ public class ElasticsearchClientImplTest {
 
         try {
             Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -163,7 +211,7 @@ public class ElasticsearchClientImplTest {
 
         try {
             Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -182,7 +230,7 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -204,7 +252,7 @@ public class ElasticsearchClientImplTest {
         docs.add(badDataStr);
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -222,7 +270,7 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
-                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX).blockingGet()
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());

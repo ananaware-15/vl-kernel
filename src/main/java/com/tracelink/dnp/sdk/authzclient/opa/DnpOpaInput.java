@@ -8,12 +8,15 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 public class DnpOpaInput {
@@ -24,6 +27,8 @@ public class DnpOpaInput {
 
     private static final String AUTHORIZATION_KEY = "authorization";
     private static final String DATA_KEY = "data";
+    private static final String INITIATE_SOLUTION_TOPIC = "solution-builder:initiate-solution";
+    private static final String V1 = "v1";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -71,27 +76,34 @@ public class DnpOpaInput {
      * @return true if the user has a special role/permission that is permitted
      */
     public boolean userHasSpecialPermission() {
-        // TODO handle case where admin entrypoint is (n-2) on stack
         JsonObject stack = authorizationSection.getJsonObject("stack");
-        String lastStackEntry = stack.getString("1");
-        String appName = CallStackUtils.getAppName(lastStackEntry);
-        String ownerId = GlobalConstants.PROMETHEUS_OWNER_ID; // TODO figure out how to actually get this
-        return findAppMembership(appName, ownerId)
-                .map(membership -> membership.getJsonArray("roles"))
-                .flatMap(roles -> IntStream.range(0, roles.size())
-                            .mapToObj(roles::getJsonObject)
-                            .filter(role -> "Solution Root Importer".equals(role.getString("name")))
-                            .findAny())
-                .map(role -> role.getJsonArray("permissions"))
-                .flatMap(permissions -> {
-                    String eventOrMessageTopicName = CallStackUtils.getEventOrMessageTopicName(lastStackEntry);
-                    String permissionName = StringUtils.substringBeforeLast(eventOrMessageTopicName, ":");
-                    return IntStream.range(0, permissions.size())
-                            .mapToObj(permissions::getJsonObject)
-                            .filter(permission -> permissionName.equals(permission.getString("permissionName")))
-                            .findAny();
-                })
-                .isPresent();
+        String requesterStackEntry1 = stack.getString("1");
+        String requesterStackEntry2 = stack.getString("2");
+        String appName1 = CallStackUtils.getAppName(requesterStackEntry1);
+        String appName2 = CallStackUtils.getAppName(requesterStackEntry2);
+
+        JsonObject environment = authorizationSection.getJsonObject("environment");
+        String currentAppName = environment.getString("applicationName");
+
+        if (!currentAppName.equals(appName1) && !currentAppName.equals(appName2)) {
+            // App name of either previous or second previous stack entry should always match the current app name
+            // in this scenario
+            logger.debug("Invalid app names in stack, special permission not found.");
+            return false;
+        }
+        // Check for permitted event topic in stack history - this logic will be more generalized in the future
+        Set<String> stackTopicNames = IntStream.range(0, stack.size())
+                .mapToObj(i -> stack.getString(String.valueOf(i)))
+                .map(CallStackUtils::getEventOrMessageTopicName)
+                .collect(Collectors.toSet());
+
+        if (!stackTopicNames.contains(INITIATE_SOLUTION_TOPIC)) {
+            logger.debug("Permitted API missing in stack, special permission not found.");
+            return false;
+        }
+        return findAppMembership(currentAppName, GlobalConstants.PROMETHEUS_OWNER_ID)
+                .map(this::findSpecialPermission)
+                .orElse(false);
     }
 
     private Optional<JsonObject> findAppMembership(String appName, String appOwnerId) {
@@ -103,6 +115,24 @@ public class DnpOpaInput {
                         .filter(membership -> appOwnerId.equals(
                                 membership.getString("applicationOwnerNetworkNodeId")))
                         .findAny());
+    }
+
+    private boolean findSpecialPermission(JsonObject appMembership) {
+        JsonArray roles = appMembership.getJsonArray("roles");
+        return IntStream.range(0, roles.size())
+                .mapToObj(roles::getJsonObject)
+                .anyMatch(role -> {
+                    JsonArray permissions = role.getJsonArray("permissions");
+                    return IntStream.range(0, permissions.size())
+                            .mapToObj(permissions::getJsonObject)
+                            .anyMatch(permission -> appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 1)
+                                    .equals(permission.getString("permissionName")));
+                });
+
+    }
+
+    private String appendVersionToEventTopic(String eventTopic, int version) {
+        return eventTopic + ":" + version;
     }
 
     /**

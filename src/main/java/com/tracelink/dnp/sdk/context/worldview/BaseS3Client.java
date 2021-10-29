@@ -156,6 +156,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     // type of buckets that supports versioning
     protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
+    protected static final String HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION = "x-amz-server-side-encryption";
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,

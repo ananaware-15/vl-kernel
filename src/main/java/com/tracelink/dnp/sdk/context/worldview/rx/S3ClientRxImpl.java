@@ -543,6 +543,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
                             // put ownerId
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -632,6 +636,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 metadata = s3Options.getMetadataForUnmodeledObject();
                             }
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);

@@ -146,6 +146,17 @@ public class CallStackUtils {
         return new CallStackUtils(context, logger).buildCallStackStartup();
     }
 
+    private Map<String, Object> buildCallStackStartup() {
+        Map<String, Object> stack = Maps.newHashMap();
+        // Event entry:  env|appName|moduleName|event
+        String entry = buildStartupEventEntry();
+        int idx = stack.size();
+        stack.put(String.valueOf(idx), entry);
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+                idx, entry, Json.encode(stack)));
+        return stack;
+    }
+
     /**
      * Extract the app name from a call stack entry string.
      *
@@ -174,17 +185,6 @@ public class CallStackUtils {
         } else {
             return null;
         }
-    }
-
-    private Map<String, Object> buildCallStackStartup() {
-        Map<String, Object> stack = Maps.newHashMap();
-        // Event entry:  env|appName|moduleName|event
-        String entry = buildStartupEventEntry();
-        int idx = stack.size();
-        stack.put(String.valueOf(idx), entry);
-        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-                idx, entry, Json.encode(stack)));
-        return stack;
     }
 
     /**

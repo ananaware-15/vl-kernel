@@ -80,7 +80,7 @@ public class DnpOpaInput {
                 .map(membership -> membership.getJsonArray("roles"))
                 .flatMap(roles -> IntStream.range(0, roles.size())
                             .mapToObj(roles::getJsonObject)
-                            .filter(role -> "SOLUTION_ROOT_IMPORTER".equals(role.getString("name"))) // TODO confirm
+                            .filter(role -> "Solution Root Importer".equals(role.getString("name")))
                             .findAny())
                 .map(role -> role.getJsonArray("permissions"))
                 .flatMap(permissions -> {

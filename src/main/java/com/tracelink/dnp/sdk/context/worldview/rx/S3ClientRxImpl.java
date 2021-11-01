@@ -130,8 +130,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -543,6 +543,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
                             // put ownerId
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -632,6 +636,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 metadata = s3Options.getMetadataForUnmodeledObject();
                             }
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -981,6 +989,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .map(IOUtils::toByteArray);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl, byte[] bytes) {
+        contextLogger.debug(
+                String.format("Invoked putPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
+
+        var action =
+                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl))
+                        .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes)).build())
+                        .flatMap(request -> {
+                            CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                                    .build()
+                                    .sendAsync(request, HttpResponse.BodyHandlers.ofString());
+                            return ScheduledRxUtils.singleFromFuture(response);
+                        });
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -1553,19 +1582,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<DeleteObjectResponse> deleteUnmodeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {
         return deleteUnmodeledObjectInternalV2(s3TypeEnum, keyRelative, null);
-    }
-
-    /**
-     * Get solutionId from solutionClientRx
-     *
-     * @return solutionId
-     * @throws WvClientException if solutionClientRx is null
-     */
-    private String getSolutionId() throws WvClientException {
-        if (solutionClient == null) {
-            throw new WvClientException("SolutionClient passed to S3ClientRx is null");
-        }
-        return solutionClient.id();
     }
 
 }

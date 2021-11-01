@@ -31,7 +31,7 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
                                   DnpHeaderData dnpHeaderData,
                                   SchemaValidator schemaValidator,
                                   WvAccessControls wvAccessControls) {
-        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, null);
+        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, null, null, null);
         this.memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 logger,
                 moduleContext,

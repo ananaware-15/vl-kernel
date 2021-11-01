@@ -28,7 +28,6 @@ public class DnpOpaInput {
     private static final String AUTHORIZATION_KEY = "authorization";
     private static final String DATA_KEY = "data";
     private static final String INITIATE_SOLUTION_TOPIC = "solution-builder:initiate-solution";
-    private static final String V1 = "v1";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -97,7 +96,7 @@ public class DnpOpaInput {
                 .map(CallStackUtils::getEventOrMessageTopicName)
                 .collect(Collectors.toSet());
 
-        if (!stackTopicNames.contains(INITIATE_SOLUTION_TOPIC)) {
+        if (!stackTopicNames.contains(appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 1))) {
             logger.debug("Permitted API missing in stack, special permission not found.");
             return false;
         }
@@ -125,14 +124,14 @@ public class DnpOpaInput {
                     JsonArray permissions = role.getJsonArray("permissions");
                     return IntStream.range(0, permissions.size())
                             .mapToObj(permissions::getJsonObject)
-                            .anyMatch(permission -> appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 1)
-                                    .equals(permission.getString("permissionName")));
+                            .anyMatch(permission ->
+                                    INITIATE_SOLUTION_TOPIC.equals(permission.getString("permissionName")));
                 });
 
     }
 
     private String appendVersionToEventTopic(String eventTopic, int version) {
-        return eventTopic + ":" + version;
+        return eventTopic + ":v" + version;
     }
 
     /**

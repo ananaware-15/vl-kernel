@@ -164,8 +164,12 @@ public class CallStackUtils {
      * @return The app name
      */
     public static String getAppName(String callStackEntry) {
-        List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
-        return parts.get(1);
+        if (StringUtils.isEmpty(callStackEntry)) {
+            return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            return parts.get(1);
+        }
     }
 
     /**
@@ -175,15 +179,19 @@ public class CallStackUtils {
      * @return The event/message topic name
      */
     public static String getEventOrMessageTopicName(String callStackEntry) {
-        List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
-        if (parts.size() == 4) {
-            // Event entry:  env|appName|moduleName|event
-            return parts.get(3);
-        } else if (parts.size() == 5) {
-            // Message entry:  env|appName|moduleName|messageType|messageService
-            return parts.get(3) + parts.get(4); // TODO confirm
-        } else {
+        if (StringUtils.isEmpty(callStackEntry)) {
             return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            if (parts.size() == 4) {
+                // Event entry:  env|appName|moduleName|event
+                return parts.get(3);
+            } else if (parts.size() == 5) {
+                // Message entry:  env|appName|moduleName|messageType|messageService
+                return parts.get(3) + parts.get(4); // TODO confirm
+            } else {
+                return null;
+            }
         }
     }
 

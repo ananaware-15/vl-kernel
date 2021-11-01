@@ -270,8 +270,19 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     @Override
+    public boolean isRegistered() {
+        // legacy is always registered
+        return true;
+    }
+
+    @Override
     public String getPrefix() {
         return prefix;
+    }
+
+    @Override
+    public String getEventTopic() {
+        return className;
     }
 
     @Override

@@ -69,7 +69,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
     private final PolicyClient policyClient;
-    private final SolutionClient solutionClient;
     private final EventClient eventClient;
 
 
@@ -107,10 +106,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, redisClient, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClient, redisClient, solutionClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
         this.policyClient = policyClient;
-        this.solutionClient = solutionClient;
         this.eventClient = eventClient;
     }
 
@@ -924,18 +922,5 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         } else {
             return Try.failure(keyRelativeNotFoundException(keyRelative));
         }
-    }
-
-    /**
-     * Get solutionId from solutionClient
-     *
-     * @return solutionId
-     * @throws WvClientException if solutionClient is null
-     */
-    private String getSolutionId() throws WvClientException {
-        if (solutionClient == null) {
-            throw new WvClientException("SolutionClientRx passed to S3Client is null");
-        }
-        return solutionClient.id();
     }
 }

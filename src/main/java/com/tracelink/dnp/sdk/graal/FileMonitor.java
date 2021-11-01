@@ -186,7 +186,7 @@ public class FileMonitor {
         @Override
         public void onFileChange(File file) {
             String name = file.toPath().toAbsolutePath().normalize().toString();
-            logger.debug("Detected change to file: {}", name);
+            logger.info("FileMonitor: Detected change to file: {}", name);
             messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new FileContentsChangeMessage(name));
         }
 

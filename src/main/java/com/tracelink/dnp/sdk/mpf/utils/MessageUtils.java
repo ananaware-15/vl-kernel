@@ -54,6 +54,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -495,8 +496,8 @@ public class MessageUtils {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
 
-        int kafkaStoragePayloadSize = (int) moduleContext.getConfigMap()
-                .getOrDefault("kafkaStoragePayloadSize", MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
         int payloadSize = messageInternal.getPayload().length();
         contextLogger.debug(() -> "Payload size: " + payloadSize);
         if (payloadSize < kafkaStoragePayloadSize) {

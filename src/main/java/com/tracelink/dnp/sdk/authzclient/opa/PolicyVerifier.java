@@ -133,7 +133,9 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             var logger = opaInput.getLogger();
-            if (opaInput.isAppOwnedByPrometheus() || opaInput.userBelongsToPrometheusCompany()) {
+            if (opaInput.isAppOwnedByPrometheus()
+                    || opaInput.userBelongsToPrometheusCompany()
+                    || opaInput.userHasSpecialPermission()) {
                 if (StringUtils.isEmpty(solutionId)) {
                     logger.warn("The app doesn't have a Solution ID yet, permitting request.");
                     return Single.just(bootstrapAllowResult);
@@ -172,11 +174,11 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInput)) {
-                if (opaInput.userBelongsToPrometheusCompany()) {
+                if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
                     if (StringUtils.isEmpty(solutionId)) {
                         opaInput.getLogger().warn(
                                 "The app doesn't have a Solution ID, permitting request "
-                                        + "on the basis of Prometheus Company Membership.");
+                                        + "on the basis of special permission.");
                         return Single.just(bootstrapAllowResult);
                     }
                 } else {

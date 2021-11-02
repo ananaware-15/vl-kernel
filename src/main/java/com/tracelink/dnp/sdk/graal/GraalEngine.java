@@ -61,6 +61,7 @@ public class GraalEngine {
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
+    private final Map<String, Source> builtSources = Maps.newHashMap();
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             GraalSource.builder()

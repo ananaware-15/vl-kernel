@@ -1,10 +1,10 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
- * All rights reserved.
- * www.tracelink.com
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.consume;
+package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
@@ -57,11 +57,11 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFMessageController;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -171,14 +171,14 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MPFConsumer.class,
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MPFKafkaConsumer.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
-public class MPFConsumerTest extends MPFTestBaseHelper {
+public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
     public static final int TIME_TO_SLEEP = 5000;
@@ -208,8 +208,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static KafkaProducer kafkaProducer;
     private static io.vertx.kafka.client.producer.KafkaProducer kafkaProducerDelegate;
     private static Producer producer;
-    private static MPFConsumer mpfConsumer;
-    private static MPFConsumer spiedMpfConsumer;
+    private static MPFKafkaConsumer mpfKafkaConsumer;
+    private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
 
@@ -270,7 +270,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFConsumerTest.class));
+        System.out.println(String.format("**** Begin Test %s", MPFKafkaConsumerTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -278,7 +278,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFConsumerTest.class));
+        System.out.println(String.format("**** End Test %s", MPFKafkaConsumerTest.class));
         System.out.println("*************************************************************");
     }
 
@@ -377,8 +377,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
-                Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
+                anyString(), anyBoolean())).thenReturn(
+                Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
@@ -429,28 +429,28 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
-        MPFConsumer.MPFKafkaConsumerConfig consumerConfig = new MPFConsumer.MPFKafkaConsumerConfig()
+        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
                 .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfConsumer = new MPFConsumer(vertx, moduleContext, handlerRegistry, contextLogger, consumerConfig,
+        mpfKafkaConsumer = new MPFKafkaConsumer(vertx, moduleContext, handlerRegistry, consumerConfig,
                 contextReqs);
-        spiedMpfConsumer = spy(mpfConsumer);
+        spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
     }
 
     @Test
     public void startPollTrueSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll(true)
+        spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
-        spiedMpfConsumer.stopPoll();
+        spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -470,14 +470,14 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void startPollFalseSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll(false)
+        spiedMpfKafkaConsumer.startPoll(false)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
-        spiedMpfConsumer.stopPoll();
+        spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -494,14 +494,14 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void stopPollSuccessTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        spiedMpfConsumer.startPoll(true)
-                .andThen(spiedMpfConsumer.stopPoll())
+        spiedMpfKafkaConsumer.startPoll(true)
+                .andThen(spiedMpfKafkaConsumer.stopPoll())
                 .test()
                 .assertResult()
                 .await();
-        assertTrue(spiedMpfConsumer.isShuttingDown());
+        assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
     }
 
     @Test
@@ -509,17 +509,17 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         consumerRecordObservable = Observable.defer(() -> Observable.just(getMockLargeKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
 
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll(true)
+        spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
-        spiedMpfConsumer.stopPoll();
+        spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -540,16 +540,16 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
-        spiedMpfConsumer.startPoll(true)
+        spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
-        spiedMpfConsumer.stopPoll();
+        spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -570,16 +570,16 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void kafkaTransactionFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfConsumer.isShuttingDown());
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
-        spiedMpfConsumer.startPoll(true)
+        spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
                 .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
 
-        spiedMpfConsumer.stopPoll();
+        spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -667,7 +667,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
 
             @Override
-            public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+            public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
+                MPFIntermidateMessage mpfIntermidateMessage = (MPFIntermidateMessage) mpfPayload;
                 return mpfIntermidateMessage.getContext()
                         .flatMapSingle(context -> {
                             if (context.headers().message().processNetworkId().equals(processNetworkId)
@@ -683,7 +684,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
             }
         };
 
-        mpfConsumer.buildMPFMessageController(messageInternal, messageProcessor)
+        mpfKafkaConsumer.buildMPFMessageController(messageInternal, messageProcessor)
                 .doOnSuccess(controller -> {
                     MPFIntermidateMessage intermediateMessage =
                             Whitebox.getInternalState(controller, "inputIntermidateMessage");

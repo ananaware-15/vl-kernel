@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -351,20 +350,17 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * Lookup prefix from Redis for message handler.
      * Retrieves all possible prefixes for the service, then goes through them in order and uses the first it finds.
      * Priority is prefix with ownerId, then ownerId with wildcard, then prometheus ID, then prometheus ID with wildcard
-     * Also updates the corresponding ownerId on the DNPMessageHeaderInternal
      *
      * @param appName        - The application name
      * @param owner          - The application owner
      * @param messageService - The target message service
      * @param messageType    - The target message type
      * @param isDecider      - Whether is a decider or not
-     * @param messageHeader  - Message header to record the ownerId on
-     * @return the prefix for message handler
+     * @return the pair of owner id and prefix for message handler
      */
-    public Single<Pair<DNPMessageHeaderInternal, String>> getMsgHandlerPrefix(String appName, String owner,
+    public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
                                                                               String messageService, String messageType,
-                                                                              boolean isDecider,
-                                                                              DNPMessageHeaderInternal messageHeader) {
+                                                                              boolean isDecider) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
@@ -378,28 +374,29 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
+                    String ownerId;
                     if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get("ownerKey")))) {
                         prefix = results.get(prefixKeys.get("ownerKey"));
-                        messageHeader.setOwnerId(owner);
+                        ownerId = owner;
 
                     } else if (!isOwnerPrometheus && isDecider
                             && !isEmpty(results.get(prefixKeys.get("ownerKeyWild")))) {
                         prefix = results.get(prefixKeys.get("ownerKeyWild"));
-                        messageHeader.setOwnerId(owner);
+                        ownerId = owner;
 
                     } else if (!isEmpty(results.get(prefixKeys.get("promKey")))) {
                         prefix = results.get(prefixKeys.get("promKey"));
-                        messageHeader.setOwnerId(PROMETHEUS_OWNER_ID);
+                        ownerId =PROMETHEUS_OWNER_ID;
 
                     } else if (isDecider && !isEmpty(results.get(prefixKeys.get("promKeyWild")))) {
                         prefix = results.get(prefixKeys.get("promKeyWild"));
-                        messageHeader.setOwnerId(PROMETHEUS_OWNER_ID);
+                        ownerId =PROMETHEUS_OWNER_ID;
 
                     } else {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH, prefixKeys.get("ownerKey"));
                     }
 
-                    return Pair.of(messageHeader, prefix);
+                    return Pair.of(ownerId, prefix);
                 });
     }
 

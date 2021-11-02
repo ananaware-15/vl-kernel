@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
 import org.graalvm.polyglot.HostAccess;
 
 /**

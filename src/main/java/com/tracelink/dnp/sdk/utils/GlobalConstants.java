@@ -27,4 +27,5 @@ public class GlobalConstants {
     public static final String COLON_DELIMITER = ":";
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String SOLUTION_ID_KEY = "solutionId";
+    public static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 }

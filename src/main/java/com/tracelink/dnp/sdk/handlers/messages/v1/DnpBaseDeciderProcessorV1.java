@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -93,7 +94,8 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
 
     @Override
-    public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
+        MPFIntermidateMessage mpfIntermidateMessage = (MPFIntermidateMessage) mpfPayload;
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
@@ -127,12 +129,12 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
+    private Single<List<MPFPayloadInterface>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
         return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
     }
 
-    private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
+    private Single<List<MPFPayloadInterface>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                               TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
@@ -168,7 +170,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                         }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
-            List<MessageInternal> messageInternals = new ArrayList<>();
+            List<MPFPayloadInterface> messageInternals = new ArrayList<>();
             messageInternals.addAll(facts);
             messageInternals.add(decision);
             facts.add(decision);

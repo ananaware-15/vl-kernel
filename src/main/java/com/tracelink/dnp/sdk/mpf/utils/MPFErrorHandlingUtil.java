@@ -237,4 +237,8 @@ public class MPFErrorHandlingUtil {
                 .getConfigForMessageType(messageType)
                 .ignoreElement();
     }
+
+    public static boolean isErrorMessageType(String messageType, String appName) {
+        return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
+    }
 }

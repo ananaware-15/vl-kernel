@@ -465,7 +465,6 @@ public class GraalEngine {
         String[] deployedAtParts = deployedAt.split("/");
         final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
         final String deployedAtCacheDir = deployedAtDir + "__cache";
-        final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
         final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
 
         // Override the default load function to allow proper mapping of file for debugging
@@ -523,7 +522,7 @@ public class GraalEngine {
 
                             // If hot reload is enabled we want to disable hot reload for anything in
                             // node_modules unless it is a TraceLink module
-                            boolean hotReload = enableHotReload
+                            boolean hotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false)
                                     && (!tempFilePathStr.contains("/node_modules/")
                                     || tempFilePathStr.contains("/node_modules/@tracelink/"));
 

@@ -58,7 +58,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -239,7 +239,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage) {
             System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
@@ -668,14 +668,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
             @Override
             public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
-                MPFIntermidateMessage mpfIntermidateMessage = (MPFIntermidateMessage) mpfPayload;
-                return mpfIntermidateMessage.getContext()
+                MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
+                return mpfIntermediateMessage.getContext()
                         .flatMapSingle(context -> {
                             if (context.headers().message().processNetworkId().equals(processNetworkId)
                                     && context.headers().message().contextualOwner().equals(contextualOwner)
                                     && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
                                     && context.headers().message().businessObjectTypeId().equals(businessObjectTypeId)) {
-                                return Single.just(Lists.newArrayList(mpfIntermidateMessage.getMessageInternal()));
+                                return Single.just(Lists.newArrayList(mpfIntermediateMessage.getMessageInternal()));
                             } else {
                                 return Single.error(new AssertionError(
                                         "The message headers do not contain processNetworkId and contextualOwner"));
@@ -686,7 +686,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mpfKafkaConsumer.buildMPFMessageController(messageInternal, messageProcessor)
                 .doOnSuccess(controller -> {
-                    MPFIntermidateMessage intermediateMessage =
+                    MPFIntermediateMessage intermediateMessage =
                             Whitebox.getInternalState(controller, "inputIntermidateMessage");
                     TLContext tlContext = intermediateMessage.getContext().blockingGet();
                     assertThat(tlContext, is(not(nullValue())));

@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -26,7 +26,7 @@ public interface DnpMessageProcessorRxV1 {
      * @return Boolean to determine if policy was verified successfully
      */
     default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
-                                         ContextLogger defaultLogger, MPFIntermidateMessage input, TLObject request) {
+                                         ContextLogger defaultLogger, MPFIntermediateMessage input, TLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)

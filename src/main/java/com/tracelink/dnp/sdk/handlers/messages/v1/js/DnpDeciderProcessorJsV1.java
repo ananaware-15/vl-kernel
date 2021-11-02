@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -51,15 +51,15 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
     }
 
     @Override
-    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        return makePayloadForJsHandler(mpfIntermidateMessage);
+    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+        return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
+                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+                .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))
                 .flatMap(handlerArgs -> {
                     Timer.Sample sample = Timer.start();
                     return messageHandler.processMessage(handlerArgs.getLeft(),
@@ -67,7 +67,7 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
                                     handlerArgs.getRight(),
                                     TLDeciderMessageReturnSuccess.class,
                                     TLDeciderMessageReturnError.class)
-                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
                             .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());

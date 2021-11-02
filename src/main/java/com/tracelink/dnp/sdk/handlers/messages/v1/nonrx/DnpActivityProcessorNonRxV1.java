@@ -18,7 +18,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -51,26 +51,26 @@ public class DnpActivityProcessorNonRxV1 extends DnpBaseActivityProcessorV1 impl
     }
 
     @Override
-    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
+    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+        return Single.defer(() -> handleMessageNonRx(mpfIntermediateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Single<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Single<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermediateMessage mpfIntermediateMessage) {
 
-        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
 
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+                .flatMap(x -> Try.of(() -> mpfIntermediateMessage.getContext().blockingGet())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermediateMessage,
                                 MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                 MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
                                 .record(() -> activityMessageHandler
-                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
+                                        .processMessage(dnpContext, mpfContext, mpfIntermediateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(activityMessageReturn -> {
                             if (!activityMessageReturn.isError()) {

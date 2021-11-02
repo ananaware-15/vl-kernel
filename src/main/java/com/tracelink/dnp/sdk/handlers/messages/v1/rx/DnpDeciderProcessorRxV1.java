@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -51,18 +51,19 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+        MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .flatMap(x -> mpfIntermidateMessage.getContext()
+                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+            .flatMap(x -> mpfIntermediateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> deciderMessageHandlerRx
-                                    .processMessage(dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
-                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                    .processMessage(dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                            mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
                             .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))

@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -50,15 +50,15 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
     }
 
     @Override
-    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        return makePayloadForJsHandler(mpfIntermidateMessage);
+    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+        return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 
     @Override
-    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
+                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+                .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))
                 .flatMap(handlerArgs -> {
                     Timer.Sample sample = Timer.start();
                     return messageHandler.processMessage(handlerArgs.getLeft(),
@@ -66,7 +66,7 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
                                     handlerArgs.getRight(),
                                     TLActivityMessageReturnSuccess.class,
                                     TLActivityMessageReturnError.class)
-                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
                             .flatMap(ActivityMessageUtils.handleActivityMessageReturn());

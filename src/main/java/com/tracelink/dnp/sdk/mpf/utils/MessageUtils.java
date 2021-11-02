@@ -34,7 +34,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
@@ -570,20 +570,20 @@ public class MessageUtils {
     /**
      * Decodes incoming messages to be processed.
      *
-     * @param mpfIntermidateMessage message to process
+     * @param mpfIntermediateMessage message to process
      * @param moduleContext         module context to use
      * @return                      single of the decoded tlobject
      */
-    public static Single<TLObject> decodePayload(MPFIntermidateMessage mpfIntermidateMessage,
+    public static Single<TLObject> decodePayload(MPFIntermediateMessage mpfIntermediateMessage,
                                                  ModuleContext moduleContext) {
 
-        return Single.fromCallable(() -> mpfIntermidateMessage.getMessageInternal()
+        return Single.fromCallable(() -> mpfIntermediateMessage.getMessageInternal()
                 .getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermidateMessage.getMessageInternal().getPayload(),
+                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermediateMessage.getMessageInternal().getPayload(),
                         payloadClazz).toSingle())
                 .map(TLObject.class::cast)
                 .onErrorResumeNext(err ->

@@ -17,7 +17,7 @@ import io.reactivex.Maybe;
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
  */
-public class MPFIntermidateMessage implements MPFPayloadInterface {
+public class MPFIntermediateMessage implements MPFPayloadInterface {
     private MessageInternal messageInternal;
     private Maybe<TLContext> context;
     private MPFContext mpfContext;
@@ -56,7 +56,7 @@ public class MPFIntermidateMessage implements MPFPayloadInterface {
         this.payload = payload;
     }
 
-    public MPFIntermidateMessage(MessageInternal messageInternal) {
+    public MPFIntermediateMessage(MessageInternal messageInternal) {
         this.messageInternal = messageInternal;
     }
 
@@ -66,8 +66,8 @@ public class MPFIntermidateMessage implements MPFPayloadInterface {
      * @param context               - Maybe of DnpContext or DnpContextRx
      * @param mpfContext            - An instance of MPFContext implementation
      */
-    public MPFIntermidateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
-                                 MPFContext mpfContext) {
+    public MPFIntermediateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
+                                  MPFContext mpfContext) {
 
         this.messageInternal = messageInternal;
         this.context = context;

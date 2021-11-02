@@ -31,7 +31,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -51,7 +51,6 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -59,7 +58,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -356,7 +354,7 @@ public class MessageAdapterV1 implements MessageAdapter {
             MPFPayloadInterface payload, TLMessageProcessor processor) {
         MPFContext mpfContext = MessageUtils.buildMpfContext((MessageInternal) payload);
         Maybe<TLContext> context = buildContext(processor, (MessageInternal) payload, mpfContext);
-        return processor.processMessage(new MPFIntermidateMessage((MessageInternal) payload, context, mpfContext));
+        return processor.processMessage(new MPFIntermediateMessage((MessageInternal) payload, context, mpfContext));
     }
 
     private Maybe<TLContext> buildContext(TLMessageProcessor messageProcessor, MessageInternal messageInternal,

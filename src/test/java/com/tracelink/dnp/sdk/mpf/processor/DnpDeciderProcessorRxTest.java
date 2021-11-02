@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
@@ -68,7 +68,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRx disableTranslateDeciderMessageHandler;
     private volatile DnpDeciderProcessorRxV1 disableTranslateDnpDeciderProcessor;
     private MessageInternal messageInternal;
-    private MPFIntermidateMessage mpfIntermidateMessage;
+    private MPFIntermediateMessage mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
@@ -110,7 +110,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
+        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
 
         Vertx vertx = mock(Vertx.class);
@@ -157,7 +157,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
     }
@@ -179,7 +179,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
@@ -202,7 +202,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
@@ -215,7 +215,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailure(MPFBadRequestException.class);
     }
@@ -234,7 +234,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any(), any()))
                     .thenReturn(Single.just(errorReturn));
 
-            dnpDeciderProcessorRx.processMessage(mpfIntermidateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(5))
@@ -256,7 +256,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(errorReturn));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_ERROR_MESSAGE");
@@ -278,7 +278,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(errorReturn));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
@@ -295,7 +295,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                 .thenThrow(new IllegalStateException("Illegal State"));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "Illegal State");

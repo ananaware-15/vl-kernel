@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
@@ -67,7 +67,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
     private volatile DnpActivityProcessorNonRxV1 disableTranslateDnpActivityProcessorRx;
     private volatile DnpActivityProcessorNonRxV1 dnpActivityProcessorRx;
     private MessageInternal messageInternal;
-    private MPFIntermidateMessage mpfIntermidateMessage;
+    private MPFIntermediateMessage mpfIntermediateMessage;
     private DnpContext context = mock(DnpContext.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
@@ -109,7 +109,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
+        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -154,7 +154,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
                 .thenReturn(returnSuccess);
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
     }
@@ -172,7 +172,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
 
@@ -191,7 +191,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
@@ -203,7 +203,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
                 .thenReturn(returnSuccess);
         try {
             dnpActivityProcessorRx
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -228,7 +228,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
             Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(errorReturn);
 
-            dnpActivityProcessorRx.processMessage(mpfIntermidateMessage).blockingGet();
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
             Mockito.verify(activityMessageHandler, times(5))
@@ -252,7 +252,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpActivityProcessorRx
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -277,7 +277,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpActivityProcessorRx
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -297,7 +297,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpActivityProcessorRx
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {

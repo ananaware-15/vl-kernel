@@ -337,7 +337,7 @@ public class MPFController {
      *
      * @return list of pairs of ownerId and messageHandlerFQN
      */
-    public Single<List<Pair<String, String>>> getMessageHandlerFQNs() {
+    private Single<List<Pair<String, String>>> getMessageHandlerFQNs() {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact

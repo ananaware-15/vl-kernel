@@ -35,7 +35,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The class for mpf consumer
+ * MPF Kafka Consumer. Contains all generic kafka consumer operations.
+ * All business logic will be found in MPF Controller class.
  */
 public class MPFKafkaConsumer {
 
@@ -68,7 +69,6 @@ public class MPFKafkaConsumer {
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
         MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
-
     }
 
     /**
@@ -87,6 +87,12 @@ public class MPFKafkaConsumer {
                 );
     }
 
+    /**
+     * Create kafka consumer.
+     *
+     * @param bootstrapServerAddress bootstrap server address
+     * @return completable
+     */
     private Completable createKafkaConsumer(String bootstrapServerAddress) {
         return Single.fromCallable(() -> {
             TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
@@ -162,7 +168,7 @@ public class MPFKafkaConsumer {
     }
 
     /**
-     * The method to stop poll
+     * The method to stop poll.
      *
      * @return Completable
      */
@@ -177,6 +183,11 @@ public class MPFKafkaConsumer {
         });
     }
 
+    /**
+     * Stops polling on the consumer.
+     *
+     * @return disposable
+     */
     private Disposable stop() {
         return kafkaConsumer.rxUnsubscribe()
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
@@ -194,10 +205,15 @@ public class MPFKafkaConsumer {
         return shuttingDown;
     }
 
+    /**
+     * Starts polling con the consumer.
+     *
+     * @return observable disposable
+     */
     private Observable<Disposable> poll() {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
-                .flatMapSingle(this::processMessage)
+                .flatMapSingle(consumerRecord -> MPFController.getInstance().processConsumerRecord(consumerRecord))
                 .map(consumerCommit -> (boolean) consumerCommit ? commitToKafka() : Completable.complete())
                 .map(completable ->
                         ((Completable) completable).doFinally(this::mpfEndProcess)
@@ -208,10 +224,10 @@ public class MPFKafkaConsumer {
                 );
     }
 
-    private Single<Boolean> processMessage(KafkaConsumerRecord<String, String> consumerRecord) {
-        return MPFController.getInstance().processConsumerRecord(consumerRecord);
-    }
-
+    /**
+     * Marks the consumer as currently processing. We only want to process one message at a time.
+     *
+     */
     private synchronized void mpfStartProcess() {
         if (isConsumerPaused.get()) {
             throw new IllegalStateException("Message processing should be paused");
@@ -223,6 +239,10 @@ public class MPFKafkaConsumer {
         }
     }
 
+    /**
+     * Marks the consumer as not processing. We only want to process one message at a time.
+     *
+     */
     private synchronized void mpfEndProcess() {
         if (processing) {
             processing = false;
@@ -266,6 +286,10 @@ public class MPFKafkaConsumer {
         return Completable.complete();
     }
 
+    /**
+     * Sets the kafka offsets for resuming the consumer for message consumption.
+     *
+     */
     private void setKafkaOffsetForResume() {
         if (isConsumerPaused.getAndSet(false) && !processing) {
             // Retrieve the partitions assigned to this kafka consumer.

@@ -20,7 +20,7 @@ public class TLDBCacheMetricRegistry {
     }
 
     private final Class<?> cls;
-    private final ModuleContext moduleContext;
+    private final DefaultMetricRegistry metricRegistry;
 
     /**
      * Constructor
@@ -30,7 +30,7 @@ public class TLDBCacheMetricRegistry {
      */
     public TLDBCacheMetricRegistry(Class<?> cls, ModuleContext moduleContext) {
         this.cls = cls;
-        this.moduleContext = moduleContext;
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -39,9 +39,8 @@ public class TLDBCacheMetricRegistry {
      * @param metricEnum metric enum for which counter is needed
      * @return an instance of {@link Counter}
      */
-    public Try<Counter> getCounter(TLDBCacheMetricsEnum metricEnum) {
-        return Try.of(() -> DefaultMetricRegistry.instance(moduleContext)
-                .counter(cls, metricEnum + "_COUNTER"));
+    public Counter getCounter(TLDBCacheMetricsEnum metricEnum) {
+        return metricRegistry.counter(cls, metricEnum + "_COUNTER");
     }
 
     /**
@@ -50,8 +49,7 @@ public class TLDBCacheMetricRegistry {
      * @param metricEnum metric enum for which timer is needed
      * @return an instance of {@link Timer}
      */
-    public Try<Timer> getTimer(TLDBCacheMetricsEnum metricEnum) {
-        return Try.of(() -> DefaultMetricRegistry.instance(moduleContext)
-                .timer(cls, metricEnum + "_TIMER"));
+    public Timer getTimer(TLDBCacheMetricsEnum metricEnum) {
+        return metricRegistry.timer(cls, metricEnum + "_TIMER");
     }
 }

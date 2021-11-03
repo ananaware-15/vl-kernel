@@ -25,15 +25,10 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
@@ -41,22 +36,16 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -64,9 +53,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.tcp.DbConfig;
 
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -77,13 +64,10 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -98,8 +82,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -109,14 +91,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
@@ -126,9 +106,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternalLargePayload;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -143,7 +121,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -158,13 +135,13 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MPFKafkaConsumer.class,
+@PrepareForTest({Context.class, Clients.class, MPFKafkaConsumer.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
-        TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
-        TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
+        ClassLoader.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
+        TransportClientRxImpl.class, KafkaConsumer.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
-        TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
+        TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
+        MPFController.class, MPFKafkaProducer.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -173,32 +150,22 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
-    private static MPFS3HelperImpl mpfs3HelperImpl;
 
-    private static ProducerRegistry producerRegistry;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLMessageHandlerRegistry handlerRegistry;
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
-    private static TLDBDelegatorsCache tldbDelegatorCache;
-    private static TLDBDelegator tldbDelegator;
-    private static S3ClientRx s3ClientRx;
-    private static TLAuthzTokenFactory tlAuthzTokenFactory;
-    private static TLAuthzClient tlAuthzClient;
-    private static TLAuthzTokenClient tlAuthzTokenClient;
     private static TimerClientRxImpl timerClientRx;
     private static TransportClientRxImpl transportClientRx;
     private static EventClientRxImpl eventClientRx;
     private static VaultClient vaultClient;
 
     private static KafkaConsumer kafkaConsumer;
-    private static KafkaProducer kafkaProducer;
-    private static io.vertx.kafka.client.producer.KafkaProducer kafkaProducerDelegate;
-    private static Producer producer;
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
+    private static MPFController controller;
 
     private static ClassLoader classLoader;
 
@@ -271,9 +238,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-
         init();
-
         Vertx vertx = Vertx.vertx();
 
         classLoader = mock(ClassLoader.class);
@@ -311,21 +276,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        tlAuthzClient = mock(TLAuthzClient.class);
-
-        mockStatic(TLAuthzClient.class);
-        whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
-
-        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
-        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
-
-        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
-        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
-                .thenReturn(Single.just(tlAuthzTokenClient));
-
-        mockStatic(TLAuthzTokenFactory.class);
-        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
-
         timerClientRx = mock(TimerClientRxImpl.class);
         mockStatic(TimerClientRxImpl.class);
         whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
@@ -353,34 +303,25 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mockStatic(WorldviewClientRxImpl.class);
         when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
 
-        tldbDelegator = mock(TLDBDelegator.class);
-        tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
-        when(tldbDelegatorCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
-                .thenReturn(Maybe.just(tldbDelegator));
-
-        mockStatic(TLDBDelegatorsCache.class);
-        when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
-
-        s3ClientRx = mock(S3ClientRxImpl.class);
-
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
-        mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class)))
-                .thenReturn(Single.just(Json.encode(messageInternal)));
-
-        mockStatic(MPFS3HelperImpl.class);
-        whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
-
         consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+
+        mockStatic(MPFKafkaProducer.class);
+        MPFKafkaProducer kafProducer = mock(MPFKafkaProducer.class);
+        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(kafProducer);
+        Mockito.when(kafProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
+        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
+                any(MPFKafkaConfig.class));
+
+        mockStatic(MPFController.class);
+        controller = mock(MPFController.class);
+        Mockito.when(MPFController.getInstance()).thenReturn(controller);
+        PowerMockito.doNothing().when(MPFController.class, "init", any(Vertx.class), any(ModuleContext.class),
+                any(MPFContextReqsCarrier.class), any(TLMessageHandlerRegistry.class), any(MPFKafkaConfig.class));
 
         kafkaConsumer = mock(KafkaConsumer.class);
         when(kafkaConsumer.rxSubscribe(anySet())).thenReturn(Completable.complete());
@@ -390,28 +331,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.create(any(Vertx.class), anyMap())).thenReturn(kafkaConsumer);
-
-        producer = mock(Producer.class);
-        doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
-
-        kafkaProducerDelegate = mock(io.vertx.kafka.client.producer.KafkaProducer.class);
-        when(kafkaProducerDelegate.unwrap()).thenReturn(producer);
-
-        kafkaProducer = mock(KafkaProducer.class);
-        when(kafkaProducer.rxInitTransactions()).thenReturn(Completable.complete());
-        when(kafkaProducer.rxBeginTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
-        when(kafkaProducer.rxCommitTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.rxAbortTransaction()).thenReturn(Completable.complete());
-        when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
-
-        mockStatic(KafkaProducer.class);
-        when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
-
-        producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
@@ -433,6 +352,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void startPollTrueSuccessTest() throws InterruptedException {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
+
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
@@ -446,14 +367,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
-        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
+        verify(kafkaConsumer, never()).rxCommit();
     }
 
     @Test
@@ -473,11 +388,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
-        verify(kafkaProducer, never()).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -493,74 +403,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void kafkaTransactionS3RetrievalFailureTest() throws InterruptedException {
-        consumerRecordObservable = Observable.defer(() -> Observable.just(getMockLargeKafkaConsumerRecord()));
-        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
-
-        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class)))
-                .thenReturn(Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-
-        spiedMpfKafkaConsumer.startPoll(true)
-                .test()
-                .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
-
-        spiedMpfKafkaConsumer.stopPoll();
-
-        Thread.sleep(TIME_TO_SLEEP);
-
-        verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume();
-        verify(kafkaConsumer, atLeastOnce()).pause();
-        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, atLeastOnce())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
-    }
-
-    @Test
-    public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
-        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class))).thenReturn(
-                Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-
-        spiedMpfKafkaConsumer.startPoll(true)
-                .test()
-                .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
-
-        spiedMpfKafkaConsumer.stopPoll();
-
-        Thread.sleep(TIME_TO_SLEEP);
-
-        verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume();
-        verify(kafkaConsumer, atLeastOnce()).pause();
-        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
-        verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
-    }
-
-    @Test
     public void kafkaTransactionFailureTest() throws InterruptedException {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
-                Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(true));
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -570,19 +416,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll();
 
         Thread.sleep(TIME_TO_SLEEP);
-
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
-        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
+        verify(kafkaConsumer).rxCommit();
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

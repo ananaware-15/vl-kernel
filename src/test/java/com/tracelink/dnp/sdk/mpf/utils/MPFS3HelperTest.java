@@ -225,7 +225,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setS3ObjectVersion("");
         spiedMpfs3Helper
                 .getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal(),
-                        Timer.start())
+                        Timer.start()).map(resp -> Json.decodeValue(resp, MessageInternal.class).get())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))

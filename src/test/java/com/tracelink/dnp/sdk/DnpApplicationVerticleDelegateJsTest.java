@@ -581,7 +581,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("decider-payload"));
+                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("decider-payload"));
     }
 
     @Test
@@ -635,7 +635,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("activity-payload"));
+                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("activity-payload"));
     }
 
     @Test
@@ -689,7 +689,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("notification-payload"));
+                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("notification-payload"));
     }
 
     @Test

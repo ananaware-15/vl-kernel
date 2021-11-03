@@ -198,9 +198,9 @@ public class MPFKafkaConsumer {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
                 .flatMapSingle(this::processMessage)
-                .map(consumerCommit -> consumerCommit ? commitToKafka() : Completable.complete())
+                .map(consumerCommit -> (boolean) consumerCommit ? commitToKafka() : Completable.complete())
                 .map(completable ->
-                        completable.doFinally(this::mpfEndProcess)
+                        ((Completable) completable).doFinally(this::mpfEndProcess)
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
                                         err -> contextLogger.error("Failed to end the process", err)

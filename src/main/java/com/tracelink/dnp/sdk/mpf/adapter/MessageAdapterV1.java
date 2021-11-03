@@ -82,6 +82,15 @@ public class MessageAdapterV1 implements MessageAdapter {
     private final Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
 
+    /**
+     * Constructor for V1 message adapter.
+     *
+     * @param vertx             vertx instance
+     * @param inputKafkaMessage input kafka message
+     * @param moduleContext     module context
+     * @param contextLogger     context logger
+     * @param contextReqs       required objects for context
+     */
     public MessageAdapterV1(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage, ModuleContext moduleContext,
                             ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         this.inputKafkaMessage = inputKafkaMessage;
@@ -123,13 +132,13 @@ public class MessageAdapterV1 implements MessageAdapter {
                                     moduleContext.getAppName())) {
                         Timer.Sample sample = Timer.start();
                         s3Id = mpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
-                                        messageInternal.getDnpMessageHeaderInternal(),
+                                messageInternal.getDnpMessageHeaderInternal(),
                                 messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                                messageInternal.getMpfContextInternal().getVersion(),sample);
+                                messageInternal.getMpfContextInternal().getVersion(), sample);
                     } else {
                         s3Id = Single.just(MessageUtils
                                 .generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                                messageInternal.getMpfContextInternal().getVersion()));
+                                        messageInternal.getMpfContextInternal().getVersion()));
                     }
                     return s3Id.map(id -> Pair.of((MPFPayloadInterface) messageInternal, id));
                 }).toList();
@@ -140,13 +149,14 @@ public class MessageAdapterV1 implements MessageAdapter {
      * paired with their corresponding S3 Object ID's. Will return the kafka message internal object as a json.
      *
      * @param mpfMessages pair of message internal and s3 object ID.
-     * @param config kafka configuration. used for getting topic name. deadLetterQueueName used for error
+     * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of triples of topic names and kafka json messages and message type.
-     *         message type will be used to check for an error message.
+     *     message type will be used to check for an error message.
      */
     @Override
-    public Single<List<Triple<String, String, String>>> createMpfKafkaMessage(List<Pair<MPFPayloadInterface, String>> mpfMessages,
-                                                                    MPFKafkaConfig config) {
+    public Single<List<Triple<String, String, String>>> createMpfKafkaMessage(
+            List<Pair<MPFPayloadInterface, String>> mpfMessages,
+            MPFKafkaConfig config) {
         return Observable.fromIterable(mpfMessages).map(pair -> {
             MessageInternal messageInternal = (MessageInternal) pair.getLeft();
             String s3ObjectId = pair.getRight();
@@ -169,6 +179,12 @@ public class MessageAdapterV1 implements MessageAdapter {
                         kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType()))).toList();
     }
 
+    /**
+     * Retrieves the payload and stores the value no this adapter.
+     * Retrieves the payload from the input kafka message, if it exists, or from s3.
+     *
+     * @return this message adapter to allow processing to continue
+     */
     private Single<MessageAdapter> retrievePayload() {
         messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
@@ -181,13 +197,21 @@ public class MessageAdapterV1 implements MessageAdapter {
         }
     }
 
+    /**
+     * Retrieves the payload from s3.
+     *
+     * @return this message adapter to allow processing to continue
+     */
     private Single<MessageAdapter> retrievePayloadS3() {
         messageLogger.info("retrieving message from s3 with object id: "
                 + inputKafkaMessage.getS3ObjectId());
         Timer.Sample sample = Timer.start();
+
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
                 getHeadersFromMessage(inputKafkaMessage, moduleContext), contextReqs,
-                inputMessageInternal.getDnpMessageHeaderInternal(), sample).map(ign -> this);
+                inputMessageInternal.getDnpMessageHeaderInternal(), sample).map(responseString ->
+                inputMessageInternal = io.vertx.core.json.Json.decodeValue(responseString, MessageInternal.class))
+                .map(ign -> this);
     }
 
     /**
@@ -198,11 +222,11 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @return HeadersInternalRequestHeaderV2
      */
     public HeadersInternalRequestHeaderV2 getHeadersFromMessage(MPFKafkaMessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
+                                                                ModuleContext moduleContext) {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext, StringUtils.EMPTY);
+                moduleContext);
     }
 
     /**
@@ -211,14 +235,12 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
-     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
             MPFHeaderInternal mpfHeaderInternal,
-            ModuleContext moduleContext,
-            String messageServiceAndType) {
+            ModuleContext moduleContext) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -232,7 +254,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(messageServiceAndType)
+                .withEventName(StringUtils.EMPTY)
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
@@ -251,6 +273,11 @@ public class MessageAdapterV1 implements MessageAdapter {
     }
 
 
+    /**
+     * Retrieves the payload from the input kafka message.
+     *
+     * @return this message adapter to allow processing to continue
+     */
     private Single<MessageAdapter> retrievePayloadFromMessage() {
         messageLogger.info("retrieving message from kafka message itself with object id: "
                 + inputKafkaMessage.getS3ObjectId());
@@ -302,8 +329,8 @@ public class MessageAdapterV1 implements MessageAdapter {
     }
 
     @Override
-    public ContextLogger getMessageLogger() {
-        return messageLogger;
+    public DNPMessageHeaderInternal getDnpMessageHeaderInternal() {
+        return inputKafkaMessage.getDnpMessageHeaderInternal();
     }
 
     @Override
@@ -336,8 +363,15 @@ public class MessageAdapterV1 implements MessageAdapter {
         return inputMessageInternal.getDnpMessageHeaderInternal().getContextualOwner();
     }
 
+    /**
+     * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
+     * Other wise fetch it from the config retriever.
+     *
+     * @param config                  kafka configuration
+     * @param mpfKafkaMessageInternal kafka message to fetch topic name for
+     * @return topic name
+     */
     private Single<String> getTopicName(MPFKafkaConfig config, MPFKafkaMessageInternal mpfKafkaMessageInternal) {
-
         String inputMessageType = getInputMessageType();
         String deadLetterQueueName = config.getDeadletterQueueTopicName();
         if (MPFErrorHandlingUtil.isErrorMessageType(inputMessageType, moduleContext.getAppName())) {
@@ -349,6 +383,14 @@ public class MessageAdapterV1 implements MessageAdapter {
         }
     }
 
+    /**
+     * Process the message. Calls processMessage on the message processor after creating the
+     * MPFIntermediateMessage object.
+     *
+     * @param payload   message payload
+     * @param processor processor to send message to
+     * @return list of mpf payload responses
+     */
     @Override
     public Single<List<MPFPayloadInterface>> processMessage(
             MPFPayloadInterface payload, TLMessageProcessor processor) {
@@ -357,6 +399,14 @@ public class MessageAdapterV1 implements MessageAdapter {
         return processor.processMessage(new MPFIntermediateMessage((MessageInternal) payload, context, mpfContext));
     }
 
+    /**
+     * Builds the TLContext.
+     *
+     * @param messageProcessor message processor
+     * @param messageInternal  message being sent
+     * @param mpfContext       mpf context
+     * @return tl context
+     */
     private Maybe<TLContext> buildContext(TLMessageProcessor messageProcessor, MessageInternal messageInternal,
                                           MPFContext mpfContext) {
         DnpContextBuilder.BuilderType builderType;
@@ -385,7 +435,10 @@ public class MessageAdapterV1 implements MessageAdapter {
     /**
      * Build the DnpContext for the message processor, using the type of processor passed in.
      *
-     * @param type Type of message processor. Values are NON_RX, RX, and JS
+     * @param type             Type of message processor. Values are NON_RX, RX, and JS
+     * @param messageProcessor message processor
+     * @param messageInternal  message being sent
+     * @param mpfContext       mpf context
      * @return Built DNPContext stored in a Maybe
      */
     private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type,

@@ -6,21 +6,14 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -32,6 +25,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -39,7 +33,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -52,15 +45,13 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
@@ -72,9 +63,9 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -88,6 +79,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -105,7 +97,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
+
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.ArrayList;
@@ -137,18 +129,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -301,7 +288,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
 
         DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
@@ -385,9 +373,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class)))
-                .thenReturn(Single.just(messageInternal));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class)))
+                .thenReturn(Single.just(Json.encode(messageInternal)));
 
         mockStatic(MPFS3HelperImpl.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
@@ -459,8 +447,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
@@ -510,9 +498,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class))).thenReturn(
-                Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class)))
+                .thenReturn(Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -528,8 +516,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce())
-                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
@@ -558,8 +546,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
@@ -587,8 +575,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
@@ -631,87 +619,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord getMockLargeKafkaConsumerRecord() {
         return getMockLargeKafkaConsumerRecords().recordAt(0);
-    }
-
-    @Test
-    public void testBuildMPFMessageController() {
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
-                .thenReturn(Try.success(solutionId));
-
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(solutionId));
-
-        String processNetworkId = "TL_Network";
-        String partnerNetworkNodeId = "TL_Partner_Network";
-        String businessObjectTypeId = "TL_Network";
-        String contextualOwner = "TL_Owner";
-
-        ContextTestHelper.mockAWSClientRx();
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
-        messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
-        messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);
-        messageInternal.getDnpMessageHeaderInternal().setContextualOwner(contextualOwner);
-
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(Vertx.vertx())
-                .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new TLDeciderTest())
-                .withLicensePlate(LICENSE_PLATE);
-        TLMessageProcessor messageProcessor = new DeciderTestProcessorV1V1(messageProcessorBuilder,
-                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
-
-            @Override
-            public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
-                MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
-                return mpfIntermediateMessage.getContext()
-                        .flatMapSingle(context -> {
-                            if (context.headers().message().processNetworkId().equals(processNetworkId)
-                                    && context.headers().message().contextualOwner().equals(contextualOwner)
-                                    && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
-                                    && context.headers().message().businessObjectTypeId().equals(businessObjectTypeId)) {
-                                return Single.just(Lists.newArrayList(mpfIntermediateMessage.getMessageInternal()));
-                            } else {
-                                return Single.error(new AssertionError(
-                                        "The message headers do not contain processNetworkId and contextualOwner"));
-                            }
-                        });
-            }
-        };
-
-        mpfKafkaConsumer.buildMPFMessageController(messageInternal, messageProcessor)
-                .doOnSuccess(controller -> {
-                    MPFIntermediateMessage intermediateMessage =
-                            Whitebox.getInternalState(controller, "inputIntermidateMessage");
-                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
-                    assertThat(tlContext, is(not(nullValue())));
-                    assertThat(tlContext.log(), is(not(nullValue())));
-                    Headers headers = tlContext.headers();
-                    assertThat(headers, is(not(nullValue())));
-                    assertThat(headers.event(), is(not(nullValue())));
-                    assertThat(headers.message(), is(not(nullValue())));
-
-                    DnpContextRx dnpContext = (DnpContextRx) tlContext;
-                    assertThat(dnpContext.configuration(), is(not(nullValue())));
-                    assertThat(dnpContext.policy(), is(not(nullValue())));
-                    assertThat(dnpContext.timer(), is(not(nullValue())));
-                    TransportClientRx transportClient = dnpContext.transport();
-                    assertThat(transportClient, is(not(nullValue())));
-                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
-                    assertThat(dnpContext.worldview(), is(not(nullValue())));
-                    assertThat(dnpContext.metric(), is(not(nullValue())));
-                    SolutionClient solutionClient = dnpContext.solution();
-                    assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(solutionId));
-                })
-                .flatMap(MPFMessageController::processMessage)
-                .test()
-                .assertNoErrors();
     }
 }
 

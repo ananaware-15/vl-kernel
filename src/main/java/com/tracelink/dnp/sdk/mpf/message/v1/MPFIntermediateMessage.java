@@ -23,7 +23,6 @@ public class MPFIntermediateMessage implements MPFPayloadInterface {
     private MPFContext mpfContext;
     private TLObject payload;
 
-
     public MessageInternal getMessageInternal() {
         return messageInternal;
     }

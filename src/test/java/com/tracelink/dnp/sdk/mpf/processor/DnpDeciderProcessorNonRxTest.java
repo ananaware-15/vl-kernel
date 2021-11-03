@@ -183,7 +183,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         dnpDeciderProcessor
                 .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -204,7 +204,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         disableTranslateDnpDeciderProcessor
                 .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
+
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
@@ -57,7 +58,8 @@ public class DnpNotificationProcessorNonRxV1 extends DnpBaseNotificationProcesso
                 .subscribeOn(Schedulers.io());
     }
 
-    private Single<TLNotificationMessageReturnSuccess> handleMessageNonRx(MPFIntermediateMessage mpfIntermediateMessage) {
+    private Single<TLNotificationMessageReturnSuccess> handleMessageNonRx(
+            MPFIntermediateMessage mpfIntermediateMessage) {
 
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
 

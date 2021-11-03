@@ -32,8 +32,10 @@ import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -176,7 +178,8 @@ public class DnpMessageProcessorV1Builder {
      * @param notificationMessageHandlerRx - reactive notification message handler
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorV1Builder withMessageHandler(TLNotificationMessageHandlerRx notificationMessageHandlerRx) {
+    public DnpMessageProcessorV1Builder withMessageHandler(
+            TLNotificationMessageHandlerRx notificationMessageHandlerRx) {
         preflightCheckMessageHandlerNotAssigned();
         this.notificationMessageHandlerRx = notificationMessageHandlerRx;
         messageHandlerType = MessageHandlerType.NOTIFICATION_RX;

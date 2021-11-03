@@ -594,12 +594,14 @@
 //    private Single<List<MPFKafkaMessageInternal>> uploadTos3(List<MessageInternal> messageInternals) {
 //        return Observable.fromIterable(messageInternals)
 //                .flatMapSingle(messageInternal -> {
-//                    if (!MPFErrorHandlingUtil.isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType(), moduleContext.getAppName())) {
+//                    if (!MPFErrorHandlingUtil.isErrorMessageType(messageInternal.getMpfHeaderInternal()
+//                    .getInputMessageType(), moduleContext.getAppName())) {
 //                        Timer.Sample sample = Timer.start();
 //                        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
 //                    } else {
 //                        return Single.fromCallable(() ->
-//                                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger));
+//                                MessageUtils.createMpfKafkaMessageFromMessageInternal
+//                                (messageInternal, contextLogger));
 //                    }
 //                })
 //                .toList();
@@ -620,7 +622,8 @@
 //            return commitToKafka();
 //        } else {
 //            String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
-//            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+//            if (MPFErrorHandlingUtil.isErrorMessageType(messageType,
+//            moduleContext.getAppName()) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
 //                messageLogger.warn("No dead letter has been configured, the message will be just committed");
 //                return commitToKafka();
 //            }
@@ -783,7 +786,8 @@
 //                                                .collect(Collectors.toList()), repository,
 //                                        mpfHeader.getInputMessageType())
 //                                        .map(processorList -> Pair.of(mpfMessageInternal.clone()
-//                                                        .withDnpMessageHeaderInternal(msgHandlerFQNs.get(0).getLeft()),
+//                                                        .withDnpMessageHeaderInternal
+//                                                        (msgHandlerFQNs.get(0).getLeft()),
 //                                                processorList));
 //                            });
 //                });

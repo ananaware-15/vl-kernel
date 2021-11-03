@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -70,38 +71,38 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     /**
      * Retrieves the MPF Message from s3.
      *
-     * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
-     * @param contextReqs             Required objects to create a context
-     * @param sample                  the timer sample
-     * @return a Single message internal from s3.
+     * @param s3ObjectId  s3 id of object to get
+     * @param headersV2   headers internal request object
+     * @param contextReqs Required objects to create a context
+     * @param dnpHeaders  dnp headers object
+     * @param sample      the timer sample
+     * @return json string of object retrieved from s3
      */
-    public Single<MessageInternal> getMPFMessageFromS3(String s3ObjectId, HeadersInternalRequestHeaderV2 headersV2,
-                                                       MPFContextReqsCarrier contextReqs, DNPMessageHeaderInternal dnpHeaders,
-                                                       Timer.Sample sample) {
+    @Override
+    public Single<String> getMPFMessageFromS3(String s3ObjectId, HeadersInternalRequestHeaderV2 headersV2,
+                                              MPFContextReqsCarrier contextReqs,
+                                              DNPMessageHeaderInternal dnpHeaders,
+                                              Timer.Sample sample) {
         return createS3ClientBuilder(headersV2, contextReqs, dnpHeaders)
                 .flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
-                .flatMap(s3Client -> {
-
-                    return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId)
-                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                            .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
-                                    + String.format(" for s3 object id: %s", s3ObjectId))))
-                            .flatMap(responseBytes -> {
-                                String responseString = new String(responseBytes);
-                                contextLogger.debug(() -> "Response string from s3: " + MessageUtils
-                                        .censorAuthZToken(responseString));
-                                MessageInternal messageInternal = Json
-                                        .decodeValue(responseString, MessageInternal.class);
-                                return Single.just(messageInternal);
-                            });
-                });
+                .flatMap(s3Client -> s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId)
+                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                        .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
+                                + String.format(" for s3 object id: %s", s3ObjectId))))
+                        .flatMap(responseBytes -> {
+                            String responseString = new String(responseBytes);
+                            contextLogger.debug(() -> "Response string from s3: " + MessageUtils
+                                    .censorAuthZToken(responseString));
+                            return Single.just(responseString);
+                        }));
     }
 
     /**
      * Build an S3 client with MPF AuthZ token.
      *
-     * @param mpfKafkaMessageInternal Kafka message containing s3 metadata and header info.
-     * @param contextReqs             Required objects to create a context
+     * @param headersV2   headers internal request object
+     * @param contextReqs Required objects to create a context
+     * @param dnpHeaders  dnp headers object
      * @return S3 client with AuthZ client
      */
     private Single<S3ClientRxBuilder> createS3ClientBuilder(HeadersInternalRequestHeaderV2 headersV2,
@@ -138,9 +139,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
-     * @param sample the timer sample
+     * @param sample          the timer sample
      * @return a Single containing the put object response as a string
      */
+    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
+    // this should be removed.
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
                                                               Timer.Sample sample) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder()
@@ -171,14 +174,18 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     /**
      * Saves the given MPF Message to s3.
      *
-     * @param messageInternal the internal s3 message to store.
-     * @param sample the timer sample
-     * @return a Single containing the put object response as a string
+     * @param messagePayloadJson    message payload json to store in s3
+     * @param messageHeaderInternal dnp header object
+     * @param messageProcessingId   message processing ID
+     * @param version               version of the object being stored
+     * @param sample                timer sample
+     * @return s3 id of the object that was stored
      */
+    @Override
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,
-                                                              DNPMessageHeaderInternal messageHeaderInternal,
-                                                              String messageProcessingId, int version,
-                                                              Timer.Sample sample) {
+                                             DNPMessageHeaderInternal messageHeaderInternal,
+                                             String messageProcessingId, int version,
+                                             Timer.Sample sample) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
@@ -196,7 +203,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         String s3ObjectId = MessageUtils.generateS3ObjectId(messageProcessingId, version);
         s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
-                        messagePayloadJson.getBytes())
+                messagePayloadJson.getBytes())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer));
         return Single.just(s3ObjectId);
     }

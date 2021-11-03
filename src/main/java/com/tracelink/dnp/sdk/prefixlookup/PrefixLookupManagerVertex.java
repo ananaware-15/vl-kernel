@@ -15,9 +15,11 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -229,7 +231,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * Retrieve the TL Region mapped to the provided AWS Region.
      *
      * @param awsRegion - the AWS Region
-     * @param logger   - the logger
+     * @param logger    - the logger
      * @return the TL Region
      */
     public Single<String> getTlRegionFromRedis(String awsRegion, ContextLogger logger) {
@@ -359,8 +361,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @return the pair of owner id and prefix for message handler
      */
     public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
-                                                                              String messageService, String messageType,
-                                                                              boolean isDecider) {
+                                                            String messageService, String messageType,
+                                                            boolean isDecider) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
@@ -386,11 +388,11 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
                     } else if (!isEmpty(results.get(prefixKeys.get("promKey")))) {
                         prefix = results.get(prefixKeys.get("promKey"));
-                        ownerId =PROMETHEUS_OWNER_ID;
+                        ownerId = PROMETHEUS_OWNER_ID;
 
                     } else if (isDecider && !isEmpty(results.get(prefixKeys.get("promKeyWild")))) {
                         prefix = results.get(prefixKeys.get("promKeyWild"));
-                        ownerId =PROMETHEUS_OWNER_ID;
+                        ownerId = PROMETHEUS_OWNER_ID;
 
                     } else {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH, prefixKeys.get("ownerKey"));
@@ -427,20 +429,20 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     /**
      * Gets all event routes from the tables.
      *
-     * @param keys - keys
+     * @param keys   - keys
      * @param logger - context logger
      * @return Full list of event routes
      */
     private Single<Map<String, String>> getEventRoutes(List<String> keys, ContextLogger logger) {
         return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
-            redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
-            (events, workflowEvents) -> {
-                workflowEvents.forEach((key, value) -> {
-                    if (StringUtils.isNotEmpty(value)) {
-                        events.put(key, value);
-                    }
+                redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+                (events, workflowEvents) -> {
+                    workflowEvents.forEach((key, value) -> {
+                        if (StringUtils.isNotEmpty(value)) {
+                            events.put(key, value);
+                        }
+                    });
+                    return events;
                 });
-                return events;
-            });
     }
 }

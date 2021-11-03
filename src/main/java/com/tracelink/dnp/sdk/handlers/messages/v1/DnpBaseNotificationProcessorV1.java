@@ -23,10 +23,12 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
@@ -48,7 +50,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     /**
      * Register notification processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -65,7 +67,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     /**
      * Un-Register notification processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -96,6 +98,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
 
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage
                                                                                         intermediateMessage);
+
     @Override
     public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
@@ -134,13 +137,14 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
 
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MPFPayloadInterface>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
-                                                          TLNotificationMessageReturnSuccess notificationMessageReturn) {
+                                                          TLNotificationMessageReturnSuccess notificationMessageReturn
+    ) {
         return handleSuccessReturn(mpfIntermediateMessage, notificationMessageReturn);
     }
 
     private Single<List<MPFPayloadInterface>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
                                                                   TLNotificationMessageReturnSuccess
-                                                                      notificationMessageReturnSuccess) {
+                                                                          notificationMessageReturnSuccess) {
         List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess
                 .getStartProcessingMessages();
         List<TLFactMessage> factMessages = notificationMessageReturnSuccess.getFacts();
@@ -162,7 +166,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                     );
                                 }).toList());
 
-        Single<List<MessageInternal>> factsInternal =  getTranslateClient(mpfIntermediateMessage)
+        Single<List<MessageInternal>> factsInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(factMessages)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(tlFactMessage -> {

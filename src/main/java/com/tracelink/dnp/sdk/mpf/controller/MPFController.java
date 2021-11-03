@@ -24,11 +24,11 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 
@@ -51,13 +51,16 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 /**
+ * MPF Controller handles all business logic for processing messages.
+ * This is a Singleton class and should be accessed by calling getInstance()
+ * after calling init().
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
+    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     private ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private ContextLogger messageLogger;
-    private final MPFS3Helper mpfs3Helper;
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFContextReqsCarrier contextReqs;
@@ -71,8 +74,17 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
 
+    /**
+     * Initialization for MPF controller.
+     *
+     * @param vertx                  vertx instance
+     * @param moduleContext          module context
+     * @param contextReqs            required objects for context
+     * @param messageHandlerRegistry registry of all the app's message handlers
+     * @param config                 kafka configuration
+     */
     public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                                  TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
+                                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
             initialized = true;
@@ -80,29 +92,46 @@ public class MPFController {
         MPFKafkaProducer.init(vertx, moduleContext, config);
     }
 
+    /**
+     * Retrieve the instance of MPF Controller.
+     * If it has not been initialized yet, throw an exception.
+     *
+     * @return initialized instance of MPF Controller
+     */
     public static MPFController getInstance() {
         if (!initialized) {
             throw new IllegalStateException("MPFController not initialized");
         }
         return controllerInstance;
-
     }
 
+    /**
+     * Private constructor for creating MPF Controller.
+     * Should be retrieved using getInstance() after calling init() to initialize.
+     *
+     * @param vertx                  vertx instance
+     * @param moduleContext          module context
+     * @param contextReqs            required objects for context
+     * @param messageHandlerRegistry registry of all the app's message handlers
+     * @param config                 kafka configuration
+     */
     private MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
                           TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-        this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.prefixLookupManager = contextReqs.getPrefixLookupManager();
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextReqs = contextReqs;
         this.vertx = vertx;
         this.config = config;
 
-        buildConsumerMetrics();
+        buildControllerMetrics();
     }
 
-    private void buildConsumerMetrics() {
+    /**
+     * Builds the controller metrics objects.
+     */
+    private void buildControllerMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
             successCounters.put(messageClass, registry.counter(this.getClass(), "message.success",
@@ -114,17 +143,29 @@ public class MPFController {
         }
     }
 
+    /**
+     * Processes the consumer record. Top method called by MPFKafkaConsumer.
+     * Decodes the input kafka message to determine the version of the incoming request,
+     * captures metrics, skips the message if it needs to be skipped, sends the message
+     * to all relevant processors, uploads the message to s3, creates the kafka message
+     * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
+     *
+     * @param consumerRecord incoming consumer record from MPFKafkaConsumer
+     * @return Single(true) if consumer has to commit the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
+     */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
                 .toSingle().flatMap(messageAdapter -> messageAdapter)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
-                .map(this::checkIfNeedToBeSkipped)
+                .map(ign -> checkIfNeedToBeSkipped())
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.skipMessage()) {
                         // skip the record
-                        Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass())).ifPresent(Counter::increment);
+                        Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
+                                .ifPresent(Counter::increment);
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageAdapter.getS3ObjectId());
 
@@ -150,11 +191,12 @@ public class MPFController {
 
     /**
      * Process the incoming kafka consumer message. Sends the message to all relevant processors,
-     * uploads the message to s3, creates the kafka message to
+     * uploads the message to s3, creates the kafka message to be saved in kafka. Either the Kafka Producer
+     * or Kafka Consumer will commit the message.
      *
      * @param consumerRecord incoming kafka consumer message.
      * @return Single(true) if consumer has to commit the message to kafka.
-     *          Single(false) if the producer committed the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         // Clone the input message for processing,
@@ -197,7 +239,7 @@ public class MPFController {
      *                       message type will be used to check for an error message.
      * @param consumerRecord input kafka consumer record
      * @return Single(true) if consumer has to commit the message to kafka.
-     *          Single(false) if the producer committed the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processOutgoingMessages(List<Triple<String, String, String>> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
@@ -218,10 +260,18 @@ public class MPFController {
         return Observable.fromIterable(outputMessages)
                 .map(triple -> Pair.of(triple.getLeft(), triple.getMiddle())).toList()
                 .flatMap(pair -> MPFKafkaProducer.getInstance()
-                .handleKafkaTransaction(pair, consumerRecord, messageLogger));
+                        .handleKafkaTransaction(pair, consumerRecord, messageLogger));
     }
 
-    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
+    /**
+     * Determines if a message needs to be skipped. If it does, sets the value on the
+     * message adapter to be checked later. A message would need to be skipped if the
+     * destination message service does not exist for the incoming message. This should
+     * never happen but is a catch-all in case a message is sent with an incorrect destination.
+     *
+     * @return message adapter to continue rx java processing
+     */
+    private MessageAdapter checkIfNeedToBeSkipped() {
         String messageService = messageAdapter.getDestinationMessageService();
 
         // If destination message service doesn't exist, skip the message.
@@ -253,6 +303,15 @@ public class MPFController {
         return messageAdapter;
     }
 
+    /**
+     * Decode input kafka message. This method determines what version message is coming in and
+     * creates the appropriate MessageAdapter and sets it on the controller.
+     * Decodes the message as V1 and if that fails, will check V2. Default throw and exception if
+     * no version matches.
+     *
+     * @param recordValue mpf kafka message to decode
+     * @return message adapter to continue rx java processing
+     */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
         contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toSingle()
@@ -260,12 +319,25 @@ public class MPFController {
                         contextLogger, contextReqs))
                 .map(test -> {
                     messageAdapter.init();
-                    messageLogger = messageAdapter.getMessageLogger();
+                    messageLogger = Utils
+                            .createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                                    messageAdapter.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
+                    ;
                     return messageAdapter;
+                }).doOnError(err -> {
+                    contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
+                            + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);
+                    throw new MPFInternalServerErrorException("Error creating ");
                 });
     }
 
-    public Single<List<Pair<String, String>>> getMessageHandlerFQNs(MPFPayloadInterface mpfPayloadInterface) {
+    /**
+     * Fetches the message handler FQN's.
+     *
+     * @return list of pairs of ownerId and messageHandlerFQN
+     */
+    public Single<List<Pair<String, String>>> getMessageHandlerFQNs() {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact
@@ -282,6 +354,13 @@ public class MPFController {
                 .toList();
     }
 
+    /**
+     * Collects the message processors. Creates a list of message payload and message processor pairs.
+     * The payload will be paired with its corresponding processor.
+     *
+     * @param mpfPayload incoming message payload
+     * @return list of pairs of message payload and message processor
+     */
     private Single<List<Pair<MPFPayloadInterface, TLMessageProcessor>>> getMessageProcessors(
             MPFPayloadInterface mpfPayload) {
         return Single.just(mpfPayload)
@@ -289,7 +368,7 @@ public class MPFController {
 
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
 
-                    return getMessageHandlerFQNs(mpfPayload)
+                    return getMessageHandlerFQNs()
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
                                 switch (messageClass) {
@@ -324,11 +403,19 @@ public class MPFController {
                 });
     }
 
-    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
-
-    private Single<List<Pair<String, TLMessageProcessor>>> getMessageProcessorsFromRepo(List<Pair<String, String>> messageHandlerFQNs,
-                                                                          TLMessageHandlersRepo messageHandlersRepo,
-                                                                          String messageType) {
+    /**
+     * Gets the message processor from the message handler repo based on the FQN.
+     * Returns the list of pairs of owner ids with the corresponding message processor.
+     *
+     * @param messageHandlerFQNs  list of pairs of owner ID and message handler FQN's
+     * @param messageHandlersRepo message handler repo containing all message processors
+     * @param messageType         input message type
+     * @return list of pairs of ownerId and message processors
+     */
+    private Single<List<Pair<String, TLMessageProcessor>>> getMessageProcessorsFromRepo(
+            List<Pair<String, String>> messageHandlerFQNs,
+            TLMessageHandlersRepo messageHandlersRepo,
+            String messageType) {
         return Observable.fromIterable(messageHandlerFQNs)
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional =
@@ -353,6 +440,12 @@ public class MPFController {
                 .toList();
     }
 
+    /**
+     * Creates the FQN with the prefix.
+     *
+     * @param messageServiceName message service name
+     * @return pair of owner id and message handler FQN (with the prefix)
+     */
     private Single<Pair<String, String>> includePrefixForFQN(
             String messageServiceName) {
         String messageType = messageAdapter.getInputMessageType();

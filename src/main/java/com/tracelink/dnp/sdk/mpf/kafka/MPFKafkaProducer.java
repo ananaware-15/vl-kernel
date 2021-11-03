@@ -9,10 +9,8 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -35,6 +33,9 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 /**
+ * MPF Kafka Producer. Contains all generic kafka producer operations.
+ * This is a Singleton class and should be accessed by calling getInstance()
+ * after calling init().
  * Created by alyman on 27Oct2021
  */
 public class MPFKafkaProducer {
@@ -42,8 +43,6 @@ public class MPFKafkaProducer {
     private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
-    private ModuleContext moduleContext;
-    private volatile boolean shuttingDown = false;
     private static MPFKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
     private final MPFKafkaConfig config;
@@ -52,13 +51,26 @@ public class MPFKafkaProducer {
     private final Timer kafkaMetricTimer;
     private final Timer kafkaOffsetMetricTimer;
 
+    /**
+     * Initialization for mpf kafka producer.
+     *
+     * @param vertx         vertx instance
+     * @param moduleContext module context
+     * @param config        kafka configuration
+     */
     public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
-        if(!initialized) {
+        if (!initialized) {
             kafkaProducerInstance = new MPFKafkaProducer(vertx, moduleContext, config);
             initialized = true;
         }
     }
 
+    /**
+     * Retrieve the instance of MPF Kafka Producer.
+     * If it has not been initialized yet, throw an exception.
+     *
+     * @return instance of MPF Kafka Producer
+     */
     public static MPFKafkaProducer getInstance() {
         if (!initialized) {
             throw new IllegalStateException("MPFKafkaProducer not initialized");
@@ -66,9 +78,16 @@ public class MPFKafkaProducer {
         return kafkaProducerInstance;
     }
 
+    /**
+     * Private constructor for creating MPF Kafka Producer.
+     * Should be retrieved using getInstance() after calling init() to initialize.
+     *
+     * @param vertx         vertx instance
+     * @param moduleContext module context
+     * @param config        kafka configuration
+     */
     private MPFKafkaProducer(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
         this.vertx = vertx;
-        this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
 
@@ -78,6 +97,12 @@ public class MPFKafkaProducer {
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
     }
 
+    /**
+     * Creates the kafka producer object.
+     *
+     * @param bootstrapServerAddress bootstrap server address
+     * @return completable
+     */
     public Completable createKafkaProducer(String bootstrapServerAddress) {
         return Single.fromCallable(() -> {
 
@@ -99,22 +124,17 @@ public class MPFKafkaProducer {
     }
 
     /**
-     * Checks whether polling is shutting down for this MPFConsumer.
-     *
-     * @return true if shutting down, false otherwise.
-     */
-    public boolean isShuttingDown() {
-        return shuttingDown;
-    }
-
-    /**
      * Handles the outgoing kafka message if the list of messages is not empty.
      *
      * @param outputMessages the list of pairs of kafka topics and payloads
-     * @return Completable.
+     * @param consumerRecord incoming consumer record
+     * @param messageLogger  message logger
+     * @return Single(true) if consumer has to commit the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> handleKafkaTransaction(List<Pair<String, String>> outputMessages,
-                                              KafkaConsumerRecord<String, String> consumerRecord, ContextLogger messageLogger) {
+                                                  KafkaConsumerRecord<String, String> consumerRecord,
+                                                  ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return kafkaProducer.rxBeginTransaction().andThen(Single.defer(() -> Single.just(outputMessages)
@@ -150,10 +170,12 @@ public class MPFKafkaProducer {
      * It will be done atomically when the kafkaProducer calls commit.
      *
      * @param consumerRecord the consumed records from the consumer poll.
-     * @return Completable.
+     * @param messageLogger  message logger
+     * @return Single(true) if consumer has to commit the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord,
-                                                 ContextLogger messageLogger) {
+                                                     ContextLogger messageLogger) {
         messageLogger.debug("Sending offsets to the given topic/partition. sdk");
 
         Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
@@ -179,7 +201,7 @@ public class MPFKafkaProducer {
      * The consumer should not commit manually unless no outgoing messages are being sent or
      * the message is being skipped.
      *
-     * @return boolean for committing in the consumer. since we are committing here, this will be false.
+     * @return Single(false) since the producer committed the message to kafka.
      */
     private Single<Boolean> kafkaProducerCommit(ContextLogger messageLogger) {
         return kafkaProducer.rxCommitTransaction()

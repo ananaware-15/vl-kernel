@@ -105,8 +105,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
 
     private void metricIncrement(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum metric, Integer incrementBy) {
         try {
-            metricRegistry.getCounter(metric).get().increment(incrementBy);
-            logger.debug("{}s: {}",metric.name(),metricRegistry.getCounter(metric).get().count());
+            metricRegistry.getCounter(metric).increment(incrementBy);
+            logger.debug("{}s: {}",metric.name(),metricRegistry.getCounter(metric).count());
         } catch (Exception e) {
             logger.error("error incrementing metric {} by {}",metric.name(),incrementBy);
         }

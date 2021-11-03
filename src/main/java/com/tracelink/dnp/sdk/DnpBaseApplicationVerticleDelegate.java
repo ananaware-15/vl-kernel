@@ -85,34 +85,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return headers;
     }
 
-    protected Completable loadSdkSchemasToCacheRepo(ModuleContext moduleContext) {
-        return copySdkSchemasToTempDir(moduleContext.getAppName())
-                .flatMap(this::loadSdkSchemas)
-                .flatMapCompletable(moduleCtx -> Completable.fromAction(() ->
-                        FileUtils.deleteQuietly(new File(moduleCtx.getDeployedAt()))));
-    }
-
-    private Single<ModuleContext> copySdkSchemasToTempDir(String appName) {
-        return Single.fromCallable(() -> {
-            Path tempDir = Files.createTempDirectory("dnp").toAbsolutePath();
-            Path schemasDir = tempDir.resolve("schemas");
-            Files.createDirectories(schemasDir);
-            ResourceUtils.copyContentsResourceDirectory("/schemas", schemasDir.toString());
-            return ModuleContext.builder().withDeployedAt(tempDir.toString()).withAppName(appName).build();
-        });
-    }
-
-    private Single<ModuleContext> loadSdkSchemas(ModuleContext moduleContext) {
-        // Use loadJsSchemasToCacheRepo because schemas have already been extracted to local disk
-        return SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
-                .loadJsSchemasToCacheRepo(moduleContext)
-                .doOnSuccess(schemasForApp ->
-                        defaultLogger.info("{} schemas loaded for app:{} from SDK",
-                                schemasForApp.size(), moduleContext.getAppName()))
-                .flatMapSingle(ign -> Single.just(moduleContext))
-                .onErrorResumeNext(ex -> Single.just(moduleContext));
-    }
-
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
         JsonObject config = JsonObject.of(configMap);

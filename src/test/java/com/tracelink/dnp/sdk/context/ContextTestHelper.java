@@ -204,6 +204,7 @@ public class ContextTestHelper {
                     any(ContextLogger.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextImpl.class));
             PowerMockito.doReturn(memcachedClientImpl).when(DnpContextImpl.class,
                     "buildMemcachedClient",
@@ -242,6 +243,7 @@ public class ContextTestHelper {
                     any(ContextLogger.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextRxImpl.class));
             PowerMockito.doReturn(memcachedClientRxImpl).when(DnpContextRxImpl.class,
                     "buildMemcachedClient",

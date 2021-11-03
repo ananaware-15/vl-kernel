@@ -2,19 +2,13 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
-
-import java.util.HashMap;
-import java.util.Map;
 
 public class WorldviewMetricRegistry {
 
     private final Class<?> cls;
-    private final ModuleContext moduleContext;
-    private final Map<WorldviewMetricsEnum, Counter> counters;
-    private final Map<WorldviewMetricsEnum, Timer> timers;
+    private final DefaultMetricRegistry metricRegistry;
 
     /**
      * Constructor
@@ -24,9 +18,7 @@ public class WorldviewMetricRegistry {
      */
     public WorldviewMetricRegistry(Class<?> cls, ModuleContext moduleContext) {
         this.cls = cls;
-        this.moduleContext = moduleContext;
-        this.counters = new HashMap<>();
-        this.timers = new HashMap<>();
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -35,14 +27,8 @@ public class WorldviewMetricRegistry {
      * @param metricEnum metric enum for which counter is needed
      * @return an instance of {@link Counter}
      */
-    public Try<Counter> getCounter(WorldviewMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (!this.counters.containsKey(metricEnum)) {
-                counters.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
-                        .counter(cls, metricEnum + "_COUNTER"));
-            }
-            return this.counters.get(metricEnum);
-        });
+    public Counter getCounter(WorldviewMetricsEnum metricEnum) {
+        return metricRegistry.counter(cls, metricEnum + "_COUNTER");
     }
 
     /**
@@ -51,14 +37,7 @@ public class WorldviewMetricRegistry {
      * @param metricEnum metric enum for which timer is needed
      * @return an instance of {@link Timer}
      */
-    public Try<Timer> getTimer(WorldviewMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (!this.timers.containsKey(metricEnum)) {
-                timers.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
-                        .timer(cls, metricEnum + "_TIMER"));
-            }
-            return this.timers.get(metricEnum);
-        });
+    public Timer getTimer(WorldviewMetricsEnum metricEnum) {
+        return metricRegistry.timer(cls, metricEnum + "_TIMER");
     }
-
 }

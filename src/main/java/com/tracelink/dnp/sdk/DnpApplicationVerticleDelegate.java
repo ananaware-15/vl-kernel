@@ -40,8 +40,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     @Override
     protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
         return JavaApplicationVerticleDelegateHelper
-                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger)
-                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
+                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger);
     }
 
     @Override

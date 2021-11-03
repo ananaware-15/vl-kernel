@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
@@ -262,19 +263,19 @@ public class MPFBaseUtil {
 
     public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternal(ContextLogger contextLogger) {
         return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternal(contextLogger),
-                contextLogger);
+                contextLogger, ModuleContext.builder().build());
     }
 
     public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternalLargePayload(
             ContextLogger contextLogger) {
         return MessageUtils
                 .createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternalLarge(contextLogger), 
-                        contextLogger);
+                        contextLogger, ModuleContext.builder().build());
     }
     
     public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger contextLogger) {
         return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(contextLogger),
-                contextLogger);
+                contextLogger, ModuleContext.builder().build());
     }
 
     public static MessageInternal createMockDeciderMessageInternalLarge(ContextLogger logger) {

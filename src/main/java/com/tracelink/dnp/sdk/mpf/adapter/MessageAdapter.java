@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -21,6 +20,8 @@ import java.util.List;
 import io.reactivex.Single;
 
 /**
+ * Message adapter for version separation.
+ * Implement this class to support a new version.
  * Created by alyman on 27Oct2021
  */
 public interface MessageAdapter {

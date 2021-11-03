@@ -66,6 +66,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
+ * Message adapter for version 1 of MPF.
  * Created by alyman on 27Oct2021
  */
 public class MessageAdapterV1 implements MessageAdapter {
@@ -74,7 +75,6 @@ public class MessageAdapterV1 implements MessageAdapter {
     private MPFKafkaMessageInternal inputKafkaMessage;
     private MessageInternal inputMessageInternal;
 
-    private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFS3Helper mpfs3Helper;
     private final ContextLogger contextLogger;
@@ -95,7 +95,6 @@ public class MessageAdapterV1 implements MessageAdapter {
                             ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         this.inputKafkaMessage = inputKafkaMessage;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.moduleContext = moduleContext;

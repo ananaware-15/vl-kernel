@@ -56,6 +56,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadBucketResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -362,6 +364,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        // To check health of s3
+        this.healthCheck();
+
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             return Maybe.error(emptyKeyRelativeException());
@@ -379,6 +384,28 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
+    }
+
+    /**
+     * To check the s3 health
+     *
+     * @return test
+     */
+    private Single<String> healthCheck() {
+        HeadBucketResponse headBucketResponse = null;
+        try {
+            contextLogger.info("S3 healthCheck : enter");
+            headBucketResponse = s3AsyncClient.headBucket(
+                            HeadBucketRequest.builder()
+                                    .bucket(getBucketByType(S3TypeEnum.DYNAMIC))
+                                    .build())
+                    .get();
+            contextLogger.info("S3 healthCheck : Success : {} ", headBucketResponse.sdkHttpResponse().statusCode());
+            return Single.just("S3  health check passed");
+        } catch (Exception e) {
+            contextLogger.info("S3  healthCheck : error : {} ", e.getStackTrace());
+            return Single.error(new Exception("S3  health check failed"));
+        }
     }
 
     /**

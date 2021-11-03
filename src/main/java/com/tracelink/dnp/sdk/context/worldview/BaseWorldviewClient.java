@@ -86,8 +86,8 @@ public abstract class BaseWorldviewClient {
         return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            sample.stop(worldviewMetricRegistry.getTimer(metric));
+                            worldviewMetricRegistry.getCounter(metric).increment();
                         })).observeOn(Schedulers.io());
     }
 
@@ -103,8 +103,8 @@ public abstract class BaseWorldviewClient {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            sample.stop(worldviewMetricRegistry.getTimer(metric));
+                            worldviewMetricRegistry.getCounter(metric).increment();
                         })).observeOn(Schedulers.io());
     }
 
@@ -119,8 +119,8 @@ public abstract class BaseWorldviewClient {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMapCompletable(sample ->
                         action.doOnEvent(ex -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
-                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                            sample.stop(worldviewMetricRegistry.getTimer(metric));
+                            worldviewMetricRegistry.getCounter(metric).increment();
                         })).observeOn(Schedulers.io());
     }
 

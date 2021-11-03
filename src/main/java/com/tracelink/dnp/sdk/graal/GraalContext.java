@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -22,10 +23,17 @@ public class GraalContext implements Closeable {
     private final Map<String, CacheEntry> cachedSource = Maps.newConcurrentMap();
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    GraalContext(Context context, ESModuleIO moduleIO, ContextLogger logger) {
+    @SuppressWarnings("FieldCanBeLocal")
+    private final GraalFunction<Object, Value> loadFunction;
+
+    GraalContext(Context context,
+                 ESModuleIO moduleIO,
+                 ContextLogger logger,
+                 GraalFunction<Object, Value> loadFunction) {
         this.context = context;
         this.moduleIO = moduleIO;
         this.logger = logger;
+        this.loadFunction = loadFunction;
     }
 
     /**

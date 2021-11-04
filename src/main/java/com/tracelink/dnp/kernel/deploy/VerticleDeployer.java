@@ -92,20 +92,19 @@ public class VerticleDeployer {
                                                       ContextLogger logger) {
         logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
-        var cred = DefaultCredentialsProvider.builder()
-                .build();
-
-        final S3AsyncClient s3 = S3AsyncClient.builder()
-                .credentialsProvider(cred).region(Region.US_EAST_1).build();
-
         String targetName = ModuleContextUtils.getArtifactNameUnique(moduleContext);
         File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
             logger.info("File {} exists, skipping download", artifact);
             return Single.just(targetName);
         } else {
+            var cred = DefaultCredentialsProvider.builder().build();
+            final S3AsyncClient s3 = S3AsyncClient.builder()
+                    .credentialsProvider(cred).region(Region.US_EAST_1).build();
+
             return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
                     .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile, logger))
+                    .doOnEvent((file, ex) -> s3.close())
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))

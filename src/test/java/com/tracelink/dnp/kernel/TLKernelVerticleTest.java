@@ -55,6 +55,25 @@ public class TLKernelVerticleTest {
         assertThat(answered.get(), is(false));
     }
 
+    @Test
+    public void testOnConfigChangeIsShutdown() throws Exception {
+        TLKernelVerticle verticle = setupVerticle();
+
+        JsonObject config = new JsonObject();
+        config.put("str", "value");
+        config.put("int", 23);
+
+        Whitebox.setInternalState(verticle, "isShutdown", new AtomicBoolean(true));
+
+        AtomicBoolean answered = catchHandleConfigChange(verticle, config);
+
+        ConfigChange configChange = new ConfigChange(null, config);
+        Try<Void> whitebox = Try.run(() ->
+                Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
+        assertThat(whitebox.isSuccess(), is(true));
+        assertThat(answered.get(), is(false));
+    }
+
     private TLKernelVerticle setupVerticle() {
         TLKernelVerticle verticle = PowerMockito.spy(new TLKernelVerticle());
 

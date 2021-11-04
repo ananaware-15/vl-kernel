@@ -125,7 +125,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
- * Test class for MPFConsumer.
+ * Test class for MPFKafkaConsumer.
  * <p>
  * Create 30JUN2020
  *

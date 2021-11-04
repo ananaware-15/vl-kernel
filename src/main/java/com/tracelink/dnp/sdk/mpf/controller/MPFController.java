@@ -323,7 +323,6 @@ public class MPFController {
                             .createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
                                     GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
                                     messageAdapter.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
-                    ;
                     return messageAdapter;
                 }).doOnError(err -> {
                     contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "

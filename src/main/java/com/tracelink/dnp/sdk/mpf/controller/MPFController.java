@@ -317,7 +317,7 @@ public class MPFController {
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toSingle()
                 .map(decodedMessage -> messageAdapter = new MessageAdapterV1(vertx, decodedMessage, moduleContext,
                         contextLogger, contextReqs))
-                .map(test -> {
+                .map(ign -> {
                     messageAdapter.init();
                     messageLogger = Utils
                             .createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,

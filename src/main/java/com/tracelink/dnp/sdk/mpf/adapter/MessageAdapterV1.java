@@ -208,7 +208,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
                 getHeadersFromMessage(inputKafkaMessage, moduleContext), contextReqs,
-                inputMessageInternal.getDnpMessageHeaderInternal(), sample).map(responseString ->
+                        inputKafkaMessage.getDnpMessageHeaderInternal(), sample).map(responseString ->
                 inputMessageInternal = io.vertx.core.json.Json.decodeValue(responseString, MessageInternal.class))
                 .map(ign -> this);
     }
@@ -364,7 +364,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
     /**
      * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
-     * Other wise fetch it from the config retriever.
+     * Otherwise, fetch it from the config retriever.
      *
      * @param config                  kafka configuration
      * @param mpfKafkaMessageInternal kafka message to fetch topic name for

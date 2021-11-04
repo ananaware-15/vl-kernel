@@ -92,9 +92,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 /**
  * Test class for MessageAdapterV1.
  * <p>
- * Create 30JUN2020
+ * Create 04NOV2021
  *
- * @author jlaske
+ * @author alyman
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

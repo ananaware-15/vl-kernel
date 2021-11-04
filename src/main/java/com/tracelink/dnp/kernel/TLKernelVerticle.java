@@ -72,6 +72,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -89,6 +90,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
     private final Map<String, TLApplicationVerticle> moduleKeyToVerticle = Maps.newHashMap();
+    private AtomicBoolean isShutdown = new AtomicBoolean();
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -225,7 +227,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void performShutdown(RoutingContext routingContext) {
         TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules.  Request: "
                 + routingContext.getBodyAsJson());
-
+        isShutdown.set(true);
         TLLauncher.setShutdownInProgress();
         var undeployWork = createUndeployWork(deploymentIds.keySet());
         undeployWork.onErrorResumeNext(ex -> Single.just(Lists.newArrayList()))
@@ -310,7 +312,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void onConfigChange(ConfigChange configChange) {
-        if (!configChange.getNewConfiguration().isEmpty()) {
+        if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             configChangePublisher.onNext(configChange);
         }
     }

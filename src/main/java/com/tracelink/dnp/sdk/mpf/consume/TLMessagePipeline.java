@@ -78,7 +78,7 @@ public class TLMessagePipeline {
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
-        this.consumerConfig = createMPFConsumerConfig(config, deadletterQueueTopicName);
+        this.consumerConfig = createMPFKafkaConfig(config, deadletterQueueTopicName);
         this.shutdownCheckMaxWaitingTime = consumerConfig.getConsumerPollIntervalMs()
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
@@ -93,7 +93,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
-    private MPFKafkaConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
+    private MPFKafkaConfig createMPFKafkaConfig(MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()

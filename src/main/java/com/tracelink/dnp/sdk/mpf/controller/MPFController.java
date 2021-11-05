@@ -87,9 +87,9 @@ public class MPFController {
                                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+            MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
-        MPFKafkaProducer.init(vertx, moduleContext, config);
     }
 
     /**

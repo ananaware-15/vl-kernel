@@ -55,6 +55,13 @@ public interface TLMessageProcessor {
      */
     String getName();
 
+    /**
+     * Process message interface method. Each implementing class will implement this method
+     * to process the message accordingly.
+     *
+     * @param mpfPayload generic incoming MPF Payload message
+     * @return list of generic MPF payload messages going out
+     */
     Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload);
 
     /**

@@ -76,7 +76,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
-    protected static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 1024;
+    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 1024;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
@@ -497,6 +497,8 @@ public class MessageUtils {
      * @param moduleContext   - the module context
      * @return - MPF kafka message format
      */
+    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
+    // this should be removed. It has been replaced by MessageAdapterV1.createMpfKafkaMessage
     public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal,
                                                                                    ContextLogger contextLogger,
                                                                                    ModuleContext moduleContext) {

@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -160,14 +161,18 @@ public class MessageAdapterV1 implements MessageAdapter {
             kafkaMessageInternal.setS3ObjectId(s3ObjectId);
             kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
             kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-            if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
+            int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                    MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+            int payloadSize = messageInternal.getPayload().length();
+            contextLogger.debug(() -> "Payload size: " + payloadSize);
+            if (payloadSize < kafkaStoragePayloadSize) {
                 kafkaMessageInternal.setPayload(messageInternal.getPayload());
                 kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                contextLogger.debug("Message size <= 1mb. Storing message payload in kafka and S3. "
-                        + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+                contextLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize,  kafkaMessageInternal.getS3ObjectId());
             } else {
-                contextLogger.debug("Message size > 1mb. Storing message payload only in S3. "
-                        + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
+                contextLogger.debug("Message size > {}. Storing message payload only in S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
             }
             return kafkaMessageInternal;
         }).flatMapSingle(kafkaMessageInternal -> getTopicName(config, kafkaMessageInternal)

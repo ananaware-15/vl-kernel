@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -106,11 +107,11 @@ public interface MessageAdapter {
     String getContextualOwner();
 
     /**
-     * Getter for dnp message header internal.
+     * Getter for message logger.
      *
-     * @return dnp message header internal
+     * @return message logger
      */
-    DNPMessageHeaderInternal getDnpMessageHeaderInternal();
+    ContextLogger getMessageLogger();
 
     /**
      * Getter for s3 object ID.

@@ -332,8 +332,8 @@ public class MessageAdapterV1 implements MessageAdapter {
     }
 
     @Override
-    public DNPMessageHeaderInternal getDnpMessageHeaderInternal() {
-        return inputKafkaMessage.getDnpMessageHeaderInternal();
+    public ContextLogger getMessageLogger() {
+        return messageLogger;
     }
 
     @Override

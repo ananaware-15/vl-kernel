@@ -60,14 +60,12 @@ public class MPFController {
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     private ModuleContext moduleContext;
     private final ContextLogger contextLogger;
-    private ContextLogger messageLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFContextReqsCarrier contextReqs;
     private static MPFController controllerInstance;
     private static volatile boolean initialized = false;
     private final Vertx vertx;
-    private static MessageAdapter messageAdapter;
     private final MPFKafkaConfig config;
 
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
@@ -155,36 +153,35 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Try.ofNullable(consumerRecord.value())
-                .map(this::decodeInputKafkaMessage)
-                .toSingle().flatMap(messageAdapter -> messageAdapter)
+        return Single.just(consumerRecord.value())
+                .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
-                .map(ign -> checkIfNeedToBeSkipped())
+                .map(this::checkIfNeedToBeSkipped)
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.skipMessage()) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
-                        messageLogger.debug(() -> "Message being skipped with object id: {}"
+                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: {}"
                                 + messageAdapter.getS3ObjectId());
 
                         return Single.just(true).doOnSuccess(ign ->
-                                messageLogger.info("Skipping message. Successfully committed message to kafka with "
-                                        + "s3 object id: {}", messageAdapter.getS3ObjectId()));
+                                messageAdapter.getMessageLogger().info("Skipping message. Successfully committed " 
+                                        + "message to kafka with s3 object id: {}", messageAdapter.getS3ObjectId()));
                     } else {
                         messageAdapter.setConsumedTime();
-                        return processRecord(consumerRecord)
-                                .doOnSuccess(ign -> messageLogger.info("Successfully processed and committed message"
-                                                + " to kafka with s3 object id: {}",
-                                        messageAdapter.getS3ObjectId()));
+                        return processRecord(messageAdapter, consumerRecord)
+                                .doOnSuccess(ign -> messageAdapter.getMessageLogger()
+                                        .info("Successfully processed and committed message to kafka " 
+                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                .onErrorResumeNext(err -> {
+                                    messageAdapter.getMessageLogger().error("Failed to process message."
+                                            + " Something went wrong, committing the message with exception", err);
+                                    // TODO For notification handlers, only retry those failed ones
+                                    return Single.just(true);
+                                });
                     }
-                })
-                .onErrorResumeNext(err -> {
-                    messageLogger.error("Failed to process message. Something went wrong, "
-                            + "committing the message with exception", err);
-                    // TODO For notification handlers, only retry those failed ones
-                    return Single.just(true);
                 })
                 .observeOn(Schedulers.io());
     }
@@ -194,16 +191,18 @@ public class MPFController {
      * uploads the message to s3, creates the kafka message to be saved in kafka. Either the Kafka Producer
      * or Kafka Consumer will commit the message.
      *
+     * @param messageAdapter message adapter
      * @param consumerRecord incoming kafka consumer message.
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
-    private Single<Boolean> processRecord(KafkaConsumerRecord<String, String> consumerRecord) {
+    private Single<Boolean> processRecord(MessageAdapter messageAdapter,
+                                          KafkaConsumerRecord<String, String> consumerRecord) {
         // Clone the input message for processing,
         // if any error happens later, the original message will be put to
         // the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
-                .flatMap(this::getMessageProcessors)
+                .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(processorPair -> messageAdapter
                         .processMessage(processorPair.getLeft(), processorPair.getRight()))
@@ -217,7 +216,7 @@ public class MPFController {
                             .ifPresent(Counter::increment);
 
                     // If exception happened, mark the message with error message type
-                    messageLogger.error("Marking message failed", err);
+                    messageAdapter.getMessageLogger().error("Marking message failed", err);
                     MPFPayloadInterface errMessage = messageAdapter.getMessage();
                     messageAdapter.setInputMessageTypeForError(
                             MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
@@ -226,7 +225,7 @@ public class MPFController {
                 })
                 .flatMapSingle(messageAdapter::uploadToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createMpfKafkaMessage(kafkaMessageList, config))
-                .flatMapSingle(kafkaInternalList -> processOutgoingMessages(kafkaInternalList, consumerRecord)));
+                .flatMapSingle(kafkaInternalList -> processOutgoingMessages(messageAdapter, kafkaInternalList, consumerRecord)));
     }
 
     /**
@@ -235,16 +234,18 @@ public class MPFController {
      * handleKafkaTransaction on the producer. Returns Single(false) if producer
      * commits the message to kafka.
      *
+     * @param messageAdapter message adapter
      * @param outputMessages list of triples of topic names and kafka json messages and message type.
      *                       message type will be used to check for an error message.
      * @param consumerRecord input kafka consumer record
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
-    private Single<Boolean> processOutgoingMessages(List<Triple<String, String, String>> outputMessages,
+    private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
+                                                    List<Triple<String, String, String>> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
-            messageLogger.debug("outputMessages is empty.");
+            messageAdapter.getMessageLogger().debug("outputMessages is empty.");
             return Single.just(true);
         } else {
             //Only need to check the first message type because if there is an error there
@@ -252,7 +253,7 @@ public class MPFController {
             String messageType = outputMessages.get(0).getRight();
             if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
                     .isEmpty(config.getDeadletterQueueTopicName())) {
-                messageLogger.warn("No dead letter has been configured, the message will be just committed");
+                messageAdapter.getMessageLogger().warn("No dead letter has been configured, the message will be just committed");
                 return Single.just(true);
             }
         }
@@ -260,7 +261,7 @@ public class MPFController {
         return Observable.fromIterable(outputMessages)
                 .map(triple -> Pair.of(triple.getLeft(), triple.getMiddle())).toList()
                 .flatMap(pair -> MPFKafkaProducer.getInstance()
-                        .handleKafkaTransaction(pair, consumerRecord, messageLogger));
+                        .handleKafkaTransaction(pair, consumerRecord, messageAdapter.getMessageLogger()));
     }
 
     /**
@@ -269,20 +270,21 @@ public class MPFController {
      * destination message service does not exist for the incoming message. This should
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
+     * @param messageAdapter message adapter
      * @return message adapter to continue rx java processing
      */
-    private MessageAdapter checkIfNeedToBeSkipped() {
+    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
         String messageService = messageAdapter.getDestinationMessageService();
 
         // If destination message service doesn't exist, skip the message.
         if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
-            messageLogger.info("No message service found for request/response with service name: " + messageService);
-            messageLogger.debug(() -> "Available decider message services: " + messageHandlerRegistry
+            messageAdapter.getMessageLogger().info("No message service found for request/response with service name: " + messageService);
+            messageAdapter.getMessageLogger().debug(() -> "Available decider message services: " + messageHandlerRegistry
                     .getDeciderHandlers().getAllMessageServices().stream()
                     .map(Object::toString).collect(Collectors.joining(", ")));
-            messageLogger.debug(() -> "Available activity message services: " + messageHandlerRegistry
+            messageAdapter.getMessageLogger().debug(() -> "Available activity message services: " + messageHandlerRegistry
                     .getActivityHandlers().getAllMessageServices().stream()
                     .map(Object::toString).collect(Collectors.joining(", ")));
             messageAdapter.setSkipMessage(true);
@@ -292,10 +294,10 @@ public class MPFController {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(messageAdapter.getInputMessageType());
             if (messageServices.isEmpty()) {
-                messageLogger.info(() -> "Fact has no message service defined for messageType: "
+                messageAdapter.getMessageLogger().info(() -> "Fact has no message service defined for messageType: "
                         + messageAdapter.getInputMessageType());
                 messageAdapter.setSkipMessage(true);
-                messageLogger.debug(() -> "Available fact message services: " + messageHandlerRegistry
+                messageAdapter.getMessageLogger().debug(() -> "Available fact message services: " + messageHandlerRegistry
                         .getNotificationHandlers().getAllMessageServices().stream()
                         .map(Object::toString).collect(Collectors.joining(", ")));
             }
@@ -315,16 +317,9 @@ public class MPFController {
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
         contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toSingle()
-                .map(decodedMessage -> messageAdapter = new MessageAdapterV1(vertx, decodedMessage, moduleContext,
+                .map(decodedMessage -> (MessageAdapter) new MessageAdapterV1(vertx, decodedMessage, moduleContext,
                         contextLogger, contextReqs))
-                .map(ign -> {
-                    messageAdapter.init();
-                    messageLogger = Utils
-                            .createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                                    messageAdapter.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
-                    return messageAdapter;
-                }).doOnError(err -> {
+                .flatMap(MessageAdapter::init).doOnError(err -> {
                     contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
                             + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);
                     throw new MPFInternalServerErrorException("Error creating ");
@@ -334,9 +329,10 @@ public class MPFController {
     /**
      * Fetches the message handler FQN's.
      *
+     * @param messageAdapter message adapter
      * @return list of pairs of ownerId and messageHandlerFQN
      */
-    private Single<List<Pair<String, String>>> getMessageHandlerFQNs() {
+    private Single<List<Pair<String, String>>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact
@@ -349,7 +345,7 @@ public class MPFController {
         }
 
         return Observable.fromIterable(messageServices)
-                .flatMapSingle(this::includePrefixForFQN)
+                .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
                 .toList();
     }
 
@@ -357,17 +353,18 @@ public class MPFController {
      * Collects the message processors. Creates a list of message payload and message processor pairs.
      * The payload will be paired with its corresponding processor.
      *
+     * @param messageAdapter message adapter
      * @param mpfPayload incoming message payload
      * @return list of pairs of message payload and message processor
      */
     private Single<List<Pair<MPFPayloadInterface, TLMessageProcessor>>> getMessageProcessors(
-            MPFPayloadInterface mpfPayload) {
+            MessageAdapter messageAdapter, MPFPayloadInterface mpfPayload) {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
 
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
 
-                    return getMessageHandlerFQNs()
+                    return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
                                 switch (messageClass) {
@@ -391,7 +388,7 @@ public class MPFController {
                                         return Single.error(new MPFInternalServerErrorException(errMsg));
                                 }
 
-                                return getMessageProcessorsFromRepo(
+                                return getMessageProcessorsFromRepo(messageAdapter,
                                         msgHandlerFQNs, repository,
                                         messageAdapter.getInputMessageType())
                                         .map(processorList -> processorList.stream()
@@ -406,12 +403,13 @@ public class MPFController {
      * Gets the message processor from the message handler repo based on the FQN.
      * Returns the list of pairs of owner ids with the corresponding message processor.
      *
+     * @param messageAdapter message adapter
      * @param messageHandlerFQNs  list of pairs of owner ID and message handler FQN's
      * @param messageHandlersRepo message handler repo containing all message processors
      * @param messageType         input message type
      * @return list of pairs of ownerId and message processors
      */
-    private Single<List<Pair<String, TLMessageProcessor>>> getMessageProcessorsFromRepo(
+    private Single<List<Pair<String, TLMessageProcessor>>> getMessageProcessorsFromRepo(MessageAdapter messageAdapter,
             List<Pair<String, String>> messageHandlerFQNs,
             TLMessageHandlersRepo messageHandlersRepo,
             String messageType) {
@@ -421,7 +419,7 @@ public class MPFController {
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getRight());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
-                            messageLogger.debug("Lookup default decider for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN.getRight()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
@@ -429,7 +427,7 @@ public class MPFController {
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
-                        messageLogger.info("Message handler {} not found, "
+                        messageAdapter.getMessageLogger().info("Message handler {} not found, "
                                 + "the message is not for this app?", messageHandlerFQN);
                     }
                     return Pair.of(messageHandlerFQN.getLeft(), messageProcessorOptional);
@@ -442,10 +440,11 @@ public class MPFController {
     /**
      * Creates the FQN with the prefix.
      *
+     * @param messageAdapter message adapter
      * @param messageServiceName message service name
      * @return pair of owner id and message handler FQN (with the prefix)
      */
-    private Single<Pair<String, String>> includePrefixForFQN(
+    private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
             String messageServiceName) {
         String messageType = messageAdapter.getInputMessageType();
         String appName = moduleContext.getAppName();

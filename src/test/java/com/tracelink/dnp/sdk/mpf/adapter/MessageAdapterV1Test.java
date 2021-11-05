@@ -142,11 +142,11 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
         }
     }
 
-    public static class DeciderTestProcessorV1V1 extends DnpDeciderProcessorRxV1 {
+    public static class DeciderTestProcessorV1 extends DnpDeciderProcessorRxV1 {
 
         String name;
 
-        public DeciderTestProcessorV1V1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
+        public DeciderTestProcessorV1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
             super(messageProcessorBuilder);
             this.name = name;
         }
@@ -215,7 +215,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
                 .withLicensePlate(LICENSE_PLATE);
         messageInternal = createMockDeciderMessageInternal(contextLogger);
         dnpBaseDeciderProcessor1 =
-                spy(new DeciderTestProcessorV1V1(messageProcessorBuilder,
+                spy(new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(Arrays.asList(messageInternal))).when(dnpBaseDeciderProcessor1)
                 .processMessage(any(MPFPayloadInterface.class));

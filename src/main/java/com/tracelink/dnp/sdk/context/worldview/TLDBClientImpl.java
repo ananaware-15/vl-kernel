@@ -398,19 +398,21 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                             .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                    String factId = context.getDataMeshFactMessage().getId();
                                     Try<Void> result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
-                                        contextPack.getContextLogger().info("TLDBClientImpl: "
-                                                + "Successfully published fact message");
+                                        contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                                + "Successfully published fact message, factId:{}", factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_FAILED_FACT_MESSAGE).get().increment();
-                                        contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
-                                                + "fact message", result.getCause());
+                                        contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                                    + "Failed to publish fact message, factId: {}",
+                                                factId, result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
                                             throw new WvClientException("Failed to publish fact message",
                                                     result.getCause());

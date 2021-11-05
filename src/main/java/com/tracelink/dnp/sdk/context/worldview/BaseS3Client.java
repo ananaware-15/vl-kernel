@@ -1655,13 +1655,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new WvClientException(message);
         }
 
+        String factId = factMessage.getId();
         return this.messageClientRx.publishFact(
                 ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
                 .doOnComplete(() -> {
-                    contextLogger.info("Successfully published fact message");
+                    contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
+                            + "factId: {}", factId);
                 })
                 .doOnError(e -> {
-                    contextLogger.error("Failed to publish fact message", e);
+                    contextLogger.error("DATA_MESH_PUBLISH: BaseS3Client: Failed to publish fact message, "
+                            + "factId: {}", factId, e);
                 });
     }
 

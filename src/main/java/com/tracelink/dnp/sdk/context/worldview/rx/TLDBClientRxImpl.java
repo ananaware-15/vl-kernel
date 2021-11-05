@@ -461,6 +461,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                     .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                    String factId = context.getDataMeshFactMessage().getId();
                                     var result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage())
@@ -468,14 +469,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_FAILED_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().error(
-                                                        "TLDBClientRxImpl: Failed to publish fact message, "
-                                                                + "error: {}", e);
+                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
+                                                                + "fact message, factId: {} error: {}", factId, e);
                                             })
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().info(
-                                                        "TLDBClientRxImpl: Successfully published fact message");
+                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
+                                                                + "published fact message, factId: {}", factId);
                                             });
 
                                     if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {

@@ -16,15 +16,9 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpMessageProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpMessageProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpMessageProcessorRxV1;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -409,19 +403,13 @@ public class MessageAdapterV1 implements MessageAdapter {
     private Maybe<TLContext> buildContext(TLMessageProcessor messageProcessor, MessageInternal messageInternal,
                                           MPFContext mpfContext) {
         DnpContextBuilder.BuilderType builderType;
-        if (messageProcessor instanceof DnpDeciderProcessorNonRxV1
-                || messageProcessor instanceof DnpActivityProcessorNonRxV1
-                || messageProcessor instanceof DnpNotificationProcessorNonRxV1) {
+        if (messageProcessor instanceof DnpMessageProcessorNonRxV1) {
             builderType = DnpContextBuilder.BuilderType.NON_RX;
 
-        } else if (messageProcessor instanceof DnpDeciderProcessorRxV1
-                || messageProcessor instanceof DnpActivityProcessorRxV1
-                || messageProcessor instanceof DnpNotificationProcessorRxV1) {
+        } else if (messageProcessor instanceof DnpMessageProcessorRxV1) {
             builderType = DnpContextBuilder.BuilderType.RX;
 
-        } else if (messageProcessor instanceof DnpDeciderProcessorJsV1
-                || messageProcessor instanceof DnpActivityProcessorJsV1
-                || messageProcessor instanceof DnpNotificationProcessorJsV1) {
+        } else if (messageProcessor instanceof DnpMessageProcessorJsV1) {
             builderType = DnpContextBuilder.BuilderType.JS;
 
         } else {

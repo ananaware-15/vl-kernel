@@ -1,21 +1,18 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.rx;
+package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
+import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseActivityProcessorV1Test;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
 import org.junit.AfterClass;
@@ -24,9 +21,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * The test class for DnpNotificationProcessor
+ * The class for DnpActivityProcessor
+ *
  */
-public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessorTest {
+public class DnpActivityProcessorRxV1Test extends DnpBaseActivityProcessorV1Test {
 
     private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
     private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
@@ -34,15 +32,14 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpNotificationProcessorRxTest.class));
+        System.out.println(String.format("**** Begin Test %s", DnpActivityProcessorRxV1Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
-
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpNotificationProcessorRxTest.class));
+        System.out.println(String.format("**** End Test %s", DnpActivityProcessorRxV1Test.class));
         System.out.println("*************************************************************");
     }
 
@@ -59,24 +56,24 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
             messageType = PROCESSOR_MSG_TYPE,
             messageService = PROCESSOR_MSG_SERVICE
     )
-    public static class NotificationRx1 extends TLNotificationMessageHandlerRx<HelloRequest> {
+    public static class ActivityRx1 extends TLActivityMessageHandlerRx<HelloRequest> {
 
         @Override
-        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, HelloRequest payload) {
+        public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, HelloRequest payload) {
             return null;
         }
     }
 
     @Test
-    public void createDnpNotificationRxProcessorTest() {
+    public void createDnpActivityProcessorTest() {
         DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
-                .withMessageHandler(new NotificationRx1())
+                .withMessageHandler(new ActivityRx1())
                 .withLicensePlate(licensePlate);
-        DnpNotificationProcessorRxV1 notificationProcessorTestRx = new DnpNotificationProcessorRxV1(messageProcessorBuilder);
+        DnpActivityProcessorRxV1 activityProcessorRXTest = new DnpActivityProcessorRxV1(messageProcessorBuilder);
 
-        Assert.assertEquals(notificationProcessorTestRx.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
+        Assert.assertEquals(activityProcessorRXTest.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }
 }

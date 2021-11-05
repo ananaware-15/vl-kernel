@@ -1,21 +1,18 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.handlers.messages;
+package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseNotificationProcessorV1Test;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -26,7 +23,7 @@ import org.junit.Test;
  * The test class for DnpNotificationProcessor
  *
  */
-public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTest {
+public class DnpNotificationProcessorV1Test extends DnpBaseNotificationProcessorV1Test {
 
     private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
     private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
@@ -34,14 +31,14 @@ public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTe
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpNotificationProcessorTest.class));
+        System.out.println(String.format("**** Begin Test %s", DnpNotificationProcessorV1Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpNotificationProcessorTest.class));
+        System.out.println(String.format("**** End Test %s", DnpNotificationProcessorV1Test.class));
         System.out.println("*************************************************************");
     }
 

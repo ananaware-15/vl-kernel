@@ -200,7 +200,7 @@ public class MPFController {
      */
     private Single<Boolean> processRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         // Clone the input message for processing,
-        // if any error happens later, the original inputMessageInternal will be put to
+        // if any error happens later, the original message will be put to
         // the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(this::getMessageProcessors)

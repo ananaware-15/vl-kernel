@@ -1,12 +1,10 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.handlers.messages.common;
+package com.tracelink.dnp.sdk.handlers.messages.v1.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -42,7 +40,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
-public class DnpBaseDeciderProcessorTest {
+public class DnpBaseDeciderProcessorV1Test {
 
     public TLMessageHandlerRegistry handlerRegistry;
     public Vertx vertx;
@@ -53,14 +51,14 @@ public class DnpBaseDeciderProcessorTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpBaseDeciderProcessorTest.class));
+        System.out.println(String.format("**** Begin Test %s", DnpBaseDeciderProcessorV1Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpBaseDeciderProcessorTest.class));
+        System.out.println(String.format("**** End Test %s", DnpBaseDeciderProcessorV1Test.class));
         System.out.println("*************************************************************");
     }
 

@@ -104,6 +104,9 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     public Single<MessageAdapter> init() {
+        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
         return retrievePayload();
     }
 
@@ -115,7 +118,7 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @return a list of pairs of mpf message and s3 id.
      */
     @Override
-    public Single<List<Pair<MPFPayloadInterface, String>>> uploadTos3(List<MPFPayloadInterface> mpfMessages) {
+    public Single<List<Pair<MPFPayloadInterface, String>>> uploadToS3(List<MPFPayloadInterface> mpfMessages) {
         return Observable.fromIterable(mpfMessages)
                 .flatMapSingle(message -> {
                     MessageInternal messageInternal = (MessageInternal) message;
@@ -167,9 +170,13 @@ public class MessageAdapterV1 implements MessageAdapter {
                         + "Object Id [{}]", kafkaMessageInternal.getS3ObjectId());
             }
             return kafkaMessageInternal;
-        }).flatMapSingle(kafkaMessageInternal -> getTopicName(config, kafkaMessageInternal).map(topic ->
-                Triple.of(topic, Json.encode(kafkaMessageInternal).orElseThrow(IllegalStateException::new),
-                        kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType()))).toList();
+        }).flatMapSingle(kafkaMessageInternal -> getTopicName(config, kafkaMessageInternal)
+                .map(topic -> Triple.of(
+                        topic,
+                        Json.encode(kafkaMessageInternal).orElseThrow(IllegalStateException::new),
+                        kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType())
+                )
+        ).toList();
     }
 
     /**
@@ -179,9 +186,6 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayload() {
-        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
-                inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
         if (inputKafkaMessage.getPayload() != null
                 && inputKafkaMessage.getMpfContextInternal() != null) {
             return retrievePayloadFromMessage();
@@ -202,8 +206,9 @@ public class MessageAdapterV1 implements MessageAdapter {
 
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
                 getHeadersFromMessage(inputKafkaMessage, moduleContext), contextReqs,
-                        inputKafkaMessage.getDnpMessageHeaderInternal(), sample).map(responseString ->
-                inputMessageInternal = io.vertx.core.json.Json.decodeValue(responseString, MessageInternal.class))
+                        inputKafkaMessage.getDnpMessageHeaderInternal(), sample)
+                .map(responseString -> Json.decodeValue(responseString, MessageInternal.class)
+                        .map(decodedValue -> inputMessageInternal = decodedValue))
                 .map(ign -> this);
     }
 

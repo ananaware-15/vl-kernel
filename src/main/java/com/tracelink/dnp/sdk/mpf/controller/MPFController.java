@@ -224,7 +224,7 @@ public class MPFController {
 
                     return Observable.just(List.of(errMessage));
                 })
-                .flatMapSingle(messageAdapter::uploadTos3)
+                .flatMapSingle(messageAdapter::uploadToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createMpfKafkaMessage(kafkaMessageList, config))
                 .flatMapSingle(kafkaInternalList -> processOutgoingMessages(kafkaInternalList, consumerRecord)));
     }

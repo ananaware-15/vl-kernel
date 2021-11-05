@@ -48,7 +48,7 @@ public interface MessageAdapter {
      * @param mpfMessages the list of messages to upload.
      * @return a list of pairs of mpf message and s3 id.
      */
-    Single<List<Pair<MPFPayloadInterface, String>>> uploadTos3(List<MPFPayloadInterface> mpfMessages);
+    Single<List<Pair<MPFPayloadInterface, String>>> uploadToS3(List<MPFPayloadInterface> mpfMessages);
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects

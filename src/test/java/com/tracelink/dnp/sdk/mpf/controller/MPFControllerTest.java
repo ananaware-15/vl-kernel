@@ -383,7 +383,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<Pair<MPFPayloadInterface, String>> s3Resp = new ArrayList<>();
         s3Resp.add(Pair.of(messageInternal, "s3ID1"));
         s3Resp.add(Pair.of(messageInternal, "s3ID2"));
-        when(adapterV1.uploadTos3(anyList())).thenReturn(Single.just(s3Resp));
+        when(adapterV1.uploadToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
 
     @Test
@@ -398,7 +398,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(adapterV1).createMpfKafkaMessage(anyList(), any(MPFKafkaConfig.class));
-        verify(adapterV1).uploadTos3(anyList());
+        verify(adapterV1).uploadToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -415,7 +415,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         verify(adapterV1, never()).getMessage();
         verify(adapterV1, never()).createMpfKafkaMessage(anyList(), any(MPFKafkaConfig.class));
-        verify(adapterV1, never()).uploadTos3(anyList());
+        verify(adapterV1, never()).uploadToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -433,7 +433,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         verify(adapterV1, never()).getMessage();
         verify(adapterV1, never()).createMpfKafkaMessage(anyList(), any(MPFKafkaConfig.class));
-        verify(adapterV1, never()).uploadTos3(anyList());
+        verify(adapterV1, never()).uploadToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -449,7 +449,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1).uploadTos3(anyList());
+        verify(adapterV1).uploadToS3(anyList());
         verify(adapterV1).createMpfKafkaMessage(anyList(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
@@ -469,7 +469,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1).uploadTos3(anyList());
+        verify(adapterV1).uploadToS3(anyList());
         verify(adapterV1).createMpfKafkaMessage(anyList(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));

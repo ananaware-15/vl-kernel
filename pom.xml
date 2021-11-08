@@ -23,6 +23,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -99,7 +100,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.8-tl</version>
+            <version>4.1.9-tl-integration-TLNK-42170-lf-SNAPSHOT</version>
         </dependency>
 
         <dependency>

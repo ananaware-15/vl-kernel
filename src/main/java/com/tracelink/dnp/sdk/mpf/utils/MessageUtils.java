@@ -135,7 +135,7 @@ public class MessageUtils {
      * Fetches the kafka topic for a message.
      *
      * @param isFact           boolean for if the message is a fact.
-     * @param topicOwningValue owning topic value
+     * @param topicOwningValue input message type for facts, message service for all others
      * @return kafka topic
      */
     private static Single<String> getKafkaTopicForMessage(boolean isFact, String topicOwningValue) {
@@ -153,10 +153,10 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create Kafka Producer record based on MPFKafkaMessageInternal
+     * Fetches the kafka topic name.
      *
      * @param kafkaMessageInternal - MessageInternal
-     * @return Single of KafkaProducerRecord
+     * @return Single of kafka topic name
      */
     public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
                                                            kafkaMessageInternal) {

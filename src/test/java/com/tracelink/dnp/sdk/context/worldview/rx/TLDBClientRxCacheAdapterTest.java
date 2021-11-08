@@ -426,24 +426,24 @@ public class TLDBClientRxCacheAdapterTest {
 
 
     Double getNumHits(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT).count();
     }
     Double getNumMisses(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS).count();
     }
     Double getNumPuts(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT).count();
     }
     Double getNumPutErrors(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT_ERROR).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT_ERROR).count();
     }
     Double getNumDeleteHits(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT).count();
     }
     Double getNumDeleteMisses(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_MISS).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_MISS).count();
     }
     Double getNumDeleteErrors(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR).count();
     }
 }

@@ -15,8 +15,11 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -72,7 +75,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -740,10 +746,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .map(url -> {
                     Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
+                    assertTrue(signedHeaders.length > 1);
+                    // todo: SSE will be temporarily rolled back. Need to put it back for 2021.4
+                    assertTrue(!signedHeaders[1].contains("x-amz-server-side-encryption"));
                     return url;
                 })
                 .test()
-                .awaitCount(1);
+                .awaitCount(1)
+                .assertNoErrors();
 
         // generate presigned url to put object with url parameters
         String contentDisposition = "myTextFile";
@@ -911,7 +922,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.eTag());
-                    Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertEquals(ServerSideEncryption.AES256, putObjectResponse.serverSideEncryption());
                 })
@@ -1700,6 +1710,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -2264,6 +2280,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -2766,6 +2788,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public static void mockMetadataForAnUnmodeledObject() throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
+        metadata.put("contextualOwnerId", contextualOwnerId);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }

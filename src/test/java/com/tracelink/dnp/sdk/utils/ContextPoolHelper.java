@@ -68,13 +68,14 @@ public class ContextPoolHelper {
                         Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString(),
                         "_skipFileWrite", "true");
 
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
+        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class))
+                .withBuildOptions(buildOptions);
         genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
                 .withName("unit-test")
                 .withType(GraalContext.class)
                 .withLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
-                .withObjectSupplier(() -> graalEngine.newContext(buildOptions, "."))
+                .withObjectSupplier(graalEngine::newContext)
                 .withPoolConfig(poolConfig)
                 .build();
     }

@@ -9,7 +9,9 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
@@ -21,10 +23,11 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
+
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -36,21 +39,26 @@ public class NotificationMessageUtils {
 
     /**
      * The method to create a MessageInternal instance for fact message
-     *
+     * @param logger                   - contextlogger to log errors
      * @param dnpMessageHeaderInternal - dnp message header
      * @param messageType              - message type
      * @param payload                  - payload
+     * @param translateClient          - translateClient
      * @return a single of MessageInternal
      */
-    public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                    String messageType, TLObject payload) {
+    public static Single<MessageInternal> createFactMessageInternal(ContextLogger logger,
+                                                                    DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                    String messageType, TLObject payload,
+                                                                    Optional<TranslateClient> translateClient) {
 
         return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
                 .andThen(createFactMessageInternalUnsafe(
                         dnpMessageHeaderInternal,
                         messageType,
-                        Json.encode(payload).orElseThrow(IllegalArgumentException::new)));
+                        MessageUtils.getPayload(logger, payload,"Notification createFactMessageInternal",
+                                translateClient)));
     }
+
 
     /**
      * The method to create a MessageInternal instance for fact message. This verison accepts an arbitrary string and

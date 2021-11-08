@@ -33,6 +33,7 @@ public class ContextPoolConductor {
     private final String deployedAt;
     private final ContextLogger logger;
     private final String name;
+    private final Map<String, GraalEngine> engines = Maps.newHashMap();
     private JsPoolOptions jsPoolOptions;
     private JsContextOptions jsContextOptions;
     private List<String> debugHandlers;
@@ -137,6 +138,7 @@ public class ContextPoolConductor {
 
         // Create pools
         createPools(poolsConfig);
+        engines.values().forEach(engine -> engine.withBuildOptions(jsContextOptions.getBuildOptions()));
         return poolsConfig;
     }
 
@@ -214,19 +216,23 @@ public class ContextPoolConductor {
                                                                  GenericObjectPoolConfig poolConfig,
                                                                  Map<String, String> debugOptions) {
 
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions);
+        GraalEngine graalEngine = engines.compute(name, (key, engine) -> {
+            if (Objects.nonNull(engine)) {
+                engine.close();
+            }
+            return new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions)
+                    .withBuildOptions(jsContextOptions.getBuildOptions())
+                    .withDeployedAt(deployedAt);
+        });
+
         return GenericReferencedObjectPool.<GraalContext>builder()
                 .withName(name)
                 .withType(GraalContext.class)
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
-                .withObjectSupplier(() -> graalEngine.newContext(getBuildOptions(), deployedAt))
+                .withObjectSupplier(graalEngine::newContext)
                 .withPoolConfig(poolConfig)
                 .build();
-    }
-
-    private Map<String, String> getBuildOptions() {
-        return jsContextOptions.getBuildOptions();
     }
 
     static class PoolsConfig {

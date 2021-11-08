@@ -1,19 +1,36 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public abstract class BaseWorldviewClient {
 
@@ -41,13 +58,18 @@ public abstract class BaseWorldviewClient {
     protected final SchemaValidator schemaValidator;
     protected final WvAccessControls wvAccessControls;
     protected final WorldviewMetricRegistry worldviewMetricRegistry;
+    protected final SolutionClient solutionClient;
+    protected final RedisClient redisClient;
+    protected final TLCustomizationCache tlCustomizationCache;
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             SchemaValidator schemaValidator,
             WvAccessControls wvAccessControls,
-            WorldviewMetricRegistry worldviewMetricRegistry) {
+            WorldviewMetricRegistry worldviewMetricRegistry,
+            RedisClient redisClient,
+            SolutionClient solutionClient) {
         this.dnpHeaderData = dnpHeaderData;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -58,6 +80,9 @@ public abstract class BaseWorldviewClient {
         this.schemaValidator = schemaValidator;
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
+        this.redisClient = redisClient;
+        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
+        this.solutionClient = solutionClient;
     }
 
     /**
@@ -160,6 +185,50 @@ public abstract class BaseWorldviewClient {
                 worldviewMetricRegistry.getTimer(failureEnum).get().record(time, TimeUnit.NANOSECONDS);
             }
         }
+    }
+
+
+    /**
+     * Get latest customizations from redis
+     *
+     * @param solutionId solutionId
+     * @param schemaId   schemaId
+     * @return Customization
+     * @throws WvClientException in case of redis client is null
+     */
+    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
+            String solutionId, String schemaId)
+            throws WvClientException {
+        if (redisClient == null) {
+            return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
+        }
+        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        return redisClient.init().flatMap(tlRedisClient ->
+                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
+                        .map(resPair -> {
+                            if (resPair.getLeft().size() == 0) {
+                                throw new InternalServerErrorException(
+                                        String.format("Redis did not return any customization for solutionId: %s "
+                                                + "and schemaIds: %s", solutionId, schemaIds));
+                            }
+                            return resPair.getLeft().get(Pair.of(solutionId, schemaId));
+                        })
+                        .doOnError(ex -> contextLogger.error(
+                                "Unable to fetch customization from Redis for solutionId: " + solutionId
+                                        + " and schemaIds: " + schemaIds, ex)));
+    }
+
+    /**
+     * Get solutionId from solutionClient
+     *
+     * @return solutionId
+     * @throws WvClientException if solutionClient is null
+     */
+    protected String getSolutionId() throws WvClientException {
+        if (solutionClient == null) {
+            throw new WvClientException("SolutionClient passed to worldview client is null");
+        }
+        return solutionClient.id();
     }
 
 }

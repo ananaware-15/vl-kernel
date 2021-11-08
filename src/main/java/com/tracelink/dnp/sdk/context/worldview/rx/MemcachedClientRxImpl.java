@@ -31,7 +31,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                   WvAccessControls wvAccessControls,
                                   WorldviewMetricRegistry metricRegistry) {
 
-        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, metricRegistry);
+        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, metricRegistry, null, null);
     }
 
     /**

@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
@@ -83,7 +84,10 @@ public class JsUtils {
      * @return a Source object containing the javascript code.
      */
     public static GraalSource toUncachedSource(String sourceCode, String funcName) {
-        var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
+        var code = adaptSource(sourceCode, Collections.singletonList(funcName))
+                .map(ESModuleIO.AdaptSourceResult::getCharacters)
+                .orElse("");
+
         return GraalSource.builder()
                 .withName(CODE_NAME)
                 .withCharacters(code)

@@ -158,7 +158,8 @@ public class DnpContextImpl implements DnpContext {
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
-                    this.translateClient = new TranslateClientImpl(builder, solutionClient, transportClient.events());
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            transportClient.events());
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -218,6 +219,7 @@ public class DnpContextImpl implements DnpContext {
                                                       logger,
                                                       moduleContext,
                                                       tokenClient,
+                                                      redisClient,
                                                       this)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
@@ -366,6 +368,7 @@ public class DnpContextImpl implements DnpContext {
             ContextLogger logger,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
         return new ElasticsearchClientFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -374,7 +377,9 @@ public class DnpContextImpl implements DnpContext {
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContext.log())).createClient();
+                        dnpContext.log()),
+                redisClient,
+                dnpContext.solution()).createClient();
     }
 
     @Override

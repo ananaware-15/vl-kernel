@@ -35,10 +35,12 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -57,14 +59,12 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
-    private final Timer s3MetricTimer;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
-    protected static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
 
     /**
      * The constructor for MessageClientBase
@@ -85,7 +85,6 @@ public class MessageClientBase {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
         kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
@@ -159,8 +158,8 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+        return NotificationMessageUtils.createFactMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
 
     }
@@ -194,9 +193,9 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
+        return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                factHolder.getMessageType(), factHolder.getPayload())
+                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
@@ -212,8 +211,8 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return DeciderMessageUtils.createStartMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
+        return DeciderMessageUtils.createStartMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -270,15 +269,6 @@ public class MessageClientBase {
                             kafkaMetricThrottle
                                     .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
                                             .getPublishTime());
-                            if (messageInternal.getPayload().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE) {
-                                mpfKafkaMessageInternal.setPayload(messageInternal.getPayload());
-                                mpfKafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                                logger.info("Message size <= 1mb. Storing message payload in kafka and S3. object Id:"
-                                        + mpfKafkaMessageInternal.getS3ObjectId());
-                            } else {
-                                logger.info("Message size > 1mb. Storing message payload only in S3. object Id:"
-                                        + mpfKafkaMessageInternal.getS3ObjectId());
-                            }
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
@@ -290,12 +280,12 @@ public class MessageClientBase {
                                     .flatMap(producer -> producer.rxSend(record)
                                             .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
+                .observeOn(Schedulers.io())
                 .ignoreElement();
     }
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 }

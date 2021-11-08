@@ -25,8 +25,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     private static final String HANDLER_FUNC = "handleEvent";
     private static final String PRE_REG_FUNC = "preRegister";
     private static final String PRE_DEST_FUNC = "preDestroy";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(HANDLER_FUNC, PRE_REG_FUNC, PRE_DEST_FUNC);
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
     private final String loggerName;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
@@ -53,6 +52,11 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
             @Override
             public String input() {
                 return handlerInfo.getInput();
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return handlerInfo.isDisableTranslate();
             }
 
             @Override

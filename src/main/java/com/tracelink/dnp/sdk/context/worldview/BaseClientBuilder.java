@@ -2,10 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -29,6 +31,8 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
     //following fields constructed by Wv data access layer
     protected AwsClientConfiguration awsClientConfiguration;
     protected SchemaValidator schemaValidator;
+    private RedisClient redisClient;
+    private SolutionClient solutionClient;
     protected Set<String> requiredFields = Sets.newHashSet(
             "moduleContext",
             "contextLogger",
@@ -40,6 +44,16 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
 
     public T withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return (T) this;
+    }
+
+    public T withSolutionClientRx(SolutionClient solutionClient) {
+        this.solutionClient = solutionClient;
+        return (T) this;
+    }
+
+    public T withRedisClient(RedisClient redisClient) {
+        this.redisClient = redisClient;
         return (T) this;
     }
 
@@ -115,6 +129,14 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
     //getters
     public Vertx getVertx() {
         return vertx;
+    }
+
+    public SolutionClient getSolutionClient() {
+        return solutionClient;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
     }
 
     public SchemaValidator getSchemaValidator() {

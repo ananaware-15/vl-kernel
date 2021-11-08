@@ -271,7 +271,7 @@ public class TLDBProcessChainRxTest {
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
         String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
         data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
-        WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();

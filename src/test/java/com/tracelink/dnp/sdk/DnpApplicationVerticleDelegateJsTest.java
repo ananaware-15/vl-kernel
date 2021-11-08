@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
@@ -251,6 +252,58 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .awaitDone(5, TimeUnit.SECONDS);
         moduleContext = null;
         jsVerticleDelegate = null;
+    }
+
+    @Test
+    public void verifyRegisteredEventHandlers() throws Exception {
+        AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
+        PowerMockito.when(loggerSpy.get().createChildLogger()).thenReturn(childLoggerSpy);
+        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
+
+        var goodEventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(goodEventProcessor.getEventTopic()).thenReturn("good");
+        Mockito.when(goodEventProcessor.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(goodEventProcessor);
+
+        var badEventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badEventProcessor.getEventTopic()).thenReturn("bad-event");
+        Mockito.when(badEventProcessor.isRegistered()).thenReturn(false);
+        jsVerticleDelegate.eventProcessors.add(badEventProcessor);
+
+        var badV2EventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badV2EventProcessor.getEventTopic()).thenReturn("bad-eventV2");
+        Mockito.when(badV2EventProcessor.isRegistered()).thenReturn(false);
+        jsVerticleDelegate.eventProcessors.add(badV2EventProcessor);
+
+        var badV2EventProcessor2 = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badV2EventProcessor2.getEventTopic()).thenReturn("bad-eventV2");
+        Mockito.when(badV2EventProcessor2.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(badV2EventProcessor2);
+
+        var badEventProcessor2 = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badEventProcessor2.getEventTopic()).thenReturn("bad-event");
+        Mockito.when(badEventProcessor2.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(badEventProcessor2);
+
+        Completable result = Whitebox.invokeMethod(jsVerticleDelegate, "verifyRegisteredEventHandlers");
+        result.test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        ArgumentCaptor<String> errorLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(loggerSpy.get(), Mockito.times(2)).error(errorLog.capture());
+        assertThat(errorLog.getAllValues().get(0), is("Event handler [bad-event] is not registered"));
+        assertThat(errorLog.getAllValues().get(1), is("Event handler [bad-eventV2] is not registered"));
+
+        ArgumentCaptor<String> debugLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(loggerSpy.get(), Mockito.times(2)).debug(debugLog.capture());
+        assertThat(debugLog.getAllValues().get(0),
+                is("Event handler [bad-eventV2] was not registered but is now registered"));
+        assertThat(debugLog.getAllValues().get(1),
+                is("Event handler [bad-event] was not registered but is now registered"));
     }
 
     @Test
@@ -558,7 +611,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
@@ -611,7 +665,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
@@ -665,7 +720,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(contextLogger, messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()

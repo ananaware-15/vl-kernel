@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -145,6 +146,7 @@ public abstract class BaseWorldviewClient {
         worldviewMetricRegistry.getCounter(metricEnum).get().increment(1);
 
         // record success and failure metrics
+        S3MetricsEnum.GET_MODELED_OBJECT.getSuccessEnum();
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
         WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
         if (ex == null) {

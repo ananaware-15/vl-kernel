@@ -104,6 +104,9 @@ public class MPFKafkaProducer {
      * @return completable
      */
     public Completable createKafkaProducer(String bootstrapServerAddress) {
+        if (null != kafkaProducer) {
+            return Completable.complete();
+        }
         return Single.fromCallable(() -> {
 
             TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
@@ -137,8 +140,7 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return kafkaProducer.rxBeginTransaction().andThen(Single.defer(() -> Single.just(outputMessages)
-                .flatMapObservable(Observable::fromIterable)
+        return kafkaProducer.rxBeginTransaction().andThen(Observable.fromIterable(outputMessages)
                 .map(pair -> KafkaProducerRecord.create(pair.getLeft(), pair.getRight()))
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
@@ -161,7 +163,7 @@ public class MPFKafkaProducer {
                             .doOnComplete(() -> {
                                 messageLogger.debug("rxAbortTransaction completed.");
                             });
-                })));
+                }));
     }
 
     /**

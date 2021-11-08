@@ -1553,4 +1553,243 @@ public class S3ClientJs {
 
         return jsJava.toPromiseJson(result);
     }
+
+    /**
+     * Uploads a base64Encoded object to S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param base64Encoded        - base64Encoded string data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Uploads an object to S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "base64Encoded",
+                            description = "base64Encoded string to upload"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "jsS3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value putUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded,
+                                                   JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+
+        var result = delegate.putUnmodeledObjectAsBase64Encoded(
+                s3TypeEnum,
+                keyRelative,
+                base64Encoded,
+                JsS3Options.toS3Options(s3Options)
+        ).map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Uploads a base64Encoded object to S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param base64Encoded        - base64Encoded string data to upload
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Uploads an object to S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "base64Encoded",
+                            description = "base64Encoded string to upload"),
+
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value putUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+
+        var result = delegate.putUnmodeledObjectAsBase64Encoded(
+                s3TypeEnum,
+                keyRelative,
+                base64Encoded,
+                null
+        ).map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Updates an S3 object with the base64 encoded string argument.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param base64Encoded        - base64Encoded string data to upload
+     * @param s3Options   - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Updates an S3 object with the data argument, "
+            + "will fail if object does not already exist",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "base64Encoded",
+                            description = "base64Encoded string to upload"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "jsS3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value updateUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded,
+                                                      JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.updateUnmodeledObjectAsBase64Encoded(s3TypeEnum,
+                keyRelative,
+                base64Encoded,
+                JsS3Options.toS3Options(s3Options)
+        ).map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Updates an S3 object with the base64 encoded string argument.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param base64Encoded        - base64Encoded string data to upload
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Updates an S3 object with the data argument, "
+            + "will fail if object does not already exist",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "base64Encoded",
+                            description = "base64Encoded string to upload")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value updateUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, String base64Encoded) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.updateUnmodeledObjectAsBase64Encoded(s3TypeEnum,
+                keyRelative,
+                base64Encoded,
+                null
+        ).map(JsPutObjectResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Gets an object as base64 encoded string from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return A base64 encoded string  of the object from S3; empty string if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3 as an Base64 encoded string",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = JsPromise.class, genericType = String.class,
+                    description = "A base64 encoded string of the object from S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getUnmodeledObjectAsBase64Encoded(s3TypeEnum, keyRelative,
+                        JsS3Options.toS3Options(s3Options))
+                .map(res -> res.toString())
+                .defaultIfEmpty("")
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Gets an object as base64 encoded string from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return A base64 encoded string  of the object from S3; empty string if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3 as an ArrayBuffer",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
+                    description = "A base64Encoded string of the object from S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getUnmodeledObjectAsBase64Encoded(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getUnmodeledObjectAsBase64Encoded(s3TypeEnum, keyRelative,null)
+                .map(res -> res.toString())
+                .defaultIfEmpty("")
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Fetch an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @return The Sbase64 encoded 3 object
+     */
+    @JsFunction(description = "Fetch a base64 encoded object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "A base64 encoded string of the pre-signed url; empty if object is not found"))
+    @HostAccess.Export
+    public Value getPresignedObjectBase64Encoded(String presignedUrl) {
+        var result = delegate.getPresignedObjectBase64Encoded(presignedUrl)
+                .map(res -> res.toString());
+        return jsJava.toPromiseString(result);
+    }
 }

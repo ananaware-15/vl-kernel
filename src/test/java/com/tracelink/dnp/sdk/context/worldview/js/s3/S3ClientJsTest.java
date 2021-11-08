@@ -56,6 +56,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1154,6 +1155,132 @@ public class S3ClientJsTest extends JsTestBase {
             resultBytes[i] = ((Integer) arrayOfObjects[i]).byteValue();
         }
         return resultBytes;
+    }
+
+    @Test
+    public void putUnmodeledObjestAsBase64EncodedTest(){
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.putUnmodeledObjectAsBase64Encoded(any(), anyString(), any(), any()))
+                .thenReturn(Single.just(putObjectResponse));
+
+        JsS3Options s3Options = createS3Options();
+
+        String event = createEvent("putUnmodeledObjectAsBase64Encoded",
+                Pair.of("data", "testBase64"),
+                Pair.of("s3Options", s3Options));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    System.out.println(result);
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    assertThat(result.get("dataToStore"), is("testBase64"));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void updateUnmodeledObjectAsBase64EncodedTest() {
+        String errorText = "Not found";
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.updateUnmodeledObjectAsBase64Encoded(any(), anyString(), any(), any())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException(errorText));
+        });
+
+        JsS3Options s3Options = createS3Options();
+
+        String event = createEvent("updateUnmodeledObjectAsBase64Encoded",
+                Pair.of("data", myTestData.toString()),
+                Pair.of("s3Options", s3Options));
+
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
+                    assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
+                    assertThat(result.get("dataToStore"), is(myTestData.toString()));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
+                    var good = respToMap((String) result.get("good"));
+                    assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
+                    assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+    @Test
+    public void getUnmodeledObjectAsBase64EncodedTest() {
+        final String getStringResponse = "Hello from Mock S3!";
+        String base64EncodedResponse = Base64.getEncoder().encodeToString(getStringResponse.getBytes());
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBase64Encoded(any(), anyString(), any())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey) ? Maybe.just(base64EncodedResponse) : Maybe.empty();
+        });
+
+        String event = createEventWithData("getUnmodeledObjectAsBase64Encoded", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    System.out.println("Result==>\n"+result);
+                    String goodBase64Encoded = result.get("good").toString();
+                    assertThat(goodBase64Encoded, is(base64EncodedResponse));
+                    assertThat(result.get("good.contentAsString"), is(getStringResponse));
+                    assertThat(result.get("good.contentLength"), is(base64EncodedResponse.length()));
+                    assertThat(result.get("bad"), is(""));
+                })
+                .test()
+                .assertNoErrors();
+    }
+    @Test
+    public void getPresignedObjectBase64EncodedTest() {
+        String errorText = "Not found";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
+        String base64String = Base64.getEncoder().encodeToString(myTestData.toString().getBytes());
+
+        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
+        PowerMockito.when(s3Client.getPresignedObjectBase64Encoded(anyString())).thenAnswer(inv -> {
+            String url = inv.getArgument(0);
+            return url.equals(presignedUrl) ? Single.just(base64String) : Single.error(new NotFoundException(errorText));
+        });
+
+        JsS3Options s3Options = createS3Options().withCustomFilenameForDownload("hello.txt");
+        String event = createEvent("getPresignedObjectBase64Encoded",
+                Pair.of("data", base64String),
+                Pair.of("s3Options", s3Options));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("url"), is(presignedUrl));
+                    assertTrue(result.get("url").toString().contains("response-content-disposition"));
+                    String objBase64 = result.get("obj").toString();
+                    System.out.println("objBase64=>"+objBase64);
+                    byte[] objBytes =Base64.getDecoder().decode(objBase64);
+                    var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
+                    assertThat(retrievedData.name, is(myTestData.name));
+                    assertThat(retrievedData.index, is(myTestData.index));
+                    assertThat(retrievedData.value, is(myTestData.value));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @SuppressWarnings("unused")

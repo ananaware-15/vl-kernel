@@ -73,7 +73,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Collection;
+import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1562,19 +1568,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
         return solutionClient.id();
     }
+
     @Override
-    public Maybe<String> getUnmodeledObjectAsBase64Encoded(S3TypeEnum type, String keyRelative, S3Options s3Options){
+    public Maybe<String> getUnmodeledObjectAsBase64Encoded(S3TypeEnum type, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked getUnmodeledObjectAsBase64Encoded on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 type, keyRelative);
-        Maybe<byte[]> action = getUnmodeledObjectAsBytes( type,  keyRelative,  s3Options);
-        Maybe<String> result=action.map(byteArray -> Base64.getEncoder().encodeToString(byteArray));
-        return wrapInMetricsMaybe(result,S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED );
+        Maybe<byte[]> action = getUnmodeledObjectAsBytes(type,  keyRelative,  s3Options);
+        Maybe<String> result = action.map(byteArray -> Base64.getEncoder().encodeToString(byteArray));
+        return wrapInMetricsMaybe(result,S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED);
 
     }
 
     @Override
     public Single<PutObjectResponse> putUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                       String base64EncodedString, S3Options s3Options){
+                                                                       String base64EncodedString,
+                                                                       S3Options s3Options) {
         contextLogger.debug("Invoked putUnmodeledObjectAsBase64Encoded on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         byte[] byteArray = Base64.getDecoder().decode(base64EncodedString);
@@ -1586,8 +1594,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<PutObjectResponse> updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
                                                                           String keyRelative,
                                                                           String base64EncodedString,
-                                                                          S3Options s3Options)
-    {
+                                                                          S3Options s3Options) {
         contextLogger.debug("Invoked updateUnmodeledObjectAsBase64Encoded on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         byte[] bytes = Base64.getDecoder().decode(base64EncodedString);

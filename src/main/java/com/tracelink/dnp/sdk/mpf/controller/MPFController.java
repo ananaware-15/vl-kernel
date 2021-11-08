@@ -163,7 +163,7 @@ public class MPFController {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
-                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: {}"
+                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                                 + messageAdapter.getS3ObjectId());
 
                         return Single.just(true).doOnSuccess(ign ->

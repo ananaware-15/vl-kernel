@@ -22,6 +22,8 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.AsyncResult;
+import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -294,15 +296,14 @@ public class MPFKafkaConsumer {
         if (isConsumerPaused.getAndSet(false) && !processing) {
             // Retrieve the partitions assigned to this kafka consumer.
             kafkaConsumer.assignment((response) -> {
-                AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> asyncResultPartitions =
-                        (AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>) response;
+                AsyncResult<Set<TopicPartition>> asyncResultPartitions = (AsyncResult<Set<TopicPartition>>) response;
                 if (asyncResultPartitions.succeeded()) {
-                    Set<io.vertx.kafka.client.common.TopicPartition> partitions = asyncResultPartitions.result();
+                    Set<TopicPartition> partitions = asyncResultPartitions.result();
                     // For each partition get its last committed offset.
-                    for (io.vertx.kafka.client.common.TopicPartition partition : partitions) {
+                    for (TopicPartition partition : partitions) {
                         kafkaConsumer.committed(partition, (responseOffset) -> {
-                            AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata> asyncResultOffset =
-                                    (AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata>) responseOffset;
+                            AsyncResult<OffsetAndMetadata> asyncResultOffset =
+                                    (AsyncResult<OffsetAndMetadata>) responseOffset;
                             if (asyncResultOffset.succeeded()) {
                                 // Seek back to the last committed offset and resume the kafka consumer on completion.
                                 kafkaConsumer.seek(partition, asyncResultOffset.result().getOffset(),

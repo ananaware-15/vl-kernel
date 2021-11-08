@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v1;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 
@@ -20,7 +21,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
  *
  * @author jlaske
  */
-public class MPFKafkaMessageInternal {
+public class MPFKafkaMessageInternal implements TLObject {
     private String s3ObjectId;
     private String s3ObjectVersion;
     private MPFHeaderInternal mpfHeaderInternal;

@@ -175,7 +175,6 @@ public class MPFS3Helper {
      * @param messageHeaderInternal dnp header object
      * @param messageProcessingId   message processing ID
      * @param version               version of the object being stored
-     * @param sample                timer sample
      * @return s3 id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,

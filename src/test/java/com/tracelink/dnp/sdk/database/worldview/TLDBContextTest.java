@@ -157,7 +157,7 @@ public class TLDBContextTest {
                             return Single.just(writeResult);
                         });
 
-        clientRx.insertMany(generateRandomDnpUsers(2), mockContext).blockingGet();
+        clientRx.insertMany(generateRandomDnpUsers(2), mockContext, true).blockingGet();
         assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 

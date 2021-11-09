@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
@@ -90,14 +92,23 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(this::preProcess)
+                .flatMap(message -> {
+                    Timer.Sample sample = Timer.start();
+                    return preProcess(message)
+                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
+                .flatMap(activityMessageReturn -> {
+                    Timer.Sample sample = Timer.start();
+                    return postProcess(mpfIntermidateMessage, activityMessageReturn)
+                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+                })
                 .map(List::of);
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+
         String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()

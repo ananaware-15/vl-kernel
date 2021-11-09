@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import io.reactivex.Single;
 
 import java.lang.annotation.Annotation;
@@ -20,6 +22,7 @@ class JavaAnnotationScanner implements DnpScanner {
     private final AnnotationProcessor annotationProcessor;
     private final String basePackageName;
     private final ContextLogger logger;
+    private final boolean isJsApp;
 
     /**
      * Construct JavaAnnotationScanner.
@@ -37,6 +40,7 @@ class JavaAnnotationScanner implements DnpScanner {
         this.annotationProcessor = annotationProcessor;
         this.basePackageName = basePackageName;
         this.logger = logger;
+        this.isJsApp = moduleContext.getModuleType() == ModuleType.JAVASCRIPT;
     }
 
     @Override
@@ -64,10 +68,11 @@ class JavaAnnotationScanner implements DnpScanner {
         return findAnnotatedClasses(TLTransitionEventHandler.class).map(this::toScanRecords);
     }
 
-    private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> annotationClass) {
-        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
-                basePackageName, annotationClass, logger)
-                .doOnError(ex -> logger.error("Failed to load " + annotationClass.getSimpleName() + " classes", ex));
+    private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> clazz) {
+        return isJsApp
+                ? Single.just(Lists.newArrayList())
+                : annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), basePackageName, clazz, logger)
+                .doOnError(ex -> logger.error("Failed to load " + clazz.getSimpleName() + " classes", ex));
     }
 
     private List<ScanRecord> toScanRecords(List<Class<?>> classes) {

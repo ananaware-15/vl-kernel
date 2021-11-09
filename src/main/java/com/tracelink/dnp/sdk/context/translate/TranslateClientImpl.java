@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.translate;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.google.common.collect.Maps;
-import com.oracle.truffle.js.runtime.objects.JSObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -11,6 +10,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -32,12 +32,13 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "TranslateClient")
 public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
@@ -131,7 +132,7 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
         return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, Collections.emptyMap());
@@ -142,7 +143,7 @@ public class TranslateClientImpl implements TranslateClient {
             parameters = {
                     @JsParameter(
                             type = GenericTLObject.class,
-                            name = "payload Map",
+                            name = "payload",
                             description = "payload with substitution values"
                     ),
                     @JsParameter(
@@ -151,7 +152,7 @@ public class TranslateClientImpl implements TranslateClient {
                     name = "keys",
                     description = "resource Keys"
             )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
         return applyTranslation(keys, Strings.EMPTY, Strings.EMPTY, Strings.EMPTY, payload);
@@ -171,7 +172,7 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String... keys) {
         return applyTranslation(keys, language, Strings.EMPTY, Strings.EMPTY, Collections.emptyMap());
@@ -191,7 +192,7 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "Target locale"
                     ),
                     @JsParameter(
-                            type = JSObject.class,
+                            type = GenericTLObject.class,
                             name = "payload",
                             description = "payload with substitution values"
                     ),
@@ -201,7 +202,7 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
         return applyTranslation(keys, language, Strings.EMPTY, locale, payload);
@@ -226,7 +227,7 @@ public class TranslateClientImpl implements TranslateClient {
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String language, String... keys) {
         return applyTranslation(keys, language, solutionId, Strings.EMPTY, Collections.emptyMap());
@@ -252,16 +253,17 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "Target locale"
                     ),
                     @JsParameter(
-                            type = Map.class,
-                            name = "payloadMap",
+                            type = GenericTLObject.class,
+                            name = "payload",
                             description = "payload with substitution values"
                     ),
                     @JsParameter(
-                            type = Arrays.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
                             description = "resource Keys"
                     )},
-            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String language, String locale,
                                          Map<String, Object> payload, String... keys) {

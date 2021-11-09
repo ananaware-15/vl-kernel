@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import java.time.Instant;
@@ -178,7 +179,7 @@ public class JsHeadObjectResponse {
         return this;
     }
 
-    @JsProperty(type = Map.class, name = "metadata",
+    @JsProperty(type = GenericTLObject.class, name = "metadata",
             description = "A map of metadata associated with the object.")
     @JsonProperty("metadata")
     public Map<String, String> getMetadata() {

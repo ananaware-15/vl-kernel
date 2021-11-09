@@ -6,8 +6,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 
+import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import io.vertx.core.json.JsonObject;
 
 import org.graalvm.polyglot.HostAccess;
@@ -44,7 +46,7 @@ public class MessageClientJs {
                             name = "payload",
                             description = "Payload to publish")
             },
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
     public Value publishFact(String messageType, JsonObject payload) {
         var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()));
@@ -73,7 +75,7 @@ public class MessageClientJs {
                             name = "messageService",
                             description = "Target message service")
             },
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
     public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
         var result = delegate.startMessageProcessing(messageType,
@@ -107,7 +109,7 @@ public class MessageClientJs {
                             name = "msUntilExecute",
                             description = "Time in milliseconds until the timer executes")
             },
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
     public Value submitMessageTimer(String timerName, String messageType, JsonObject payload, long msUntilExecute) {
         var result = delegate.submitMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
@@ -145,17 +147,17 @@ public class MessageClientJs {
                     @JsParameter(type = int.class,
                             name = "interval",
                             description = "How many of intervalType to wait before repeating the message"),
-                    @JsParameter(type = TimeUnit.class,
+                    @JsParameter(type = JsTimeUnit.class,
                             name = "intervalType",
                             description = "Unit of measure for the interval to repeat the message on")
             },
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
     public Value submitRecurringMessageTimer(String timerName, String messageType, JsonObject payload,
                                              long msUntilExecute,
-                                             int interval, TimeUnit intervalType) {
+                                             int interval, String intervalType) {
         var result = delegate.submitRecurringMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
-                msUntilExecute, interval, intervalType);
+                msUntilExecute, interval, JsTimeUnit.convert(intervalType));
         return jsJava.toCompletable(result);
     }
 
@@ -171,7 +173,7 @@ public class MessageClientJs {
                             name = "timerName",
                             description = "Name of the timer being canceled")
             },
-            returnType = @JsReturnType(type = Void.class))
+            returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
     public Value cancelMessageTimer(String timerName) {
         var result = delegate.cancelMessageTimer(timerName);

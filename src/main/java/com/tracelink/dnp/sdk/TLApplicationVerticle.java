@@ -79,6 +79,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         messageHandlerRegistry = messageHandlerRegis;
     }
 
+    private Single<DnpContextRx> dnpContextRxSingle;
+
     @Override
     protected String getVerticleName() {
         return this.getClass().getName();

@@ -315,7 +315,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
     @Override
     public String getDestinationMessageService() {
-        return inputMessageInternal.getMpfHeaderInternal().getDestinationMessageService();
+        return inputKafkaMessage.getMpfHeaderInternal().getDestinationMessageService();
     }
 
     @Override

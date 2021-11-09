@@ -217,7 +217,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
                         getHeadersFromMessage(inputKafkaMessage.getDnpMessageHeaderInternal(),
-                                inputMessageInternal.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
+                                inputKafkaMessage.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
                         contextReqs, inputKafkaMessage.getDnpMessageHeaderInternal(), sample)
                 .map(responseString -> Json.decodeValue(responseString, MessageInternal.class)
                         .map(decodedValue -> inputMessageInternal = decodedValue))

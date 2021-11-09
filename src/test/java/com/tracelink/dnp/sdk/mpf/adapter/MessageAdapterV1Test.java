@@ -267,11 +267,10 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3Success() throws InterruptedException {
-        spiedMessageAdapter.uploadToS3(Arrays.asList(messageInternal))
+        spiedMessageAdapter.uploadToS3(List.of(messageInternal))
                 .test()
                 .await()
-                .assertResult(Map.of(messageInternal,
-                        getS3IdForMessage()));
+                .assertResult(Map.of(getS3IdForMessage(), messageInternal));
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -289,8 +288,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadToS3(List.of(messageInternal))
                 .test()
                 .await()
-                .assertResult(Map.of(messageInternal,
-                        getS3IdForMessage()));
+                .assertResult(Map.of(getS3IdForMessage(), messageInternal));
 
         Thread.sleep(TIME_TO_SLEEP);
 

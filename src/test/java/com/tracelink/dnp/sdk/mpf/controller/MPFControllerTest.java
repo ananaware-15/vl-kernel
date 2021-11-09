@@ -184,7 +184,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
                                                              TLObject payload) {
-            System.out.println("processMessage.");
             return null;
         }
     }

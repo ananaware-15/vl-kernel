@@ -89,8 +89,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, Producer.class})
 public class MPFKafkaProducerTest extends MPFTestBaseHelper {
 
-    public static final int TIME_TO_SLEEP = 5000;
-
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
 

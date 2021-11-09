@@ -109,7 +109,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 5000;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;

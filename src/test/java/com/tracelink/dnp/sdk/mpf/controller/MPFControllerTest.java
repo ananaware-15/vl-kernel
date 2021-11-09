@@ -148,7 +148,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 5000;
 
     private static ContextLogger contextLogger;
 

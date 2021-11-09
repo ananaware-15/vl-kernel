@@ -34,7 +34,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -61,6 +62,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
@@ -103,7 +105,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PrepareForTest({MPFS3HelperImpl.class, MessageAdapterV1.class,
         ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class,
-        PrefixLookupManagerVertex.class, VaultKeyLoader.class})
+        PrefixLookupManagerVertex.class, VaultKeyLoader.class,
+        KafkaOutboundMessageWrapper.class})
 public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -218,7 +221,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
                 spy(new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(Arrays.asList(messageInternal))).when(dnpBaseDeciderProcessor1)
-                .processMessage(any(MPFPayloadInterface.class));
+                .processMessage(any(MPFPayloadBase.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -267,8 +270,8 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadToS3(Arrays.asList(messageInternal))
                 .test()
                 .await()
-                .assertResult(Arrays.asList(Pair.of(messageInternal,
-                        getS3IdForMessage())));
+                .assertResult(Map.of(messageInternal,
+                        getS3IdForMessage()));
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -283,11 +286,11 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     public void testUploadToS3ErrorMessageType() throws InterruptedException {
         messageInternal.getMpfHeaderInternal()
                 .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-        spiedMessageAdapter.uploadToS3(Arrays.asList(messageInternal))
+        spiedMessageAdapter.uploadToS3(List.of(messageInternal))
                 .test()
                 .await()
-                .assertResult(Arrays.asList(Pair.of(messageInternal,
-                        getS3IdForMessage())));
+                .assertResult(Map.of(messageInternal,
+                        getS3IdForMessage()));
 
         Thread.sleep(TIME_TO_SLEEP);
 
@@ -309,7 +312,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
         Thread.sleep(TIME_TO_SLEEP);
 
-        verify(dnpBaseDeciderProcessor1).processMessage(any(MPFPayloadInterface.class));
+        verify(dnpBaseDeciderProcessor1).processMessage(any(MPFPayloadBase.class));
     }
 
     @Test

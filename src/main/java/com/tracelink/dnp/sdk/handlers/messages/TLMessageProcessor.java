@@ -10,7 +10,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 
@@ -62,7 +62,7 @@ public interface TLMessageProcessor {
      * @param mpfPayload generic incoming MPF Payload message
      * @return list of generic MPF payload messages going out
      */
-    Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload);
+    Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload);
 
     /**
      * Get FQN for message handlers

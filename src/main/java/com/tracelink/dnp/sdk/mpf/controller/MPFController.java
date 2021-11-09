@@ -17,8 +17,9 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
@@ -26,15 +27,11 @@ import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.HashMap;
 import java.util.List;
@@ -58,7 +55,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
  */
 public class MPFController {
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
-    private ModuleContext moduleContext;
+    private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
@@ -217,7 +214,7 @@ public class MPFController {
 
                     // If exception happened, mark the message with error message type
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
-                    MPFPayloadInterface errMessage = messageAdapter.getMessage();
+                    MPFPayloadBase errMessage = messageAdapter.getMessage();
                     messageAdapter.setInputMessageTypeForError(
                             MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
 
@@ -242,7 +239,7 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
-                                                    List<Triple<String, String, String>> outputMessages,
+                                                    List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageAdapter.getMessageLogger().debug("outputMessages is empty.");
@@ -250,7 +247,7 @@ public class MPFController {
         } else {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
-            String messageType = outputMessages.get(0).getRight();
+            String messageType = outputMessages.get(0).getMessageType();
             if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
                     .isEmpty(config.getDeadletterQueueTopicName())) {
                 messageAdapter.getMessageLogger().warn("No dead letter has been configured, the message will be just committed");
@@ -258,10 +255,8 @@ public class MPFController {
             }
         }
 
-        return Observable.fromIterable(outputMessages)
-                .map(triple -> Pair.of(triple.getLeft(), triple.getMiddle())).toList()
-                .flatMap(pair -> MPFKafkaProducer.getInstance()
-                        .handleKafkaTransaction(pair, consumerRecord, messageAdapter.getMessageLogger()));
+        return MPFKafkaProducer.getInstance()
+                .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
     }
 
     /**
@@ -357,8 +352,8 @@ public class MPFController {
      * @param mpfPayload incoming message payload
      * @return list of pairs of message payload and message processor
      */
-    private Single<List<Pair<MPFPayloadInterface, TLMessageProcessor>>> getMessageProcessors(
-            MessageAdapter messageAdapter, MPFPayloadInterface mpfPayload) {
+    private Single<List<Pair<MPFPayloadBase, TLMessageProcessor>>> getMessageProcessors(
+            MessageAdapter messageAdapter, MPFPayloadBase mpfPayload) {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
 

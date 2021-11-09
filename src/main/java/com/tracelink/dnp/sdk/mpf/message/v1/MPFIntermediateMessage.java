@@ -9,15 +9,14 @@ package com.tracelink.dnp.sdk.mpf.message.v1;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 
 import io.reactivex.Maybe;
 
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
  */
-public class MPFIntermediateMessage implements MPFPayloadInterface {
+public class MPFIntermediateMessage implements MPFPayloadBase {
     private MessageInternal messageInternal;
     private Maybe<TLContext> context;
     private MPFContext mpfContext;
@@ -74,7 +73,7 @@ public class MPFIntermediateMessage implements MPFPayloadInterface {
     }
 
     @Override
-    public MPFPayloadInterface withOwnerId(String ownerId) {
+    public MPFPayloadBase withOwnerId(String ownerId) {
         return messageInternal.withOwnerId(ownerId);
     }
 }

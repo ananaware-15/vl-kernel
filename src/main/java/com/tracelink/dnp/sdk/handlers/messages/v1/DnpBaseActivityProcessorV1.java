@@ -11,7 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v1;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -88,7 +88,7 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     @Override
-    public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)

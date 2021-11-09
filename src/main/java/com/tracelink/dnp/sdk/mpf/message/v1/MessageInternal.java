@@ -9,14 +9,14 @@ package com.tracelink.dnp.sdk.mpf.message.v1;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.utils.parser.Json;
 
 /**
  * The class to for mpf message that will be stored in S3
  * 
  */
-public class MessageInternal implements MPFPayloadInterface, TLObject {
+public class MessageInternal implements MPFPayloadBase, TLObject {
     private MPFContextInternal mpfContextInternal;
     private MPFHeaderInternal mpfHeaderInternal;
     private DNPMessageHeaderInternal dnpMessageHeaderInternal;

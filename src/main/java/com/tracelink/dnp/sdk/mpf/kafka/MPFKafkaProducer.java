@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
@@ -135,13 +136,13 @@ public class MPFKafkaProducer {
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
-    public Single<Boolean> handleKafkaTransaction(List<Pair<String, String>> outputMessages,
+    public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return kafkaProducer.rxBeginTransaction().andThen(Observable.fromIterable(outputMessages)
-                .map(pair -> KafkaProducerRecord.create(pair.getLeft(), pair.getRight()))
+                .map(wrapper -> KafkaProducerRecord.create(wrapper.getTopicName(), wrapper.getKafkaMessageJson()))
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);

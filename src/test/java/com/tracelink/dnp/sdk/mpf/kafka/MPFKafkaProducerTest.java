@@ -12,6 +12,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -191,9 +192,10 @@ public class MPFKafkaProducerTest extends MPFTestBaseHelper {
     }
 
 
-    private List<Pair<String, String>> getOutgoingMessages() {
-        List<Pair<String, String>> retVal = new ArrayList<>();
-        retVal.add(Pair.of(TOPIC, Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger))));
+    private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {
+        List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
+        retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
+                Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)), ""));
         return retVal;
     }
 

@@ -10,13 +10,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
-
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 
 import java.util.List;
+import java.util.Map;
 
 import io.reactivex.Single;
 
@@ -47,21 +45,21 @@ public interface MessageAdapter {
      * paired with the corresponding S3 Object ID's.
      *
      * @param mpfMessages the list of messages to upload.
-     * @return a list of pairs of mpf message and s3 id.
+     * @return a map of mpf message and s3 id.
      */
-    Single<List<Pair<MPFPayloadInterface, String>>> uploadToS3(List<MPFPayloadInterface> mpfMessages);
+    Single<Map<String, MPFPayloadBase>> uploadToS3(List<MPFPayloadBase> mpfMessages);
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects
      * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
      *
-     * @param mpfMessages pair of mpf payload and s3 object ID.
+     * @param mpfMessages map of mpf payload and s3 object ID.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of triples of topic names and kafka json messages and message type.
      *     message type will be used to check for an error message.
      */
-    Single<List<Triple<String, String, String>>> createMpfKafkaMessage(
-            List<Pair<MPFPayloadInterface, String>> mpfMessages,
+    Single<List<KafkaOutboundMessageWrapper>> createMpfKafkaMessage(
+            Map<String, MPFPayloadBase> mpfMessages,
             MPFKafkaConfig config);
 
     /**
@@ -131,14 +129,14 @@ public interface MessageAdapter {
      *
      * @return cloned message payload
      */
-    MPFPayloadInterface cloneMessage();
+    MPFPayloadBase cloneMessage();
 
     /**
      * Getter for the message payload.
      *
      * @return message payload
      */
-    MPFPayloadInterface getMessage();
+    MPFPayloadBase getMessage();
 
     /**
      * Setter for input error message type.
@@ -155,5 +153,5 @@ public interface MessageAdapter {
      * @param processor processor to send message to
      * @return list of response payload objects
      */
-    Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface payload, TLMessageProcessor processor);
+    Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor);
 }

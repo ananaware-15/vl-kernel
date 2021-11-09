@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -100,7 +100,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                                                                         intermediateMessage);
 
     @Override
-    public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
@@ -136,14 +136,14 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MPFPayloadInterface>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
-                                                          TLNotificationMessageReturnSuccess notificationMessageReturn
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
+                                                     TLNotificationMessageReturnSuccess notificationMessageReturn
     ) {
         return handleSuccessReturn(mpfIntermediateMessage, notificationMessageReturn);
     }
 
-    private Single<List<MPFPayloadInterface>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
-                                                                  TLNotificationMessageReturnSuccess
+    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
+                                                             TLNotificationMessageReturnSuccess
                                                                           notificationMessageReturnSuccess) {
         List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess
                 .getStartProcessingMessages();
@@ -181,7 +181,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                         }).toList());
 
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
-            List<MPFPayloadInterface> messageInternals = new ArrayList<>();
+            List<MPFPayloadBase> messageInternals = new ArrayList<>();
             messageInternals.addAll(starts);
             messageInternals.addAll(facts);
             return messageInternals;

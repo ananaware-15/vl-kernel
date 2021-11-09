@@ -15,7 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadInterface;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -94,7 +94,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage);
 
     @Override
-    public Single<List<MPFPayloadInterface>> processMessage(MPFPayloadInterface mpfPayload) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
@@ -129,13 +129,13 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MPFPayloadInterface>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
-                                                          TLDeciderMessageReturn deciderMessageReturn) {
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
+                                                     TLDeciderMessageReturn deciderMessageReturn) {
         return handleSuccessReturn(mpfIntermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
     }
 
-    private Single<List<MPFPayloadInterface>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
-                                                                  TLDeciderMessageReturnSuccess
+    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
+                                                             TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
         if (deciderMessage == null) {
@@ -170,7 +170,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                         }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
-            List<MPFPayloadInterface> messageInternals = new ArrayList<>();
+            List<MPFPayloadBase> messageInternals = new ArrayList<>();
             messageInternals.addAll(facts);
             messageInternals.add(decision);
             facts.add(decision);

@@ -117,11 +117,11 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class DeciderTestProcessorV1 extends DnpDeciderProcessorRxV1 {
+    public static class DeciderTestProcessorV1V1 extends DnpDeciderProcessorRxV1 {
 
         String name;
 
-        public DeciderTestProcessorV1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
+        public DeciderTestProcessorV1V1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
             super(messageProcessorBuilder);
             this.name = name;
         }
@@ -209,10 +209,10 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .withMessageHandler(new TLDeciderTest())
                 .withLicensePlate(LICENSE_PLATE);
         DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
+                new DeciderTestProcessorV1V1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
         DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
+                new DeciderTestProcessorV1V1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();

@@ -99,7 +99,7 @@ import static org.hamcrest.Matchers.is;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class,Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
+@PrepareForTest({Utils.class,Context.class, Clients.class, MPFS3Helper.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 

@@ -176,14 +176,12 @@ public class MPFKafkaProducerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void handleKafkaTransaction() throws InterruptedException {
+    public void handleKafkaTransaction() {
         spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(false);
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();

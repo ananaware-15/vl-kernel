@@ -32,7 +32,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -45,13 +44,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.micrometer.core.instrument.DistributionSummary;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -74,7 +71,6 @@ public class MessageAdapterV1 implements MessageAdapter {
 
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFS3Helper mpfs3Helper;
-    private final ContextLogger contextLogger;
     private ContextLogger messageLogger;
     private final Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
@@ -93,9 +89,8 @@ public class MessageAdapterV1 implements MessageAdapter {
         this.inputKafkaMessage = inputKafkaMessage;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
-        this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
+        this.mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         this.moduleContext = moduleContext;
-        this.contextLogger = contextLogger;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
     }
@@ -130,11 +125,10 @@ public class MessageAdapterV1 implements MessageAdapter {
                     if (!MPFErrorHandlingUtil
                             .isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType(),
                                     moduleContext.getAppName())) {
-                        Timer.Sample sample = Timer.start();
                         s3Id = mpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
                                 messageInternal.getDnpMessageHeaderInternal(),
                                 messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                                messageInternal.getMpfContextInternal().getVersion(), sample);
+                                messageInternal.getMpfContextInternal().getVersion());
                     } else {
                         s3Id = Single.just(MessageUtils
                                 .generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
@@ -167,14 +161,14 @@ public class MessageAdapterV1 implements MessageAdapter {
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
             int payloadSize = messageInternal.getPayload().length();
-            contextLogger.debug(() -> "Payload size: " + payloadSize);
+            messageLogger.debug(() -> "Payload size: " + payloadSize);
             if (payloadSize < kafkaStoragePayloadSize) {
                 kafkaMessageInternal.setPayload(messageInternal.getPayload());
                 kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-                contextLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
+                messageLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize,  kafkaMessageInternal.getS3ObjectId());
             } else {
-                contextLogger.debug("Message size > {}. Storing message payload only in S3. "
+                messageLogger.debug("Message size > {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
             }
             return kafkaMessageInternal;
@@ -213,12 +207,11 @@ public class MessageAdapterV1 implements MessageAdapter {
     private Single<MessageAdapter> retrievePayloadS3() {
         messageLogger.info("retrieving message from s3 with object id: "
                 + inputKafkaMessage.getS3ObjectId());
-        Timer.Sample sample = Timer.start();
 
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
                         getHeadersFromMessage(inputKafkaMessage.getDnpMessageHeaderInternal(),
                                 inputKafkaMessage.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
-                        contextReqs, inputKafkaMessage.getDnpMessageHeaderInternal(), sample)
+                        contextReqs, inputKafkaMessage.getDnpMessageHeaderInternal())
                 .map(responseString -> Json.decodeValue(responseString, MessageInternal.class)
                         .map(decodedValue -> inputMessageInternal = decodedValue))
                 .map(ign -> this);
@@ -370,7 +363,7 @@ public class MessageAdapterV1 implements MessageAdapter {
         String inputMessageType = getInputMessageType();
         String deadLetterQueueName = config.getDeadletterQueueTopicName();
         if (MPFErrorHandlingUtil.isErrorMessageType(inputMessageType, moduleContext.getAppName())) {
-            messageLogger.info(String.format("Moving failed message to dead letter queue : %s",
+            messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
                     deadLetterQueueName));
             return Single.just(config.getDeadletterQueueTopicName());
         } else {

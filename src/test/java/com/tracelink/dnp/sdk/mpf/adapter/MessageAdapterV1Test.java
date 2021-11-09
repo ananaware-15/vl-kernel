@@ -40,7 +40,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -64,7 +64,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -102,7 +101,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFS3HelperImpl.class, MessageAdapterV1.class,
+@PrepareForTest({MPFS3Helper.class, MessageAdapterV1.class,
         ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
@@ -114,7 +113,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
-    private static MPFS3HelperImpl mpfs3HelperImpl;
+    private static MPFS3Helper mpfs3HelperImpl;
 
     private static Vertx vertx;
     private static PrefixLookupManagerVertex prefixLookupManager;
@@ -156,7 +155,6 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
         @Override
         protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage) {
-            System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());
@@ -245,17 +243,17 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
-        mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
+        mpfs3HelperImpl = mock(MPFS3Helper.class);
         kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(Timer.Sample.class))).thenReturn(Single.just(getS3IdForMessage()));
+                anyString(), anyInt())).thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class)))
+                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
 
-        mockStatic(MPFS3HelperImpl.class);
-        whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
+        mockStatic(MPFS3Helper.class);
+        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
@@ -266,69 +264,61 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testUploadToS3Success() throws InterruptedException {
+    public void testUploadToS3Success() {
         spiedMessageAdapter.uploadToS3(List.of(messageInternal))
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), messageInternal));
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(Timer.Sample.class));
+                anyString(), anyInt());
     }
 
     @Test
-    public void testUploadToS3ErrorMessageType() throws InterruptedException {
+    public void testUploadToS3ErrorMessageType() {
         messageInternal.getMpfHeaderInternal()
                 .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         spiedMessageAdapter.uploadToS3(List.of(messageInternal))
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), messageInternal));
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(Timer.Sample.class));
+                anyString(), anyInt());
     }
 
     @Test
-    public void testProcessMessage() throws InterruptedException {
+    public void testProcessMessage() {
         messageInternal.getMpfHeaderInternal()
                 .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         spiedMessageAdapter.processMessage(messageInternal, dnpBaseDeciderProcessor1)
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(Arrays.asList(messageInternal));
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(dnpBaseDeciderProcessor1).processMessage(any(MPFPayloadBase.class));
     }
 
     @Test
-    public void testInitFromMessage() throws InterruptedException {
+    public void testInitFromMessage() {
         spiedMessageAdapter.init()
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
     }
 
     @Test
-    public void testInitFromS3() throws InterruptedException {
+    public void testInitFromS3() {
         kafkaMessageInternal.setPayload(null);
         kafkaMessageInternal.setMpfContextInternal(null);
         messageAdapterV1 = new MessageAdapterV1(vertx, kafkaMessageInternal, moduleContext,
@@ -337,14 +327,12 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
         spiedMessageAdapter.init()
                 .test()
-                .await()
+                .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfs3HelperImpl)
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class), any(Timer.Sample.class));
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
     }
 
     private String getS3IdForMessage() {

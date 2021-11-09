@@ -76,7 +76,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.S3_RETURNED_EMPTY_RESPONSE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -88,7 +88,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
- * Test class for MPFS3HelperImpl.
+ * Test class for MPFS3Helper.
  * <p>
  * Create 10JUN2020
  *
@@ -98,7 +98,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
+@PrepareForTest({Context.class, Clients.class, MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
         DefaultMetricRegistry.class})
 public class MPFS3HelperTest {
 
@@ -131,8 +131,8 @@ public class MPFS3HelperTest {
     private static Maybe<TLContext> contextMaybe;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static ContextLogger contextLogger;
-    private static MPFS3HelperImpl mpfs3Helper;
-    private static MPFS3HelperImpl spiedMpfs3Helper;
+    private static MPFS3Helper mpfs3Helper;
+    private static MPFS3Helper spiedMpfs3Helper;
     private static S3ClientRx s3ClientRx;
     private static S3ClientRxFactory s3ClientRxFactory;
     private static Vertx vertx;
@@ -207,7 +207,7 @@ public class MPFS3HelperTest {
 
         MetricTestUtils.setupRegistry();
 
-        mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
+        mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -224,8 +224,8 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setS3ObjectVersion("");
         spiedMpfs3Helper
-                .getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal(),
-                        Timer.start()).map(resp -> Json.decodeValue(resp, MessageInternal.class).get())
+                .getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal())
+                .map(resp -> Json.decodeValue(resp, MessageInternal.class).get())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -259,8 +259,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setS3ObjectVersion("");
         spiedMpfs3Helper
-                .getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal(),
-                        Timer.start())
+                .getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -292,7 +291,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.builder(config).build();
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
-        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
+        MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
         MessageInternal messageInternal = createMockMessageInternal();
         HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
@@ -304,8 +303,8 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setS3ObjectVersion("");
-        mpfs3Helper.getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal(),
-                Timer.start()).flatMap(Single::just)
+        mpfs3Helper.getMPFMessageFromS3(s3ObjectId, headers, contextReqs, messageInternal.getDnpMessageHeaderInternal())
+                .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .subscribe();
@@ -322,7 +321,7 @@ public class MPFS3HelperTest {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.builder(config).build();
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
-        MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
+        MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
         mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
                 .flatMap(Single::just)

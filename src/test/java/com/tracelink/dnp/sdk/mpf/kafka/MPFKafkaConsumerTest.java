@@ -178,7 +178,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
                                                              TLObject payload) {
-            System.out.println("processMessage.");
             return null;
         }
     }
@@ -194,7 +193,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         @Override
         protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage) {
-            System.out.println("DeciderTestProcessor.handleMessage.");
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());
@@ -349,7 +347,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startPollTrueSuccessTest() throws InterruptedException {
+    public void startPollTrueSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
@@ -357,11 +355,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         spiedMpfKafkaConsumer.stopPoll();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
@@ -372,17 +368,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startPollFalseSuccessTest() throws InterruptedException {
+    public void startPollFalseSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         spiedMpfKafkaConsumer.startPoll(false)
                 .test()
                 .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         spiedMpfKafkaConsumer.stopPoll();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
@@ -391,19 +385,19 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void stopPollSuccessTest() throws InterruptedException {
+    public void stopPollSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .andThen(spiedMpfKafkaConsumer.stopPoll())
                 .test()
                 .assertResult()
-                .await();
+                .awaitCount(1);;
         assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
     }
 
     @Test
-    public void kafkaTransactionFailureTest() throws InterruptedException {
+    public void kafkaTransactionFailureTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(true));
@@ -411,11 +405,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
                 .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         spiedMpfKafkaConsumer.stopPoll();
 
-        Thread.sleep(TIME_TO_SLEEP);
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();

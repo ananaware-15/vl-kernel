@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.8-tl</version>
+            <version>4.1.9-tl</version>
         </dependency>
 
         <dependency>
@@ -195,7 +195,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.6.0</version>
+            <version>1.7.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

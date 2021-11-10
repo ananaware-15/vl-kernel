@@ -62,12 +62,37 @@ public class DnpOpaInput {
      * @return true if the company of this user is Prometheus
      */
     public boolean userBelongsToPrometheusCompany() {
+        logger.info("AUTHORIZATION: " + authorizationSection.toString());
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
+                .map(principal -> {
+                    logger.info("found principal");
+                    return principal;
+                })
                 .map(principal -> principal.getJsonArray("CompanyMemberships"))
+                .map(companies -> {
+                    logger.info("found companies");
+                    return companies;
+                })
                 .filter(companies -> companies.size() == 1)
+                .map(companies -> {
+                    logger.info("filtered companies");
+                    return companies;
+                })
                 .map(companies -> companies.getJsonObject(0))
+                .map(company -> {
+                    logger.info("found company");
+                    return company;
+                })
                 .map(company -> company.getString("networkNodeId"))
+                .map(company -> {
+                    logger.info("found networkNodeId");
+                    return company;
+                })
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
+                .map(company -> {
+                    logger.info("found prometheus");
+                    return company;
+                })
                 .orElse(false);
     }
 

@@ -317,10 +317,10 @@ public class MPFController {
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
         contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
-        return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toSingle()
-                .map(decodedMessage -> (MessageAdapter) new MessageAdapterV1(vertx, decodedMessage, moduleContext,
-                        contextLogger, contextReqs))
-                .flatMap(MessageAdapter::init).doOnError(err -> {
+        return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
+                .flatMapSingle(decodedMessage -> MessageAdapterV1.createAdapter(vertx, decodedMessage,
+                        moduleContext, contextLogger, contextReqs))
+                .doOnError(err -> {
                     contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
                             + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);
                     throw new MPFInternalServerErrorException("Error creating ");

@@ -26,13 +26,6 @@ import io.reactivex.Single;
 public interface MessageAdapter {
 
     /**
-     * Initialize the message adapter.
-     *
-     * @return the initialized message adapter.
-     */
-    Single<MessageAdapter> init();
-
-    /**
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
      *

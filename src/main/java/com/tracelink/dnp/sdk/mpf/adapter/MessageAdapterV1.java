@@ -71,7 +71,7 @@ public class MessageAdapterV1 implements MessageAdapter {
 
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFS3Helper mpfs3Helper;
-    private ContextLogger messageLogger;
+    private static ContextLogger messageLogger;
     private final Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
 
@@ -84,7 +84,7 @@ public class MessageAdapterV1 implements MessageAdapter {
      * @param contextLogger     context logger
      * @param contextReqs       required objects for context
      */
-    public MessageAdapterV1(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage, ModuleContext moduleContext,
+    private MessageAdapterV1(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage, ModuleContext moduleContext,
                             ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         this.inputKafkaMessage = inputKafkaMessage;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -99,15 +99,25 @@ public class MessageAdapterV1 implements MessageAdapter {
      * Initialization of the message adapter. Retrieves the payload from the message if available,
      * and from s3 if not available.
      *
+     * @param vertx             vertx instance
+     * @param inputKafkaMessage input kafka message
+     * @param moduleContext     module context
+     * @param contextLogger     context logger
+     * @param contextReqs       required objects for context
      * @return this message adapter to allow processing to continue
      */
-    @Override
-    public Single<MessageAdapter> init() {
+    public static Single<MessageAdapter> createAdapter(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage,
+                                                       ModuleContext moduleContext, ContextLogger contextLogger,
+                                                       MPFContextReqsCarrier contextReqs) {
+        MessageAdapterV1 messageAdapter = new MessageAdapterV1(vertx, inputKafkaMessage, moduleContext,
+                contextLogger, contextReqs);
         messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+                GlobalConstants.LOGGER_OWNER_ID, MessageAdapterV1.class,
                 inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
-        return retrievePayload();
+        return messageAdapter.retrievePayload();
     }
+
+
 
     /**
      * Uploads the list of messages to their appropriate s3 buckets. Returns the list of messages

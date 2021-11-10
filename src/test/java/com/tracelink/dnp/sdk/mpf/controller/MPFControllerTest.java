@@ -358,10 +358,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig);
         mpfController = MPFController.getInstance();
         spiedController = spy(mpfController);
-        MessageAdapterV1 adapterV1Object = new MessageAdapterV1(vertx, kafkaMessageInternal, moduleContext,
-                contextLogger, contextReqs);
+        MessageAdapterV1 adapterV1Object = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx,
+                kafkaMessageInternal, moduleContext, contextLogger, contextReqs).blockingGet();
         adapterV1 = spy(adapterV1Object);
-        PowerMockito.whenNew(MessageAdapterV1.class).withAnyArguments().thenReturn(adapterV1);
+
+        mockStatic(MessageAdapterV1.class);
+        PowerMockito.when(MessageAdapterV1.class, "createAdapter",
+                any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
+                any(ContextLogger.class),any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
 
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);

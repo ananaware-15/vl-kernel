@@ -76,6 +76,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -257,9 +258,11 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
-        messageAdapterV1 = new MessageAdapterV1(vertx, kafkaMessageInternal, moduleContext,
-                contextLogger, contextReqs);
+        messageAdapterV1 = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx, kafkaMessageInternal,
+                moduleContext, contextLogger, contextReqs).blockingGet();
         spiedMessageAdapter = spy(messageAdapterV1);
+
+        whenNew(MessageAdapterV1.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
 
     @Test
@@ -306,7 +309,8 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessage() {
-        spiedMessageAdapter.init()
+        spiedMessageAdapter.createAdapter(vertx, kafkaMessageInternal,
+                        moduleContext, contextLogger, contextReqs)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
@@ -320,16 +324,22 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     public void testInitFromS3() {
         kafkaMessageInternal.setPayload(null);
         kafkaMessageInternal.setMpfContextInternal(null);
-        messageAdapterV1 = new MessageAdapterV1(vertx, kafkaMessageInternal, moduleContext,
-                contextLogger, contextReqs);
+        messageAdapterV1 = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx, kafkaMessageInternal,
+                moduleContext, contextLogger, contextReqs).blockingGet();
         spiedMessageAdapter = spy(messageAdapterV1);
+        try {
+            whenNew(MessageAdapterV1.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+        } catch (Exception ex) {
+            fail();
+        }
 
-        spiedMessageAdapter.init()
+        spiedMessageAdapter.createAdapter(vertx, kafkaMessageInternal,
+                        moduleContext, contextLogger, contextReqs)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl)
+        verify(mpfs3HelperImpl, atLeastOnce())
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
                         any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
     }

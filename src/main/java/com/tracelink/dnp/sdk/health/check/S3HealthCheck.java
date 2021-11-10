@@ -54,15 +54,17 @@ public class S3HealthCheck extends HealthCheck<String> {
         initLatch.countDown();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
         logger.info("getCheckCommand is called ");
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS)) {
                 s3ClientRx.doesObjectExist(S3TypeEnum.DYNAMIC, KEY_RELATIVE)
-                        .doOnSuccess(resp -> logger.debug("S3HealthCheck success"))
+                        .doOnSuccess(resp -> logger.info("S3HealthCheck successful {}", resp))
                         .doOnSuccess(resp -> promise.complete())
-                        .doOnError(ex -> logger.error("S3HealthCheck fail", ex))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())
                         .subscribe();

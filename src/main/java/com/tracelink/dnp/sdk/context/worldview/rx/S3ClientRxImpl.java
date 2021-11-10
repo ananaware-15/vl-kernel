@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.health.check.S3HealthCheck;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -193,6 +194,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
                     contextLogger.info("Unknown error = " + ex.getMessage(), ex);
+                    if (keyRelative.equals(S3HealthCheck.KEY_RELATIVE))  {
+                        return Single.error(ex);
+                    }
                     return Single.just(false);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
@@ -364,9 +368,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
-        // To check health of s3
-        this.healthCheck();
-
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             return Maybe.error(emptyKeyRelativeException());
@@ -384,28 +385,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
-    }
-
-    /**
-     * To check the s3 health
-     *
-     * @return test
-     */
-    private Single<String> healthCheck() {
-        HeadBucketResponse headBucketResponse = null;
-        try {
-            contextLogger.info("S3 healthCheck : enter");
-            headBucketResponse = s3AsyncClient.headBucket(
-                            HeadBucketRequest.builder()
-                                    .bucket(getBucketByType(S3TypeEnum.DYNAMIC))
-                                    .build())
-                    .get();
-            contextLogger.info("S3 healthCheck : Success : {} ", headBucketResponse.sdkHttpResponse().statusCode());
-            return Single.just("S3  health check passed");
-        } catch (Exception e) {
-            contextLogger.info("S3  healthCheck : error : {} ", e.getStackTrace());
-            return Single.error(new Exception("S3  health check failed"));
-        }
     }
 
     /**

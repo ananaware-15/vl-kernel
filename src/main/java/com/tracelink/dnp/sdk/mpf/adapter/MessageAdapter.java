@@ -21,6 +21,7 @@ import io.reactivex.Single;
 /**
  * Message adapter for version separation.
  * Implement this class to support a new version.
+ * Holds all the version-specific implementation.
  * Created by alyman on 27Oct2021
  */
 public interface MessageAdapter {
@@ -51,7 +52,7 @@ public interface MessageAdapter {
      * @return list of triples of topic names and kafka json messages and message type.
      *     message type will be used to check for an error message.
      */
-    Single<List<KafkaOutboundMessageWrapper>> createMpfKafkaMessage(
+    Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(
             Map<String, MPFPayloadBase> mpfMessages,
             MPFKafkaConfig config);
 
@@ -60,7 +61,7 @@ public interface MessageAdapter {
      *
      * @return value stored for determining if the message should be skipped.
      */
-    boolean skipMessage();
+    boolean shouldMessageBeSkipped();
 
     /**
      * Sets the value stored for determining if the message should be skipped.

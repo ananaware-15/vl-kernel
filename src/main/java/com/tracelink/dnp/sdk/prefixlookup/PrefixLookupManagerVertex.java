@@ -358,7 +358,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param messageService - The target message service
      * @param messageType    - The target message type
      * @param isDecider      - Whether is a decider or not
-     * @return the pair of owner id and prefix for message handler
+     * @return the pair of prefix for message handler and owner id
      */
     public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
                                                             String messageService, String messageType,
@@ -398,7 +398,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH, prefixKeys.get("ownerKey"));
                     }
 
-                    return Pair.of(ownerId, prefix);
+                    return Pair.of(prefix, ownerId);
                 });
     }
 

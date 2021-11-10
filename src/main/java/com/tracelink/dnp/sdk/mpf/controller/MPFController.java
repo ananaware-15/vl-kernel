@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -156,7 +156,7 @@ public class MPFController {
                 .observeOn(Schedulers.io())
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMap(messageAdapter -> {
-                    if (messageAdapter.skipMessage()) {
+                    if (messageAdapter.shouldMessageBeSkipped()) {
                         // skip the record
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
@@ -200,9 +200,9 @@ public class MPFController {
         // the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
-                .flatMapObservable(Observable::fromIterable)
+                .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
                 .flatMapSingle(processorPair -> messageAdapter
-                        .processMessage(processorPair.getLeft(), processorPair.getRight()))
+                        .processMessage(processorPair.getValue(), processorPair.getKey()))
                 .map(result -> {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
@@ -221,7 +221,7 @@ public class MPFController {
                     return Observable.just(List.of(errMessage));
                 })
                 .flatMapSingle(messageAdapter::uploadToS3)
-                .flatMapSingle(kafkaMessageList -> messageAdapter.createMpfKafkaMessage(kafkaMessageList, config))
+                .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(kafkaInternalList -> processOutgoingMessages(messageAdapter, kafkaInternalList,
                         consumerRecord)));
     }
@@ -257,8 +257,9 @@ public class MPFController {
             }
         }
 
-        return MPFKafkaProducer.getInstance()
+        Single<Boolean> retval = MPFKafkaProducer.getInstance()
                 .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
+        return retval;
     }
 
     /**
@@ -318,7 +319,7 @@ public class MPFController {
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
         contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
-                .flatMapSingle(decodedMessage -> MessageAdapterV1.createAdapter(vertx, decodedMessage,
+                .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs))
                 .doOnError(err -> {
                     contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
@@ -331,9 +332,9 @@ public class MPFController {
      * Fetches the message handler FQN's.
      *
      * @param messageAdapter message adapter
-     * @return list of pairs of ownerId and messageHandlerFQN
+     * @return map of messageHandlerFQN and ownerId
      */
-    private Single<List<Pair<String, String>>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
+    private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact
@@ -347,7 +348,7 @@ public class MPFController {
 
         return Observable.fromIterable(messageServices)
                 .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
-                .toList();
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     /**
@@ -358,9 +359,9 @@ public class MPFController {
      * @param mpfPayload     incoming message payload
      * @return list of pairs of message payload and message processor
      */
-    private Single<List<Pair<MPFPayloadBase, TLMessageProcessor>>> getMessageProcessors(
+    private Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(
             MessageAdapter messageAdapter, MPFPayloadBase mpfPayload) {
-        return Single.just(mpfPayload)
+        Single<Map<TLMessageProcessor, MPFPayloadBase>> val = Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
 
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
@@ -392,12 +393,14 @@ public class MPFController {
                                 return getMessageProcessorsFromRepo(messageAdapter,
                                         msgHandlerFQNs, repository,
                                         messageAdapter.getInputMessageType())
-                                        .map(processorList -> processorList.stream()
-                                                .map(pair -> Pair.of(messageAdapter.cloneMessage()
-                                                                .withOwnerId(msgHandlerFQNs.get(0).getLeft()),
-                                                        pair.getRight())).collect(Collectors.toList()));
+                                        .map(processorList -> processorList.entrySet().stream().collect(
+                                                Collectors.toMap(Map.Entry::getKey,
+                                                        entrySet -> messageAdapter.cloneMessage()
+                                                                .withOwnerId(entrySet.getValue()))
+                                        ));
                             });
                 });
+        return val;
     }
 
     /**
@@ -408,21 +411,21 @@ public class MPFController {
      * @param messageHandlerFQNs  list of pairs of owner ID and message handler FQN's
      * @param messageHandlersRepo message handler repo containing all message processors
      * @param messageType         input message type
-     * @return list of pairs of ownerId and message processors
+     * @return map of message processors and ownerId
      */
-    private Single<List<Pair<String, TLMessageProcessor>>> getMessageProcessorsFromRepo(MessageAdapter messageAdapter,
-                                                                        List<Pair<String, String>> messageHandlerFQNs,
+    private Single<Map<TLMessageProcessor, String>> getMessageProcessorsFromRepo(MessageAdapter messageAdapter,
+                                                                        Map<String, String> messageHandlerFQNs,
                                                                         TLMessageHandlersRepo messageHandlersRepo,
                                                                                         String messageType) {
-        return Observable.fromIterable(messageHandlerFQNs)
+        return Observable.fromIterable(messageHandlerFQNs.entrySet())
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional =
-                            messageHandlersRepo.getMessageHandler(messageHandlerFQN.getRight());
+                            messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
-                            String defaultDeciderFQN = messageHandlerFQN.getRight()
+                            String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         }
@@ -431,11 +434,11 @@ public class MPFController {
                         messageAdapter.getMessageLogger().info("Message handler {} not found, "
                                 + "the message is not for this app?", messageHandlerFQN);
                     }
-                    return Pair.of(messageHandlerFQN.getLeft(), messageProcessorOptional);
+                    return Pair.of(messageProcessorOptional, messageHandlerFQN.getValue());
                 })
-                .filter(processor -> processor.getRight().isPresent())
-                .map(processor -> Pair.of(processor.getLeft(), processor.getRight().get()))
-                .toList();
+                .filter(processor -> processor.getLeft().isPresent())
+                .map(pair -> Pair.of(pair.getLeft().get(), pair.getRight()))
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     /**
@@ -443,7 +446,7 @@ public class MPFController {
      *
      * @param messageAdapter     message adapter
      * @param messageServiceName message service name
-     * @return pair of owner id and message handler FQN (with the prefix)
+     * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
                                                              String messageServiceName) {
@@ -454,10 +457,10 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
-                Pair.of(owner, StringUtils.joinWith(":", messageServiceName, messageType)))
+                Pair.of(StringUtils.joinWith(":", messageServiceName, messageType), owner))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                .map(pair -> Pair.of(pair.getLeft(),
-                        pair.getRight() + StringUtils.joinWith(":", messageServiceName, messageType)));
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(":", messageServiceName, messageType),
+                        pair.getRight()));
     }
 
 }

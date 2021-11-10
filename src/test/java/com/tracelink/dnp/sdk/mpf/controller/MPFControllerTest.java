@@ -44,7 +44,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -113,6 +113,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -141,7 +142,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PrepareForTest({WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1.class,
+        TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1Impl.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
         MPFErrorHandlingUtil.class})
@@ -169,7 +170,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MPFController mpfController;
     private static MPFController spiedController;
     private static MPFKafkaProducer kafkaProducer;
-    private static MessageAdapterV1 adapterV1;
+    private static MessageAdapterV1Impl adapterV1;
     private static MPFKafkaConfig consumerConfig;
 
     private static ClassLoader classLoader;
@@ -332,7 +333,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
-                Single.just(Pair.of("ownerId", PREFIX)));
+                Single.just(Pair.of(PREFIX, "ownerId")));
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
@@ -358,12 +359,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig);
         mpfController = MPFController.getInstance();
         spiedController = spy(mpfController);
-        MessageAdapterV1 adapterV1Object = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx,
+        MessageAdapterV1Impl adapterV1Object = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx,
                 kafkaMessageInternal, moduleContext, contextLogger, contextReqs).blockingGet();
         adapterV1 = spy(adapterV1Object);
 
-        mockStatic(MessageAdapterV1.class);
-        PowerMockito.when(MessageAdapterV1.class, "createAdapter",
+        mockStatic(MessageAdapterV1Impl.class);
+        PowerMockito.when(MessageAdapterV1Impl.class, "createAdapter",
                 any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
                 any(ContextLogger.class),any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
 
@@ -382,7 +383,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(false);
 
-        verify(adapterV1).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
+        verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1).uploadToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
@@ -396,8 +402,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1, never()).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
@@ -412,8 +423,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1, never()).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
@@ -421,15 +437,21 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_EmptyOutgoingMessages() {
-        doReturn(Single.just(new ArrayList())).when(adapterV1).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        doReturn(Single.just(new ArrayList())).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
                 .awaitCount(1)
                 .assertResult(true);
 
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
+
         verify(adapterV1, never()).getMessage();
         verify(adapterV1).uploadToS3(anyList());
-        verify(adapterV1).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -438,16 +460,21 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
         List<Triple<String, String, String>> retVal = new ArrayList();
         retVal.add(Triple.of("","", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
-        doReturn(Single.just(retVal)).when(adapterV1).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        doReturn(Single.just(retVal)).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         doReturn("").when(consumerConfig).getDeadletterQueueTopicName();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
                 .awaitCount(1)
                 .assertResult(true);
 
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
         verify(adapterV1, never()).getMessage();
         verify(adapterV1).uploadToS3(anyList());
-        verify(adapterV1).createMpfKafkaMessage(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }

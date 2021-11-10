@@ -102,12 +102,12 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFS3Helper.class, MessageAdapterV1.class,
+@PrepareForTest({MPFS3Helper.class, MessageAdapterV1Impl.class,
         ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         KafkaOutboundMessageWrapper.class})
-public class MessageAdapterV1Test extends MPFTestBaseHelper {
+public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
 
@@ -122,8 +122,8 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     private static TLAuthzTokenClient tlAuthzTokenClient;
 
     private MessageInternal messageInternal;
-    private static MessageAdapterV1 messageAdapterV1;
-    private static MessageAdapterV1 spiedMessageAdapter;
+    private static MessageAdapterV1Impl messageAdapterV1Impl;
+    private static MessageAdapterV1Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1;
     private static MPFContextReqsCarrier contextReqs;
     private MPFKafkaMessageInternal kafkaMessageInternal;
@@ -184,7 +184,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MessageAdapterV1Test.class));
+        System.out.println(String.format("**** Begin Test %s", MessageAdapterV1ImplTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -192,7 +192,7 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MessageAdapterV1Test.class));
+        System.out.println(String.format("**** End Test %s", MessageAdapterV1ImplTest.class));
         System.out.println("*************************************************************");
     }
 
@@ -258,11 +258,11 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
-        messageAdapterV1 = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx, kafkaMessageInternal,
+        messageAdapterV1Impl = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx, kafkaMessageInternal,
                 moduleContext, contextLogger, contextReqs).blockingGet();
-        spiedMessageAdapter = spy(messageAdapterV1);
+        spiedMessageAdapter = spy(messageAdapterV1Impl);
 
-        whenNew(MessageAdapterV1.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+        whenNew(MessageAdapterV1Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
 
     @Test
@@ -324,11 +324,11 @@ public class MessageAdapterV1Test extends MPFTestBaseHelper {
     public void testInitFromS3() {
         kafkaMessageInternal.setPayload(null);
         kafkaMessageInternal.setMpfContextInternal(null);
-        messageAdapterV1 = (MessageAdapterV1) MessageAdapterV1.createAdapter(vertx, kafkaMessageInternal,
+        messageAdapterV1Impl = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx, kafkaMessageInternal,
                 moduleContext, contextLogger, contextReqs).blockingGet();
-        spiedMessageAdapter = spy(messageAdapterV1);
+        spiedMessageAdapter = spy(messageAdapterV1Impl);
         try {
-            whenNew(MessageAdapterV1.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+            whenNew(MessageAdapterV1Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
             fail();
         }

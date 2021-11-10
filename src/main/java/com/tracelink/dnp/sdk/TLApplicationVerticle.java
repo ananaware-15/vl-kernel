@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
+import com.tracelink.dnp.sdk.health.check.S3HealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -73,6 +74,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         pipelineManagerRegistry = pipelineManagerRegis;
         messageHandlerRegistry = messageHandlerRegis;
     }
+
+    private Single<DnpContextRx> dnpContextRxSingle;
 
     @Override
     protected String getVerticleName() {
@@ -284,9 +287,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return vaultKeyLoader.loadSecretFromVault()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
-            return rxDelegate.createStartupContext(moduleContext, config)
+            dnpContextRxSingle = rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
-                    .map(DnpContextRx.class::cast)
+                    .map(DnpContextRx.class::cast);
+            return dnpContextRxSingle
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
@@ -296,9 +300,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         } else {
-            return rxDelegate.createStartupContext(moduleContext, config)
+            dnpContextRxSingle = rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
-                    .map(DnpContextRx.class::cast)
+                    .map(DnpContextRx.class::cast);
+            return dnpContextRxSingle
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
@@ -341,6 +346,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (PropertiesUtils.enableRedisHealthCheck()) {
             ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
+        //if (PropertiesUtils.enableS3HealthCheck()) {
+        baseLogger.info("S3HealthCheck registration started.");
+        ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxSingle));
+        baseLogger.info("S3HealthCheck registration done.");
+        //}
         if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
                 .enableKafkaHealthCheck()) {
             ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));

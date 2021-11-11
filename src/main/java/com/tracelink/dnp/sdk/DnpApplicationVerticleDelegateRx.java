@@ -17,7 +17,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
@@ -96,7 +96,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return JavaApplicationVerticleDelegateHelper
                 .createMessageProcessor(scanRecord,
                         defaultLogger,
-                        handler -> new DnpMessageProcessorBuilder()
+                        handler -> new DnpMessageProcessorV1Builder()
                                 .withMessageHandler(handler)
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)

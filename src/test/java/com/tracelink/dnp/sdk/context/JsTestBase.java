@@ -11,9 +11,8 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -22,7 +21,6 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -47,7 +45,7 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
-    protected MPFS3HelperImpl mpfs3Helper;
+    protected MPFS3Helper mpfs3Helper;
 
     protected final String sourceCodeLocation;
 
@@ -76,8 +74,8 @@ public class JsTestBase extends ContextTestHelper {
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
-        mpfs3Helper = mock(MPFS3HelperImpl.class);
-        whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3Helper);
+        mpfs3Helper = mock(MPFS3Helper.class);
+        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

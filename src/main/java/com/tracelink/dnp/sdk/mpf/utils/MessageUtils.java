@@ -32,11 +32,11 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
@@ -52,8 +52,10 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -74,7 +76,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
-    protected static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 1024;
+    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 1024;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
@@ -85,6 +87,12 @@ public class MessageUtils {
     private static final Pattern PATTERN = Pattern
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
 
+    /**
+     * Retrieves the payload schema name for a given message type.
+     *
+     * @param messageType message type
+     * @return payload schema name
+     */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
@@ -93,11 +101,13 @@ public class MessageUtils {
     /**
      * The method to create Kafka Producer record based on MPFKafkaMessageInternal
      *
-     * @param kafkaMessageInternal   - MessageInternal
-     * @return  Single of KafkaProducerRecord
+     * @param kafkaMessageInternal - MessageInternal
+     * @return Single of KafkaProducerRecord
      */
+    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
+    // this should be removed.
     public static Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal
-            kafkaMessageInternal) {
+                                                                             kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
 
         return getKafkaTopicForMessage(mpfHeaderInternal)
@@ -106,6 +116,7 @@ public class MessageUtils {
                                 .orElseThrow(IllegalStateException::new)));
     }
 
+    @Deprecated
     private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
@@ -121,27 +132,59 @@ public class MessageUtils {
     }
 
     /**
+     * Fetches the kafka topic for a message.
      *
+     * @param isFact           boolean for if the message is a fact.
+     * @param topicOwningValue input message type for facts, message service for all others
+     * @return kafka topic
+     */
+    private static Single<String> getKafkaTopicForMessage(boolean isFact, String topicOwningValue) {
+        if (isFact) {
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+                    .getConfigForMessageType(topicOwningValue)
+                    .map(MessageType::getDefaultTopicFqn)
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
+        } else {
+            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+                    .getConfigForMessageService(topicOwningValue)
+                    .map(MessageService::getDefaultTopicFqn)
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
+        }
+    }
+
+    /**
+     * Fetches the kafka topic name.
+     *
+     * @param kafkaMessageInternal - MessageInternal
+     * @return Single of kafka topic name
+     */
+    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
+                                                           kafkaMessageInternal) {
+        MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
+        boolean isFact = mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT);
+        return getKafkaTopicForMessage(isFact,
+                (isFact ? mpfHeaderInternal.getInputMessageType() : mpfHeaderInternal.getDestinationMessageService()));
+    }
+
+    /**
      * The method translates Json encoded payload of messageInternal objects using translateClient
      * passed as the parameter. It performs translation only if the
      * pattern '(i18n\.(solution|app)\.)([a-zA-Z0-9-_]+\.)*(i18n)' matches are found in the payload string.
      * Example:
      * input -
-     *  payload - "{ \"message\": \"i18n.solution.incident.welcomeMessage.i18n This is Opus"}"
-     *  resourceValues for language en (retrieved from 'RESOURCE_TABLE:{solutionId}' hash) -
-     *      "incident.welcomeMessage": "Hi Tracelinkers."
+     * payload - "{ \"message\": \"i18n.solution.incident.welcomeMessage.i18n This is Opus"}"
+     * resourceValues for language en (retrieved from 'RESOURCE_TABLE:{solutionId}' hash) -
+     * "incident.welcomeMessage": "Hi Tracelinkers."
      * output -
-     *  "{ \"message\": \"Hi Tracelinkers. This is Opus"}"
+     * "{ \"message\": \"Hi Tracelinkers. This is Opus"}"
      * Sample keys:
      * 'i18n.solution.incident.currency.i18n'
      * 'i18n.solution.metadatamanager.gql.displayName.i18n'
      * 'i18n.app.experience-manager.message.error.NO_UISCREENS_MATCHING_ROUTE.i18n'
      * 'i18n.app.experience-manager.message.error.ERROR_GETTING_UISCREENS_BY_ROUTE.i18n'
      *
-     *
-     * @param payload            the response payload.
-     * @param translateClient    solutionId associated with the request.
-     *
+     * @param payload         the response payload.
+     * @param translateClient solutionId associated with the request.
      * @return the translated payload or the same payload if there is an error.
      */
     public static String translatePayloadAct(String payload, TranslateClient translateClient) {
@@ -162,49 +205,31 @@ public class MessageUtils {
 
 
     /**
-     *
      * This method is used to translate payload of decider and notification messageInternal objects
      * It calls the translate method only if the translateClient is present. It accepts a payload object,
      * context logger and method name to log the caller if there is an encoding error.
      *
-     * @param logger             context logger to log errors
-     * @param payloadObject      the response payloadObject.
-     * @param method             caller method
-     * @param translateClient    solutionId associated with the request.
-     *
+     * @param logger          context logger to log errors
+     * @param payloadObject   the response payloadObject.
+     * @param method          caller method
+     * @param translateClient solutionId associated with the request.
      * @return the translated payload or the same payload if there is an error.
      */
     public static String getPayload(ContextLogger logger, TLObject payloadObject,
-                                     String method,
-                                     Optional<TranslateClient> translateClient) {
+                                    String method,
+                                    Optional<TranslateClient> translateClient) {
         String payload = Json.encode(payloadObject)
                 .onFailure(error -> logger.error("Error occurred during " + method
                         + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
-        return translateClient.isPresent() ? translatePayloadAct(payload,translateClient.get()) : payload;
-    }
-
-    /**
-     * create Kafka producer record for error message internal
-     * @param errKafkaMessageInternal   - error message internal
-     * @param deadletterQueueTopicFQN   - deadletter queue topic name
-     * @return  Kafka producer record
-     */
-    public static Single<KafkaProducerRecord> getKafkaProducerRecordForError(MPFKafkaMessageInternal
-                                                                                     errKafkaMessageInternal,
-                                                                             String deadletterQueueTopicFQN) {
-        return Single.just(deadletterQueueTopicFQN)
-                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
-                .map(topic -> KafkaProducerRecord
-                        .create(topic, Json.encode(errKafkaMessageInternal)
-                                .orElseThrow(IllegalStateException::new)));
+        return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }
 
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
      *
-     * @param messageInternal - Internal message
-     * @param moduleContext   - Module context
+     * @param messageInternal       - Internal message
+     * @param moduleContext         - Module context
      * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
@@ -220,25 +245,10 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
      *
-     * @param messageInternal - Internal Kafka message
-     * @param moduleContext   - Module context
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MPFKafkaMessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
-        return getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal(),
-                moduleContext, StringUtils.EMPTY);
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
-     * @param messageServiceAndType - handler service and type
+     * @param messageServiceAndType    - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
@@ -279,8 +289,9 @@ public class MessageUtils {
 
     /**
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
-     * @param headerV2  - HeadersInternalRequestHeaderV2
-     * @return  DNP Message header
+     *
+     * @param headerV2 - HeadersInternalRequestHeaderV2
+     * @return DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
         HeaderContextV2 contextV2 = headerV2.getContext();
@@ -308,8 +319,8 @@ public class MessageUtils {
     /**
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
      *
-     * @param headerV2         HeadersInternalRequestHeaderV2
-     * @param factHolder       timerFactHolder with header values
+     * @param headerV2   HeadersInternalRequestHeaderV2
+     * @param factHolder timerFactHolder with header values
      * @return DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
@@ -388,8 +399,6 @@ public class MessageUtils {
                 .withSequenceNumber(mpfHistoryEntryInternal.getSequenceNumber())
                 .withMpfHeader(buildMpfHeaderFromInternal(mpfHistoryEntryInternal.getMpfHeader()))
                 .build();
-
-
     }
 
     /**
@@ -463,12 +472,12 @@ public class MessageUtils {
 
     /**
      * Bump up the message version if it has been processed successfully by message handlers
-     * @param mpfContextInternal    - MPFContextInternal
+     *
+     * @param mpfContextInternal - MPFContextInternal
      */
     public static void bumpUpMessageVersion(MPFContextInternal mpfContextInternal) {
         mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
     }
-
 
 
     /**
@@ -482,15 +491,19 @@ public class MessageUtils {
 
     /**
      * Create MPFKafkaMessageInternal format with the corresponding MessageInternal
-     * @param messageInternal       - S3 message object MessageInternal
-     * @param contextLogger         - the context logger
-     * @param moduleContext         - the module context
-     * @return                      - MPF kafka message format
+     *
+     * @param messageInternal - S3 message object MessageInternal
+     * @param contextLogger   - the context logger
+     * @param moduleContext   - the module context
+     * @return - MPF kafka message format
      */
+    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
+    // this should be removed. It has been replaced by MessageAdapterV1.createMpfKafkaMessage
     public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal,
                                                                                    ContextLogger contextLogger,
                                                                                    ModuleContext moduleContext) {
-        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal());
+        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                messageInternal.getMpfContextInternal().getVersion());
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setS3ObjectId(s3ObjectId);
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
@@ -513,31 +526,33 @@ public class MessageUtils {
     }
 
     /**
-     * Generates a unique relative key for s3 using a combination of message processing id and the version
-     * @param mpfContextInternal    - mpfContextInternal
-     * @return  the generated s3 object id.
+     * Generates the s3 object id.
+     *
+     * @param messageProcessingId message processing ID
+     * @param version             object version
+     * @return s3 object id
      */
-    private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
-        return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
+    public static String generateS3ObjectId(String messageProcessingId, int version) {
+        return String.format("%s-%s", messageProcessingId, version);
     }
 
     /**
      * Decodes incoming messages to be processed.
      *
-     * @param mpfIntermidateMessage message to process
-     * @param moduleContext         module context to use
-     * @return                      single of the decoded tlobject
+     * @param mpfIntermediateMessage message to process
+     * @param moduleContext          module context to use
+     * @return single of the decoded tlobject
      */
-    public static Single<TLObject> decodePayload(MPFIntermidateMessage mpfIntermidateMessage,
+    public static Single<TLObject> decodePayload(MPFIntermediateMessage mpfIntermediateMessage,
                                                  ModuleContext moduleContext) {
 
-        return Single.fromCallable(() -> mpfIntermidateMessage.getMessageInternal()
+        return Single.fromCallable(() -> mpfIntermediateMessage.getMessageInternal()
                 .getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermidateMessage.getMessageInternal().getPayload(),
+                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermediateMessage.getMessageInternal().getPayload(),
                         payloadClazz).toSingle())
                 .map(TLObject.class::cast)
                 .onErrorResumeNext(err ->
@@ -558,12 +573,13 @@ public class MessageUtils {
 
     /**
      * Creates a context logger for the given module context and class name
+     *
      * @param moduleContext module context
-     * @param className Name of the class
+     * @param className     Name of the class
      * @return ContextLogger instance
      */
     public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-            GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
+                GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
     }
 }

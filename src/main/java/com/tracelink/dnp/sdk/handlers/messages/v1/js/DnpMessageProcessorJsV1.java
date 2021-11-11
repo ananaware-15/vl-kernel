@@ -1,0 +1,70 @@
+package com.tracelink.dnp.sdk.handlers.messages.v1.js;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
+
+public interface DnpMessageProcessorJsV1 {
+
+    JsEntity getEntity();
+
+    /**
+     * When policy enforcement is enabled for the module, it verifies message payload for all JS messages
+     * against policy defined for message handler and returns a boolean value, true indicating
+     * success and false indicating failure
+     *
+     * @param moduleConfig  moduleConfig
+     * @param topic         topic
+     * @param defaultLogger defaultLogger
+     * @param input         input
+     * @param request       request
+     * @return boolean that determines if policy was successfully verified
+     */
+    default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
+                                         ContextLogger defaultLogger, MPFIntermediateMessage input, TLObject request) {
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+        if (this.isEnableHandlerEnforcement(moduleConfig)) {
+            return getContext(input.getContext(), defaultLogger)
+                    .flatMap(ctx -> ctx.policy().nativeClient()
+                            .verify(PolicyVerifyUtils.normalizeForHandler(topic), payload))
+                    .doOnError(ex ->
+                            defaultLogger.error("Policy verification failed for [" + topic + "]", ex))
+                    .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                            isAllowed, moduleConfig.getString("appName"), topic, false));
+        } else {
+            return Single.just(true);
+        }
+    }
+
+    /**
+     * Tries casting TLContext to DnpContextJs and returns the result.
+     *
+     * @param context       TLContext
+     * @param defaultLogger defaultLogger
+     * @return DnpContextJs
+     */
+    private Single<DnpContextJs> getContext(Maybe<TLContext> context, ContextLogger defaultLogger) {
+        return context.map(DnpContextJs.class::cast)
+                .toSingle()
+                .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("Failed to get DnpContextJs", ex)))
+                .doOnError(ex -> defaultLogger.error("Failed to convert TLContext to DnpContextJs", ex));
+    }
+
+    /**
+     * Checks if handler enforcement is enabled for the module from configMap with default set to false
+     *
+     * @param moduleConfig moduleConfig
+     * @return boolean that returns if handler enforcement is enabled
+     */
+    private boolean isEnableHandlerEnforcement(JsonObject moduleConfig) {
+        return MapUtils.getBoolean(moduleConfig.getMap(), "enableHandlerEnforcement", false);
+    }
+}

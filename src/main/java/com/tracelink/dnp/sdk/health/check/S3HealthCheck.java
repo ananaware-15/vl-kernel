@@ -11,6 +11,7 @@ import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +22,7 @@ public class S3HealthCheck extends HealthCheck<String> {
     public static final String NAME = "S3HealthCheck";
     public static final String KEY_RELATIVE = "healthCheck";
     public static final String DEFAULT = "default";
+    public static final String PING_RESP = "PONG";
 
     private final CountDownLatch initLatch = new CountDownLatch(1);
     private S3ClientRx s3ClientRx;
@@ -40,11 +42,15 @@ public class S3HealthCheck extends HealthCheck<String> {
                 .withLogger(logger));
 
         logger.info("S3HealthCheck 1");
-        dnpContextRxSingle
-                .doOnSuccess(dnpContextRx -> this.setS3ClientRx(dnpContextRx.worldview().s3()))
-                .doOnError(ex -> logger.error("Failed to get dnp context ", ex))
-                .subscribeOn(Schedulers.io())
-                .subscribe();
+        if (Objects.nonNull(dnpContextRxSingle)) {
+            dnpContextRxSingle
+                    .doOnSuccess(dnpContextRx -> this.setS3ClientRx(dnpContextRx.worldview().s3()))
+                    .doOnError(ex -> logger.error("Failed to get dnp context ", ex))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
+        } else {
+            logger.warn("dnpContextRxSingle is not initialized");
+        }
         logger.info("S3HealthCheck 2");
     }
 
@@ -61,10 +67,10 @@ public class S3HealthCheck extends HealthCheck<String> {
     protected Handler<Promise<String>> getCheckCommand() {
         logger.info("getCheckCommand is called ");
         return promise -> Try.run(() -> {
-            if (initLatch.await(5, TimeUnit.SECONDS)) {
+            if (initLatch.await(5, TimeUnit.SECONDS) && Objects.nonNull(s3ClientRx)) {
                 s3ClientRx.doesObjectExist(S3TypeEnum.DYNAMIC, KEY_RELATIVE)
                         .doOnSuccess(resp -> logger.info("S3HealthCheck successful {}", resp))
-                        .doOnSuccess(resp -> promise.complete())
+                        .doOnSuccess(resp -> promise.complete(PING_RESP))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())
                         .subscribe();

@@ -95,7 +95,7 @@ public class PropertiesUtils {
     }
 
     public static boolean enableS3HealthCheck() {
-        return !isLocal() || getBooleanProperty("enableS3HealthCheck", "false");
+        return !isLocal() && getBooleanProperty("enableS3HealthCheck", "false");
     }
 
     @SuppressWarnings("SameParameterValue")

@@ -194,10 +194,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
                     contextLogger.info("Unknown error = " + ex.getMessage(), ex);
-                    if (keyRelative.equals(S3HealthCheck.KEY_RELATIVE))  {
-                        return Single.error(ex);
-                    }
-                    return Single.just(false);
+                    return Single.error(ex);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }

@@ -346,11 +346,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (PropertiesUtils.enableRedisHealthCheck()) {
             ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
-        //if (PropertiesUtils.enableS3HealthCheck()) {
-        baseLogger.info("S3HealthCheck registration started.");
-        ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxSingle));
-        baseLogger.info("S3HealthCheck registration done.");
-        //}
+        if (PropertiesUtils.enableS3HealthCheck()) {
+            baseLogger.info("S3HealthCheck registration started.");
+            ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxSingle));
+            baseLogger.info("S3HealthCheck registration done.");
+        }
         if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
                 .enableKafkaHealthCheck()) {
             ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));

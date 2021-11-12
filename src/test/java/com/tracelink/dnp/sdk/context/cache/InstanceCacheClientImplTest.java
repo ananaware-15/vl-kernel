@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.cache;
 
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
+import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -39,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.sdk.context.cache.MockTlDBCalls.mockTldbGetOneCall;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -151,16 +154,74 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
     }
 
     @Test
+    public void testWriteExpiryCache() {
+        long duration = 2L;
+        TimeUnit durationUnit = TimeUnit.SECONDS;
+        var cache = dnpContext.instanceCache().createExpiryCache(25,
+                CacheExpirationPolicy.TIME_TO_LIVE, duration, durationUnit);
+        // Populate cache
+        prepareCacheEntries(cache);
+        assertValuePresent(cache);
+        try {
+            Thread.sleep(1000L);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        cache.put(key, "value2");
+        try {
+            Thread.sleep(1500L);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        assertEquals(cache.get(key), "value2");
+        assertThat(cache.get(tldbKey), is(nullValue()));
+        putIntoCache.forEach((key1, value1) -> assertThat(cache.get(key1), nullValue()));
+    }
+
+    @Test
+    public void testAccessExpiryCache() {
+        long duration = 2L;
+        TimeUnit durationUnit = TimeUnit.SECONDS;
+        var cache = dnpContext.instanceCache().createExpiryCache(25,
+                CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
+        // Populate cache
+        prepareCacheEntries(cache);
+        assertValuePresent(cache);
+        try {
+            Thread.sleep(1000L);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        cache.get(key);
+        try {
+            Thread.sleep(1500L);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+        assertThat(cache.get(key), is(value));
+        assertThat(cache.get(tldbKey), is(nullValue()));
+        putIntoCache.forEach((key1, value1) -> assertThat(cache.get(key1), nullValue()));
+    }
+
+    private void assertValuePresent(ContextCache<Object, Object> cache) {
+        assertThat(cache.get(key), is(value));
+        assertThat(cache.get(tldbKey), is(tldbValue));
+        putIntoCache.forEach((key1, value1) -> assertThat(cache.get(key1), is(value1)));
+    }
+
+    private void prepareCacheEntries(ContextCache<Object, Object> cache) {
+        cache.put(key, value);
+        cache.put(tldbKey, tldbValue);
+        cache.put(putIntoCache);
+    }
+
+    @Test
     public void testCacheClear() {
         var cache = dnpContext.instanceCache().createCache();
 
         // Populate cache
-        cache.put(key, value);
-        cache.put(tldbKey, tldbValue);
-        cache.put(putIntoCache);
-        assertThat(cache.get(key), is(value));
-        assertThat(cache.get(tldbKey), is(tldbValue));
-        putIntoCache.forEach((key1, value1) -> assertThat(cache.get(key1), is(value1)));
+        prepareCacheEntries(cache);
+        assertValuePresent(cache);
 
         // Remove one entry
         cache.remove(key);

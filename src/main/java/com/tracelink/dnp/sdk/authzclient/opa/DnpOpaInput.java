@@ -65,6 +65,10 @@ public class DnpOpaInput {
         logger.info("AUTHORIZATION: " + authorizationSection.toString());
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
                 .map(principal -> {
+                    Try.run(() -> logger.info("AUTHORIZATION: " + authorizationSection.toString()))
+                            .onFailure(ex -> logger.error("Failed to decode auth section", ex));
+                    Try.run(() -> logger.info("PRINCIPAL: " + principal.toString()))
+                            .onFailure(ex -> logger.error("Failed to decode principal", ex));
                     logger.info("found principal");
                     return principal;
                 })
@@ -89,9 +93,9 @@ public class DnpOpaInput {
                     return company;
                 })
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
-                .map(company -> {
-                    logger.info("found prometheus");
-                    return company;
+                .map(isPrometheus -> {
+                    logger.info("found isPrometheus: " + isPrometheus);
+                    return isPrometheus;
                 })
                 .orElse(false);
     }

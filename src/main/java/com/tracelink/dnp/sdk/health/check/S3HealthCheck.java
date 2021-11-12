@@ -23,6 +23,11 @@ public class S3HealthCheck extends HealthCheck<String> {
     public static final String KEY_RELATIVE = "healthCheck";
     public static final String DEFAULT = "default";
     public static final String PING_RESP = "PONG";
+    public static final String DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED = "dnpContextRxSingle is not initialized";
+    public static final String FAILED_TO_GET_DNP_CONTEXT = "Failed to get dnp context";
+    public static final String ACQUIRED_S3_CLIENT_FOR_HEALTH_CHECK = "Acquired S3 client for health check";
+    public static final String S3_HEALTH_CHECK_SUCCESSFUL = "S3HealthCheck successful {}";
+    public static final String S3_CLIENT_NOT_INITIALIZED = "S3 client not initialized";
 
     private final CountDownLatch initLatch = new CountDownLatch(1);
     private S3ClientRx s3ClientRx;
@@ -41,22 +46,20 @@ public class S3HealthCheck extends HealthCheck<String> {
                 .withMillisecondsFrequency(60000L)
                 .withLogger(logger));
 
-        logger.info("S3HealthCheck 1");
         if (Objects.nonNull(dnpContextRxSingle)) {
             dnpContextRxSingle
                     .doOnSuccess(dnpContextRx -> this.setS3ClientRx(dnpContextRx.worldview().s3()))
-                    .doOnError(ex -> logger.error("Failed to get dnp context ", ex))
+                    .doOnError(ex -> logger.error(FAILED_TO_GET_DNP_CONTEXT, ex))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
-            logger.warn("dnpContextRxSingle is not initialized");
+            logger.warn(DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED);
         }
-        logger.info("S3HealthCheck 2");
     }
 
     private void setS3ClientRx(S3ClientRx s3ClientRx) {
         this.s3ClientRx = s3ClientRx;
-        logger.info("Acquired S3 client for health check");
+        logger.info(ACQUIRED_S3_CLIENT_FOR_HEALTH_CHECK);
         initLatch.countDown();
     }
 
@@ -65,17 +68,16 @@ public class S3HealthCheck extends HealthCheck<String> {
      */
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
-        logger.info("getCheckCommand is called ");
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS) && Objects.nonNull(s3ClientRx)) {
                 s3ClientRx.doesObjectExist(S3TypeEnum.DYNAMIC, KEY_RELATIVE)
-                        .doOnSuccess(resp -> logger.info("S3HealthCheck successful {}", resp))
+                        .doOnSuccess(resp -> logger.info(S3_HEALTH_CHECK_SUCCESSFUL, resp))
                         .doOnSuccess(resp -> promise.complete(PING_RESP))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())
                         .subscribe();
             } else {
-                promise.fail("S3 client not initialized");
+                promise.fail(S3_CLIENT_NOT_INITIALIZED);
             }
         }).onFailure(promise::fail);
     }

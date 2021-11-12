@@ -94,10 +94,6 @@ public class PropertiesUtils {
         return !isLocal() || getBooleanProperty("enableKafkaHealthCheck", "false");
     }
 
-    public static boolean enableS3HealthCheck() {
-        return !isLocal() && getBooleanProperty("enableS3HealthCheck", "false");
-    }
-
     @SuppressWarnings("SameParameterValue")
     private static boolean getBooleanProperty(String key, String def) {
         return BooleanUtils.toBoolean(System.getProperty(key, def));

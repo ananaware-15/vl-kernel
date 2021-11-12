@@ -16,7 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Checks the health of S3.
+ * This class is an implementation of {@link HealthCheck} to checks the health of S3.
  */
 public class S3HealthCheck extends HealthCheck<String> {
     public static final String NAME = "S3HealthCheck";
@@ -37,7 +37,7 @@ public class S3HealthCheck extends HealthCheck<String> {
      *
      * @param vertx              : Vertx instance
      * @param logger             : Context logger
-     * @param dnpContextRxSingle : DNP context
+     * @param dnpContextRxSingle : Dnp rx context
      */
     public S3HealthCheck(Vertx vertx, ContextLogger logger, Single<DnpContextRx> dnpContextRxSingle) {
         super(new HealthCheckConfigs<>()
@@ -57,6 +57,11 @@ public class S3HealthCheck extends HealthCheck<String> {
         }
     }
 
+    /**
+     * Setter for {@link S3ClientRx}
+     *
+     * @param s3ClientRx : S3 rx client
+     */
     private void setS3ClientRx(S3ClientRx s3ClientRx) {
         this.s3ClientRx = s3ClientRx;
         logger.info(ACQUIRED_S3_CLIENT_FOR_HEALTH_CHECK);

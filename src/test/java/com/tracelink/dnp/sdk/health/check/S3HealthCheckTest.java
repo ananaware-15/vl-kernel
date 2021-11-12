@@ -29,7 +29,7 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * This is an unit test class for the {@link S3HealthCheck} class
+ * Unit test class for the {@link S3HealthCheck} class
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

@@ -26,7 +26,7 @@ public class S3HealthCheck extends HealthCheck<String> {
     public static final String DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED = "dnpContextRxSingle is not initialized";
     public static final String FAILED_TO_GET_DNP_CONTEXT = "Failed to get dnp context";
     public static final String ACQUIRED_S3_CLIENT_FOR_HEALTH_CHECK = "Acquired S3 client for health check";
-    public static final String S3_HEALTH_CHECK_SUCCESSFUL = "S3HealthCheck successful {}";
+    public static final String S3_HEALTH_CHECK_SUCCESSFUL = "S3HealthCheck successful";
     public static final String S3_CLIENT_NOT_INITIALIZED = "S3 client not initialized";
 
     private final CountDownLatch initLatch = new CountDownLatch(1);
@@ -76,7 +76,7 @@ public class S3HealthCheck extends HealthCheck<String> {
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS) && Objects.nonNull(s3ClientRx)) {
                 s3ClientRx.doesObjectExist(S3TypeEnum.DYNAMIC, KEY_RELATIVE)
-                        .doOnSuccess(resp -> logger.info(S3_HEALTH_CHECK_SUCCESSFUL, resp))
+                        .doOnSuccess(resp -> logger.info(S3_HEALTH_CHECK_SUCCESSFUL))
                         .doOnSuccess(resp -> promise.complete(PING_RESP))
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())

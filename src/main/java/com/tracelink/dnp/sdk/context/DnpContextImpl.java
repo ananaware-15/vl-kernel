@@ -67,6 +67,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -197,7 +198,8 @@ public class DnpContextImpl implements DnpContext {
                 solutionId = SolutionIdCache.getSolutionId(
                         appName, ownerId, processNetworkId, eventClient, this.logger).orElse(StringUtils.EMPTY);
             }
-            return new SolutionClientImpl(solutionId);
+            return new SolutionClientImpl(solutionId, eventClient, this.logger,
+                    Triple.of(processNetworkId, appName, ownerId));
         });
     }
 

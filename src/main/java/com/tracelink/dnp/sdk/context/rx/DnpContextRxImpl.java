@@ -71,6 +71,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -204,12 +205,14 @@ public class DnpContextRxImpl implements DnpContextRx {
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId));
+            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, this.logger,
+                    Triple.of(processNetworkId, appName, ownerId)));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
-                    .map(SolutionClientImpl::new);
+                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, this.logger,
+                            Triple.of(processNetworkId, appName, ownerId)));
         }
     }
 

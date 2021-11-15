@@ -174,8 +174,8 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInput)) {
-                if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
-                    if (StringUtils.isEmpty(solutionId)) {
+                if (StringUtils.isEmpty(solutionId)) {
+                    if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
                         opaInput.getLogger().warn(
                                 "The app doesn't have a Solution ID, permitting request "
                                         + "on the basis of special permission.");

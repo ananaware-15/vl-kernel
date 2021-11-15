@@ -38,6 +38,8 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
+
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -52,6 +54,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class TLDBWorkflowHelper {
@@ -135,15 +138,19 @@ public class TLDBWorkflowHelper {
     private static Completable handleWorkflowConditions(String json, DnpContextRx context,
                                                         CommonConditionV1 condition, TLDBClientRxImpl tldb,
                                                         RedisClient redisClient) {
-        return JsonObject.fromJson(json)
-                .toSingle()
-                .flatMapCompletable(newObject -> {
-                    Completable result = Completable.complete();
-                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
-                    }
-                    return result;
-                });
+        Timer workflowProcessTimer = context.metric().timer(Completable.class, "workflowProcessingUpdateTimer");
+        context.log().info("Average update workflow processing time (ms): {}",
+                workflowProcessTimer.mean(TimeUnit.MILLISECONDS));
+        return workflowProcessTimer.record(() ->
+                JsonObject.fromJson(json)
+                        .toSingle()
+                        .flatMapCompletable(newObject -> {
+                            Completable result = Completable.complete();
+                            if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                                result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
+                            }
+                            return result;
+                        }));
     }
 
     /**
@@ -328,12 +335,16 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
+        Timer workflowTransitionTimer = context.metric().timer(Pair.class, "workflowTransitionTimer");
+        context.log().info("Average transition time (ms): {}",
+                workflowTransitionTimer.mean(TimeUnit.MILLISECONDS));
         condition.getData().setPayloadRef(result.documents().stream()
                 .filter(entry -> entry.payload().contains(condition.getId()))
                 .findAny().get().payload());
-        return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context))
-                .andThen(invokeTransitionHandler(condition, context, result, redisClient));
+        return workflowTransitionTimer.record(() ->
+                invokeTransitionMessage(condition, context)
+                        .andThen(executeTransitionActionJavaScript(condition, context))
+                        .andThen(invokeTransitionHandler(condition, context, result, redisClient)));
     }
 
     /**
@@ -464,10 +475,13 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
-        return JsonObject.fromJson(json).toSingle()
+        Timer workflowProcessTimer = context.metric().timer(WriteResult.class, "workflowProcessingCreateTimer");
+        context.log().info("Average create transition time (ms): {}",
+                workflowProcessTimer.mean(TimeUnit.MILLISECONDS));
+        return workflowProcessTimer.record(() -> JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
+                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))));
     }
 
     /**

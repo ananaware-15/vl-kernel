@@ -180,15 +180,23 @@ public class PolicyVerifier {
                                 "The app doesn't have a Solution ID, permitting request "
                                         + "on the basis of special permission.");
                         return Single.just(bootstrapAllowResult);
+                    } else {
+                        return verifyRequestAgainstPolicy(opaInput, solutionId, policyNames);
                     }
                 } else {
-                    return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
-                            .flatMapObservable(Observable::fromIterable)
-                            .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
-                            .toList();
+                    return verifyRequestAgainstPolicy(opaInput, solutionId, policyNames);
                 }
             }
             return Single.error(new IllegalArgumentException("Opa input cannot be null"));
+        }
+
+        private Single<List<JsonObject>> verifyRequestAgainstPolicy(DnpOpaInput opaInput,
+                                                                    String solutionId,
+                                                                    List<String> policyNames) {
+            return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
+                    .flatMapObservable(Observable::fromIterable)
+                    .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
+                    .toList();
         }
 
         private Single<List<String>> validateAndNormalizeWithSolutionId(ContextLogger logger,

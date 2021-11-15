@@ -110,14 +110,15 @@ public class DnpOpaInput {
         String requesterStackEntry1 = stack.getString("1");
         String requesterStackEntry2 = stack.getString("2");
         logger.info("[Special Permission] got requesterEntry2: " + requesterStackEntry2);
-        String appName1 = CallStackUtils.getAppName(requesterStackEntry1);
-        String appName2 = CallStackUtils.getAppName(requesterStackEntry2);
-        logger.info("[Special Permission] got appName2: " + appName2);
 
         JsonObject environment = authorizationSection.getJsonObject("environment");
         logger.info("[Special Permission] got env: " + environment.toString());
         String currentAppName = environment.getString("applicationName");
         logger.info("[Special Permission] got currentAppName: " + currentAppName);
+
+        String appName1 = CallStackUtils.getAppName(requesterStackEntry1);
+        String appName2 = CallStackUtils.getAppName(requesterStackEntry2);
+        logger.info("[Special Permission] got appName2: " + appName2);
 
         if (!currentAppName.equals(appName1) && !currentAppName.equals(appName2)) {
             // App name of either previous or second previous stack entry should always match the current app name
@@ -146,7 +147,8 @@ public class DnpOpaInput {
                 .map(principal -> principal.getJsonArray("ApplicationMemberships"))
                 .flatMap(appMemberships -> IntStream.range(0, appMemberships.size())
                         .mapToObj(appMemberships::getJsonObject)
-                        .peek(membership -> logger.info("[Special Permission] found membership " + membership.toString()))
+                        .peek(membership -> logger.info("[Special Permission] found membership "
+                                + membership.toString()))
                         .filter(membership -> appName.equals(membership.getString("applicationName")))
                         .peek(membership -> logger.info("[Special Permission] filtered appName"))
                         .filter(membership -> appOwnerId.equals(

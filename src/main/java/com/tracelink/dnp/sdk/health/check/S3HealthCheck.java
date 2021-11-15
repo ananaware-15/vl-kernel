@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
@@ -24,7 +23,6 @@ public class S3HealthCheck extends HealthCheck<String> {
     public static final String DEFAULT = "default";
     public static final String PING_RESP = "PONG";
     public static final String DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED = "dnpContextRxSingle is not initialized";
-    public static final String FAILED_TO_GET_DNP_CONTEXT = "Failed to get dnp context";
     public static final String ACQUIRED_S3_CLIENT_FOR_HEALTH_CHECK = "Acquired S3 client for health check";
     public static final String S3_HEALTH_CHECK_SUCCESSFUL = "S3HealthCheck successful";
     public static final String S3_CLIENT_NOT_INITIALIZED = "S3 client not initialized";
@@ -35,23 +33,19 @@ public class S3HealthCheck extends HealthCheck<String> {
     /**
      * Constructor for S3 health check.
      *
-     * @param vertx              : Vertx instance
-     * @param logger             : Context logger
-     * @param dnpContextRxSingle : Dnp rx context
+     * @param vertx        : Vertx instance
+     * @param logger       : Context logger
+     * @param dnpContextRx : Dnp rx context
      */
-    public S3HealthCheck(Vertx vertx, ContextLogger logger, Single<DnpContextRx> dnpContextRxSingle) {
+    public S3HealthCheck(Vertx vertx, ContextLogger logger, DnpContextRx dnpContextRx) {
         super(new HealthCheckConfigs<>()
                 .withName(NAME)
                 .withVertx(vertx.getDelegate())
                 .withMillisecondsFrequency(60000L)
                 .withLogger(logger));
 
-        if (Objects.nonNull(dnpContextRxSingle)) {
-            dnpContextRxSingle
-                    .doOnSuccess(dnpContextRx -> this.setS3ClientRx(dnpContextRx.worldview().s3()))
-                    .doOnError(ex -> logger.error(FAILED_TO_GET_DNP_CONTEXT, ex))
-                    .subscribeOn(Schedulers.io())
-                    .subscribe();
+        if (Objects.nonNull(dnpContextRx)) {
+            this.setS3ClientRx(dnpContextRx.worldview().s3());
         } else {
             logger.warn(DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED);
         }

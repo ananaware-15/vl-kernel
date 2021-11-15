@@ -54,6 +54,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -75,7 +76,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         messageHandlerRegistry = messageHandlerRegis;
     }
 
-    private Single<DnpContextRx> dnpContextRxSingle;
+    private final AtomicReference<DnpContextRx> dnpContextRxRef = new AtomicReference<>();
 
     @Override
     protected String getVerticleName() {
@@ -287,10 +288,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return vaultKeyLoader.loadSecretFromVault()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
-            dnpContextRxSingle = rxDelegate.createStartupContext(moduleContext, config)
+            return rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
-                    .map(DnpContextRx.class::cast);
-            return dnpContextRxSingle
+                    .map(DnpContextRx.class::cast)
+                    .doOnSuccess(dnpContextRxRef::set)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
@@ -300,10 +301,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                             .setAliveStatusFalse("Initializing Secret Client failed"))
                     .ignoreElement();
         } else {
-            dnpContextRxSingle = rxDelegate.createStartupContext(moduleContext, config)
+            return rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
-                    .map(DnpContextRx.class::cast);
-            return dnpContextRxSingle
+                    .map(DnpContextRx.class::cast)
+                    .doOnSuccess(dnpContextRxRef::set)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
@@ -347,7 +348,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableS3HealthCheck", false)) {
-            ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxSingle));
+            ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxRef.get()));
         }
         if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
                 .enableKafkaHealthCheck()) {

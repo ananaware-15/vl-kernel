@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.Promise;
@@ -19,6 +20,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -27,6 +29,8 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
  * Unit test class for the {@link S3HealthCheck} class
@@ -38,10 +42,10 @@ import static org.mockito.ArgumentMatchers.any;
 public class S3HealthCheckTest {
 
     private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(RedisHealthCheckTest.class);
-    private static Vertx vertx;
 
     private S3HealthCheck s3HealthCheck;
 
+    private static final Vertx vertx = mock(Vertx.class);
     private final S3ClientRx s3ClientRx = Mockito.mock(S3ClientRx.class);
     private final WorldviewClientRx worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
 
@@ -50,7 +54,9 @@ public class S3HealthCheckTest {
      */
     @BeforeClass
     public static void beforeAll() {
-        vertx = Vertx.vertx();
+        io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
+        when(delegate.fileSystem()).thenReturn(new LocalFileSystem());
+        when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
     }
 
@@ -62,12 +68,10 @@ public class S3HealthCheckTest {
         MetricTestUtils.setupRegistry();
 
         DnpContextRx dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
-        Single<DnpContextRx> dnpContextRxSingle = Single.just(dnpContextRx);
-
         Mockito.doReturn(worldviewClientRx).when(dnpContextRx).worldview();
         Mockito.doReturn(s3ClientRx).when(worldviewClientRx).s3();
 
-        s3HealthCheck = new S3HealthCheck(vertx, LOGGER, dnpContextRxSingle);
+        s3HealthCheck = new S3HealthCheck(vertx, LOGGER, dnpContextRx);
     }
 
     /**

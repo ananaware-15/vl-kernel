@@ -104,19 +104,25 @@ public class DnpOpaInput {
      * @return true if the user has a special role/permission that is permitted
      */
     public boolean userHasSpecialPermission() {
+        logger.info("[Special Permission] In userHasSpecialPermission");
         JsonObject stack = authorizationSection.getJsonObject("stack");
+        logger.info("[Special Permission] got stack: " + stack.toString());
         String requesterStackEntry1 = stack.getString("1");
         String requesterStackEntry2 = stack.getString("2");
+        logger.info("[Special Permission] got requesterEntry2: " + requesterStackEntry2);
         String appName1 = CallStackUtils.getAppName(requesterStackEntry1);
         String appName2 = CallStackUtils.getAppName(requesterStackEntry2);
+        logger.info("[Special Permission] got appName2: " + appName2);
 
         JsonObject environment = authorizationSection.getJsonObject("environment");
+        logger.info("[Special Permission] got env: " + environment.toString());
         String currentAppName = environment.getString("applicationName");
+        logger.info("[Special Permission] got currentAppName: " + currentAppName);
 
         if (!currentAppName.equals(appName1) && !currentAppName.equals(appName2)) {
             // App name of either previous or second previous stack entry should always match the current app name
             // in this scenario
-            logger.debug("Invalid app names in stack, special permission not found.");
+            logger.warn("Invalid app names in stack, special permission not found."); // TODO convert to debug
             return false;
         }
         // Check for permitted event topic in stack history - this logic will be more generalized in the future
@@ -124,9 +130,10 @@ public class DnpOpaInput {
                 .mapToObj(i -> stack.getString(String.valueOf(i)))
                 .map(CallStackUtils::getEventOrMessageTopicName)
                 .collect(Collectors.toSet());
+        logger.info("[Special Permission] got stackTopicNames with size " + stackTopicNames.size());
 
         if (!stackTopicNames.contains(appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 1))) {
-            logger.debug("Permitted API missing in stack, special permission not found.");
+            logger.warn("Permitted API missing in stack, special permission not found."); // TODO convert to debug
             return false;
         }
         return findAppMembership(currentAppName, GlobalConstants.PROMETHEUS_OWNER_ID)
@@ -139,9 +146,12 @@ public class DnpOpaInput {
                 .map(principal -> principal.getJsonArray("ApplicationMemberships"))
                 .flatMap(appMemberships -> IntStream.range(0, appMemberships.size())
                         .mapToObj(appMemberships::getJsonObject)
+                        .peek(membership -> logger.info("[Special Permission] found membership " + membership.toString()))
                         .filter(membership -> appName.equals(membership.getString("applicationName")))
+                        .peek(membership -> logger.info("[Special Permission] filtered appName"))
                         .filter(membership -> appOwnerId.equals(
                                 membership.getString("applicationOwnerNetworkNodeId")))
+                        .peek(membership -> logger.info("[Special Permission] filtered appOwnerNodeId"))
                         .findAny());
     }
 
@@ -150,9 +160,12 @@ public class DnpOpaInput {
         return IntStream.range(0, roles.size())
                 .mapToObj(roles::getJsonObject)
                 .anyMatch(role -> {
+                    logger.info("[Special Permission] found role" + role.toString());
                     JsonArray permissions = role.getJsonArray("permissions");
+                    logger.info("[Special Permission] found perms" + permissions.toString());
                     return IntStream.range(0, permissions.size())
                             .mapToObj(permissions::getJsonObject)
+                            .peek(permission -> logger.info("[Special Permission] found perm " + permission.toString()))
                             .anyMatch(permission ->
                                     INITIATE_SOLUTION_TOPIC.equals(permission.getString("permissionName")));
                 });

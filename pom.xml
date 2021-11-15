@@ -44,12 +44,14 @@
             java $JAVA_JVM_ARGS \
             -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
             -XX:+UseG1GC -Xmx${JVM_MAX_HEAP} -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            --module-path=$COMPILER_HOME -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI --upgrade-module-path=$COMPILER_HOME/compiler.jar \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.compiler.home>${docker.verticle.home}/compiler</docker.compiler.home>
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
@@ -165,6 +167,22 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
+                                            <file>
+                                                <source>${compiler.dir}/compiler.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/compiler-management.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/truffle-api.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/graal-sdk.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
                                             <!--     Turn on Your Kit Profiler -->
 <!--                                            <file>-->
 <!--                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source>-->
@@ -181,6 +199,7 @@
                                     <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
                                     <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                    <COMPILER_HOME>${docker.compiler.home}</COMPILER_HOME>
                                     <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>

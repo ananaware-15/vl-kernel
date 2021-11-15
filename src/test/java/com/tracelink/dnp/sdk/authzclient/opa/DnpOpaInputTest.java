@@ -192,8 +192,8 @@ public class DnpOpaInputTest {
         // Previous (n-1) stack element is from same app, initiate-solution is in the stack
         Map<String, Object> stackInfo = Map.of(
                 "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
-                "1", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v1",
-                "2", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v1");
+                "1", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "2", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
@@ -208,8 +208,8 @@ public class DnpOpaInputTest {
                 "0", "prod|solution-builder|solution-builder|type|service",
                 "1", "prod|network-administration|nos|type|service",
                 "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
-                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v1",
-                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v1");
+                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
@@ -224,8 +224,8 @@ public class DnpOpaInputTest {
                 "0", "prod|solution-builder|solution-builder|type|service",
                 "1", "prod|network-administration|nos|type|service",
                 "2", "prod|network-administration|nos|nos:do-something:v1",
-                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v1",
-                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v1");
+                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
@@ -239,8 +239,8 @@ public class DnpOpaInputTest {
         Map<String, Object> stackInfo = Map.of(
                 "0", "prod|solution-builder|solution-builder|type|service",
                 "1", "prod|network-administration|nos|type|service",
-                "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
-                "4", "prod|eventgateway|eventgateway|solution-builder:import-solutionPackage:v1");
+                "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:import-solutionPackage:v2");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,

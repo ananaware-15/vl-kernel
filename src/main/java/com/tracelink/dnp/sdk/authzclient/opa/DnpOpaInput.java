@@ -133,7 +133,7 @@ public class DnpOpaInput {
                 .collect(Collectors.toSet());
         logger.info("[Special Permission] got stackTopicNames with size " + stackTopicNames.size());
 
-        if (!stackTopicNames.contains(appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 1))) {
+        if (!stackTopicNames.contains(appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 2))) {
             logger.warn("Permitted API missing in stack, special permission not found."); // TODO convert to debug
             return false;
         }

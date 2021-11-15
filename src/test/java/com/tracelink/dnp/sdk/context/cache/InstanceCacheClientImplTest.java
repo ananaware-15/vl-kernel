@@ -158,7 +158,7 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
         long duration = 2L;
         TimeUnit durationUnit = TimeUnit.SECONDS;
         var cache = dnpContext.instanceCache().createExpiryCache(25,
-                CacheExpirationPolicy.TIME_TO_LIVE, duration, durationUnit);
+                CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, duration, durationUnit);
         // Populate cache
         prepareCacheEntries(cache);
         assertValuePresent(cache);

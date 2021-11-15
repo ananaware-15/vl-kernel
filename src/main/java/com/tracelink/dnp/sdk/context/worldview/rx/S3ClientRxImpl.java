@@ -1603,7 +1603,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     @Override
-    public Single<String> getPresignedObjectBase64Encoded(String presignedUrl) {
+    public Single<String> getPresignedObjectAsBase64Encoded(String presignedUrl) {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBase64Encoded on S3ClientRx, presignedUrl:%s", presignedUrl));
 

@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.42.0-integration-TLNK-40651_handle_binary_file_in_S3_using_base64_encoded_string-SNAPSHOT</version>
+            <version>2.42.0-integration-TLNK-40651_handle_binary_file_in_S3_using_base64_encoded_string_test-SNAPSHOT</version>
         </dependency>
 
         <dependency>

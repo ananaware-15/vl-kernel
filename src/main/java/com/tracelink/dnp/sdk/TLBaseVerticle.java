@@ -115,7 +115,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
 
         // Create logger
-        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        String className;
+        if (this instanceof TLApplicationVerticle) {
+            className = "com.tracelink.startup." + getClass().getName();
+        } else {
+            className = getClass().getName();
+        }
+        baseLogger = Utils.createStartUpLogger(className, moduleContext);
 
         // Display Boot banner
         TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);

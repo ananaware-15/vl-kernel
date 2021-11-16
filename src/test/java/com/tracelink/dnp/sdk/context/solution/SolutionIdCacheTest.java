@@ -13,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -22,10 +23,12 @@ import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.spy;
 
 public class SolutionIdCacheTest {
 
@@ -110,6 +113,11 @@ public class SolutionIdCacheTest {
                 }))
                 .test()
                 .assertNoErrors();
+    }
+
+    @Before
+    public void beforeTest() {
+        SolutionIdCache.clear();
     }
 
     @Test

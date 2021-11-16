@@ -469,7 +469,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(in -> {
                     long startTime = System.currentTimeMillis();
                     return handleEvent(in, request, topic)
-                            .timeout(30, TimeUnit.SECONDS)
                             .doOnSuccess(req -> {
                                 logResponse(input.context().log(), topic, startTime, req.payload());
                                 handleEventSuccess.increment();

@@ -1576,4 +1576,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return solutionClient.id();
     }
 
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param ownerToBe the owner ID to switch to
+     */
+    public void changeOwnerId(String ownerToBe) {
+        ownerId = ownerToBe;
+        contextualOwner = ownerToBe;
+    }
+
 }

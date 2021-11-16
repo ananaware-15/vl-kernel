@@ -27,6 +27,7 @@ public class PolicyVerifier {
     private static final String OPA_RESPONSE_KEY = "result";
     private static final String SOLUTION_ID_OPA_VERIFY = "solutionIdOpaVerify";
     private static final String SOLUTION_ID_OPA_EVALUATE = "solutionIdOpaEvaluate";
+    private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -174,16 +175,16 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInput)) {
-                if (StringUtils.isEmpty(solutionId)) {
+                if (StringUtils.isEmpty(solutionId)) { // check for special conditions, fail if not met
                     if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
                         opaInput.getLogger().warn(
                                 "The app doesn't have a Solution ID, permitting request "
                                         + "on the basis of special permission.");
                         return Single.just(bootstrapAllowResult);
-                    } else {
-                        return verifyRequestAgainstPolicy(opaInput, solutionId, policyNames);
+                    } else { // special condition not met, error out
+                        return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
                     }
-                } else {
+                } else { // solution ID is present, verify against normal policy
                     return verifyRequestAgainstPolicy(opaInput, solutionId, policyNames);
                 }
             }
@@ -204,7 +205,7 @@ public class PolicyVerifier {
                                                                         List<String> policyNames) {
             if (StringUtils.isEmpty(solutionId)) {
                 logger.error("Detected attempt to evaluate a policy for an app that does not have a solution id");
-                return Single.error(new IllegalArgumentException("Solution id cannot be null"));
+                return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
             } else if (CollectionUtils.isEmpty(policyNames)) {
                 return Single.error(new IllegalArgumentException("No policies specified for verification"));
             } else {

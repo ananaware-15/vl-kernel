@@ -2,14 +2,16 @@ package com.tracelink.dnp.sdk.pool.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.io.Closeable;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObject<T> {
 
     private final GenericReferencedObjectPoolImpl<T> owningPool;
-    private final T data;
+    private T data;
     private final AtomicInteger refCount = new AtomicInteger(0);
     private ContextLogger logger;
 
@@ -51,5 +53,11 @@ public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObje
 
     ContextLogger logger() {
         return logger;
+    }
+
+    void close() {
+        Optional.ofNullable(data).ifPresent(d -> Try.run(d::close));
+        data = null;
+        logger.info("BUGBUG Closed ReferencedObjectImpl {}", this.hashCode());
     }
 }

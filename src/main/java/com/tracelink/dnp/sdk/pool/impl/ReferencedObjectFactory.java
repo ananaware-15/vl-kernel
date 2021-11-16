@@ -30,6 +30,6 @@ public class ReferencedObjectFactory<T extends Closeable> extends BasePooledObje
 
     @Override
     public void destroyObject(PooledObject<ReferencedObjectImpl<T>> pooledObject) {
-        Try.run(() -> pooledObject.getObject().data().close());
+        pooledObject.getObject().close();
     }
 }

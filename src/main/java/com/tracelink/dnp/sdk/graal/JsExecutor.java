@@ -15,6 +15,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
@@ -26,6 +27,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 public class JsExecutor {
 
@@ -41,6 +43,7 @@ public class JsExecutor {
      * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
      *                     Before executing the DnpContextJs will be initialized with a graal context
      *                     from graalContextPool.
+     * @param timeoutMs    operation timeout.
      * @param funcName     the java script function name to be executed.
      * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
@@ -48,9 +51,10 @@ public class JsExecutor {
     public static Single<String> asyncExecute(GraalSource sourceCode,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               DnpContextJs dnpContextJs,
+                                              long timeoutMs,
                                               String funcName,
                                               Object... funcArgs) {
-        return asyncExecute(sourceCode, contextPool, false, dnpContextJs, funcName, funcArgs);
+        return asyncExecute(sourceCode, contextPool, false, dnpContextJs, timeoutMs, funcName, funcArgs);
     }
 
     /**
@@ -76,23 +80,52 @@ public class JsExecutor {
                                               DnpContextJs dnpContextJs,
                                               String funcName,
                                               Object... funcArgs) {
+        return asyncExecute(sourceCode, contextPool, forceReleaseContext, dnpContextJs, 0L, funcName, funcArgs);
+    }
+
+    /**
+     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
+     * function of the source code of this entity asynchronously.
+     * When the execution is done the graal context is returned to the pool.
+     * Note that the function must be asynchronous and return a Promise.
+     *
+     * @param sourceCode          the javaScript source code to be executed.
+     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                            Once the execution is done the graal context will be returned to the pool.
+     * @param forceReleaseContext forcibly release the graal context once execution completes
+     * @param dnpContextJs        the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                            Before executing the DnpContextJs will be initialized with a graal context
+     *                            from graalContextPool.
+     * @param timeoutMs           operation timeout.
+     * @param funcName            the java script function name to be executed.
+     * @param funcArgs            the java script args of the function to be executed.
+     * @return returns a Single with graal Value as a String of the execution result.
+     */
+    public static Single<String> asyncExecute(GraalSource sourceCode,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
+                                              boolean forceReleaseContext,
+                                              DnpContextJs dnpContextJs,
+                                              long timeoutMs,
+                                              String funcName,
+                                              Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
         JsWrapper jsWrapper = new JsWrapper();
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
-                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
-                        .doOnEvent((val, ex) -> {
-                            if (forceReleaseContext) {
-                                // Loop until the object is fully released
-                                boolean released;
-                                do {
-                                    released = ctxRef.release();
-                                } while (!released);
-                            } else {
-                                ctxRef.release();
-                            }
-                        }));
+                .flatMap(ctxRef ->
+                        asyncExecute(logger, sourceCode, ctxRef.data(), timeoutMs, funcName, wrap(jsWrapper, funcArgs))
+                                .doOnEvent((val, ex) -> {
+                                    if (forceReleaseContext) {
+                                        // Loop until the object is fully released
+                                        boolean released;
+                                        do {
+                                            released = ctxRef.release();
+                                        } while (!released);
+                                    } else {
+                                        ctxRef.release();
+                                    }
+                                }));
     }
 
     /**
@@ -108,14 +141,22 @@ public class JsExecutor {
     private static Single<String> asyncExecute(ContextLogger logger,
                                                GraalSource sourceCode,
                                                GraalContext context,
+                                               long timeoutMs,
                                                String funcName,
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var singleRes =
-                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally))
-                        .subscribe();
+        Disposable singleRes;
+        if (timeoutMs > 0) {
+            singleRes = Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
+                    .onFailure(future::completeExceptionally))
+                    .timeout(timeoutMs, TimeUnit.MILLISECONDS)
+                    .subscribe();
+        } else {
+            singleRes = Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
+                    .onFailure(future::completeExceptionally))
+                    .subscribe();
+        }
 
         return SingleInterop.fromFuture(future)
                 .doFinally(singleRes::dispose);

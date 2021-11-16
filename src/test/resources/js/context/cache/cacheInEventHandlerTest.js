@@ -357,6 +357,221 @@ function testCacheOperationsWithComplexType(context, event) {
         });
  }
 
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testCreateExpiryCacheForWriteExpiry(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+
+    let size = 2.00;
+    let cacheDuration = 4.00
+    let sleepDuration = 3.00;
+    let durationUnit = 'SECONDS';
+    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_WRITE',
+                                                    cacheDuration, durationUnit);
+
+    console.log('** created write expiry cacheClient');
+    let cache = context.instanceCache().getCache();
+    console.log('size of the cache: ' + cache.size());
+
+    cache.put('hello', 'v1');
+    let firstValue = cache.get('hello');
+    let firstSize = cache.size();
+    cache.put('hellov2', 'v2');
+    sleep(sleepDuration);
+
+    let secondValue = cache.get('hellov2');
+    let secondSize = cache.size();
+
+    sleep(sleepDuration);
+    let thirdValue = cache.get('hellov2');
+    let thirdSize = cache.size();
+
+    cache.put('hellov3', 'v3');
+    let fourthValue = cache.get('hellov3');
+    let fourthSize = cache.size();
+    cache.clear();
+    let endingSize = cache.size();
+
+    return {
+        'first': {
+            'values': firstValue,
+            'size': firstSize
+        },
+        'second': {
+            'values': secondValue,
+            'size': secondSize
+        },
+        'third': {
+            'values': thirdValue,
+            'size': thirdSize
+        },
+        'fourth': {
+            'values': fourthValue,
+            'size': fourthSize
+        },
+        'endingSize': endingSize
+    };
+}
+
+
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testCreateExpiryCacheForAccessExpiry(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+
+    let size = 3.00;
+    let cacheDuration = 4.00
+    let sleepDuration = 3.00;
+    let durationUnit = 'SECONDS';
+    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_ACCESS',
+                                                    cacheDuration, durationUnit);
+
+    console.log('** created access expiry cacheClient');
+    let cache = context.instanceCache().getCache();
+    console.log('size of the cache: ' + cache.size());
+
+    cache.put('hello', 'v1');
+    let firstValue = cache.get('hello');
+    let firstSize = cache.size();
+
+    cache.put('hellov2', 'v2');
+    sleep(sleepDuration);
+    let secondValue = cache.get('hellov2');
+    let secondSize = cache.size();
+
+    sleep(sleepDuration);
+    let thirdValue = cache.get('hello');
+    let thirdSize = cache.size();
+
+    cache.put('hellov3', 'v3');
+    let fourthValue = cache.get('hellov2');
+    let fourthSize = cache.size();
+    cache.clear();
+    let endingSize = cache.size();
+
+    return {
+        'first': {
+            'values': firstValue,
+            'size': firstSize
+        },
+        'second': {
+            'values': secondValue,
+            'size': secondSize
+        },
+        'third': {
+            'values': thirdValue,
+            'size': thirdSize
+        },
+        'fourth': {
+            'values': fourthValue,
+            'size': fourthSize
+        },
+        'endingSize': endingSize
+    };
+}
+
+
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testShouldNotCreateExpiryCacheForInvalidPolicy(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+
+    let size = 2.00;
+    let cacheDuration = 4.00
+    let sleepDuration = 3.00;
+    let durationUnit = 'SECONDS';
+    context.instanceCache().createExpiryCache(size, 'INVALID_CACHE_EXPIRATION_POLICY',
+                                                    cacheDuration, durationUnit);
+
+    console.log('** created write expiry cacheClient');
+}
+
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testCreateWriteExpiryCacheWithLoadFunctionAndParameters(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+
+    let size = 5.00;
+    let cacheDuration = 4.00
+    let sleepDuration = 3.00;
+    let durationUnit = 'SECONDS';
+    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_WRITE', cacheDuration, durationUnit
+                                                , (param) => {
+                                                               let a = 1;
+                                                               sleep(sleepDuration);
+                                                               return a + ' ' + param + ' Do Some operation';
+                                                         });
+
+    console.log('** created write expiry loader cacheClient');
+
+    let cache = context.instanceCache().getCache();
+    console.log('size of the cache: ' + cache.size());
+
+    cache.put('hello', 'v1');
+    sleep(sleepDuration);
+    cache.put('hellov2', 'v2');
+    let firstValue = cache.get('hello-world:v1');
+    console.log('values returned by the cache client: ' + firstValue);
+    let firstSize = cache.size();
+    sleep(sleepDuration);
+    let secondValue = cache.get('hello-world:v2');
+    let secondSize = cache.size();
+
+    let thirdValue = cache.get('hello');
+    let thirdSize = cache.size();
+    sleep(sleepDuration);
+    cache.put('hellov2', 'v2');
+    let fourthValue = cache.get('hellov2');
+    let fourthSize = cache.size();
+    cache.clear();
+    let endingSize = cache.size();
+
+    return {
+        'first': {
+            'values': firstValue,
+            'size': firstSize
+        },
+        'second': {
+            'values': secondValue,
+            'size': secondSize
+        },
+        'third': {
+            'values': thirdValue,
+            'size': thirdSize
+        },
+        'fourth': {
+            'values': fourthValue,
+            'size': fourthSize
+        },
+        'endingSize': endingSize
+    };
+}
+
+
 /**
  * Thread.sleep() equivalent function
  * @param seconds Duration of seconds to sleep

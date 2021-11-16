@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -24,6 +25,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
 
 import java.util.List;
 import java.util.Optional;
@@ -205,6 +207,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println("js response: " + json);
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
                             assertThat(firstCacheSnapshot.getString("values"),
@@ -281,6 +284,124 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
+
+
+
+    @Test
+    public void testCreateExpiryCacheForWriteExpiry() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateExpiryCacheForWriteExpiry";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(firstCacheSnapshot.getString("values"), is("v1"));
+
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(secondCacheSnapshot.getString("values"), is("v2"));
+
+                            JsonObject thirdCacheSnapshot = json.getJsonObject("third");
+                            assertThat(thirdCacheSnapshot.getInteger("size"), is(0));
+                            assertNull(thirdCacheSnapshot.getString("values"));
+
+                            JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
+                            assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(fourthCacheSnapshot.getString("values"), is("v3"));
+                            assertThat(json.getInteger("endingSize"), is(0));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateExpiryCacheForAccessExpiry() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateExpiryCacheForAccessExpiry";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(firstCacheSnapshot.getString("values"), is("v1"));
+
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(secondCacheSnapshot.getString("values"), is("v2"));
+
+                            JsonObject thirdCacheSnapshot = json.getJsonObject("third");
+                            assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
+                            assertNull(thirdCacheSnapshot.getString("values"));
+
+                            JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
+                            assertThat(fourthCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(fourthCacheSnapshot.getString("values"), is("v2"));
+                            assertThat(json.getInteger("endingSize"), is(0));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateWriteExpiryCacheWithLoadFunctionAndParameters() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateWriteExpiryCacheWithLoadFunctionAndParameters";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(firstCacheSnapshot.getString("values"),
+                                    is("1 hello-world:v1 Do Some operation"));
+
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(secondCacheSnapshot.getString("values"),
+                                    is ("1 hello-world:v2 Do Some operation"));
+
+                            JsonObject thirdCacheSnapshot = json.getJsonObject("third");
+                            assertThat(thirdCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(thirdCacheSnapshot.getString("values"),
+                                    is("1 hello Do Some operation"));
+
+                            JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
+                            assertThat(fourthCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(fourthCacheSnapshot.getString("values"),
+                                    is("v2"));
+
+                            assertThat(json.getInteger("endingSize"), is(0));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testShouldNotCreateExpiryCacheForInvalidPolicy() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testShouldNotCreateExpiryCacheForInvalidPolicy";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res))
+                .test()
+                .assertErrorMessage("Invalid CacheExpirationPolicy 'INVALID_CACHE_EXPIRATION_POLICY', "
+                        + "expecting one of [TIME_AFTER_LAST_ACCESS, TIME_AFTER_LAST_WRITE]");
+    }
+
 
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");

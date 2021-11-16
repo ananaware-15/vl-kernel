@@ -132,11 +132,11 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        Cache<K, V> cache = CacheBuilder.newBuilder()
+        LoadingCache<K, V> cache = CacheBuilder.newBuilder()
                 .maximumSize(size)
                 .expireAfterWrite(duration, durationUnit)
                 .build(CacheLoader.from(loadFunction::apply));
-        ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
+        ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;

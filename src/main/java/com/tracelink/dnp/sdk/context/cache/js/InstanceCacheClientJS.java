@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
+import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import org.graalvm.polyglot.HostAccess;
 
@@ -92,22 +93,20 @@ public class InstanceCacheClientJS {
                     @JsParameter(type = Long.class,
                             name = "size",
                             description = "Cache maximum size"),
-                    @JsParameter(type = CacheExpirationPolicy.class,
+                    @JsParameter(type = JsCacheExpirationPolicy.class,
                             name = "cacheExpirationPolicy",
                             description = "Type of CacheExpirationPolicy representing duration based policies after "
                                     + "last access or last write to evict cache entry"),
                     @JsParameter(type = JsTimeUnit.class,
                             name = "durationUnit",
-                            description = "The unit that 'duration' is expressed in"),
-                    @JsParameter(type = JsKeyLoader.class,
-                            name = "loadFunction",
-                            description = "Function to call to load a value for a key")
+                            description = "The unit that 'duration' is expressed in")
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size, long duration, CacheExpirationPolicy cacheExpirationPolicy,
+    public <K, V> ContextCache<K, V> createExpiryCache(long size, String cacheExpirationPolicy, long duration,
                                                  String durationUnit) {
-        return delegate.createExpiryCache(size, cacheExpirationPolicy, duration, JsTimeUnit.convert(durationUnit));
+        return delegate.createExpiryCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
+                duration, JsTimeUnit.convert(durationUnit));
     }
 
     @JsFunction(description = "Create cache with expire after {access time or last write} and load function",
@@ -115,7 +114,7 @@ public class InstanceCacheClientJS {
                     @JsParameter(type = Long.class,
                             name = "size",
                             description = "Cache maximum size"),
-                    @JsParameter(type = CacheExpirationPolicy.class,
+                    @JsParameter(type = JsCacheExpirationPolicy.class,
                             name = "cacheExpirationPolicy",
                             description = "Type of CacheExpirationPolicy representing duration based policies after "
                                     + "last access or last write to evict cache entry"),
@@ -132,9 +131,9 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
+    public <K, V> ContextCache<K, V> createExpiryCache(long size, String cacheExpirationPolicy,
                                                  long duration, String durationUnit, Function<K, V> loadFunction) {
-        return delegate.createExpiryCache(size, cacheExpirationPolicy, duration,
+        return delegate.createExpiryCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
                 JsTimeUnit.convert(durationUnit), loadFunction);
     }
 

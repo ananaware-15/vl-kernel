@@ -104,19 +104,7 @@ public class NetworkAdminClient {
     public static Single<String> getSolutionIdUsingServiceId(String serviceId,
                                                              EventClientRx eventClientRx,
                                                              ContextLogger logger) {
-        /* Single.fromCallable(() -> {
-                    System.out.println("Test");
-                    generateQueryRequest(serviceId);
-                    System.out.println("test2");
-                    Thread.sleep(1000);
-                    return "test3";} )
-                .subscribeOn(Schedulers.io())
-                .doOnError(ex -> System.out.println(ex))
-                .subscribe(data -> System.out.println(data));
-        return Single.just("abc"); */
-
-       return Single.fromCallable(() ->
-                    generateQueryRequest(serviceId))
+        return Single.fromCallable(() -> generateQueryRequest(serviceId))
                 .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req))
                 .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req))
                 .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp))
@@ -125,7 +113,6 @@ public class NetworkAdminClient {
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
                 .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID", ex));
-
     }
 
     private static String generateQueryRequest(String serviceId) {

@@ -78,6 +78,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -468,6 +469,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(in -> {
                     long startTime = System.currentTimeMillis();
                     return handleEvent(in, request, topic)
+                            .timeout(30, TimeUnit.SECONDS)
                             .doOnSuccess(req -> {
                                 logResponse(input.context().log(), topic, startTime, req.payload());
                                 handleEventSuccess.increment();

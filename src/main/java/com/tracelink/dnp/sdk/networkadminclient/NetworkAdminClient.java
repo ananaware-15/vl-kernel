@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdmi
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import java.util.HashMap;
@@ -103,7 +104,18 @@ public class NetworkAdminClient {
     public static Single<String> getSolutionIdUsingServiceId(String serviceId,
                                                              EventClientRx eventClientRx,
                                                              ContextLogger logger) {
-        return Single.fromCallable(() ->
+        /* Single.fromCallable(() -> {
+                    System.out.println("Test");
+                    generateQueryRequest(serviceId);
+                    System.out.println("test2");
+                    Thread.sleep(1000);
+                    return "test3";} )
+                .subscribeOn(Schedulers.io())
+                .doOnError(ex -> System.out.println(ex))
+                .subscribe(data -> System.out.println(data));
+        return Single.just("abc"); */
+
+       return Single.fromCallable(() ->
                     generateQueryRequest(serviceId))
                 .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req))
                 .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req))
@@ -113,6 +125,7 @@ public class NetworkAdminClient {
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
                 .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID", ex));
+
     }
 
     private static String generateQueryRequest(String serviceId) {

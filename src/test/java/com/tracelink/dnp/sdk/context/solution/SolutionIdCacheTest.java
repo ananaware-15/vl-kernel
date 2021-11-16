@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.solution;
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
@@ -195,5 +196,27 @@ public class SolutionIdCacheTest {
                 .test()
                 .assertNoErrors();
     }
+
+    @Test
+    public void testSolutionIdUsingServiceIdRx() throws JsonProcessingException {
+
+        ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
+        ObjectMapper mapper = new ObjectMapper();
+        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE);
+
+        EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
+        Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
+        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger,CACHE_TRIPLE)
+                .doOnSuccess(id -> {
+                    System.out.println("hi");
+                    System.out.println(id.toString());
+                    assertThat(id, is(SOLUTION_ID_1));
+                })
+
+                .test()
+                .assertNoErrors();
+
+    }
+
 
 }

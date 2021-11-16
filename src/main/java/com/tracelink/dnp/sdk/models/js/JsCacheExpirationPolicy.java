@@ -28,6 +28,7 @@ public class JsCacheExpirationPolicy {
         return Try.ofNullable(cacheExpirationPolicy)
                 .map(String::toUpperCase)
                 .map(CacheExpirationPolicy::valueOf)
-                .orElseThrow(ex -> new IllegalArgumentException(String.format(TYPE_FAIL_FORMAT, cacheExpirationPolicy)));
+                .orElseThrow(ex ->
+                        new IllegalArgumentException(String.format(TYPE_FAIL_FORMAT, cacheExpirationPolicy)));
     }
 }

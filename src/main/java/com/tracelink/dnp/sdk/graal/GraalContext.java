@@ -84,6 +84,7 @@ public class GraalContext implements Closeable {
     public void close() {
         context.close(true);
         cachedSource.clear();
+        logger.info("BUGBUG Closed GraalContext {}", this.hashCode());
     }
 
     private CacheEntry evalSource(CacheEntry existing, GraalSource source) {

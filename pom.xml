@@ -105,7 +105,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.8-tl</version>
+            <version>4.1.9-tl</version>
         </dependency>
 
         <dependency>

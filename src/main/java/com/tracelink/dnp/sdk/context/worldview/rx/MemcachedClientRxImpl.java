@@ -90,7 +90,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
         var acResult = validateAccessControls(resultSet);
         var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
             if (! hasAccess(es.getKey(), acResult)) {
-                contextLogger.info("doc filtered due to access control: {}", es.getKey());
+                contextLogger.debug(() -> "doc filtered due to access control: " + es.getKey());
                 return false;
             }
             return true;

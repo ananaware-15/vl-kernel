@@ -107,6 +107,7 @@ public class GraalContext implements Closeable {
                 var loader = bindings.getMember("runtime").getMember("_loadScript");
                 result = loader.execute(source.getName(), source.getCharacters());
             } else {
+                logger.trace("Loading source [{}]", source.getSimpleName());
                 var loader = bindings.getMember("runtime").getMember("_loadMain");
                 result = loader.execute("file://" + source.getName(), source.getCharacters());
                 logger.debug("Source [{}] loaded, referencing: {}", source.getSimpleName(), source.getFiles());

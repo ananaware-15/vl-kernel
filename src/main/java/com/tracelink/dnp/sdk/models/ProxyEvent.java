@@ -7,7 +7,7 @@ public class ProxyEvent {
     private String output;
     private String targetEvent;
     private String targetAppName;
-    private boolean disableTranslate = true;
+    private boolean disableTranslation = true;
     private String[] policies = new String[0];
     private String[] enforcementPoints = new String[0];
 

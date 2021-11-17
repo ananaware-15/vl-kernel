@@ -63,16 +63,18 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     @Override
     public Single<ReadResult> getWithLoader(String id,
                                             TLDBDataLoader loader,
-                                            ContextLogger logger) {
-        return getWithLoader(Set.of(id), loader, logger);
+                                            ContextLogger logger,
+                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return getWithLoader(Set.of(id), loader, logger, readContext);
     }
 
     @Override
     public Single<ReadResult> getWithLoader(Set<String> ids,
                                             TLDBDataLoader loader,
-                                            ContextLogger logger) {
+                                            ContextLogger logger,
+                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
         return ((MemcachedClientRxImpl) memcachedClient)
-                .getWithLoader(ids, loader, logger)
+                .getWithLoader(ids, loader, logger, readContext)
                 .flatMap(rmap -> {
                     List<ReadResultEntry> docList = new ArrayList<>();
                     ReadResult rr = loader.getReadResult() != null ? loader.getReadResult() : newReadResult();

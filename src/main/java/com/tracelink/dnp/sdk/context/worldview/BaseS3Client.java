@@ -62,6 +62,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -107,7 +108,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -125,6 +125,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
+    public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
+    public static final String VERSION_DELIMITER = "#";
 
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;
@@ -839,6 +841,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
             return ScheduledRxUtils
                     .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
+                    .doOnError(ex -> contextLogger.error(ex.getMessage()))
                     .map(response -> response.response().metadata())
                     .map(this::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata);
@@ -857,6 +860,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative) {
         return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), null);
+    }
+
+    protected String getCacheKey(S3TypeEnum s3TypeEnum, String keyRelative, String version) {
+        return generateKey(s3TypeEnum, keyRelative) + VERSION_DELIMITER + version;
+    }
+
+    protected Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
+        var keyRelative = fullKeyWithVersion.substring(
+                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 3) + 1,
+                fullKeyWithVersion.lastIndexOf(VERSION_DELIMITER));
+        var s3TypeEnum = S3TypeEnum.valueOf(
+                fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/")).toUpperCase());
+        var version = fullKeyWithVersion.substring(fullKeyWithVersion.lastIndexOf(VERSION_DELIMITER) + 1);
+        return Triple.of(s3TypeEnum, keyRelative, version);
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
@@ -1352,19 +1369,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param dataJsonStr data as json string
      * @return a json object
      */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+    protected JsonObject constructJsonObjectInternal(
+            Map<String, String> metadata, String dataJsonStr, boolean stripOffNonSchemaMetadata) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
 
         // add metadata
         metadata.keySet().forEach(key -> {
-            // add only schema-defined attributes
+            // add only schema-defined attributes if stripOffNonSchemaMetdata == true
             // schema-defined attributes will have "schema" prefix
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
-                String valueAsString = metadata.get(key);
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
-                jsonObject.put(keyWithoutPrefix, value);
+            String key1 = key;
+            String valueAsString = metadata.get(key);
+            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
+                    .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
+                    .orElse(valueAsString);
+
+            if (stripOffNonSchemaMetadata) {
+                if (key.startsWith("schema-")) {
+                    key1 = key.substring("schema-".length());
+                    jsonObject.put(key1, value);
+                }
+            } else {
+                jsonObject.put(key1, value);
             }
         });
 
@@ -1679,6 +1705,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected AccessDeniedException accessDeniedException(String message) {
         return new AccessDeniedException(message);
+    }
+
+    protected InternalServerErrorException cacheInvalidationException(String cacheKey, Throwable ex) {
+        return new InternalServerErrorException("Failed to invalidate cacheKey: " + cacheKey, ex);
+    }
+
+    protected InternalServerErrorException cacheInvalidationException(List<String> cacheKeys, Throwable ex) {
+        return new InternalServerErrorException("Failed to invalidate one or more cacheKeys: " + cacheKeys, ex);
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {

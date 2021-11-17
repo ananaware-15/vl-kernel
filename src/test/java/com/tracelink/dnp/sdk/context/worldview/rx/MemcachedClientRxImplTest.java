@@ -33,6 +33,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,12 @@ import java.util.stream.Collectors;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -63,6 +70,7 @@ public class MemcachedClientRxImplTest {
 
     //class being tested
     private static MemcachedClientRxImpl memcachedClientRxBeingTested;
+    private static DataLoader dataLoader;
 
     @BeforeClass
     public static void before() throws Exception {
@@ -113,6 +121,14 @@ public class MemcachedClientRxImplTest {
                 loadSchemaValidator(),
                 ownerWvAccessControlsMock);
 
+        dataLoader = mock(DataLoader.class);
+        Mockito.when(dataLoader.isAccessControlsEnabled()).thenReturn(true);
+        Mockito.when(dataLoader.getAccessControlFields(any(Map.class)))
+                .thenAnswer(inv -> {
+                    Map<String, Object> cachedDoc = inv.getArgument(0);
+                    return getAccessControlFields(cachedDoc);
+                });
+
         TestUtils.setupThreading();
     }
 
@@ -134,8 +150,7 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), dataLoader, contextLogger);
         result.test().assertNoErrors().assertResult(testDocs);
     }
 
@@ -172,8 +187,7 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
         result.test().assertNoErrors().assertValue(v ->
         {
             return v.size()==1 && v.containsKey("00003");
@@ -210,8 +224,7 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -246,8 +259,7 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -282,8 +294,7 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger);
 
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
@@ -316,10 +327,35 @@ public class MemcachedClientRxImplTest {
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger);
 
         result.test().assertNoErrors().awaitTerminalEvent();
+    }
+
+    private static Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+        String payload = (String) cachedDoc.get("payload");
+        var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
+
+        String ownerId = payloadMap.get(OWNER_ID).toString();
+        String schemaId = payloadMap.containsKey(SCHEMA_ID)
+                ? payloadMap.get(SCHEMA_ID).toString()
+                : payloadMap.get("schema-" + SCHEMA_ID).toString();
+        String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
+                ? payloadMap.get(SCHEMA_VERSION).toString()
+                : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
+
+        Map<String, Object> accessControlFields =
+                new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
+        var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
+        if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+        }
+        if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+            accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+        }
+
+        return accessControlFields;
     }
 
     public Map<String, String> mockMemcachedResults() {

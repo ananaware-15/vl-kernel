@@ -2,10 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -81,13 +83,29 @@ public abstract class BaseWorldviewClient {
      * @param <T>    Generic type T
      * @return Single T
      */
-    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric, String cacheKey) {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
                             sample.stop(worldviewMetricRegistry.getTimer(metric).get());
                             worldviewMetricRegistry.getCounter(metric).get().increment();
+                            if (cacheKey != null && cacheKey.length() > MemCacheKey.MAX_KEY_STRING_LEN) {
+                                worldviewMetricRegistry.getCounter(S3MetricsEnum.PUT_MODELED_OBJECT_LONG_KEY)
+                                        .get().increment();
+                            }
                         })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Single T
+     */
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
+        return  wrapInMetricsSingle(action, metric, null);
     }
 
     /**

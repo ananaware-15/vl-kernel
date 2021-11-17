@@ -55,7 +55,6 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     private final String appName = "s3ClientApp-Tester";
     private final String dataspace = "default";
     static String solutionId = "solutionId";
-    private final String testKey = "testPutAndGetModeledObject_hasNoAccess_disabledAC";
 
     /**
      * Create the s3Client to be tested
@@ -117,7 +116,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
 
@@ -147,7 +147,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         metadata.put("objectType", "dog-schema");
         metadata.put("ownerId", ownerId);
         PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+                .when((BaseS3Client) clientUnderTest, "getObjectMetadata", any(S3TypeEnum.class),
+                        Mockito.anyString(), Mockito.nullable(String.class));
 
         return clientUnderTest;
     }
@@ -164,16 +165,18 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         metadata.put("objectType", "dog-schema");
         metadata.put("ownerId", "wrong-owner-id");
         PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+                .when((BaseS3Client) clientUnderTest, "getObjectMetadata", Mockito.anyString(),
+                        Mockito.anyString(), Mockito.nullable(String.class));
 
         TestResult testResult = testPutAndGetModeledObject_alsoGetMetadata(clientUnderTest, key);
         Assert.assertTrue(testResult.getEmpty());
         Assert.assertNull(testResult.getException());
+
         S3ClientRx cleanUpClient = createS3ClientsUnderTest(true);
         cleanUpClient.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertResult();
+                .assertValueCount(1);
     }
 
     @Test
@@ -187,10 +190,11 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         // make sure that the ownerId in the metadata exists even if AC is disabled
         Assert.assertTrue(((Map<String, String>) testResult.getResult()).containsKey("ownerId"));
         Assert.assertEquals(ownerId, ((Map<String, String>) testResult.getResult()).get("ownerId"));
+
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertResult();
+                .assertValueCount(1);
 
     }
 
@@ -225,7 +229,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final Boolean[] empty2 = {false};
-        clientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+        clientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, key)
                 .doOnSuccess(response -> {
                     out2[0] = response;
                 })
@@ -237,13 +241,13 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     empty2[0] = isEmpty;
                     return isEmpty;
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertValueCount(1);
 
         // try to get the object metadata -> should contain "ownerId" irrespective of AC is enabled or disabled
         final Object[] out3 = {null};
         final Throwable[] err3 = {null};
         final Boolean[] empty3 = {false};
-        clientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+        clientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, key)
                 .doOnSuccess(response -> {
                     out3[0] = response;
                 })
@@ -255,7 +259,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     empty3[0] = isEmpty;
                     return isEmpty;
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertValueCount(1);
 
         return new TestResult(out3[0], err3[0], empty3[0]);
     }

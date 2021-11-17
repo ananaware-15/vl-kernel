@@ -15,7 +15,7 @@ import io.reactivex.Single;
 import java.util.List;
 import java.util.Set;
 
-public interface TLDBClientRxCacheAdapter {
+public interface TLDBClientRxCacheAdapter extends CacheAdapter {
     static TLDBClientRxCacheAdapterImpl.Builder builder() {
         return new TLDBClientRxCacheAdapterImpl.Builder();
     }
@@ -31,8 +31,6 @@ public interface TLDBClientRxCacheAdapter {
      * @return true only if enabled
      */
     boolean isQueryCacheEnabled();
-
-    WvCacheConfig getWvCacheConfig();
 
     Single<ReadResult> getWithLoader(String id,
                                      TLDBDataLoader loader,

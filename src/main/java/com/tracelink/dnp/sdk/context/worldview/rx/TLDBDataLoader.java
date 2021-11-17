@@ -15,6 +15,8 @@ import java.util.Map;
 import static com.tracelink.wvcache.rx.impl.MemCacheObject.OBJFLAG_NOT_FND;
 import static com.tracelink.wvcache.rx.impl.MemCacheObject.OBJFLAG_VAL_SET;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.isEnableAccessControl;
+
 public abstract class TLDBDataLoader implements DataLoader {
     private ReadResult readResult;
     private DataCacheConfig dataCacheConfig;
@@ -75,6 +77,12 @@ public abstract class TLDBDataLoader implements DataLoader {
      */
     private WorldviewReadResultEntryImpl toReadResultEntry(String json) {
         return Json.decodeValue(json, WorldviewReadResultEntryImpl.class);
+    }
+
+
+    @Override
+    public Boolean isAccessControlsEnabled() {
+        return isEnableAccessControl();
     }
 
     public ReadResult getReadResult() {

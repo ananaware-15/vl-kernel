@@ -28,7 +28,7 @@ public class WvAccessControls {
     private boolean isLinkingOn;
     private Set<String> linkingOffObjectTypes;
     private final ContextLogger contextLogger;
-    private final boolean isAccessControlsDisabled;
+    private boolean isAccessControlsDisabled;
 
     private WvAccessControls(TLAuthzTokenClient tokenClient,
                              boolean isLinkingOn,
@@ -93,6 +93,10 @@ public class WvAccessControls {
         return isAccessControlsDisabled;
     }
 
+    public void setAccessControlsDisabled(boolean accessControlsDisabled) {
+        this.isAccessControlsDisabled = accessControlsDisabled;
+    }
+
     /**
      * Check if user has access to read, update and delete
      *
@@ -149,7 +153,7 @@ public class WvAccessControls {
         if (accessControlFields.get(SCHEMA_ID) == null) {
             dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
         } else {
-            var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
+            int schemaVersion = Integer.parseInt(accessControlFields.get(SCHEMA_VERSION).toString());
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
                             accessControlFields.get(SCHEMA_ID).toString());

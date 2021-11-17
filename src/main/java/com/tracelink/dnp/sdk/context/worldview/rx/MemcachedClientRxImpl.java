@@ -17,6 +17,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -73,7 +74,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      */
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
         return wrapInMetricsSingle(
-                memcachedClientDelegate.getWithLoad(keys, loader, logger).flatMap(this::applyAccessControl),
+                memcachedClientDelegate.getWithLoad(keys, loader, logger).flatMap(r -> applyAccessControl(r, loader)),
                 ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
         );
     }
@@ -86,8 +87,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
 
     // verify each key->value to ensure each passes ac rules, filtering those that don't
     // TODO: change validateAccessControls to not use Exception to indicate access validation failure.
-    private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet) {
-        var acResult = validateAccessControls(resultSet);
+    private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet, DataLoader loader) {
+        var acResult = validateAccessControls(resultSet, loader);
         var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
             if (! hasAccess(es.getKey(), acResult)) {
                 contextLogger.info("doc filtered due to access control: {}", es.getKey());

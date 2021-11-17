@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -13,6 +14,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -32,12 +34,17 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -54,7 +61,6 @@ public class TLDBClientRxCacheAdapterTest {
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
     private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
-    private TLDBDataCacheConfig dataCacheConfig;
 
     private final String READ_RESULT_ENTRY1_PK = "wv:dnp-user-schema#REPLACEe6d-3960-11eb-9a44-15ad8ad9775a";
     private final String READ_RESULT_ENTRY1 = ResourceUtils.loadResource("/data/cache/read-result-entry1.json");
@@ -90,25 +96,8 @@ public class TLDBClientRxCacheAdapterTest {
 
         //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
-
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(JsonObject.fromJson(CONFIG_MAP).get()).build();
     }
 
-
-    @Test
-    public void testBuildDataCacheConfig() {
-        JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
-        TLDBDataCacheConfig dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(800),dataCacheConfig.getTldbDataCacheTTL());
-
-        configMap = JsonObject.fromJson(CONFIG_MAP_WITH_TYPOS).get();
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-        //check that values were defaults, and no errors thrown
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(0),dataCacheConfig.getTldbDataCacheTTL());
-    }
 
     @Test
     public void testGetWithLoader() {
@@ -129,16 +118,45 @@ public class TLDBClientRxCacheAdapterTest {
         //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
         // .get();
 
-        TLDBDataCacheConfig cacheConfig = mock(TLDBDataCacheConfig.class);
+        var cacheConfig = mock(WvCacheConfig.class);
         when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 
         TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
         TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
-                return Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1));
+            public Single<LoadedData> load(Set<String> keys) {
+                return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
             }
+
+            @Override
+            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
+                String payload = (String) cachedDoc.get("payload");
+                var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
+
+                String ownerId = payloadMap.get(BaseWorldviewClient.OWNER_ID).toString();
+                String schemaId = payloadMap.containsKey(BaseWorldviewClient.SCHEMA_ID)
+                        ? payloadMap.get(BaseWorldviewClient.SCHEMA_ID).toString()
+                        : payloadMap.get("schema-" + SCHEMA_ID).toString();
+                String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
+                        ? payloadMap.get(SCHEMA_VERSION).toString()
+                        : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
+
+                Map<String, Object> accessControlFields =
+                        new HashMap<>(Map.of(BaseWorldviewClient.OWNER_ID, ownerId, BaseWorldviewClient.SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
+                var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
+                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
+                }
+                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+                }
+
+                return accessControlFields;
+            }
+
+
         };
 
         Object out1[] = {null};

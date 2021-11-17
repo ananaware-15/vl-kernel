@@ -146,20 +146,20 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        Disposable singleRes;
+        var singleRes =
+                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
+                        .onFailure(future::completeExceptionally))
+                        .subscribe();
+
+        Single<String> result = SingleInterop.fromFuture(future);
         if (timeoutMs > 0) {
-            singleRes = Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
-                    .onFailure(future::completeExceptionally))
-                    .timeout(timeoutMs, TimeUnit.MILLISECONDS)
-                    .subscribe();
-        } else {
-            singleRes = Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
-                    .onFailure(future::completeExceptionally))
-                    .subscribe();
+            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
 
-        return SingleInterop.fromFuture(future)
-                .doFinally(singleRes::dispose);
+        return result
+                .doOnSuccess(res -> logger.info("BUGBUG execute success: " + res))
+                .doOnError(ex -> logger.info("BUGBUG execute failed", ex))
+                .doOnEvent((ign, ex) -> singleRes.dispose());
     }
 
     /**

@@ -115,6 +115,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,
+                        30000,
                         HANDLER_FUNC,
                         dnpContextJs,
                         request)

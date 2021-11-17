@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -77,7 +78,9 @@ public class SolutionClientImpl implements SolutionClient {
      */
     @Override
     @JsFunction(description = "Retrieve the ID of the Solution using serviceId",
-            parameters = {},
+            parameters = {@JsParameter(type = String.class,
+                    name = "serviceId",
+                    description = "ServiceId")},
             returnType = @JsReturnType(type = String.class, description = "Solution ID"))
     @HostAccess.Export
     public String idUsingServiceId(String serviceId) {

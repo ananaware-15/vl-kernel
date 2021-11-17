@@ -64,11 +64,11 @@ public class ProxyEvent {
         return Json.encode(this);
     }
 
-    public boolean isDisableTranslate() {
-        return disableTranslate;
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 }

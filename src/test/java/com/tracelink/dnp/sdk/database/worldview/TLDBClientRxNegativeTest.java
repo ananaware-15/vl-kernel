@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -43,6 +44,12 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.MockClock;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleConfig;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -79,6 +86,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -120,6 +128,9 @@ public class TLDBClientRxNegativeTest {
     private RedisClient redisClient = mock(RedisClient.class);
     private EventHeaders eventHeaders = mock(EventHeaders.class);
     private Headers headers = mock(Headers.class);
+
+    private static MetricClient metric;
+    private static Timer timer;
 
     @Before
     public void before() {
@@ -173,6 +184,12 @@ public class TLDBClientRxNegativeTest {
         doReturn("solutionId").when(solutionClient).id();
 
         setupThreading();
+        metric = spy(MetricClient.class);
+        when(dnpContext.metric()).thenReturn(metric);
+        MockClock clock = new MockClock();
+        MeterRegistry registry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
+        timer = Timer.builder("temp").register(registry);
+        when(metric.timer(any(), isA(String.class))).thenReturn(timer);
     }
 
     @After

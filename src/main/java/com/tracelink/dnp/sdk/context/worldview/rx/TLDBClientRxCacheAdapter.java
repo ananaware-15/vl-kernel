@@ -36,11 +36,13 @@ public interface TLDBClientRxCacheAdapter {
 
     Single<ReadResult> getWithLoader(String id,
                                      TLDBDataLoader loader,
-                                     ContextLogger logger);
+                                     ContextLogger logger,
+                                     com.tracelink.wv.common.model.context.ReadContext readContext);
 
     Single<ReadResult> getWithLoader(Set<String> id,
                                      TLDBDataLoader loader,
-                                     ContextLogger logger);
+                                     ContextLogger logger,
+                                     com.tracelink.wv.common.model.context.ReadContext readContext);
 
     Single<ReadResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
                                           QueryLoader loader,

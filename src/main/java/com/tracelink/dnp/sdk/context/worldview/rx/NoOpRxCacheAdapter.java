@@ -42,12 +42,14 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
 
     public Single<ReadResult> getWithLoader(String id,
                                             TLDBDataLoader loader,
-                                            ContextLogger logger) {
+                                            ContextLogger logger,
+                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
         return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 
     @Override
-    public Single<ReadResult> getWithLoader(Set<String> id, TLDBDataLoader loader, ContextLogger logger) {
+    public Single<ReadResult> getWithLoader(Set<String> id, TLDBDataLoader loader, ContextLogger logger,
+                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
         return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 

@@ -139,8 +139,6 @@ public class TLDBWorkflowHelper {
                                                         CommonConditionV1 condition, TLDBClientRxImpl tldb,
                                                         RedisClient redisClient) {
         Timer workflowProcessTimer = context.metric().timer(Completable.class, "workflowProcessingUpdateTimer");
-        context.log().info("Average update workflow processing time (ms): {}",
-                workflowProcessTimer.mean(TimeUnit.MILLISECONDS));
         return workflowProcessTimer.record(() ->
                 JsonObject.fromJson(json)
                         .toSingle()
@@ -336,8 +334,6 @@ public class TLDBWorkflowHelper {
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
         Timer workflowTransitionTimer = context.metric().timer(Pair.class, "workflowTransitionTimer");
-        context.log().info("Average transition time (ms): {}",
-                workflowTransitionTimer.mean(TimeUnit.MILLISECONDS));
         condition.getData().setPayloadRef(result.documents().stream()
                 .filter(entry -> entry.payload().contains(condition.getId()))
                 .findAny().get().payload());
@@ -476,8 +472,6 @@ public class TLDBWorkflowHelper {
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
         Timer workflowProcessTimer = context.metric().timer(WriteResult.class, "workflowProcessingCreateTimer");
-        context.log().info("Average create transition time (ms): {}",
-                workflowProcessTimer.mean(TimeUnit.MILLISECONDS));
         return workflowProcessTimer.record(() -> JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)

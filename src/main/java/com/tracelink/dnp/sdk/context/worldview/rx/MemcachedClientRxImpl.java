@@ -74,7 +74,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @return a Map of key to values that were found.
      */
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger,
-                                                    com.tracelink.wv.common.model.context.ReadContext readContext) {
+                                                    ReadContext readContext) {
         return wrapInMetricsSingle(
                 memcachedClientDelegate.getWithLoad(keys, loader, logger)
                         .flatMap(result -> applyAccessControl(result, readContext)),

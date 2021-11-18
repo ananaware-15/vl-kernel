@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdmi
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import java.util.HashMap;
@@ -128,7 +127,9 @@ public class NetworkAdminClient {
         handlebars.setPrettyPrint(true);
         System.out.println("compiling ");
         return Try.of(() -> handlebars.compile("naa-query-template"))
+                .onFailure(ex -> System.out.println("After compiling" + ex))
                 .mapTry(handle -> handle.apply(paraMap))
+                .onFailure(ex -> System.out.println("After mapTry" + ex))
                 .orElse(StringUtils.EMPTY);
     }
 

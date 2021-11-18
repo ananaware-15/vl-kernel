@@ -112,12 +112,17 @@ public class JsExecutor {
 
         ContextLogger logger = dnpContextJs.log();
         JsWrapper jsWrapper = new JsWrapper();
+        long startTime = System.currentTimeMillis();
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->
                         asyncExecute(logger, sourceCode, ctxRef.data(), timeoutMs, funcName, wrap(jsWrapper, funcArgs))
                                 .doOnEvent((val, ex) -> {
-                                    logger.info("BUGBUG doOnEvent " + ctxRef.data().hashCode());
+                                    logger.info("BUGBUG doOnEvent {} {}, timeout {}, took {} ",
+                                            funcName,
+                                            ctxRef.data().hashCode(),
+                                            timeoutMs,
+                                            System.currentTimeMillis() - startTime);
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         // Loop until the object is fully released
                                         boolean released;

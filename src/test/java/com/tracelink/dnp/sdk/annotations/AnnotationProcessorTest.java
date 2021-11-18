@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.testCases.testLocalization.TestLocalizationTestHandler;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -69,6 +70,27 @@ public class AnnotationProcessorTest {
                 .assertNoErrors()
                 .assertValue(classes -> "TestEventHandler".equals(classes.get(0).getSimpleName()))
                 .assertValue(classes -> 1 == classes.size());
+    }
+
+
+    @Test
+    public void testLocalizationHandler() {
+        moduleContext = mock(ModuleContext.class);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        Single<List<Class<?>>> annotatedClasses = annotationProcessor
+                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.testLocalization",
+                        TLHandler.class, logger);
+
+        annotatedClasses
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertValue(classes -> "TestLocalizationTestHandler".equals(classes.get(0).getSimpleName()))
+                .assertValue(classes -> 1 == classes.size());
+
+
+        Try<TLHandler> tlEventHandler = AnnotationProcessor.getAnnotation(TestLocalizationTestHandler.class, TLHandler.class);
+        Assert.assertTrue("Must have TLHandler disable Translation flag", tlEventHandler.get().disableTranslation());
     }
 
     @Test

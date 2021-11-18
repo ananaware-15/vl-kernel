@@ -188,7 +188,7 @@ public class CallStackUtils {
                 return parts.get(3);
             } else if (parts.size() == 5) {
                 // Message entry:  env|appName|moduleName|messageType|messageService
-                return parts.get(3) + parts.get(4); // TODO confirm
+                return parts.get(3) + ":" + parts.get(4);
             } else {
                 return null;
             }

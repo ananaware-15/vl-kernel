@@ -138,7 +138,7 @@ public class PolicyVerifier {
                     || opaInput.userBelongsToPrometheusCompany()
                     || opaInput.userHasSpecialPermission()) {
                 if (StringUtils.isEmpty(solutionId)) {
-                    logger.warn("The app doesn't have a Solution ID yet, permitting request.");
+                    logger.warn("The app doesn't have a Solution ID yet, but permitting request.");
                     return Single.just(bootstrapAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
@@ -178,26 +178,19 @@ public class PolicyVerifier {
                 if (StringUtils.isEmpty(solutionId)) { // check for special conditions, fail if not met
                     if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
                         opaInput.getLogger().warn(
-                                "The app doesn't have a Solution ID, permitting request "
-                                        + "on the basis of special permission.");
+                                "The app doesn't have a Solution ID yet, but permitting request.");
                         return Single.just(bootstrapAllowResult);
                     } else { // special condition not met, error out
                         return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
                     }
                 } else { // solution ID is present, verify against normal policy
-                    return verifyRequestAgainstPolicy(opaInput, solutionId, policyNames);
+                    return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
+                            .flatMapObservable(Observable::fromIterable)
+                            .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
+                            .toList();
                 }
             }
             return Single.error(new IllegalArgumentException("Opa input cannot be null"));
-        }
-
-        private Single<List<JsonObject>> verifyRequestAgainstPolicy(DnpOpaInput opaInput,
-                                                                    String solutionId,
-                                                                    List<String> policyNames) {
-            return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
-                    .flatMapObservable(Observable::fromIterable)
-                    .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
-                    .toList();
         }
 
         private Single<List<String>> validateAndNormalizeWithSolutionId(ContextLogger logger,

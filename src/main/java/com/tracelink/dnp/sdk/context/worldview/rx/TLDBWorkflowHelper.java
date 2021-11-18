@@ -10,7 +10,6 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -43,14 +42,12 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.SingleSource;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,7 +147,11 @@ public class TLDBWorkflowHelper {
                                 result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
                             }
                             return result;
-                        }));
+                        }))
+                .onErrorResumeNext(error -> {
+                    incrementWorkflowProcessCounter(context, false);
+                    return Completable.error(error);
+                });
     }
 
     /**
@@ -344,7 +345,15 @@ public class TLDBWorkflowHelper {
         return workflowTransitionTimer.record(() ->
                 invokeTransitionMessage(condition, context)
                         .andThen(executeTransitionActionJavaScript(condition, context))
-                        .andThen(invokeTransitionHandler(condition, context, result, redisClient)));
+                        .andThen(invokeTransitionHandler(condition, context, result, redisClient))
+                        .map(response -> {
+                            incrementWorkflowProcessCounter(context, true);
+                            return response;
+                        })
+                        .onErrorResumeNext(error -> {
+                            incrementWorkflowProcessCounter(context, false);
+                            return Single.error(error);
+                        }));
     }
 
     /**
@@ -481,7 +490,11 @@ public class TLDBWorkflowHelper {
         return workflowProcessTimer.record(() -> JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))));
+                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))
+                        .onErrorResumeNext(error -> {
+                            incrementWorkflowProcessCounter(context, false);
+                            return Single.error(error);
+                        })));
     }
 
     /**
@@ -965,6 +978,18 @@ public class TLDBWorkflowHelper {
             .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
             .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
             .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+    }
+
+    /**
+     * Increments the custom metric for number of workflows processed.
+     *
+     * @param context   DNP context
+     * @param succeeded If the workflow processed successfully or not.
+     */
+    private static void incrementWorkflowProcessCounter(DnpContextRx context, boolean succeeded) {
+        context.metric().counter(TLDBWorkflowHelper.class, "workflowItemsProcessed",
+                List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
+                        Pair.of("user", context.headers().event().userEmail()))).increment();
     }
 
     /**

@@ -88,17 +88,17 @@ public class SolutionClientImpl implements SolutionClient {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
                             .getSolutionIdForServiceId(serviceId, eventClientRx, logger, cacheTriple))
                     .onFailure(exception -> logger
-                            .error("Error occured when fetching solutionId for serviceID:"
-                                    + serviceId, exception))
+                            .error("TLNK-42484 Error occured when fetching solutionId for serviceID: {}, with {}",
+                                    serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
             return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger, cacheTriple)
                     .onFailure(exception -> logger
-                            .error("Error occured when fetching solutionId for serviceID:"
-                                    + serviceId, exception))
+                            .error("Error occured when fetching solutionId for serviceID TLNK-42484: {}, with {}",
+                                    serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else {
-            logger.error("All contexts are null, cannot fetch solutionId for serviceID:" + serviceId);
+            logger.error("All contexts are null, cannot fetch solutionId for serviceID TLNK-42484:: {}", serviceId);
             return StringUtils.EMPTY;
         }
     }

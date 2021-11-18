@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
+import com.github.jknack.handlebars.EscapingStrategy;
 import com.github.jknack.handlebars.Handlebars;
+import com.github.jknack.handlebars.io.ClassPathTemplateLoader;
 import com.github.jknack.handlebars.io.FileTemplateLoader;
 import com.github.jknack.handlebars.io.TemplateLoader;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -116,22 +118,23 @@ public class NetworkAdminClient {
     }
 
     private static String generateQueryRequest(String serviceId) {
+        TemplateLoader loader = new ClassPathTemplateLoader();
+        loader.setPrefix("/templates");
+        loader.setSuffix(".hbs");
         Map<String, String> paraMap = new HashMap<>();
         System.out.println("Inside generateQueryRequest");
         paraMap.put("serviceId", serviceId);
-        String path = Objects.requireNonNull(NetworkAdminClient.class.getClassLoader().getResource("templates"))
-                        .getPath();
-        System.out.println("Handlebar path " + path);
-        TemplateLoader loader = new FileTemplateLoader(path, ".hbs");
-        Handlebars handlebars = new Handlebars(loader);
+       /*  String path = Objects.requireNonNull(NetworkAdminClient.class.getClassLoader().getResource("templates"))
+                        .getPath(); */
+        String templateName = "naa-query-template";
+        Handlebars handlebars = new Handlebars(loader).with(EscapingStrategy.JS);
         handlebars.setPrettyPrint(true);
         System.out.println("compiling ");
-        return Try.of(() -> handlebars.compile("naa-query-template"))
+        return Try.of(() -> handlebars.compile(templateName))
                 .onFailure(ex -> System.out.println("After compiling" + ex))
                 .mapTry(handle -> handle.apply(paraMap))
                 .onFailure(ex -> System.out.println("After mapTry" + ex))
                 .orElse(StringUtils.EMPTY);
     }
-
 
 }

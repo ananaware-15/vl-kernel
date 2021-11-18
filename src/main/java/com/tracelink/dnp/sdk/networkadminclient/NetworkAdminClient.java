@@ -106,6 +106,7 @@ public class NetworkAdminClient {
                                                              ContextLogger logger) {
         return Single.fromCallable(() -> generateQueryRequest(serviceId))
                 .doOnSuccess(req -> logger.debug("Sending request to NOS TLNK-42484: {}", req))
+                .doOnError(ex -> logger.info("in getSolutionIdUsingServiceId TLNK-42484: {}",ex))
                 .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req))
                 .doOnSuccess(resp -> logger.debug("Received response from NOS -TLNK-42484: {}", resp))
                 .map(response -> Json.decodeValue(response,
@@ -117,12 +118,15 @@ public class NetworkAdminClient {
 
     private static String generateQueryRequest(String serviceId) {
         Map<String, String> paraMap = new HashMap<>();
+        System.out.println("Inside generateQueryRequest");
         paraMap.put("serviceId", serviceId);
         String path = Objects.requireNonNull(NetworkAdminClient.class.getClassLoader().getResource("templates"))
                         .getPath();
+        System.out.println("Handlebar path " + path);
         TemplateLoader loader = new FileTemplateLoader(path, ".hbs");
         Handlebars handlebars = new Handlebars(loader);
         handlebars.setPrettyPrint(true);
+        System.out.println("compiling ");
         return Try.of(() -> handlebars.compile("naa-query-template"))
                 .mapTry(handle -> handle.apply(paraMap))
                 .orElse(StringUtils.EMPTY);

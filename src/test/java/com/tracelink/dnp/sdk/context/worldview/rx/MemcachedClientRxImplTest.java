@@ -37,6 +37,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -126,7 +127,6 @@ public class MemcachedClientRxImplTest {
      * I am allowed access because I am the owner of the app and the doc
      */
     @Test
-    @Ignore
     public void test_GetWithLoad_Owner_AccessAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
@@ -140,6 +140,7 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         ReadContext readContext = mock(ReadContext.class);
+        when(readContext.getOwnerId()).thenReturn(Optional.of(defaultOwnerId));
         Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger,
                 readContext);
         result.test().assertNoErrors().assertResult(testDocs);
@@ -154,7 +155,6 @@ public class MemcachedClientRxImplTest {
      * but doc 00002 is filtered since I don't have access.
      */
     @Test
-    @Ignore
     public void test_GetWithLoad_Partner_LinkingOn_AccessAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
@@ -181,6 +181,9 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         ReadContext readContext = mock(ReadContext.class);
+        when(readContext.getOwnerId()).thenReturn(Optional.of("owner1"));
+        when(readContext.getProcessNetworkId()).thenReturn(Optional.of(defaultProcessNetworkId));
+        when(readContext.getRequesterMemberships()).thenReturn(Set.of("partner2"));
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger,
                 readContext);
         result.test().assertNoErrors().assertValue(v ->

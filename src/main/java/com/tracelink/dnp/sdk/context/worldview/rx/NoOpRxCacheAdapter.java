@@ -2,15 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
-import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
-import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
@@ -43,13 +38,13 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     public Single<ReadResult> getWithLoader(String id,
                                             TLDBDataLoader loader,
                                             ContextLogger logger,
-                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+                                            ReadContext readContext) {
         return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 
     @Override
     public Single<ReadResult> getWithLoader(Set<String> id, TLDBDataLoader loader, ContextLogger logger,
-                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+                                            ReadContext readContext) {
         return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 

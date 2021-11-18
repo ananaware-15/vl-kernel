@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -64,7 +65,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     public Single<ReadResult> getWithLoader(String id,
                                             TLDBDataLoader loader,
                                             ContextLogger logger,
-                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+                                            ReadContext readContext) {
         return getWithLoader(Set.of(id), loader, logger, readContext);
     }
 
@@ -72,7 +73,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     public Single<ReadResult> getWithLoader(Set<String> ids,
                                             TLDBDataLoader loader,
                                             ContextLogger logger,
-                                            com.tracelink.wv.common.model.context.ReadContext readContext) {
+                                            ReadContext readContext) {
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(ids, loader, logger, readContext)
                 .flatMap(rmap -> {

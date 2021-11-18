@@ -15,7 +15,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
+import io.reactivex.internal.functions.Functions;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
@@ -153,17 +154,18 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var singleRes =
-                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally))
-                        .subscribe();
-
-        Single<String> result = SingleInterop.fromFuture(future);
+        var execute = Single.fromCallable(() ->
+                execute(future, logger, sourceCode, context, funcName, funcArgs)
+                        .onFailure(future::completeExceptionally));
         if (timeoutMs > 0) {
-            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS);
+            execute = execute.timeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
+        var singleRes = execute
+                .doOnError(ex -> logger.info("BUGBUG execute error {}", context.hashCode()))
+                .subscribeOn(Schedulers.io())
+                .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
-        return result
+        return SingleInterop.fromFuture(future)
                 .doOnSuccess(res -> logger.info("BUGBUG execute success {}", context.hashCode()))
                 .doOnError(ex -> logger.info("BUGBUG execute failed {}", context.hashCode()))
                 .doOnEvent((ign, ex) -> singleRes.dispose());

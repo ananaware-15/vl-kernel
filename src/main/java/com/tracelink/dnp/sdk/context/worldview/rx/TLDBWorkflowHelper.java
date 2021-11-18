@@ -51,6 +51,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -135,20 +136,23 @@ public class TLDBWorkflowHelper {
     private static Completable handleWorkflowConditions(String json, DnpContextRx context,
                                                         CommonConditionV1 condition, TLDBClientRxImpl tldb,
                                                         RedisClient redisClient) {
-        Timer workflowProcessTimer = context.metric().timer(TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
-        return workflowProcessTimer.record(() ->
-                JsonObject.fromJson(json)
-                        .toSingle()
-                        .flatMapCompletable(newObject -> {
-                            Completable result = Completable.complete();
-                            if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                                result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
-                            }
-                            return result;
-                        }))
-                .onErrorResumeNext(error -> {
-                    incrementWorkflowProcessCounter(context, false);
-                    return Completable.error(error);
+        Timer.Sample timerMeasure = Timer.start();
+        return JsonObject.fromJson(json)
+                .toSingle()
+                .flatMapCompletable(newObject -> {
+                    Completable result = Completable.complete();
+                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
+                    }
+                    return result;
+                })
+                .doOnEvent(potentialError -> {
+                    if (Objects.nonNull(potentialError)) {
+                        incrementWorkflowProcessCounter(context, false);
+                    }
+                    Timer workflowProcessTimer = context.metric().timer(
+                            TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                    timerMeasure.stop(workflowProcessTimer);
                 });
     }
 
@@ -334,22 +338,19 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
-        Timer workflowTransitionTimer = context.metric().timer(TLDBWorkflowHelper.class, "workflowTransitionTimer");
+        Timer.Sample timerMeasure = Timer.start();
         condition.getData().setPayloadRef(result.documents().stream()
                 .filter(entry -> entry.payload().contains(condition.getId()))
                 .findAny().get().payload());
-        return workflowTransitionTimer.record(() ->
-                invokeTransitionMessage(condition, context)
-                        .andThen(executeTransitionActionJavaScript(condition, context))
-                        .andThen(invokeTransitionHandler(condition, context, result, redisClient))
-                        .map(response -> {
-                            incrementWorkflowProcessCounter(context, true);
-                            return response;
-                        })
-                        .onErrorResumeNext(error -> {
-                            incrementWorkflowProcessCounter(context, false);
-                            return Single.error(error);
-                        }));
+        return invokeTransitionMessage(condition, context)
+                .andThen(executeTransitionActionJavaScript(condition, context))
+                .andThen(invokeTransitionHandler(condition, context, result, redisClient))
+                .doOnEvent((response, potentialError) -> {
+                    incrementWorkflowProcessCounter(context, Objects.isNull(potentialError));
+                    Timer workflowProcessTimer = context.metric().timer(
+                            TLDBWorkflowHelper.class, "workflowTransitionTimer");
+                    timerMeasure.stop(workflowProcessTimer);
+                });
     }
 
     /**
@@ -480,16 +481,19 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
-        Timer workflowProcessTimer = context.metric().timer(
-                TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
-        return workflowProcessTimer.record(() -> JsonObject.fromJson(json).toSingle()
+        Timer.Sample timerMeasure = Timer.start();
+        return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                 ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))
-                        .onErrorResumeNext(error -> {
-                            incrementWorkflowProcessCounter(context, false);
-                            return Single.error(error);
-                        })));
+                        .doOnEvent((response, potentialError) -> {
+                            if (Objects.nonNull(potentialError)) {
+                                incrementWorkflowProcessCounter(context, false);
+                            }
+                            Timer workflowProcessTimer = context.metric().timer(
+                                    TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
+                            timerMeasure.stop(workflowProcessTimer);
+                        }));
     }
 
     /**

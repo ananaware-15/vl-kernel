@@ -175,20 +175,15 @@ public class PolicyVerifier {
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInput)) {
-                if (StringUtils.isEmpty(solutionId)) { // check for special conditions, fail if not met
-                    if (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission()) {
-                        opaInput.getLogger().warn(
-                                "The app doesn't have a Solution ID yet, but permitting request.");
-                        return Single.just(bootstrapAllowResult);
-                    } else { // special condition not met, error out
-                        return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
-                    }
-                } else { // solution ID is present, verify against normal policy
-                    return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
-                            .flatMapObservable(Observable::fromIterable)
-                            .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
-                            .toList();
+                if (StringUtils.isEmpty(solutionId)
+                        && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
+                    opaInput.getLogger().warn("The app doesn't have a Solution ID yet, but permitting request.");
+                    return Single.just(bootstrapAllowResult);
                 }
+                return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
+                        .toList();
             }
             return Single.error(new IllegalArgumentException("Opa input cannot be null"));
         }

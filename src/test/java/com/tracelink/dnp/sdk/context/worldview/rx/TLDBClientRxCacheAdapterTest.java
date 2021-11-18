@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
@@ -124,7 +125,8 @@ public class TLDBClientRxCacheAdapterTest {
         Map<String,String> memcachedResult = new HashMap<>();
         memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
 
-        when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+        when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                .thenReturn(Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1)));
         //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
         // .get();
@@ -134,6 +136,7 @@ public class TLDBClientRxCacheAdapterTest {
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 
         TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
+        ReadContext readContext = mock(ReadContext.class);
         TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
@@ -144,7 +147,7 @@ public class TLDBClientRxCacheAdapterTest {
         Object out1[] = {null};
         Object err1[] = {null};
 
-        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger)
+        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger, readContext)
                                 .doOnSuccess(response -> {
                                     WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
                                     Assert.assertEquals(READ_RESULT_ENTRY1_PK,
@@ -158,7 +161,7 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertNull(err1[0]);
 
         //now run again with a single key - instead of a set
-        tldbClientRxCacheAdapter.getWithLoader(READ_RESULT_ENTRY1_PK, mockDataLoader, logger)
+        tldbClientRxCacheAdapter.getWithLoader(READ_RESULT_ENTRY1_PK, mockDataLoader, logger, readContext)
                                 .doOnSuccess(response -> {
                                     WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
                                     Assert.assertEquals(READ_RESULT_ENTRY1_PK,

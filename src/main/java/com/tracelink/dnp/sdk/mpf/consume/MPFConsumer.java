@@ -53,6 +53,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -639,8 +640,26 @@ public class MPFConsumer {
                             })
                             .doOnComplete(() -> {
                                 messageLogger.debug("rxAbortTransaction completed.");
+                            })
+                            .doFinally(() -> {
+                                if (error.getCause() instanceof InvalidPidMappingException) {
+                                    recreateKafkaProducerAndRetryTransaction(outputMessages, consumerRecord)
+                                            .subscribe();
+                                }
                             });
                 })));
+    }
+
+    private Completable recreateKafkaProducerAndRetryTransaction(List<MPFKafkaMessageInternal> outputMessages,
+                                                                 KafkaConsumerRecord<String, String> consumerRecord) {
+        // TODO: Remove. This doesn't resolve the InvalidPidMappingException. Left for additional context on TLNK-40706
+        return MPFConfigRetrieverRegistry.getInstance()
+                .getTlMpfConfigRetriever()
+                .getKafkaBootstrapServerAddress()
+                .doOnError(err ->
+                        contextLogger.error("Fail to get bootstrap address", err))
+                .flatMapCompletable(this::createKafkaProducer)
+                .andThen(handleKafkaTransaction(outputMessages, consumerRecord));
     }
 
     private boolean isErrorMessageType(String messageType) {

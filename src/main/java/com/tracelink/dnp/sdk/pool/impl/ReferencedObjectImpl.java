@@ -26,11 +26,6 @@ public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObje
     }
 
     @Override
-    public int refCount() {
-        return refCount.get();
-    }
-
-    @Override
     public int retain() {
         return refCount.incrementAndGet();
     }
@@ -42,7 +37,12 @@ public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObje
             logger = null;
         }
 
-        return refCount() <= 0;
+        return refCount.get() <= 0;
+    }
+
+    @Override
+    public boolean isActive() {
+        return refCount.get() > 0;
     }
 
     ReferencedObject<T> activate(ContextLogger logger) {

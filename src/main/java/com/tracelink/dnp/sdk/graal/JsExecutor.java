@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class JsExecutor {
 
@@ -116,7 +117,8 @@ public class JsExecutor {
                 .flatMap(ctxRef ->
                         asyncExecute(logger, sourceCode, ctxRef.data(), timeoutMs, funcName, wrap(jsWrapper, funcArgs))
                                 .doOnEvent((val, ex) -> {
-                                    if (forceReleaseContext) {
+                                    logger.info("BUGBUG doOnEvent " + ctxRef.data().hashCode());
+                                    if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         // Loop until the object is fully released
                                         boolean released;
                                         do {
@@ -157,8 +159,8 @@ public class JsExecutor {
         }
 
         return result
-                .doOnSuccess(res -> logger.info("BUGBUG execute success: " + res))
-                .doOnError(ex -> logger.info("BUGBUG execute failed", ex))
+                .doOnSuccess(res -> logger.info("BUGBUG execute success {}", context.hashCode()))
+                .doOnError(ex -> logger.info("BUGBUG execute failed {}", context.hashCode()))
                 .doOnEvent((ign, ex) -> singleRes.dispose());
     }
 

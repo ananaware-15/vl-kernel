@@ -12,13 +12,6 @@ public interface ReferencedObject<T extends Closeable> {
     T data();
 
     /**
-     * Get the reference count of this object.
-     *
-     * @return Reference count, if 0 this object has been deallocated
-     */
-    int refCount();
-
-    /**
      * Increment the reference count by 1.
      *
      * @return The new count after the increment
@@ -31,4 +24,11 @@ public interface ReferencedObject<T extends Closeable> {
      * @return True if the reference count became 0 and this object has been deallocated
      */
     boolean release();
+
+    /**
+     * Get whether the object is in-use.
+     *
+     * @return true if the object is in-use; false if it is deallocated.
+     */
+    boolean isActive();
 }

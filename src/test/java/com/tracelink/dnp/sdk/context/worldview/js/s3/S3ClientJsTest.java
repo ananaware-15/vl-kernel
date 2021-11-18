@@ -1256,7 +1256,7 @@ public class S3ClientJsTest extends JsTestBase {
         String base64String = Base64.getEncoder().encodeToString(myTestData.toString().getBytes());
 
         PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
-        PowerMockito.when(s3Client.getPresignedObjectBase64Encoded(anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.getPresignedObjectAsBase64Encoded(anyString())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
             return url.equals(presignedUrl) ? Single.just(base64String) : Single.error(new NotFoundException(errorText));
         });

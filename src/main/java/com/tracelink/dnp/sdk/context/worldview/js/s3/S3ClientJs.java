@@ -1787,8 +1787,8 @@ public class S3ClientJs {
                     genericType = GenericTLObject.class,
                     description = "A base64 encoded string of the pre-signed url; empty if object is not found"))
     @HostAccess.Export
-    public Value getPresignedObjectBase64Encoded(String presignedUrl) {
-        var result = delegate.getPresignedObjectBase64Encoded(presignedUrl)
+    public Value getPresignedObjectAsBase64Encoded(String presignedUrl) {
+        var result = delegate.getPresignedObjectAsBase64Encoded(presignedUrl)
                 .map(res -> res.toString());
         return jsJava.toPromiseString(result);
     }

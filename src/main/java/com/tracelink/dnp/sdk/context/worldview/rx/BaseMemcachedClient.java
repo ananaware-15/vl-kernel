@@ -22,8 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.utils.parser.Json.decodeValue;
-
 public class BaseMemcachedClient extends BaseWorldviewClient {
     protected MemcachedClientDelegate memcachedClientDelegate;
 

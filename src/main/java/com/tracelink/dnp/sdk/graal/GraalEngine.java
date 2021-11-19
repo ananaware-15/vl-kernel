@@ -118,6 +118,7 @@ public class GraalEngine {
 
     private Map<String, String> buildOptions = Maps.newHashMap();
     private String deployedAt = ".";
+    private boolean isClosed = false;
 
     @FunctionalInterface
     public interface GraalConsumer<T> {
@@ -387,7 +388,8 @@ public class GraalEngine {
      * Close the engine.
      */
     public void close() {
-        this.engine.close(true);
+        engine.close(true);
+        isClosed = true;
     }
 
     /**
@@ -409,6 +411,10 @@ public class GraalEngine {
      * @return New Graal Context
      */
     public GraalContext newContext() {
+        if (isClosed) {
+            throw new IllegalStateException("GraalEngine is closed");
+        }
+
         loggerJs.trace("Creating new GraalContext...");
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)

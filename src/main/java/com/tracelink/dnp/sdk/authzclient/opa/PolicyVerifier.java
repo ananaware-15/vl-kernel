@@ -28,6 +28,8 @@ public class PolicyVerifier {
     private static final String SOLUTION_ID_OPA_VERIFY = "solutionIdOpaVerify";
     private static final String SOLUTION_ID_OPA_EVALUATE = "solutionIdOpaEvaluate";
     private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
+    private static final String NULL_SOLUTION_ID_ALLOW =
+            "The app doesn't have a Solution ID yet, but permitting request.";
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -138,7 +140,7 @@ public class PolicyVerifier {
                     || opaInput.userBelongsToPrometheusCompany()
                     || opaInput.userHasSpecialPermission()) {
                 if (StringUtils.isEmpty(solutionId)) {
-                    logger.warn("The app doesn't have a Solution ID yet, but permitting request.");
+                    logger.warn(NULL_SOLUTION_ID_ALLOW);
                     return Single.just(bootstrapAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
@@ -177,7 +179,7 @@ public class PolicyVerifier {
             if (Objects.nonNull(opaInput)) {
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
-                    opaInput.getLogger().warn("The app doesn't have a Solution ID yet, but permitting request.");
+                    opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);
                     return Single.just(bootstrapAllowResult);
                 }
                 return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)

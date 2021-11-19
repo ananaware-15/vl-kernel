@@ -13,6 +13,8 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -20,10 +22,13 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -31,6 +36,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
@@ -46,6 +52,8 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -206,6 +214,59 @@ public class MessageClientBase {
      * @param messageService - message service
      * @return - Completable
      */
+    protected Completable sendRequestStartProcessing(String messageType, TLObject payload, String messageService) {
+        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return createStartMessage(logger, messageType, messageService, payload, Optional.empty())
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
+     * The method to create a MessageInternal instance for start processing message
+     *
+     * @param logger                   - contextLogger to log errors
+     * @param messageType              - message type
+     * @param messageService           - message service
+     * @param payload                  - payload
+     * @param translateClient          - translateClient
+     * @return a instance of MessageInternal for start processing message
+     */
+    public static Single<Message> createStartMessage(ContextLogger logger,
+                                                     String messageType, String messageService,
+                                                     TLObject payload,
+                                                     Optional<TranslateClient> translateClient) {
+        return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
+                .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
+                .map(processingId -> new Message().withMessageProcessingId(processingId))
+                .flatMap(message -> {
+                    message.withPayload(getPayload(logger, payload,"Decider createStartMessageInternal",
+                            translateClient)).withMessageService(messageService)
+                            .withMessageType(messageType)
+                            .withMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING)
+                            .withMessagePublishedTime(MessageUtils.getTimeNow());
+
+                    //TODO IAN not sure what the equivalent of dnpMessageHeaderInternal would be.
+                    // didn't get to look into that one.
+                    //messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+                    return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
+                            .map(schema -> (Message) message.withPayloadSchemaName(schema));
+                });
+    }
+
+    private static String generateMessageProcessingId(String messageService) {
+        return String.format("%s-%s-%s", messageService, "PROCESS", Guid.type1());
+    }
+
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param messageService - message service
+     * @return - Completable
+     */
     protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
@@ -250,6 +311,7 @@ public class MessageClientBase {
      * @param validatePayload Flag for validating the payload
      * @return Completable for success of submitting the message
      */
+    @Deprecated
     private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
         String topicName = FilenameUtils.removeExtension(messageInternal
                 .getMpfHeaderInternal()
@@ -283,8 +345,67 @@ public class MessageClientBase {
                 .ignoreElement();
     }
 
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate the message payload
+     *
+     * @param message Message to submit
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(Message message) {
+        return sendKafkaMessage(message, true);
+    }
+
+    /**
+     * Submits the message to Kafka and S3
+     *
+     * @param message Message to submit
+     * @param validatePayload Flag for validating the payload
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(Message message, boolean validatePayload) {
+        String topicName = FilenameUtils.removeExtension(message.getPayloadSchemaName());
+
+        return (validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx,
+                                moduleContext.getAppName(),
+                                message.getPayload(),
+                                topicName,
+                                logger)
+                : Completable.complete())
+        //TODO IAN
+                .andThen(saveMessageToS3(Json.encode(message).orElseThrow(IllegalArgumentException::new),
+                        MessageUtils.createDNPMessageHeader(header),
+                        message.getMessageProcessingId(),
+                        message.getSchemaVersion())
+                        .map(mpfKafkaMessageInternal -> {
+                            kafkaMetricThrottle.record(MessageUtils.getTimeNow() - message.getMessagePublishedTime());
+                            return mpfKafkaMessageInternal;
+                        })
+                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                        .flatMap(record -> {
+                            kafkaMetricRecordSize //TODO IAN is the .record(...) insides right?
+                                    .record(message.toString().getBytes(StandardCharsets.UTF_8).length);
+                            Timer.Sample sample = Timer.start();
+                            return ProducerRegistry.getInstance().getKafkaProducer()
+                                    .flatMap(producer -> producer.rxSend(record)
+                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
+                        }))
+                .observeOn(Schedulers.io())
+                .ignoreElement();
+    }
+
+    @Deprecated
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
         return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
+    }
+
+    private Single<String> saveMessageToS3(String messagePayloadJson,
+                                           DNPMessageHeaderInternal messageHeaderInternal,
+                                           String messageProcessingId, int version) {
+        return mpfs3Helper.saveMPFMessageToS3(messagePayloadJson,
+                messageHeaderInternal, messageProcessingId, version);
     }
 }

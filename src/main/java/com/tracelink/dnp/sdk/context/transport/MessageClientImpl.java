@@ -83,6 +83,22 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @return Try that indicates success or failure of the operation
      */
     @Override
+    public Try<Void> sendRequest(String messageType, TLObject payload, String messageService) {
+        return ScheduledRxUtils.tryFromCompletable(sendRequestStartProcessing(messageType, payload, messageService))
+                .onFailure(ex -> logger.error("Fail to send start processing message", ex));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a message to start a message processing in the current environment.
+     *
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageService Target message service
+     * @return Try that indicates success or failure of the operation
+     */
+    @Deprecated
+    @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
         return ScheduledRxUtils.tryFromCompletable(startProcessingBase(messageType, payload, messageService))
                 .onFailure(ex -> logger.error("Fail to send start processing message", ex));
@@ -98,6 +114,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param environment    Environment to publish to
      * @return Try that indicates success or failure of the operation
      */
+    @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
         return Try.of(() -> {

@@ -206,6 +206,7 @@ public class DeciderMessageUtils {
      * @param translateClient          - translateClient
      * @return a instance of MessageInternal for start processing message
      */
+    @Deprecated
     public static Single<MessageInternal> createStartMessageInternal(ContextLogger logger,
                                                                      DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                      String messageType, String messageService,
@@ -226,10 +227,12 @@ public class DeciderMessageUtils {
                 });
     }
 
+    @Deprecated
     private static String generateMessageProcessingId(String messageService) {
         return String.format("%s-%s-%s", messageService, "PROCESS", String.valueOf(Guid.type1()));
     }
 
+    @Deprecated
     private static MPFContextInternal generateMPFContextForStartProcessing(MPFHeaderInternal mpfHeaderInternal) {
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
         mpfContextInternal.setMessageProcessingId(mpfHeaderInternal.getMessageKeyId());

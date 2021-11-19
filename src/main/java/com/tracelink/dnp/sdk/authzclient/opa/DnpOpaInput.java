@@ -101,6 +101,7 @@ public class DnpOpaInput {
         Set<String> stackTopicNames = IntStream.range(0, stack.size())
                 .mapToObj(i -> (String) stack.get(String.valueOf(i)))
                 .map(CallStackUtils::getEventOrMessageTopicName)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         if (!stackTopicNames.contains(appendVersionToEventTopic(INITIATE_SOLUTION_TOPIC, 2))) {

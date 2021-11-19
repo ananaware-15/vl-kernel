@@ -6,7 +6,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>integration-TLNK-42330-cherry-pick-SNAPSHOT</version>
+    <version>3.1.5-SNAPSHOT</version>
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>

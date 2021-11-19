@@ -1,14 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
-
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
 import java.util.Objects;
 
+@JsClass(displayName = "WorldviewDeleteResult")
 public class WorldviewDeleteResultImpl implements DeleteResult {
 
     private List<String> keys;
@@ -38,12 +41,20 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 
+    @JsProperty(type = Long.class,
+            name = "dbTxId",
+            description = "DB TX ID")
+    @JsonGetter("dbTxId")
     @HostAccess.Export
     @Override
     public long getDbTxId() {
         return dbTxId;
     }
 
+    @JsProperty(type = String.class,
+            isArray = true,
+            name = "keys",
+            description = "Keys which have been deleted")
     @JsonGetter("keys")
     @HostAccess.Export
     @Override

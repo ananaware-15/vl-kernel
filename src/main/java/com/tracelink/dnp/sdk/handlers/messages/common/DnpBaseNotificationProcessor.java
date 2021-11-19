@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -100,10 +102,18 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(this::preProcess)
+                .flatMap(message -> {
+                    Timer.Sample sample = Timer.start();
+                    return preProcess(message)
+                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
+                .flatMap(notificationMessageReturn -> {
+                    Timer.Sample sample = Timer.start();
+                    return postProcess(mpfIntermidateMessage, notificationMessageReturn)
+                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+                });
 
     }
 
@@ -125,7 +135,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLNotificationMessageReturnSuccess notificationMessageReturn) {
-
         return handleSuccessReturn(mpfIntermidateMessage, notificationMessageReturn);
     }
 

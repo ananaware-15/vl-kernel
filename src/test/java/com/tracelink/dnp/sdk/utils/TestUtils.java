@@ -12,6 +12,8 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
 
+    private static boolean ignoreSetupThreading = false;
+
     public static <T> T createPrivateInstance(Class<T> clazz)
             throws NoSuchMethodException, IllegalAccessException, InvocationTargetException, InstantiationException {
         Constructor<T> c = clazz.getDeclaredConstructor();
@@ -19,16 +21,23 @@ public class TestUtils {
         return c.newInstance();
     }
 
+    public static void ignoreNextSetupThreading() {
+        ignoreSetupThreading = true;
+    }
+
     public static void setupThreading() {
-        var trampoline = Schedulers.trampoline();
+        if (!ignoreSetupThreading) {
+            var trampoline = Schedulers.trampoline();
 
-        mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
-        BDDMockito.given(Schedulers.io()).willReturn(trampoline);
-        BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
-        BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
+            mockStatic(Schedulers.class);
+            BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
+            BDDMockito.given(Schedulers.io()).willReturn(trampoline);
+            BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
+            BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
 
-        RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
+            RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
+        }
+        ignoreSetupThreading = false;
     }
 
     public static void sleep(long ms) {

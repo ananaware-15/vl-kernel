@@ -56,8 +56,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
-import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -130,8 +130,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -191,7 +191,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
                     contextLogger.info("Unknown error = " + ex.getMessage(), ex);
-                    return Single.just(false);
+                    return Single.error(ex);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }
@@ -994,6 +994,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl, byte[] bytes) {
+        contextLogger.debug(
+                String.format("Invoked putPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
+
+        var action =
+                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl))
+                        .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes)).build())
+                        .flatMap(request -> {
+                            CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                                    .build()
+                                    .sendAsync(request, HttpResponse.BodyHandlers.ofString());
+                            return ScheduledRxUtils.singleFromFuture(response);
+                        });
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
@@ -1564,19 +1585,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Get solutionId from solutionClientRx
-     *
-     * @return solutionId
-     * @throws WvClientException if solutionClientRx is null
-     */
-    private String getSolutionId() throws WvClientException {
-        if (solutionClient == null) {
-            throw new WvClientException("SolutionClient passed to S3ClientRx is null");
-        }
-        return solutionClient.id();
-    }
-
-    /**
      * Change the owner and contextual owner of this header to a different company ID
      *
      * @param ownerToBe the owner ID to switch to
@@ -1585,5 +1593,4 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         ownerId = ownerToBe;
         contextualOwner = ownerToBe;
     }
-
 }

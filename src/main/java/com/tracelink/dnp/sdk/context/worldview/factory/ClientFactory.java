@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -63,6 +65,8 @@ public abstract class ClientFactory {
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
+    protected final RedisClient redisClient;
+    protected final SolutionClient solutionClient;
     //internally constructed
     protected static AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
@@ -74,12 +78,16 @@ public abstract class ClientFactory {
                             DnpHeaderData dnpHeaderData,
                             ModuleContext moduleContext,
                             Vertx vertx,
-                            WvAccessControls wvAccessControls) {
+                            WvAccessControls wvAccessControls,
+                            RedisClient redisClient,
+                            SolutionClient solutionClient) {
         this.contextLogger = contextLogger;
         this.dnpHeaderData = dnpHeaderData;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.wvAccessControls = wvAccessControls;
+        this.redisClient = redisClient;
+        this.solutionClient = solutionClient;
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
@@ -90,6 +98,8 @@ public abstract class ClientFactory {
         this.moduleContext = clientBuilder.getModuleContext();
         this.vertx = clientBuilder.getVertx();
         this.wvAccessControls = clientBuilder.getWvAccessControls();
+        this.redisClient = clientBuilder.getRedisClient();
+        this.solutionClient = clientBuilder.getSolutionClient();
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
@@ -107,7 +117,7 @@ public abstract class ClientFactory {
      * Load clients into local cache/map
      *
      * @param contextLogger logger
-     * @param dataspace dataspace
+     * @param dataspace     dataspace
      */
     protected void loadClients(ContextLogger contextLogger, String dataspace) {
         clientClasses.forEach(clientClass -> {

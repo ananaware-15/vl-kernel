@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.networkadminclient;
 import com.github.jknack.handlebars.EscapingStrategy;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.io.ClassPathTemplateLoader;
-import com.github.jknack.handlebars.io.FileTemplateLoader;
 import com.github.jknack.handlebars.io.TemplateLoader;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -17,7 +16,6 @@ import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
 public class NetworkAdminClient {
     private static final String APP_NAME = "network-administration";
@@ -84,14 +82,14 @@ public class NetworkAdminClient {
                                                           EventClient eventClient,
                                                           ContextLogger logger) {
         return Try.success(generateQueryRequest(serviceId))
-                .peek(req ->  logger.info("Sending request to NOS TLNK-42484: {}", req))
+                .peek(req ->  logger.info("Sending request to NOS to fetch solutionId: {}", req))
                 .flatMap(req -> eventClient.send(QUERY_EVENT_NAME, APP_NAME, req))
-                .peek(resp -> logger.debug("Received response from NOS TLNK-42484: {}", resp))
+                .peek(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
                 .map(response -> Json.decodeValue(response,
                         NetworkAdministrationQueryServiceAssociatesSolutionResponseV1.class))
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
-                .onFailure(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID TLNK-42484:{}", ex));
+                .onFailure(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
     /**
      * Call the query-serviceAssociatesSolution handler in NAA (RX).
@@ -106,15 +104,14 @@ public class NetworkAdminClient {
                                                              EventClientRx eventClientRx,
                                                              ContextLogger logger) {
         return Single.fromCallable(() -> generateQueryRequest(serviceId))
-                .doOnSuccess(req -> logger.debug("Sending request to NOS TLNK-42484: {}", req))
-                .doOnError(ex -> logger.info("in getSolutionIdUsingServiceId TLNK-42484: {}",ex))
+                .doOnSuccess(req -> logger.debug("Sending request to NOS to fetch solutionId: {}", req))
                 .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req))
-                .doOnSuccess(resp -> logger.debug("Received response from NOS -TLNK-42484: {}", resp))
+                .doOnSuccess(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
                 .map(response -> Json.decodeValue(response,
                         NetworkAdministrationQueryServiceAssociatesSolutionResponseV1.class))
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
-                .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID- TLNK-42484 :{}", ex));
+                .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
 
     private static String generateQueryRequest(String serviceId) {
@@ -122,18 +119,12 @@ public class NetworkAdminClient {
         loader.setPrefix("/templates");
         loader.setSuffix(".hbs");
         Map<String, String> paraMap = new HashMap<>();
-        System.out.println("Inside generateQueryRequest");
         paraMap.put("serviceId", serviceId);
-       /*  String path = Objects.requireNonNull(NetworkAdminClient.class.getClassLoader().getResource("templates"))
-                        .getPath(); */
         String templateName = "naa-query-template";
         Handlebars handlebars = new Handlebars(loader).with(EscapingStrategy.JS);
         handlebars.setPrettyPrint(true);
-        System.out.println("compiling ");
         return Try.of(() -> handlebars.compile(templateName))
-                .onFailure(ex -> System.out.println("After compiling" + ex))
                 .mapTry(handle -> handle.apply(paraMap))
-                .onFailure(ex -> System.out.println("After mapTry" + ex))
                 .orElse(StringUtils.EMPTY);
     }
 

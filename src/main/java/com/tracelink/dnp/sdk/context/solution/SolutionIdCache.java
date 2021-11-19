@@ -101,7 +101,6 @@ public class SolutionIdCache {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
             String cacheKey = generateCacheKeyForServiceId(serviceId, cacheTriple);
-            logger.info("TLNK-42484-getSolutionIdForServiceId cachekey- {}", cacheKey);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClient, logger)
                             .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
@@ -125,7 +124,6 @@ public class SolutionIdCache {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
             String cacheKey = generateCacheKeyForServiceId(serviceId, cacheTriple);
-            logger.info("TLNK-42484-getSolutionIdForServiceIdRx cachekey- {}", cacheKey);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger)

@@ -128,7 +128,8 @@ public class TLDBDelegatorTrueQueryTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
-        when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(Map.of()));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);

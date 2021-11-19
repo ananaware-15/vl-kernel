@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -35,10 +36,12 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.refEq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -135,7 +138,10 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        when(readContext.getOwnerId()).thenReturn(Optional.of(defaultOwnerId));
+        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
         result.test().assertNoErrors().assertResult(testDocs);
     }
 
@@ -173,7 +179,12 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        when(readContext.getOwnerId()).thenReturn(Optional.of("owner1"));
+        when(readContext.getProcessNetworkId()).thenReturn(Optional.of(defaultProcessNetworkId));
+        when(readContext.getRequesterMemberships()).thenReturn(Set.of("partner2"));
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
         result.test().assertNoErrors().assertValue(v ->
         {
             return v.size()==1 && v.containsKey("00003");
@@ -211,7 +222,9 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -247,7 +260,9 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -283,7 +298,9 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
 
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
@@ -317,7 +334,9 @@ public class MemcachedClientRxImplTest {
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger,
+                readContext);
 
         result.test().assertNoErrors().awaitTerminalEvent();
     }

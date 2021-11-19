@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -194,7 +195,10 @@ public class DnpOpaInputTest {
                 "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
                 "1", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
                 "2", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
                 Map.of("appName", "solution-builder"), logger);
@@ -210,7 +214,10 @@ public class DnpOpaInputTest {
                 "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
                 "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
                 "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
                 Map.of("appName", "solution-builder"), logger);
@@ -226,7 +233,10 @@ public class DnpOpaInputTest {
                 "2", "prod|network-administration|nos|nos:do-something:v1",
                 "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
                 "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
                 Map.of("appName", "solution-builder"), logger);
@@ -241,7 +251,10 @@ public class DnpOpaInputTest {
                 "1", "prod|network-administration|nos|type|service",
                 "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v2",
                 "4", "prod|eventgateway|eventgateway|solution-builder:import-solutionPackage:v2");
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withStack(stackInfo);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
                 Map.of("appName", "solution-builder"), logger);

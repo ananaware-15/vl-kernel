@@ -142,17 +142,18 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(newObject -> {
                     Completable result = Completable.complete();
                     if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
+                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient)
+                                .doOnEvent(potentialError -> {
+                                    if (Objects.nonNull(potentialError)) {
+                                        incrementWorkflowProcessCounter(context,
+                                                newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                    }
+                                    Timer workflowProcessTimer = context.metric().timer(
+                                            TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                                    timerMeasure.stop(workflowProcessTimer);
+                                });
                     }
                     return result;
-                })
-                .doOnEvent(potentialError -> {
-                    if (Objects.nonNull(potentialError)) {
-                        incrementWorkflowProcessCounter(context, false);
-                    }
-                    Timer workflowProcessTimer = context.metric().timer(
-                            TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
-                    timerMeasure.stop(workflowProcessTimer);
                 });
     }
 
@@ -346,7 +347,8 @@ public class TLDBWorkflowHelper {
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result, redisClient))
                 .doOnEvent((response, potentialError) -> {
-                    incrementWorkflowProcessCounter(context, Objects.isNull(potentialError));
+                    incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
+                            Objects.isNull(potentialError));
                     Timer workflowProcessTimer = context.metric().timer(
                             TLDBWorkflowHelper.class, "workflowTransitionTimer");
                     timerMeasure.stop(workflowProcessTimer);
@@ -485,15 +487,16 @@ public class TLDBWorkflowHelper {
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))
-                        .doOnEvent((response, potentialError) -> {
-                            if (Objects.nonNull(potentialError)) {
-                                incrementWorkflowProcessCounter(context, false);
-                            }
-                            Timer workflowProcessTimer = context.metric().timer(
-                                    TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
-                            timerMeasure.stop(workflowProcessTimer);
-                        }));
+                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)
+                                .doOnEvent((response, potentialError) -> {
+                                    if (Objects.nonNull(potentialError)) {
+                                        incrementWorkflowProcessCounter(context,
+                                                newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                    }
+                                    Timer workflowProcessTimer = context.metric().timer(
+                                            TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
+                                    timerMeasure.stop(workflowProcessTimer);
+                                })));
     }
 
     /**
@@ -982,13 +985,15 @@ public class TLDBWorkflowHelper {
     /**
      * Increments the custom metric for number of workflows processed.
      *
-     * @param context   DNP context
-     * @param succeeded If the workflow processed successfully or not.
+     * @param context    DNP context
+     * @param objectType Object type for the workflow
+     * @param succeeded  If the workflow processed successfully or not.
      */
-    private static void incrementWorkflowProcessCounter(DnpContextRx context, boolean succeeded) {
+    private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded) {
         context.metric().counter(TLDBWorkflowHelper.class, "workflowItemsProcessed",
                 List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
-                        Pair.of("user", context.headers().event().userEmail()))).increment();
+                        Pair.of("workflowUser", context.headers().event().userEmail()),
+                        Pair.of("workflowObjectType", objectType))).increment();
     }
 
     /**

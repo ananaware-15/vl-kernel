@@ -1,0 +1,194 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.message;
+
+/**
+ * Created by alyman on 18Nov2021
+ */
+public class MessageStackEntry {
+    private String messageId;
+    private String messageType;
+    private String messageService;
+    private String messagePublishedTime;
+    private String originatingTLRegion;
+    private String originatingApplication;
+
+    /**
+     * Gets message id.
+     *
+     * @return the message id
+     */
+    public String getMessageId() {
+        return messageId;
+    }
+
+    /**
+     * Sets message id.
+     *
+     * @param messageId the message id
+     */
+    public void setMessageId(String messageId) {
+        this.messageId = messageId;
+    }
+
+    /**
+     * With message id message stack entry.
+     *
+     * @param messageId the message id
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessageId(String messageId) {
+        this.messageId = messageId;
+        return this;
+    }
+
+    /**
+     * Gets message type.
+     *
+     * @return the message type
+     */
+    public String getMessageType() {
+        return messageType;
+    }
+
+    /**
+     * Sets message type.
+     *
+     * @param messageType the message type
+     */
+    public void setMessageType(String messageType) {
+        this.messageType = messageType;
+    }
+
+
+    /**
+     * With message type message stack entry.
+     *
+     * @param messageType the message type
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessageType(String messageType) {
+        this.messageType = messageType;
+        return this;
+    }
+
+    /**
+     * Gets message service.
+     *
+     * @return the message service
+     */
+    public String getMessageService() {
+        return messageService;
+    }
+
+    /**
+     * Sets message service.
+     *
+     * @param messageService the message service
+     */
+    public void setMessageService(String messageService) {
+        this.messageService = messageService;
+    }
+
+    /**
+     * With message service message stack entry.
+     *
+     * @param messageService the message service
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessageService(String messageService) {
+        this.messageService = messageService;
+        return this;
+    }
+
+    /**
+     * Gets message published time.
+     *
+     * @return the message published time
+     */
+    public String getMessagePublishedTime() {
+        return messagePublishedTime;
+    }
+
+    /**
+     * Sets message published time.
+     *
+     * @param messagePublishedTime the message published time
+     */
+    public void setMessagePublishedTime(String messagePublishedTime) {
+        this.messagePublishedTime = messagePublishedTime;
+    }
+
+    /**
+     * With message published time message stack entry.
+     *
+     * @param messagePublishedTime the message published time
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessagePublishedTime(String messagePublishedTime) {
+        this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Gets originating tl region.
+     *
+     * @return the originating tl region
+     */
+    public String getOriginatingTLRegion() {
+        return originatingTLRegion;
+    }
+
+    /**
+     * Sets originating tl region.
+     *
+     * @param originatingTLRegion the originating tl region
+     */
+    public void setOriginatingTLRegion(String originatingTLRegion) {
+        this.originatingTLRegion = originatingTLRegion;
+    }
+
+    /**
+     * With originating tl region message stack entry.
+     *
+     * @param originatingTLRegion the originating tl region
+     * @return the message stack entry
+     */
+    public MessageStackEntry withOriginatingTLRegion(String originatingTLRegion) {
+        this.originatingTLRegion = originatingTLRegion;
+        return this;
+    }
+
+    /**
+     * Gets originating application.
+     *
+     * @return the originating application
+     */
+    public String getOriginatingApplication() {
+        return originatingApplication;
+    }
+
+    /**
+     * Sets originating application.
+     *
+     * @param originatingApplication the originating application
+     */
+    public void setOriginatingApplication(String originatingApplication) {
+        this.originatingApplication = originatingApplication;
+    }
+
+    /**
+     * With originating application message stack entry.
+     *
+     * @param originatingApplication the originating application
+     * @return the message stack entry
+     */
+    public MessageStackEntry withOriginatingApplication(String originatingApplication) {
+        this.originatingApplication = originatingApplication;
+        return this;
+    }
+}

@@ -1,0 +1,408 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.message;
+
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+
+import java.util.Map;
+
+/**
+ * Created by alyman on 18Nov2021
+ */
+public abstract class BaseMessageDetail {
+    private String messageId;
+    private String messageType;
+    private String messageService;
+    private String stepName;
+    private long messagePublishedTime;
+    private boolean isPaused;
+    private String destinationTLRegion;
+    private String originatingTLRegion;
+    private Map<String, String> contextVariables;
+    private MPFMessageClass messageClass;
+    private String payloadSchemaName;
+    private String payloadFile;
+    private String payload;
+
+    /**
+     * Gets message id.
+     *
+     * @return the message id
+     */
+    public String getMessageId() {
+        return messageId;
+    }
+
+    /**
+     * Sets message id.
+     *
+     * @param messageId the message id
+     */
+    public void setMessageId(String messageId) {
+        this.messageId = messageId;
+    }
+
+    /**
+     * With message id base message detail.
+     *
+     * @param messageId the message id
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageId(String messageId) {
+        this.messageId = messageId;
+        return this;
+    }
+
+    /**
+     * Gets message type.
+     *
+     * @return the message type
+     */
+    public String getMessageType() {
+        return messageType;
+    }
+
+    /**
+     * Sets message type.
+     *
+     * @param messageType the message type
+     */
+    public void setMessageType(String messageType) {
+        this.messageType = messageType;
+    }
+
+    /**
+     * With message type base message detail.
+     *
+     * @param messageType the message type
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageType(String messageType) {
+        this.messageType = messageType;
+        return this;
+    }
+
+    /**
+     * Gets message service.
+     *
+     * @return the message service
+     */
+    public String getMessageService() {
+        return messageService;
+    }
+
+    /**
+     * Sets message service.
+     *
+     * @param messageService the message service
+     */
+    public void setMessageService(String messageService) {
+        this.messageService = messageService;
+    }
+
+    /**
+     * With message service base message detail.
+     *
+     * @param messageService the message service
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageService(String messageService) {
+        this.messageService = messageService;
+        return this;
+    }
+
+    /**
+     * Gets step name.
+     *
+     * @return the step name
+     */
+    public String getStepName() {
+        return stepName;
+    }
+
+    /**
+     * Sets step name.
+     *
+     * @param stepName the step name
+     */
+    public void setStepName(String stepName) {
+        this.stepName = stepName;
+    }
+
+    /**
+     * With step name base message detail.
+     *
+     * @param stepName the step name
+     * @return the base message detail
+     */
+    public BaseMessageDetail withStepName(String stepName) {
+        this.stepName = stepName;
+        return this;
+    }
+
+    /**
+     * Gets message published time.
+     *
+     * @return the message published time
+     */
+    public long getMessagePublishedTime() {
+        return messagePublishedTime;
+    }
+
+    /**
+     * Sets message published time.
+     *
+     * @param messagePublishedTime the message published time
+     */
+    public void setMessagePublishedTime(long messagePublishedTime) {
+        this.messagePublishedTime = messagePublishedTime;
+    }
+
+    /**
+     * With message published time base message detail.
+     *
+     * @param messagePublishedTime the message published time
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessagePublishedTime(long messagePublishedTime) {
+        this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Is paused boolean.
+     *
+     * @return the boolean
+     */
+    public boolean isPaused() {
+        return isPaused;
+    }
+
+    /**
+     * Sets paused.
+     *
+     * @param paused the paused
+     */
+    public void setPaused(boolean paused) {
+        isPaused = paused;
+    }
+
+    /**
+     * With paused base message detail.
+     *
+     * @param paused the paused
+     * @return the base message detail
+     */
+    public BaseMessageDetail withPaused(boolean paused) {
+        isPaused = paused;
+        return this;
+    }
+
+    /**
+     * Gets destination tl region.
+     *
+     * @return the destination tl region
+     */
+    public String getDestinationTLRegion() {
+        return destinationTLRegion;
+    }
+
+    /**
+     * Sets destination tl region.
+     *
+     * @param destinationTLRegion the destination tl region
+     */
+    public void setDestinationTLRegion(String destinationTLRegion) {
+        this.destinationTLRegion = destinationTLRegion;
+    }
+
+    /**
+     * With destination tl region base message detail.
+     *
+     * @param destinationTLRegion the destination tl region
+     * @return the base message detail
+     */
+    public BaseMessageDetail withDestinationTLRegion(String destinationTLRegion) {
+        this.destinationTLRegion = destinationTLRegion;
+        return this;
+    }
+
+    /**
+     * Gets originating tl region.
+     *
+     * @return the originating tl region
+     */
+    public String getOriginatingTLRegion() {
+        return originatingTLRegion;
+    }
+
+    /**
+     * Sets originating tl region.
+     *
+     * @param originatingTLRegion the originating tl region
+     */
+    public void setOriginatingTLRegion(String originatingTLRegion) {
+        this.originatingTLRegion = originatingTLRegion;
+    }
+
+    /**
+     * With originating tl region base message detail.
+     *
+     * @param originatingTLRegion the originating tl region
+     * @return the base message detail
+     */
+    public BaseMessageDetail withOriginatingTLRegion(String originatingTLRegion) {
+        this.originatingTLRegion = originatingTLRegion;
+        return this;
+    }
+
+    /**
+     * Gets context variables.
+     *
+     * @return the context variables
+     */
+    public Map<String, String> getContextVariables() {
+        return contextVariables;
+    }
+
+    /**
+     * Sets context variables.
+     *
+     * @param contextVariables the context variables
+     */
+    public void setContextVariables(Map<String, String> contextVariables) {
+        this.contextVariables = contextVariables;
+    }
+
+
+    /**
+     * With context variables base message detail.
+     *
+     * @param contextVariables the context variables
+     * @return the base message detail
+     */
+    public BaseMessageDetail withContextVariables(Map<String, String> contextVariables) {
+        this.contextVariables = contextVariables;
+        return this;
+    }
+
+    /**
+     * Gets message class.
+     *
+     * @return the message class
+     */
+    public MPFMessageClass getMessageClass() {
+        return messageClass;
+    }
+
+    /**
+     * Sets message class.
+     *
+     * @param messageClass the message class
+     */
+    public void setMessageClass(MPFMessageClass messageClass) {
+        this.messageClass = messageClass;
+    }
+
+    /**
+     * With message class base message detail.
+     *
+     * @param messageClass the message class
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageClass(MPFMessageClass messageClass) {
+        this.messageClass = messageClass;
+        return this;
+    }
+
+    /**
+     * Gets payload schema name.
+     *
+     * @return the payload schema name
+     */
+    public String getPayloadSchemaName() {
+        return payloadSchemaName;
+    }
+
+    /**
+     * Sets payload schema name.
+     *
+     * @param payloadSchemaName the payload schema name
+     */
+    public void setPayloadSchemaName(String payloadSchemaName) {
+        this.payloadSchemaName = payloadSchemaName;
+    }
+
+    /**
+     * With payload schema name base message detail.
+     *
+     * @param payloadSchemaName the payload schema name
+     * @return the base message detail
+     */
+    public BaseMessageDetail withPayloadSchemaName(String payloadSchemaName) {
+        this.payloadSchemaName = payloadSchemaName;
+        return this;
+    }
+
+    /**
+     * Gets payload file.
+     *
+     * @return the payload file
+     */
+    public String getPayloadFile() {
+        return payloadFile;
+    }
+
+    /**
+     * Sets payload file.
+     *
+     * @param payloadFile the payload file
+     */
+    public void setPayloadFile(String payloadFile) {
+        this.payloadFile = payloadFile;
+    }
+
+    /**
+     * With payload file base message detail.
+     *
+     * @param payloadFile the payload file
+     * @return the base message detail
+     */
+    public BaseMessageDetail withPayloadFile(String payloadFile) {
+        this.payloadFile = payloadFile;
+        return this;
+    }
+
+    /**
+     * Gets payload.
+     *
+     * @return the payload
+     */
+    public String getPayload() {
+        return payload;
+    }
+
+    /**
+     * Sets payload.
+     *
+     * @param payload the payload
+     */
+    public void setPayload(String payload) {
+        this.payload = payload;
+    }
+
+    /**
+     * With payload base message detail.
+     *
+     * @param payload the payload
+     * @return the base message detail
+     */
+    public BaseMessageDetail withPayload(String payload) {
+        this.payload = payload;
+        return this;
+    }
+}

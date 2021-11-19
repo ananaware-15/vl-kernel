@@ -1,0 +1,225 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.message;
+
+import java.util.List;
+
+/**
+ * Created by alyman on 18Nov2021
+ */
+public class Message extends BaseMessageDetail {
+    private String messageProcessingId;
+    private String s3MessageFile;
+    private MessageS3Detail s3Details;
+    private MessageFlowState messageFlow;
+    private MessageContext context;
+    private List<MessageStackEntry> stack;
+    private String schemaVersion;
+
+    /**
+     * Gets message processing id.
+     *
+     * @return the message processing id
+     */
+    public String getMessageProcessingId() {
+        return messageProcessingId;
+    }
+
+    /**
+     * Sets message processing id.
+     *
+     * @param messageProcessingId the message processing id
+     */
+    public void setMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
+    }
+
+    /**
+     * With message processing id message.
+     *
+     * @param messageProcessingId the message processing id
+     * @return the message
+     */
+    public Message withMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
+        return this;
+    }
+
+    /**
+     * Gets s 3 message file.
+     *
+     * @return the s 3 message file
+     */
+    public String getS3MessageFile() {
+        return s3MessageFile;
+    }
+
+    /**
+     * Sets s 3 message file.
+     *
+     * @param s3MessageFile the s 3 message file
+     */
+    public void setS3MessageFile(String s3MessageFile) {
+        this.s3MessageFile = s3MessageFile;
+    }
+
+    /**
+     * With s 3 message file message.
+     *
+     * @param s3MessageFile the s 3 message file
+     * @return the message
+     */
+    public Message withS3MessageFile(String s3MessageFile) {
+        this.s3MessageFile = s3MessageFile;
+        return this;
+    }
+
+    /**
+     * Gets s 3 details.
+     *
+     * @return the s 3 details
+     */
+    public MessageS3Detail getS3Details() {
+        return s3Details;
+    }
+
+    /**
+     * Sets s 3 details.
+     *
+     * @param s3Details the s 3 details
+     */
+    public void setS3Details(MessageS3Detail s3Details) {
+        this.s3Details = s3Details;
+    }
+
+    /**
+     * With s 3 details message.
+     *
+     * @param s3Details the s 3 details
+     * @return the message
+     */
+    public Message withS3Details(MessageS3Detail s3Details) {
+        this.s3Details = s3Details;
+        return this;
+    }
+
+    /**
+     * Gets message flow.
+     *
+     * @return the message flow
+     */
+    public MessageFlowState getMessageFlow() {
+        return messageFlow;
+    }
+
+    /**
+     * Sets message flow.
+     *
+     * @param messageFlow the message flow
+     */
+    public void setMessageFlow(MessageFlowState messageFlow) {
+        this.messageFlow = messageFlow;
+    }
+
+    /**
+     * With message flow message.
+     *
+     * @param messageFlow the message flow
+     * @return the message
+     */
+    public Message withMessageFlow(MessageFlowState messageFlow) {
+        this.messageFlow = messageFlow;
+        return this;
+    }
+
+    /**
+     * Gets context.
+     *
+     * @return the context
+     */
+    public MessageContext getContext() {
+        return context;
+    }
+
+    /**
+     * Sets context.
+     *
+     * @param context the context
+     */
+    public void setContext(MessageContext context) {
+        this.context = context;
+    }
+
+    /**
+     * With context message.
+     *
+     * @param context the context
+     * @return the message
+     */
+    public Message withContext(MessageContext context) {
+        this.context = context;
+        return this;
+    }
+
+    /**
+     * Gets stack.
+     *
+     * @return the stack
+     */
+    public List<MessageStackEntry> getStack() {
+        return stack;
+    }
+
+    /**
+     * Sets stack.
+     *
+     * @param stack the stack
+     */
+    public void setStack(List<MessageStackEntry> stack) {
+        this.stack = stack;
+    }
+
+    /**
+     * With stack message.
+     *
+     * @param stack the stack
+     * @return the message
+     */
+    public Message withStack(List<MessageStackEntry> stack) {
+        this.stack = stack;
+        return this;
+    }
+
+    /**
+     * Gets schema version.
+     *
+     * @return the schema version
+     */
+    public String getSchemaVersion() {
+        return schemaVersion;
+    }
+
+    /**
+     * Sets schema version.
+     *
+     * @param schemaVersion the schema version
+     */
+    public void setSchemaVersion(String schemaVersion) {
+        this.schemaVersion = schemaVersion;
+    }
+
+    /**
+     * With schema version message.
+     *
+     * @param schemaVersion the schema version
+     * @return the message
+     */
+    public Message withSchemaVersion(String schemaVersion) {
+        this.schemaVersion = schemaVersion;
+        return this;
+    }
+}

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import java.util.List;
 
 /**
+ * Message for storage in S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class Message extends BaseMessageDetail {

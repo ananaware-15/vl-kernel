@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import java.util.List;
 
 /**
+ * Message details for S3 storage.
  * Created by alyman on 18Nov2021
  */
 public class MessageS3Detail {

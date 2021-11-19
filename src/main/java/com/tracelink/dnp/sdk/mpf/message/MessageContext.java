@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 
 /**
+ * Message context to store headers for S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class MessageContext {

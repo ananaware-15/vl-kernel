@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import java.util.Map;
 
 /**
+ * Base message details for S3/kafka storage.
  * Created by alyman on 18Nov2021
  */
 public abstract class BaseMessageDetail {

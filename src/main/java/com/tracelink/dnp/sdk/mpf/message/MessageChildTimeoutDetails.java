@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 /**
+ * Child timeout details for S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class MessageChildTimeoutDetails {

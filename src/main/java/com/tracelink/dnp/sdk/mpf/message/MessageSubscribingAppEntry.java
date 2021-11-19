@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 /**
+ * Subscribing app entry for message for S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class MessageSubscribingAppEntry {

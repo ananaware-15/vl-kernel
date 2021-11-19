@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import java.util.List;
 
 /**
+ * Message history for S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class MessageHistoryEntry extends MessageChildListEntry {

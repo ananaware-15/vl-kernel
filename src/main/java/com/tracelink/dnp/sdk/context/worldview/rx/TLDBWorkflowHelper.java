@@ -10,7 +10,6 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -43,17 +42,16 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.SingleSource;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -138,17 +136,24 @@ public class TLDBWorkflowHelper {
     private static Completable handleWorkflowConditions(String json, DnpContextRx context,
                                                         CommonConditionV1 condition, TLDBClientRxImpl tldb,
                                                         RedisClient redisClient) {
-        Timer workflowProcessTimer = context.metric().timer(TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
-        return workflowProcessTimer.record(() ->
-                JsonObject.fromJson(json)
-                        .toSingle()
-                        .flatMapCompletable(newObject -> {
-                            Completable result = Completable.complete();
-                            if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                                result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
-                            }
-                            return result;
-                        }));
+        Timer.Sample timerMeasure = Timer.start();
+        return JsonObject.fromJson(json)
+                .toSingle()
+                .flatMapCompletable(newObject -> {
+                    Completable result = Completable.complete();
+                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient);
+                    }
+                    return result;
+                })
+                .doOnEvent(potentialError -> {
+                    if (Objects.nonNull(potentialError)) {
+                        incrementWorkflowProcessCounter(context, false);
+                    }
+                    Timer workflowProcessTimer = context.metric().timer(
+                            TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                    timerMeasure.stop(workflowProcessTimer);
+                });
     }
 
     /**
@@ -333,14 +338,19 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result,
                                                                       RedisClient redisClient) {
-        Timer workflowTransitionTimer = context.metric().timer(TLDBWorkflowHelper.class, "workflowTransitionTimer");
+        Timer.Sample timerMeasure = Timer.start();
         condition.getData().setPayloadRef(result.documents().stream()
                 .filter(entry -> entry.payload().contains(condition.getId()))
                 .findAny().get().payload());
-        return workflowTransitionTimer.record(() ->
-                invokeTransitionMessage(condition, context)
-                        .andThen(executeTransitionActionJavaScript(condition, context))
-                        .andThen(invokeTransitionHandler(condition, context, result, redisClient)));
+        return invokeTransitionMessage(condition, context)
+                .andThen(executeTransitionActionJavaScript(condition, context))
+                .andThen(invokeTransitionHandler(condition, context, result, redisClient))
+                .doOnEvent((response, potentialError) -> {
+                    incrementWorkflowProcessCounter(context, Objects.isNull(potentialError));
+                    Timer workflowProcessTimer = context.metric().timer(
+                            TLDBWorkflowHelper.class, "workflowTransitionTimer");
+                    timerMeasure.stop(workflowProcessTimer);
+                });
     }
 
     /**
@@ -471,12 +481,19 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
-        Timer workflowProcessTimer = context.metric().timer(
-                TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
-        return workflowProcessTimer.record(() -> JsonObject.fromJson(json).toSingle()
+        Timer.Sample timerMeasure = Timer.start();
+        return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))));
+                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition))
+                        .doOnEvent((response, potentialError) -> {
+                            if (Objects.nonNull(potentialError)) {
+                                incrementWorkflowProcessCounter(context, false);
+                            }
+                            Timer workflowProcessTimer = context.metric().timer(
+                                    TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
+                            timerMeasure.stop(workflowProcessTimer);
+                        }));
     }
 
     /**
@@ -960,6 +977,18 @@ public class TLDBWorkflowHelper {
             .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
             .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
             .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+    }
+
+    /**
+     * Increments the custom metric for number of workflows processed.
+     *
+     * @param context   DNP context
+     * @param succeeded If the workflow processed successfully or not.
+     */
+    private static void incrementWorkflowProcessCounter(DnpContextRx context, boolean succeeded) {
+        context.metric().counter(TLDBWorkflowHelper.class, "workflowItemsProcessed",
+                List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
+                        Pair.of("user", context.headers().event().userEmail()))).increment();
     }
 
     /**

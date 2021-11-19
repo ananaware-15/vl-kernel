@@ -62,6 +62,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -151,7 +152,7 @@ public class TLDBClientRxPositiveTest {
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private RedisClient redisClient = mock(RedisClient.class);
-
+    private static Counter counter;
     private static MetricClient metric;
     private static Timer timer;
 
@@ -218,6 +219,8 @@ public class TLDBClientRxPositiveTest {
         MeterRegistry registry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
         timer = Timer.builder("temp").register(registry);
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
+        counter = mock(Counter.class);
+        when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
     }
 
     @After

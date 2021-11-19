@@ -22,11 +22,13 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.CoreElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -156,8 +158,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 HttpHost.create(container.getHttpHostAddress())));
 
         // Create elasticsearch indices
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -254,7 +256,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
         PowerMockito.mockStatic(ClientFactory.class);
-        BDDMockito.given(ClientFactory.getElasticsearchEndpoint())
+        BDDMockito.given(CoreElasticsearchClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }
 

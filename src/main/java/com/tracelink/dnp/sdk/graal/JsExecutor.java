@@ -125,11 +125,7 @@ public class JsExecutor {
                                             timeoutMs,
                                             System.currentTimeMillis() - startTime);
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
-                                        // Loop until the object is fully released
-                                        boolean released;
-                                        do {
-                                            released = ctxRef.release();
-                                        } while (!released);
+                                        ctxRef.forceRelease(ex instanceof TimeoutException);
                                     } else {
                                         ctxRef.release();
                                     }

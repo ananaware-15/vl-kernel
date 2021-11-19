@@ -26,6 +26,13 @@ public interface ReferencedObject<T extends Closeable> {
     boolean release();
 
     /**
+     * Sets the reference count to 0 and deallocate the object.
+     *
+     * @param cancelIfExecuting - If <code>true</code> then currently executing objects will be cancelled.
+     */
+    void forceRelease(boolean cancelIfExecuting);
+
+    /**
      * Get whether the object is in-use.
      *
      * @return true if the object is in-use; false if it is deallocated.

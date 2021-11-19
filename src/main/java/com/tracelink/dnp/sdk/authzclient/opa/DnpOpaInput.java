@@ -28,10 +28,12 @@ public class DnpOpaInput {
     private static final String AUTHORIZATION_KEY = "authorization";
     private static final String DATA_KEY = "data";
     private static final String INITIATE_SOLUTION_TOPIC = "solution-builder:initiate-solution";
+    private static final Set<String> SPECIAL_PERMISSIONS = Set.of(INITIATE_SOLUTION_TOPIC);
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
     private final ContextLogger logger;
+    private final HeadersInternalRequestHeaderV2 internalHeader;
 
     /**
      * DnpOpaInput constructor
@@ -40,11 +42,16 @@ public class DnpOpaInput {
      * @param dataSection          The external data that will be used in verification
      * @param ownerId              The application owner id
      */
-    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection, String ownerId, ContextLogger logger) {
+    private DnpOpaInput(JsonObject authorizationSection,
+                        JsonObject dataSection,
+                        String ownerId,
+                        ContextLogger logger,
+                        HeadersInternalRequestHeaderV2 internalHeader) {
         this.authorizationSection = authorizationSection;
         this.dataSection = dataSection;
         this.ownerId = ownerId;
         this.logger = logger;
+        this.internalHeader = internalHeader;
     }
 
     public ContextLogger getLogger() {
@@ -75,12 +82,11 @@ public class DnpOpaInput {
      * @return true if the user has a special role/permission that is permitted
      */
     public boolean userHasSpecialPermission() {
-        JsonObject stack = authorizationSection.getJsonObject("stack");
-        String requesterStackEntry1 = stack.getString("1");
-        String requesterStackEntry2 = stack.getString("2");
+        Map<String, Object> stack = internalHeader.getStack();
+        String requesterStackEntry1 = (String) stack.get("1");
+        String requesterStackEntry2 = (String) stack.get("2");
 
-        JsonObject environment = authorizationSection.getJsonObject("environment");
-        String currentAppName = environment.getString("applicationName");
+        String currentAppName = internalHeader.getContext().getAppName();
 
         String appName1 = CallStackUtils.getAppName(requesterStackEntry1);
         String appName2 = CallStackUtils.getAppName(requesterStackEntry2);
@@ -93,7 +99,7 @@ public class DnpOpaInput {
         }
         // Check for permitted event topic in stack history - this logic will be more generalized in the future
         Set<String> stackTopicNames = IntStream.range(0, stack.size())
-                .mapToObj(i -> stack.getString(String.valueOf(i)))
+                .mapToObj(i -> (String) stack.get(String.valueOf(i)))
                 .map(CallStackUtils::getEventOrMessageTopicName)
                 .collect(Collectors.toSet());
 
@@ -126,7 +132,7 @@ public class DnpOpaInput {
                     return IntStream.range(0, permissions.size())
                             .mapToObj(permissions::getJsonObject)
                             .anyMatch(permission ->
-                                    INITIATE_SOLUTION_TOPIC.equals(permission.getString("permissionName")));
+                                    SPECIAL_PERMISSIONS.contains(permission.getString("permissionName")));
                 });
 
     }
@@ -157,13 +163,23 @@ public class DnpOpaInput {
         return new JsonObject().put("input", inputPayload);
     }
 
+    /**
+     * Regenerate an existing DnpOpaInput.
+     *
+     * @param dnpOpaInput existing DnpOpaInput
+     * @param data        data section of request
+     * @return a DnpOpaInput
+     */
     public static DnpOpaInput generate(DnpOpaInput dnpOpaInput, JsonObject data) {
-        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId, dnpOpaInput.logger);
+        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId, dnpOpaInput.logger,
+                dnpOpaInput.internalHeader);
     }
 
     /**
+     * Generate a new DnpOpaInput.
+     *
      * @param authzToken the authz token
-     * @param headers    teh headers
+     * @param headers    the headers
      * @param configMap  the config map
      * @param logger     the context logger
      * @return a DnpOpaInput
@@ -175,7 +191,8 @@ public class DnpOpaInput {
         return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap),
                 null,
                 headers.getContext().getOwnerId(),
-                logger);
+                logger,
+                headers);
     }
 
     /**

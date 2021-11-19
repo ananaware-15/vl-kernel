@@ -38,7 +38,9 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.BackpressureStrategy;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -64,6 +66,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -617,7 +620,7 @@ public class MPFConsumer {
                     return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
-                .retry(this::recreateProducerOnInvalidPidMappingException)
+                .retryWhen(this::recreateProducerOnInvalidPidMappingException)
                 .onErrorResumeNext(this::abortKafkaTransaction);
     }
 
@@ -644,25 +647,28 @@ public class MPFConsumer {
      * InvalidPidMappingException exception. This happens if there is no activity from the
      * producer for a given interval of time (transactional.id.expiration.ms)
      *
-     * @param throwable the throwable from the method that failed
+     * @param throwableFlowable the Flowable throwable from the method that failed
      * @return a boolean that confirms if the exception was an instanceOf InvalidPidMappingException or not
      * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
      * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
      */
-    private boolean recreateProducerOnInvalidPidMappingException(Throwable throwable) {
-        boolean isInvalidPidMappingException = throwable.getCause() instanceof InvalidPidMappingException
-                || throwable instanceof InvalidPidMappingException;
-        if (isInvalidPidMappingException) {
-            contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
-            MPFConfigRetrieverRegistry.getInstance()
-                    .getTlMpfConfigRetriever()
-                    .getKafkaBootstrapServerAddress()
-                    .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                    .flatMapCompletable(this::createKafkaProducer)
-                    .subscribeOn(Schedulers.io())
-                    .blockingAwait();
-        }
-        return isInvalidPidMappingException;
+    private Flowable<Object> recreateProducerOnInvalidPidMappingException(Flowable<Throwable> throwableFlowable) {
+        return throwableFlowable.flatMap(throwable -> {
+            boolean isInvalidPidMappingException = throwable.getCause() instanceof InvalidPidMappingException
+                    || throwable instanceof InvalidPidMappingException;
+
+            if (isInvalidPidMappingException) {
+                contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
+                return MPFConfigRetrieverRegistry.getInstance()
+                        .getTlMpfConfigRetriever()
+                        .getKafkaBootstrapServerAddress()
+                        .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
+                        .flatMapCompletable(this::createKafkaProducer)
+                        .subscribeOn(Schedulers.io())
+                        .andThen(Flowable.just(""));
+            }
+            return Flowable.error(throwable);
+        });
     }
 
     /**
@@ -726,12 +732,7 @@ public class MPFConsumer {
      */
     private Completable kafkaProducerCommit() {
         return kafkaProducer.rxCommitTransaction()
-                .onErrorResumeNext(error -> {
-                    messageLogger.error("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
-                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."));
-                })
+                .onErrorResumeNext(this::abortKafkaTransaction)
                 .andThen(commitToKafka())
                 .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."));
     }

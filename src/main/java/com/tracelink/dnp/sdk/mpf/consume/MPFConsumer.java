@@ -648,7 +648,8 @@ public class MPFConsumer {
      * producer for a given interval of time (transactional.id.expiration.ms)
      *
      * @param throwableFlowable the Flowable throwable from the method that failed
-     * @return a boolean that confirms if the exception was an instanceOf InvalidPidMappingException or not
+     * @return a Flowable of string that confirms if the exception was an instanceOf InvalidPidMappingException
+     *     else a Flowable of error is returned.
      * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
      * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
      */
@@ -684,8 +685,7 @@ public class MPFConsumer {
     private Completable abortKafkaTransaction(Throwable error) {
         messageLogger.info("Aborting the transaction due to sdk error: " + error);
         return kafkaProducer.rxAbortTransaction()
-                // TODO: Handle kafka abort retries
-                // .retry(1, this::recreateProducerOnInvalidPidMappingException)
+                // No retries here since the error of invalidPidMapping is at this rxAbortTransaction is very slim.
                 .doOnComplete(() -> contextLogger.debug("rxAbortTransaction completed."))
                 .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th));
     }

@@ -38,7 +38,9 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.BackpressureStrategy;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -48,11 +50,13 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -62,6 +66,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -605,42 +610,84 @@ public class MPFConsumer {
             }
         }
 
-        return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(mpfKafkaMessageInternal -> {
-                    String inputMessageType = mpfKafkaMessageInternal.getMpfHeaderInternal().getInputMessageType();
-                    String deadLetterQueueName = config.getDeadletterQueueTopicName();
-                    if (isErrorMessageType(inputMessageType)) {
-                        messageLogger.info(String.format("Moving failed message to dead letter queue : %s",
-                                deadLetterQueueName));
-                        return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal,
-                                config.getDeadletterQueueTopicName());
-                    } else {
-                        return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
-                    }
-                })
+        return Single.just(consumerRecord)
+                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+                .andThen(Observable.fromIterable(outputMessages).flatMapSingle(this::getKafkaProducerRecord))
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
                     Timer.Sample sample = Timer.start();
-                    return kafkaProducer.rxSend(producerRecord)
-                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
-                })
-                .toList()
+                    return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
+                }).toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
-                /*  The transactional producer will handle all messages coming in between
-                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-                    will result in an aborted transaction. */
-                .onErrorResumeNext(error -> {
-                    messageLogger.info("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                messageLogger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                messageLogger.debug("rxAbortTransaction completed.");
-                            });
-                })));
+                .retryWhen(this::recreateProducerOnInvalidPidMappingException)
+                .onErrorResumeNext(this::abortKafkaTransaction);
+    }
+
+    /**
+     * Creates a KafkaProducer record for a message internal. If the inputMessageType is of
+     * error type then the appropriate KafkaProducer record is created.
+     *
+     * @param mpfKafkaMessageInternal the mpfKafkaMessageInternal
+     * @return a Single of KafkaProducerRecord
+     */
+    private Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal mpfKafkaMessageInternal) {
+        String inputMessageType = mpfKafkaMessageInternal.getMpfHeaderInternal().getInputMessageType();
+        String deadLetterQueueName = config.getDeadletterQueueTopicName();
+        if (isErrorMessageType(inputMessageType)) {
+            messageLogger.info("Moving failed message to dead letter queue : {}", deadLetterQueueName);
+            return MessageUtils.getKafkaProducerRecordForError(mpfKafkaMessageInternal, deadLetterQueueName);
+        } else {
+            return MessageUtils.getKafkaProducerRecord(mpfKafkaMessageInternal);
+        }
+    }
+
+    /**
+     * Recreates the KafkaProducer if the producer throws an error that is an instance of
+     * InvalidPidMappingException exception. This happens if there is no activity from the
+     * producer for a given interval of time (transactional.id.expiration.ms)
+     *
+     * @param throwableFlowable the Flowable throwable from the method that failed
+     * @return a Flowable of string that confirms if the exception was an instanceOf InvalidPidMappingException
+     *     else a Flowable of error is returned.
+     * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
+     * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
+     */
+    private Flowable<Object> recreateProducerOnInvalidPidMappingException(Flowable<Throwable> throwableFlowable) {
+        return throwableFlowable.flatMap(throwable -> {
+            boolean isInvalidPidMappingException = throwable.getCause() instanceof InvalidPidMappingException
+                    || throwable instanceof InvalidPidMappingException;
+
+            if (isInvalidPidMappingException) {
+                contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
+                return MPFConfigRetrieverRegistry.getInstance()
+                        .getTlMpfConfigRetriever()
+                        .getKafkaBootstrapServerAddress()
+                        .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
+                        .flatMapCompletable(this::createKafkaProducer)
+                        .subscribeOn(Schedulers.io())
+                        .andThen(Flowable.just(""));
+            }
+            return Flowable.error(throwable);
+        });
+    }
+
+    /**
+     * Aborts the Kafka transaction if any error in the upstream operations are caught. The
+     * InvalidPidMappingException exception can rarely occur since the rxBeginTransaction and
+     * rxSend transaction are executed before executing the rxAbortTransaction. Hence, this
+     * method does not recreate KafkaProducer if InvalidPidMappingException is thrown by
+     * rxAbortTransaction
+     *
+     * @param error the error caught
+     * @return a Completable
+     */
+    private Completable abortKafkaTransaction(Throwable error) {
+        messageLogger.info("Aborting the transaction due to sdk error: " + error);
+        return kafkaProducer.rxAbortTransaction()
+                // No retries here since the error of invalidPidMapping is at this rxAbortTransaction is very slim.
+                .doOnComplete(() -> contextLogger.debug("rxAbortTransaction completed."))
+                .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th));
     }
 
     private boolean isErrorMessageType(String messageType) {
@@ -685,20 +732,9 @@ public class MPFConsumer {
      */
     private Completable kafkaProducerCommit() {
         return kafkaProducer.rxCommitTransaction()
-                .onErrorResumeNext(error -> {
-                    messageLogger.error("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                messageLogger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                messageLogger.debug("rxAbortTransaction completed.");
-                            });
-                })
+                .onErrorResumeNext(this::abortKafkaTransaction)
                 .andThen(commitToKafka())
-                .doOnComplete(() -> {
-                    messageLogger.debug("rxCommitTransaction sdk completed.");
-                });
+                .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."));
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {

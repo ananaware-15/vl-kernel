@@ -748,7 +748,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
                     String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
                     assertTrue(signedHeaders.length > 1);
-                    // todo: SSE will be temporarily rolled back. Need to put it back for 2021.4
                     assertTrue(!signedHeaders[1].contains("x-amz-server-side-encryption"));
                     return url;
                 })
@@ -780,6 +779,29 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 2, 0);
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToPutObjectV2() {
+        String testKey = "testGeneratePresignedUrlToPutObjectV2";
+
+        // generate presigned url to put object
+        S3PresignedToPutRequest request = Try.of(() -> S3PresignedToPutRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrlV2(request)
+                .map(url -> {
+                    Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
+                    assertTrue(signedHeaders.length > 1);
+                    assertTrue(signedHeaders[1].contains("x-amz-server-side-encryption"));
+                    return url;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test

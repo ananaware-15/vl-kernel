@@ -576,12 +576,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Internal method to genarate a presigned url to put an object
+     * Internal method to generate a presigned url to put an object
      *
-     * @param request S3PresignedToPutRequest
+     * @param request   S3PresignedToPutRequest
+     * @param enableSSE boolean flag to indicate if Server Side Encryption should be enabled or not
      * @return presigned url
      */
-    protected Single<String> presignedUrlToPutInternal(S3PresignedToPutRequest request) {
+    protected Single<String> presignedUrlToPutInternal(S3PresignedToPutRequest request, boolean enableSSE) {
         S3TypeEnum s3TypeEnum = request.getS3Type();
         String keyRelative = request.getKeyRelative();
         int signatureDurationInMinutes = request.getSignatureValidityInMins();
@@ -596,10 +597,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Single.fromCallable(() -> {
                             PutObjectRequest.Builder putObjectRequestBuilder =
                                     PutObjectRequest.builder()
-                                            // todo: SSE will be temporarily rolled back. Need to put it back for 2021.4
-//                                            .serverSideEncryption(ServerSideEncryption.AES256)
                                             .bucket(bucket)
                                             .key(fullKey);
+
+                            // enable server side encryption
+                            if (enableSSE) {
+                                putObjectRequestBuilder.serverSideEncryption(ServerSideEncryption.AES256);
+                            }
 
                             // add url parameters if any
                             if (Objects.nonNull(urlParams)) {

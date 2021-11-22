@@ -29,7 +29,8 @@ public class ApplicationHealthCheck {
             TldbHealthCheck.NAME.hashCode(),
             OpaHealthCheck.NAME.hashCode(),
             RedisHealthCheck.NAME.hashCode(),
-            KafkaHealthCheck.NAME.hashCode());
+            KafkaHealthCheck.NAME.hashCode(),
+            S3HealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,

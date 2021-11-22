@@ -802,6 +802,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
                     return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
                 })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    return getObjectFromCache;
+                })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })

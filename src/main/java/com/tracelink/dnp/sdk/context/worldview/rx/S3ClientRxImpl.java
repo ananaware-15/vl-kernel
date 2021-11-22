@@ -1345,6 +1345,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
                     }
 
+                    // put createdByUserId and lastUpdatedByUserId
+                    if (update) {
+                        metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                    } else {
+                        metadata.put(CREATED_BY_USER_ID, getUserId());
+                    }
+
                     if (!hasAccess(keyRelative, metadata)) {
                         throw accessDeniedException();
                     }

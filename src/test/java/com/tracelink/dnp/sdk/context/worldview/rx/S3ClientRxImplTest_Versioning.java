@@ -762,10 +762,14 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(putObjectResponse.versionId());
                     return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
                 })
-                .map(getObjectFromS3 -> {
-                    Assert.assertNotNull(getObjectFromS3);
-                    Assert.assertNotNull(getObjectFromS3.getMap());
-                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
                     return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
@@ -773,7 +777,30 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(getObjectFromCache.getMap());
                     // should be from S3 and not from cache
                     Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
-                    return getObjectFromCache;
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_BUSY, "server busy"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_OTHERS, "server others"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.UNKNOWN, "unknown"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");

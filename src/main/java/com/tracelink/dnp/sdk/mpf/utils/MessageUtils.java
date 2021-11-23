@@ -99,6 +99,16 @@ public class MessageUtils {
     }
 
     /**
+     * Retrieves the message type from Redis.
+     *
+     * @param messageType message type name
+     * @return Message type
+     */
+    public static Single<MessageType> getMessageType(String messageType) {
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
+    }
+
+    /**
      * The method to create Kafka Producer record based on MPFKafkaMessageInternal
      *
      * @param kafkaMessageInternal - MessageInternal
@@ -134,34 +144,21 @@ public class MessageUtils {
     /**
      * Fetches the kafka topic for a message.
      *
-     * @param isFact           boolean for if the message is a fact.
-     * @param topicOwningValue input message type for facts, message service for all others
+     * @param isFact         boolean for if the message is a fact.
+     * @param messageType    Message type for the outgoing message
+     * @param messageService Message service for the outgoing message, if present
      * @return kafka topic
      */
-    private static Single<String> getKafkaTopicForMessage(boolean isFact, String topicOwningValue) {
+    public static Single<String> getKafkaTopicForMessage(boolean isFact, String messageType, String messageService) {
         return isFact
                 ? MPFConfigRetriever.getInstance()
-                    .getConfigForMessageType(topicOwningValue)
+                    .getConfigForMessageType(messageType)
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
-                    .getConfigForMessageService(topicOwningValue)
+                    .getConfigForMessageService(messageService)
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-    }
-
-    /**
-     * Fetches the kafka topic name.
-     *
-     * @param kafkaMessageInternal - MessageInternal
-     * @return Single of kafka topic name
-     */
-    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
-                                                           kafkaMessageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
-        boolean isFact = mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT);
-        return getKafkaTopicForMessage(isFact,
-                (isFact ? mpfHeaderInternal.getInputMessageType() : mpfHeaderInternal.getDestinationMessageService()));
     }
 
     /**
@@ -338,29 +335,12 @@ public class MessageUtils {
     }
 
     /**
-     * Build MPF context from the message internal.
-     *
-     * @param messageInternal Message to build context from
-     * @return MPFContext
-     */
-    public static MPFContext buildMpfContext(MessageInternal messageInternal) {
-        return MPFContextImpl.builder()
-                .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
-                .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
-                .withPublishingAppName(messageInternal.getDnpMessageHeaderInternal().getPublishingAppName())
-                .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
-                        .getMpfHistoryInternal()))
-                .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))
-                .build();
-    }
-
-    /**
      * Build a MPFHistoryImpl from MPFHistoryInternal.
      *
      * @param mpfHistoryInternal Object to build Impl from.
      * @return MPFHistory
      */
-    private static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
+    public static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
         return MPFHistoryImpl.builder()
                 .withHistory(mpfHistoryInternal.getHistory().stream()
                         .map(MessageUtils::buildHistoryEntryFromInternal)
@@ -405,7 +385,7 @@ public class MessageUtils {
      * @param mpfStackInternal Object to build Impl from
      * @return MPFStack
      */
-    private static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
+    public static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
         return MPFStackImpl.builder()
                 .withStack(mpfStackInternal.getStack().stream()
                         .map(MessageUtils::buildMpfStackEntryFromInternal)

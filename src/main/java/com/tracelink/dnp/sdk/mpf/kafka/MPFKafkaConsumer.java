@@ -45,11 +45,11 @@ public class MPFKafkaConsumer {
     private final Vertx vertx;
     private final ContextLogger contextLogger;
     private final MPFKafkaConfig config;
-    private KafkaConsumer kafkaConsumer;
+    private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
     private volatile boolean processing = false;
-    private Observable<KafkaConsumerRecord> consumerRecordObservable;
+    private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
 
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
@@ -215,9 +215,8 @@ public class MPFKafkaConsumer {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
                 .flatMapSingle(consumerRecord -> MPFController.getInstance().processConsumerRecord(consumerRecord))
-                .map(consumerCommit -> (boolean) consumerCommit ? commitToKafka() : Completable.complete())
-                .map(completable ->
-                        ((Completable) completable).doFinally(this::mpfEndProcess)
+                .map(consumerCommit -> consumerCommit ? commitToKafka() : Completable.complete())
+                .map(completable -> completable.doFinally(this::mpfEndProcess)
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
                                         err -> contextLogger.error("Failed to end the process", err)
@@ -289,23 +288,19 @@ public class MPFKafkaConsumer {
 
     /**
      * Sets the kafka offsets for resuming the consumer for message consumption.
-     *
      */
     private void setKafkaOffsetForResume() {
         if (isConsumerPaused.getAndSet(false) && !processing) {
             // Retrieve the partitions assigned to this kafka consumer.
             kafkaConsumer.assignment((response) -> {
-                AsyncResult<Set<TopicPartition>> asyncResultPartitions = (AsyncResult<Set<TopicPartition>>) response;
-                if (asyncResultPartitions.succeeded()) {
-                    Set<TopicPartition> partitions = asyncResultPartitions.result();
+                if (response.succeeded()) {
+                    Set<TopicPartition> partitions = response.result();
                     // For each partition get its last committed offset.
                     for (TopicPartition partition : partitions) {
                         kafkaConsumer.committed(partition, (responseOffset) -> {
-                            AsyncResult<OffsetAndMetadata> asyncResultOffset =
-                                    (AsyncResult<OffsetAndMetadata>) responseOffset;
-                            if (asyncResultOffset.succeeded()) {
+                            if (responseOffset.succeeded()) {
                                 // Seek back to the last committed offset and resume the kafka consumer on completion.
-                                kafkaConsumer.seek(partition, asyncResultOffset.result().getOffset(),
+                                kafkaConsumer.seek(partition, responseOffset.result().getOffset(),
                                         (voidAsyncResult) -> kafkaConsumer.resume());
                             } else {
                                 // If there was no seek for any reason, still resume the kafka consumer.

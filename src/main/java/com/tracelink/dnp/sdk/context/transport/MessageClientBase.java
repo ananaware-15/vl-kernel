@@ -22,11 +22,16 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -43,8 +48,11 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import io.micrometer.core.instrument.DistributionSummary;
@@ -233,14 +241,12 @@ public class MessageClientBase {
 
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> {
-                    if (!MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest) {
-                        return Single.error(
-                                new MPFBadRequestException("Invalid messageType for sendRequest endpoint."));
-                    } else {
-                        return mpfConfigRetriever.getConfigForMessageService(messageService);
-                    }
-                })
+                .flatMap(existingMessageType ->
+                        !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest
+                                ? Single.error(
+                                new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService)
+                )
                 .flatMapCompletable(existingMessageService -> {
                     //TODO Remove this? Update once we've got confirmation from Vaibhav
 //                    String messageServiceType = existingMessageService.getMessageServiceType();
@@ -265,24 +271,68 @@ public class MessageClientBase {
      * @return Message object for sending an MPF request
      */
     public Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                       TLObject payload, Optional<TranslateClient> translateClient) {
-        return MessageUtils.getPayloadSchemaNameForMessageType(messageType)
-                .map(payloadSchemaName -> (Message) new Message()
-                        .withMessageProcessingId(generateMessageProcessingId(messageService))
-                        .withContext(new MessageContext().withHeaders(header))
-                        //All base class setters below this line
-                        .withPayload(getPayload(logger, payload, "Decider createStartMessageInternal", translateClient))
-                        .withMessageService(messageService)
-                        .withMessageType(messageType)
-                        //TODO set this based on the messageType's class
-//                        .withMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING)
-                        .withMessagePublishedTime(MessageUtils.getTimeNow())
-                        .withPayloadSchemaName(payloadSchemaName));
+                                                TLObject payload, Optional<TranslateClient> translateClient) {
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                    String guid = Guid.type1();
+                    String messageProcessingId = generateMessageProcessingId(messageService, guid);
+                    long timeNow = MessageUtils.getTimeNow();
+                    List<MessageStackEntry> stack = new ArrayList<>();
+                    stack.add(new MessageStackEntry()
+                            .withMessageId(guid)
+                            .withMessageType(messageType)
+                            .withMessageService(messageService)
+                            .withMessagePublishedTime(timeNow)
+                            .withOriginatingApplication(header.getContext().getAppName())
+                            //.withOriginatingTLRegion("region") TODO update for cross-region functionality
+                    );
+
+
+
+                    return (Message) new Message()
+                                .withSchemaVersion("2")
+                                .withMessageProcessingId(messageProcessingId)
+                                .withStack(stack)
+                                .withContext(new MessageContext().withHeaders(header))
+                                //All base class setters below this line
+                                .withPayload(getPayload(logger, payload, "Decider createStartMessageInternal", translateClient))
+                                .withMessageService(messageService)
+                                .withMessageType(messageType)
+                                .withMessageClass(redisMessageType.getMessageClass())
+                                .withMessagePublishedTime(MessageUtils.getTimeNow())
+                                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName());}
+
+
+
+
+                        //        private String messageProcessingId;
+                        //        private String s3MessageFile;
+                        //        private MessageS3Detail s3Details;
+                        //        private MessageFlowState messageFlow;
+                        //        private MessageContext context;
+                        //        private List<MessageStackEntry> stack;
+                        //        private String schemaVersion;
+
+
+                        //    private String messageId;
+                        //    private String messageType;
+                        //    private String messageService;
+                        //    private String stepName;
+                        //    private long messagePublishedTime;
+                        //    private boolean isPaused;
+                        //    private String destinationTLRegion;
+                        //    private String originatingTLRegion;
+                        //    private Map<String, String> contextVariables;
+                        //    private MPFMessageClass messageClass;
+                        //    private String payloadSchemaName;
+                        //    private String payloadFile;
+                        //    private String payload;
+                );
     }
 
     //TODO look into how V1 was doing this
-    private static String generateMessageProcessingId(String messageService) {
-        return String.format("%s-%s-%s", messageService, "PROCESS", Guid.type1());
+    private static String generateMessageProcessingId(String messageService, String guid) {
+        return String.format("%s-%s-%s", messageService, "PROCESS", guid);
     }
 
     /**
@@ -377,13 +427,6 @@ public class MessageClientBase {
         return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 
-    private Single<String> saveMessageToS3(String messagePayloadJson,
-                                           DNPMessageHeaderInternal messageHeaderInternal,
-                                           String messageProcessingId, int version) {
-        return mpfs3Helper.saveMPFMessageToS3(messagePayloadJson,
-                messageHeaderInternal, messageProcessingId, version);
-    }
-
     /**
      * Submits the message to Kafka and S3
      * Will always validate the message payload
@@ -398,36 +441,29 @@ public class MessageClientBase {
     /**
      * Submits the message to Kafka and S3
      *
-     * @param message Message to submit
+     * @param message         Message to submit
      * @param validatePayload Flag for validating the payload
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload) {
         return (validatePayload
                 ? JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx,
-                                moduleContext.getAppName(),
-                                message.getPayload(),
-                                FilenameUtils.removeExtension(message.getPayloadSchemaName()),
-                                logger)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        message.getPayload(),
+                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
+                        logger)
                 : Completable.complete())
-                .andThen(saveMessageToS3(Json.encode(message).orElseThrow(IllegalArgumentException::new),
-                        MessageUtils.createDNPMessageHeader(header),
-                        message.getMessageProcessingId(),
-                        message.getSchemaVersion())
-                        .map(mpfKafkaMessageInternal -> {
-                            kafkaMetricThrottle.record(MessageUtils.getTimeNow() - message.getMessagePublishedTime());
-                            return mpfKafkaMessageInternal;
-                        })
-                        .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .flatMap(record -> {
-                            kafkaMetricRecordSize //TODO IAN is the .record(...) insides right?
-                                    .record(message.toString().getBytes(StandardCharsets.UTF_8).length);
-                            Timer.Sample sample = Timer.start();
-                            return ProducerRegistry.getInstance().getKafkaProducer()
-                                    .flatMap(producer -> producer.rxSend(record)
-                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
-                        }))
+                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext))
+                .flatMap(adapter -> adapter.uploadMessageToS3(message)
+                        .map(uploadPair -> Pair.of(adapter, uploadPair)))
+                .doOnSuccess(ign -> kafkaMetricThrottle.record(
+                        MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
+                .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(
+                        uploadPair.getValue().getKey(),
+                        uploadPair.getValue().getValue(),
+                        null))
+                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
     }

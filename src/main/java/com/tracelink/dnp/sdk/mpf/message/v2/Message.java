@@ -6,7 +6,11 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.List;
 
@@ -14,7 +18,7 @@ import java.util.List;
  * Message for storage in S3/kafka.
  * Created by alyman on 18Nov2021
  */
-public class Message extends BaseMessageDetail {
+public class Message extends BaseMessageDetail implements MPFPayloadBase  {
     private String messageProcessingId;
     private String s3MessageFile;
     private MessageS3Detail s3Details;
@@ -224,5 +228,21 @@ public class Message extends BaseMessageDetail {
     public Message withSchemaVersion(String schemaVersion) {
         this.schemaVersion = schemaVersion;
         return this;
+    }
+
+    @Override
+    public MPFPayloadBase withOwnerId(String ownerId) {
+        context.getHeaders().getContext().setOwnerId(ownerId);
+        return this;
+    }
+
+    /**
+     * The clone method to create a new instance of MessageInternal that has the same content
+     * @return  - a new instance that has the same content for this MessageInternal instance
+     */
+    public Message clone() {
+        return Json.encode(this)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, Message.class))
+                .orElseThrow(err -> new IllegalStateException("Failed to clone Message", err));
     }
 }

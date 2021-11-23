@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 
 import java.util.Map;
 
@@ -15,19 +16,19 @@ import java.util.Map;
  * Created by alyman on 18Nov2021
  */
 public abstract class BaseMessageDetail {
-    private String messageId;
-    private String messageType;
-    private String messageService;
-    private String stepName;
-    private long messagePublishedTime;
-    private boolean isPaused;
-    private String destinationTLRegion;
-    private String originatingTLRegion;
-    private Map<String, String> contextVariables;
-    private MPFMessageClass messageClass;
-    private String payloadSchemaName;
-    private String payloadFile;
-    private String payload;
+    String messageId;
+    String messageType;
+    String messageService;
+    String stepName;
+    long messagePublishedTime;
+    boolean isPaused;
+    String destinationTLRegion;
+    String originatingTLRegion;
+    Map<String, String> contextVariables;
+    MPFMessageClass messageClass;
+    String payloadSchemaName;
+    String payloadFile;
+    String payload;
 
     /**
      * Gets message id.
@@ -317,6 +318,18 @@ public abstract class BaseMessageDetail {
      */
     public BaseMessageDetail withMessageClass(MPFMessageClass messageClass) {
         this.messageClass = messageClass;
+        return this;
+    }
+
+    /**
+     * With message class base message detail.
+     * Auto converts from Redis message type
+     *
+     * @param messageClass the message class
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageClass(MessageType.MessageClass messageClass) {
+        this.messageClass = MPFMessageClass.valueOf(messageClass.name());
         return this;
     }
 

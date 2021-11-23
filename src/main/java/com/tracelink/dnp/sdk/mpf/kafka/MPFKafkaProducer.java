@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -28,6 +27,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -40,7 +40,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
  * Created by alyman on 27Oct2021
  */
 public class MPFKafkaProducer {
-    private KafkaProducer kafkaProducer;
+    private KafkaProducer<Object, String> kafkaProducer;
     private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
@@ -134,37 +134,45 @@ public class MPFKafkaProducer {
      * @param consumerRecord incoming consumer record
      * @param messageLogger  message logger
      * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return kafkaProducer.rxBeginTransaction().andThen(Observable.fromIterable(outputMessages)
-                .map(wrapper -> KafkaProducerRecord.create(wrapper.getTopicName(), wrapper.getKafkaMessageJson()))
-                .flatMapSingle(producerRecord -> {
-                    kafkaMetricRecordSize
-                            .record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
-                    Timer.Sample sample = Timer.start();
-                    return kafkaProducer.rxSend(producerRecord)
-                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
-                })
-                .toList()
-                .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
-                /*  The transactional producer will handle all messages coming in between
-                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-                    will result in an aborted transaction. */
-                .onErrorResumeNext(error -> {
-                    messageLogger.info("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                messageLogger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                messageLogger.debug("rxAbortTransaction completed.");
-                            });
-                }));
+        return kafkaProducer.rxBeginTransaction().andThen(
+                Observable.fromIterable(outputMessages)
+                        .flatMapSingle(this::publishKafkaMessage)
+                        .toList()
+                        .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
+                        /*  The transactional producer will handle all messages coming in between
+                            rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
+                            will result in an aborted transaction. */
+                        .onErrorResumeNext(error -> {
+                            messageLogger.info("Aborting the transaction due to sdk error: " + error);
+                            return kafkaProducer.rxAbortTransaction()
+                                    .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
+                                    .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."))
+                                    .toSingleDefault(true);
+                        }));
+    }
+
+    /**
+     * Publishes a single Kafka message
+     *
+     * @param outboundKafkaMessage The wrapper object containing all the values for the Kafka message
+     * @return Result of publishing the Kafka message
+     */
+    public Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
+                outboundKafkaMessage.getTopicName(),
+                outboundKafkaMessage.getKafkaMessageJson());
+
+        kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
+        Timer.Sample sample = Timer.start();
+        return kafkaProducer.rxSend(producerRecord)
+                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
     }
 
     /**
@@ -211,17 +219,12 @@ public class MPFKafkaProducer {
                 .onErrorResumeNext(error -> {
                     messageLogger.error("Aborting the transaction due to sdk error: " + error);
                     return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                messageLogger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                messageLogger.debug("rxAbortTransaction completed.");
-                            });
+                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
+                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."));
                 })
                 .andThen(Completable.complete())
-                .doOnComplete(() -> {
-                    messageLogger.debug("rxCommitTransaction sdk completed.");
-                }).andThen(Single.just(false));
+                .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."))
+                .andThen(Single.just(false));
     }
 }
 

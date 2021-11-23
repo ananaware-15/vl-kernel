@@ -182,7 +182,7 @@ public class MPFS3Helper {
                                              String messageProcessingId, int version) {
 
         Timer.Sample sample = Timer.start();
-        S3ClientRxBuilder bldr = new S3ClientRxBuilder()
+        S3ClientRxBuilder builder = new S3ClientRxBuilder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(getMessageHeaderInternalForS3Client(
@@ -196,12 +196,11 @@ public class MPFS3Helper {
                         contextLogger,
                         true));
 
-        S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
+        S3ClientRx s3Client = new S3ClientRxFactory(builder).createClient();
         String s3ObjectId = MessageUtils.generateS3ObjectId(messageProcessingId, version);
-        s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
-                messagePayloadJson.getBytes())
-                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer));
-        return Single.just(s3ObjectId);
+        return s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId, messagePayloadJson.getBytes())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                .map(ign -> s3ObjectId);
     }
 
     /**

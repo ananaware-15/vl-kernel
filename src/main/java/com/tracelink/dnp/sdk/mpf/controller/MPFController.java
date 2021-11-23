@@ -215,14 +215,14 @@ public class MPFController {
                     // If exception happened, mark the message with error message type
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
                     MPFPayloadBase errMessage = messageAdapter.getMessage();
-                    messageAdapter.setInputMessageTypeForError(
+                    messageAdapter.setMessageTypeForError(
                             MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
 
                     return Observable.just(List.of(errMessage));
                 })
-                .flatMapSingle(messageAdapter::uploadToS3)
+                .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
-                .flatMapSingle(kafkaInternalList -> processOutgoingMessages(messageAdapter, kafkaInternalList,
+                .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
     }
 
@@ -257,9 +257,8 @@ public class MPFController {
             }
         }
 
-        Single<Boolean> retval = MPFKafkaProducer.getInstance()
+        return MPFKafkaProducer.getInstance()
                 .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
-        return retval;
     }
 
     /**
@@ -272,7 +271,7 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
-        String messageService = messageAdapter.getDestinationMessageService();
+        String messageService = messageAdapter.getMessageService();
 
         // If destination message service doesn't exist, skip the message.
         if (!StringUtils.isEmpty(messageService)
@@ -293,10 +292,10 @@ public class MPFController {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
-                    .getNotificationMessageServicesForMessageType(messageAdapter.getInputMessageType());
+                    .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
             if (messageServices.isEmpty()) {
                 messageAdapter.getMessageLogger().info(() -> "Fact has no message service defined for messageType: "
-                        + messageAdapter.getInputMessageType());
+                        + messageAdapter.getMessageType());
                 messageAdapter.setSkipMessage(true);
                 messageAdapter.getMessageLogger()
                         .debug(() -> "Available fact message services: " + messageHandlerRegistry
@@ -338,12 +337,12 @@ public class MPFController {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
         // Means this is pub sub for fact
-        if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getDestinationMessageService() == null) {
+        if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
             messageServices = messageHandlerRegistry.getNotificationHandlers()
-                    .getNotificationMessageServicesForMessageType(messageAdapter.getInputMessageType());
+                    .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
         } else {
             // For facts, it could also have a destination service if it's a retry instead of the first time publish
-            messageServices = Set.of(messageAdapter.getDestinationMessageService());
+            messageServices = Set.of(messageAdapter.getMessageService());
         }
 
         return Observable.fromIterable(messageServices)
@@ -361,9 +360,8 @@ public class MPFController {
      */
     private Single<Map<TLMessageProcessor, MPFPayloadBase>> getMessageProcessors(
             MessageAdapter messageAdapter, MPFPayloadBase mpfPayload) {
-        Single<Map<TLMessageProcessor, MPFPayloadBase>> val = Single.just(mpfPayload)
+        return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
-
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
 
                     return getMessageHandlerFQNs(messageAdapter)
@@ -371,18 +369,15 @@ public class MPFController {
                                 TLMessageHandlersRepo repository;
                                 switch (messageClass) {
                                     case FACT:
-                                        //Notification handler
                                         repository = messageHandlerRegistry.getNotificationHandlers();
                                         break;
-                                    case REQUEST:
-                                        //Activity handler
+                                    case ACTIVITY_REQUEST:
                                         repository = messageHandlerRegistry.getActivityHandlers();
                                         break;
-                                    case RESPONSE:
-                                    case START_MESSAGE_PROCESSING:
-                                    case END_MESSAGE_PROCESSING:
-                                    case ERR_RESPONSE:
-                                        //All four of these are for decider handlers
+                                    case ACTIVITY_RESPONSE:
+                                    case DECIDER_REQUEST:
+                                    case DECIDER_RESPONSE:
+                                    case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
                                     default:
@@ -390,17 +385,15 @@ public class MPFController {
                                         return Single.error(new MPFInternalServerErrorException(errMsg));
                                 }
 
-                                return getMessageProcessorsFromRepo(messageAdapter,
-                                        msgHandlerFQNs, repository,
-                                        messageAdapter.getInputMessageType())
-                                        .map(processorList -> processorList.entrySet().stream().collect(
-                                                Collectors.toMap(Map.Entry::getKey,
+                                return getMessageProcessorsFromRepo(messageAdapter, msgHandlerFQNs, repository,
+                                        messageAdapter.getMessageType())
+                                        .map(processorList -> processorList.entrySet().stream()
+                                                .collect(Collectors.toMap(Map.Entry::getKey,
                                                         entrySet -> messageAdapter.cloneMessage()
                                                                 .withOwnerId(entrySet.getValue()))
-                                        ));
+                                                ));
                             });
                 });
-        return val;
     }
 
     /**
@@ -450,7 +443,7 @@ public class MPFController {
      */
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
                                                              String messageServiceName) {
-        String messageType = messageAdapter.getInputMessageType();
+        String messageType = messageAdapter.getMessageType();
         String appName = moduleContext.getAppName();
         String owner = messageAdapter.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageAdapter.getMessageClass());

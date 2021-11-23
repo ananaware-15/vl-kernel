@@ -14,7 +14,7 @@ public class MessageStackEntry {
     private String messageId;
     private String messageType;
     private String messageService;
-    private String messagePublishedTime;
+    private long messagePublishedTime;
     private String originatingTLRegion;
     private String originatingApplication;
 
@@ -111,7 +111,7 @@ public class MessageStackEntry {
      *
      * @return the message published time
      */
-    public String getMessagePublishedTime() {
+    public long getMessagePublishedTime() {
         return messagePublishedTime;
     }
 
@@ -120,7 +120,7 @@ public class MessageStackEntry {
      *
      * @param messagePublishedTime the message published time
      */
-    public void setMessagePublishedTime(String messagePublishedTime) {
+    public void setMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
     }
 
@@ -130,7 +130,7 @@ public class MessageStackEntry {
      * @param messagePublishedTime the message published time
      * @return the message stack entry
      */
-    public MessageStackEntry withMessagePublishedTime(String messagePublishedTime) {
+    public MessageStackEntry withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
         return this;
     }

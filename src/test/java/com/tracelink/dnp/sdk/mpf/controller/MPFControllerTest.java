@@ -371,7 +371,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);
         s3Resp.put("s3ID2", messageInternal);
-        when(adapterV1.uploadToS3(anyList())).thenReturn(Single.just(s3Resp));
+        when(adapterV1.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
 
     @Test
@@ -389,14 +389,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
             fail();
         }
         verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV1).uploadToS3(anyList());
+        verify(adapterV1).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
 
     @Test
     public void processConsumerRecord_SkipMessage_messageServiceNotExist() {
-        doReturn("wrong-message-service").when(adapterV1).getDestinationMessageService();
+        doReturn("wrong-message-service").when(adapterV1).getMessageService();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
                 .awaitCount(1)
@@ -409,14 +409,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         }
         verify(adapterV1, never()).getMessage();
         verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV1, never()).uploadToS3(anyList());
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
 
     @Test
     public void processConsumerRecord_SkipMessage_FactMissingService() {
-        doReturn("").when(adapterV1).getDestinationMessageService();
+        doReturn("").when(adapterV1).getMessageService();
         doReturn(MPFMessageClass.FACT).when(adapterV1).getMessageClass();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
@@ -430,7 +430,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         }
         verify(adapterV1, never()).getMessage();
         verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV1, never()).uploadToS3(anyList());
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -450,7 +450,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         }
 
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1).uploadToS3(anyList());
+        verify(adapterV1).uploadMessagesToS3(anyList());
         verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
@@ -473,7 +473,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
             fail();
         }
         verify(adapterV1, never()).getMessage();
-        verify(adapterV1).uploadToS3(anyList());
+        verify(adapterV1).uploadMessagesToS3(anyList());
         verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));

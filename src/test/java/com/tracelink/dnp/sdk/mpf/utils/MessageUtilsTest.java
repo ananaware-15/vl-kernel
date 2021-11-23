@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
@@ -149,36 +150,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testBuildMpfContext() {
-        var contextImpl = MessageUtils.buildMpfContext(getMessage());
-        assertNotNull(contextImpl);
-        assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
-        assertEquals("test-app", contextImpl.publishingAppName());
-        assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
-
-        assertEquals(1, contextImpl.mpfHistory().history().size());
-        var historyEntry = contextImpl.mpfHistory().history().get(0);
-        assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
-        assertEquals(PUBLISH_TIME, historyEntry.publishTime());
-        assertEquals(PROCESS_TIME, historyEntry.processTime());
-        assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
-
-        var historyHeader = historyEntry.mpfHeader();
-        assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
-        assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
-        assertEquals(MPFMessageClass.ACTIVITY_REQUEST, historyHeader.messageClass());
-        assertFalse(contextImpl.mpfStack().isEmpty());
-
-        var stackEntry = contextImpl.mpfStack().peek();
-        verifyStackEntry(stackEntry);
-        assertFalse(contextImpl.mpfStack().isEmpty());
-
-        stackEntry = contextImpl.mpfStack().pop();
-        verifyStackEntry(stackEntry);
-        assertTrue(contextImpl.mpfStack().isEmpty());
-    }
-
-    @Test
     public void testCreateLoggerForHandlers() {
         var headers = new HeadersInternalRequestHeaderV2();
         headers.setEventName("event");
@@ -215,7 +186,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         stack.setStack(Collections.emptyList());
         var internalMsg = getMessage();
         internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
-        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+        var contextImpl = MessageAdapterV1Impl.buildMpfContext(internalMsg);
 
         try {
             assertTrue(contextImpl.mpfStack().isEmpty());
@@ -232,7 +203,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         stack.setStack(Collections.emptyList());
         var internalMsg = getMessage();
         internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
-        var contextImpl = MessageUtils.buildMpfContext(internalMsg);
+        var contextImpl = MessageAdapterV1Impl.buildMpfContext(internalMsg);
 
         try {
             assertTrue(contextImpl.mpfStack().isEmpty());
@@ -412,13 +383,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testS3Censor(){
         String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
         assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
-    }
-
-    private void verifyStackEntry(MPFStackEntry stackEntry) {
-        assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
-        assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
-        assertEquals(MPFMessageClass.ACTIVITY_RESPONSE, stackEntry.messageClass());
-        assertEquals(SEQUENCE_NUMBER, stackEntry.sequenceNumber());
     }
 
     private List<MPFStackEntryInternal> getStackEntries() {

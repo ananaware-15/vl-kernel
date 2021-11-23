@@ -5,7 +5,10 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -52,6 +55,7 @@ import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
+import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -77,6 +81,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -716,6 +721,40 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void generateAndPutPresignedTest() {
+        String errorText = "Failed to write";
+        final String dummyHttpBody = "dummyContent";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/tlqe-jswvtestapp/testFacts2xyz?X-Amz-Security-Token=FwoGZXIvYXdzEP%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaDAn1Ho7U%2BabuLuz4eiKGAcUvDEglMxRc4GdimxEpX0gM3phqe2CjVrzulyCCfJkAvl%2BHLxQiZjHdhK8ljrAlTmpw8dcA%2F5t6mboP5x3Mvcr5Nu5HeoroWHpoxwY7rVAS5w0JZy08RAoHiku8nrPDbgwxeDHiI0jZ9m3Hc1uhge1KMCxv8LVF19ZnKZweL%2BhDSu3BT1pjKNXDgooGMigUu%2FC4UrpeHyqASRMbCU4IQNdBQnLJshTYGYqHhiEUpE7uoxsZ6BNr&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20210914T170638Z&X-Amz-SignedHeaders=host%3Bx-amz-server-side-encryption&X-Amz-Expires=600&X-Amz-Credential=ASIA4PSPCSVGI5DEUXMP%2F20210914%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=9229f09d1d6cd5fdcc0fa2d586852e4dfa5ea03f5055f25355045dcdf1fdf28c";
+        byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
+
+        PowerMockito.when(s3Client.generatePresignedUrl(any())).thenReturn(Single.just(presignedUrl));
+        PowerMockito.when(s3Client.putPresignedObjectBytes(anyString(), any())).thenAnswer(inv -> {
+            String url = inv.getArgument(0);
+            HttpResponse<String> httpResponse = mock(HttpResponse.class);
+            Mockito.when(httpResponse.statusCode()).thenReturn(200);
+            Mockito.when(httpResponse.body()).thenReturn(dummyHttpBody);
+
+            return url.equals(presignedUrl) ? Single.just(httpResponse) : Single.error(new Exception(errorText));
+        });
+
+        String event = createEvent("putPresignedObject",
+                Pair.of("requestType", "PUT_OBJECT"),
+                Pair.of("data", bytes));
+        System.out.println(event);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("url"), is(presignedUrl));
+                    assertThat(result.get("statusCode"), is(200));
+                    assertThat(result.get("httpBody"), is(dummyHttpBody));
+                })
+                .test()
+                .assertNoErrors();
+
+    }
+
+    @Test
     public void createMultipartUploadTest() {
         CreateMultipartUploadResponse createMultipartUploadResponse = createMultipartUploadResponse();
 
@@ -893,6 +932,54 @@ public class S3ClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void generatePresignedUrlV2Test() {
+        String mockPresignedUrlToGet = "mock-presigned-url-to-get-object";
+        String mockPresignedUrlToPut = "mock-presigned-url-to-put-object";
+        PowerMockito.when(s3Client.generatePresignedUrlV2(any())).thenAnswer(inv -> {
+            S3PresignedRequest request = inv.getArgument(0);
+            Assert.assertEquals("DYNAMIC", request.getS3Type().toString());
+            Assert.assertEquals("testObject", request.getKeyRelative());
+            Assert.assertEquals(10, request.getSignatureValidityInMins());
+            Assert.assertNotNull(request.getUrlParams());
+            Assert.assertEquals("contentDisposition", request.getUrlParams().getContentDisposition());
+            Assert.assertEquals("contentType", request.getUrlParams().getContentType());
+            if (request instanceof S3PresignedToGetRequest) {
+                return Single.just(mockPresignedUrlToGet);
+            } else if (request instanceof S3PresignedToPutRequest) {
+                return Single.just(mockPresignedUrlToPut);
+            } else {
+                return Single.error(new BadRequestException("unsupported request type"));
+            }
+        });
+
+        String event = createEvent("generatePresignedUrlV2", Pair.of("requestType", "GET_OBJECT"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    assertThat(resp, is(mockPresignedUrlToGet));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        String event2 = createEvent("generatePresignedUrlV2", Pair.of("requestType", "PUT_OBJECT"));
+        jsEntity.asyncExecute(event2)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    assertThat(resp, is(mockPresignedUrlToPut));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

@@ -68,6 +68,9 @@ async function handleEvent(context, event) {
         case 'presigned':
             return await presigned(s3, event);
 
+        case 'putPresignedObject':
+            return await putPresignedObject(s3, event);
+
         case 'createMultipartUpload':
             return await createMultipartUpload(s3, event);
 
@@ -82,6 +85,9 @@ async function handleEvent(context, event) {
 
         case 'generatePresignedUrl':
             return await generatePresignedUrl(s3, event);
+
+        case 'generatePresignedUrlV2':
+            return await generatePresignedUrlV2(s3, event);
 
         case 'copyObject':
             return await copyObject(s3, event);
@@ -361,6 +367,30 @@ async function presigned(s3, event) {
     };
 }
 
+async function putPresignedObject(s3, event) {
+    let url = await generatePresignedUrl(s3, event);
+    var good;
+    var bad;
+    try {
+        var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+        var bufView = new Uint16Array(buf);
+        for (var i=0, strLen=event.data.length; i<strLen; i++) {
+            bufView[i] = event.data.charCodeAt(i);
+        }
+        good = await s3.putPresignedObjectBytes(url, bufView);
+    } catch (error) {
+        bad = error;
+    }
+
+    return {
+        'url': url,
+        'bad': bad,
+        'good': JSON.stringify(good),
+        'statusCode': good.statusCode,
+        'httpBody': good.httpBody
+    };
+}
+
 async function createMultipartUpload(s3, event) {
     let good = await s3.createMultipartUpload(event.s3Type, event.key);
     return {
@@ -420,6 +450,20 @@ async function generatePresignedUrl(s3, event) {
         }
     };
     let presignedUrl = await s3.generatePresignedUrl(event.requestType, request);
+    return presignedUrl;
+}
+
+async function generatePresignedUrlV2(s3, event) {
+    let request = {
+        s3Type: 'DYNAMIC',
+        keyRelative: 'testObject',
+        signatureValidityInMins: 10,
+        urlParams: {
+            contentDisposition: 'contentDisposition',
+            contentType: 'contentType'
+        }
+    };
+    let presignedUrl = await s3.generatePresignedUrlV2(event.requestType, request);
     return presignedUrl;
 }
 

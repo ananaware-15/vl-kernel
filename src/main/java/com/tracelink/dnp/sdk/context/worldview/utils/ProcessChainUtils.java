@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 public class ProcessChainUtils {
-    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
 
     /**
      * extract schemaId from TLDB request payload

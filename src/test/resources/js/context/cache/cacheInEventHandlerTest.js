@@ -364,7 +364,7 @@ function testCacheOperationsWithComplexType(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-function testCreateExpiryCacheForWriteExpiry(context, event) {
+function testCreateCacheForWriteExpiry(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);
 
@@ -372,7 +372,7 @@ function testCreateExpiryCacheForWriteExpiry(context, event) {
     let cacheDuration = 4.00
     let sleepDuration = 3.00;
     let durationUnit = 'SECONDS';
-    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_WRITE',
+    context.instanceCache().createCache(size, 'TIME_AFTER_LAST_WRITE',
                                                     cacheDuration, durationUnit);
 
     console.log('** created write expiry cacheClient');
@@ -427,7 +427,7 @@ function testCreateExpiryCacheForWriteExpiry(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-function testCreateExpiryCacheForAccessExpiry(context, event) {
+function testCreateCacheForAccessExpiry(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);
 
@@ -435,7 +435,7 @@ function testCreateExpiryCacheForAccessExpiry(context, event) {
     let cacheDuration = 4.00
     let sleepDuration = 3.00;
     let durationUnit = 'SECONDS';
-    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_ACCESS',
+    context.instanceCache().createCache(size, 'TIME_AFTER_LAST_ACCESS',
                                                     cacheDuration, durationUnit);
 
     console.log('** created access expiry cacheClient');
@@ -490,7 +490,7 @@ function testCreateExpiryCacheForAccessExpiry(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-function testShouldNotCreateExpiryCacheForInvalidPolicy(context, event) {
+function testShouldNotCreateCacheForInvalidPolicy(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);
 
@@ -498,7 +498,7 @@ function testShouldNotCreateExpiryCacheForInvalidPolicy(context, event) {
     let cacheDuration = 4.00
     let sleepDuration = 3.00;
     let durationUnit = 'SECONDS';
-    context.instanceCache().createExpiryCache(size, 'INVALID_CACHE_EXPIRATION_POLICY',
+    context.instanceCache().createCache(size, 'INVALID_CACHE_EXPIRATION_POLICY',
                                                     cacheDuration, durationUnit);
 
     console.log('** created write expiry cacheClient');
@@ -519,7 +519,7 @@ function testCreateWriteExpiryCacheWithLoadFunctionAndParameters(context, event)
     let cacheDuration = 4.00
     let sleepDuration = 3.00;
     let durationUnit = 'SECONDS';
-    context.instanceCache().createExpiryCache(size, 'TIME_AFTER_LAST_WRITE', cacheDuration, durationUnit
+    context.instanceCache().createCache(size, 'TIME_AFTER_LAST_WRITE', cacheDuration, durationUnit
                                                 , (param) => {
                                                                let a = 1;
                                                                sleep(sleepDuration);

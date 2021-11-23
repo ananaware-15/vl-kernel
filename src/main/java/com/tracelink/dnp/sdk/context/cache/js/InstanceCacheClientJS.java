@@ -103,9 +103,9 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createExpiryCache(long size, String cacheExpirationPolicy, long duration,
+    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy, long duration,
                                                  String durationUnit) {
-        return delegate.createExpiryCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
+        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
                 duration, JsTimeUnit.convert(durationUnit));
     }
 
@@ -131,9 +131,9 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createExpiryCache(long size, String cacheExpirationPolicy,
+    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy,
                                                  long duration, String durationUnit, Function<K, V> loadFunction) {
-        return delegate.createExpiryCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
+        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
                 JsTimeUnit.convert(durationUnit), loadFunction);
     }
 

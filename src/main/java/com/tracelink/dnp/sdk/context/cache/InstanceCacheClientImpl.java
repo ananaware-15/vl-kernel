@@ -58,25 +58,18 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
 
     @Override
     public <K, V> ContextCache<K, V> createCache(long size, long duration, TimeUnit durationUnit) {
-        return createExpiryCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
     }
 
     @Override
     public <K, V> ContextCache<K, V> createCache(long size, long duration,
                                                  TimeUnit durationUnit, Function<K, V> loadFunction) {
-        return createExpiryCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS,
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS,
                 duration, durationUnit, loadFunction);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
-    public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
-        return (ContextCache<K, V>) Optional.ofNullable(CacheRepo.getCache(cacheName))
-                .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
-    }
-
-    @Override
-    public <K, V> ContextCache<K, V> createExpiryCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
+    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
                                                        long duration, TimeUnit durationUnit) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
@@ -89,7 +82,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    public <K, V> ContextCache<K, V> createExpiryCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
+    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
                                                        long duration, TimeUnit durationUnit,
                                                        Function<K, V> loadFunction) {
         if (CacheRepo.hasCache(cacheName)) {
@@ -101,6 +94,13 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
         ContextCache<K, V> contextCache = new ContextLoadingCacheImpl<>(loadingCache);
         CacheRepo.addCache(cacheName, contextCache);
         return contextCache;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
+        return (ContextCache<K, V>) Optional.ofNullable(CacheRepo.getCache(cacheName))
+                .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
     }
 
     private <K, V> CacheBuilder<K, V> getExpiryCacheBuilder(long size, CacheExpirationPolicy cacheExpirationPolicy,

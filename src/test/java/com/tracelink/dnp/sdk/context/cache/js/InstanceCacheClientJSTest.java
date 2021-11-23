@@ -288,11 +288,11 @@ public class InstanceCacheClientJSTest extends JsTestBase {
 
 
     @Test
-    public void testCreateExpiryCacheForWriteExpiry() {
+    public void testCreateCacheForWriteExpiry() {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        final String funcName = "testCreateExpiryCacheForWriteExpiry";
+        final String funcName = "testCreateCacheForWriteExpiry";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
@@ -320,11 +320,11 @@ public class InstanceCacheClientJSTest extends JsTestBase {
     }
 
     @Test
-    public void testCreateExpiryCacheForAccessExpiry() {
+    public void testCreateCacheForAccessExpiry() {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        final String funcName = "testCreateExpiryCacheForAccessExpiry";
+        final String funcName = "testCreateCacheForAccessExpiry";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
@@ -389,17 +389,17 @@ public class InstanceCacheClientJSTest extends JsTestBase {
     }
 
     @Test
-    public void testShouldNotCreateExpiryCacheForInvalidPolicy() {
+    public void testShouldNotCreateCacheForInvalidPolicy() {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        final String funcName = "testShouldNotCreateExpiryCacheForInvalidPolicy";
+        final String funcName = "testShouldNotCreateCacheForInvalidPolicy";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res))
                 .test()
                 .assertErrorMessage("Invalid CacheExpirationPolicy 'INVALID_CACHE_EXPIRATION_POLICY', "
-                        + "expecting one of [TIME_AFTER_LAST_ACCESS, TIME_AFTER_LAST_WRITE]");
+                        + "expecting one of [NO_EXPIRY, TIME_AFTER_LAST_ACCESS, TIME_AFTER_LAST_WRITE]");
     }
 
 

@@ -157,7 +157,7 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
     public void testWriteExpiryCache() {
         long duration = 2L;
         TimeUnit durationUnit = TimeUnit.SECONDS;
-        var cache = dnpContext.instanceCache().createExpiryCache(25,
+        var cache = dnpContext.instanceCache().createCache(25,
                 CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, duration, durationUnit);
         // Populate cache
         prepareCacheEntries(cache);
@@ -182,7 +182,7 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
     public void testAccessExpiryCache() {
         long duration = 2L;
         TimeUnit durationUnit = TimeUnit.SECONDS;
-        var cache = dnpContext.instanceCache().createExpiryCache(25,
+        var cache = dnpContext.instanceCache().createCache(25,
                 CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
         // Populate cache
         prepareCacheEntries(cache);

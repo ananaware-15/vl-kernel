@@ -462,6 +462,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                 .withPolicyVerifier(contextReqs.getPolicyVerifier())
                 .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
                 .withJsContextPoolSupplier(contextReqs.getPoolSupplier())
-                .build();
+                .build()
+                .cache();
     }
 }

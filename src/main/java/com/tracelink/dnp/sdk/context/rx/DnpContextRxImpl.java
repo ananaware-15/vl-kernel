@@ -206,13 +206,13 @@ public class DnpContextRxImpl implements DnpContextRx {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, this.logger,
-                    Triple.of(processNetworkId, appName, ownerId)));
+                     appName, ownerId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, this.logger,
-                            Triple.of(processNetworkId, appName, ownerId)));
+                            appName, ownerId));
         }
     }
 

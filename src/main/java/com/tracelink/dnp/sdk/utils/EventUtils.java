@@ -590,13 +590,13 @@ public class EventUtils {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                    Triple.of(processNetworkId, appName, ownerId)));
+                    appName, ownerId, processNetworkId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                            Triple.of(processNetworkId, appName, ownerId)));
+                            appName, ownerId, processNetworkId));
         }
     }
     

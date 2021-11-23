@@ -1,33 +1,36 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
-import com.github.jknack.handlebars.EscapingStrategy;
-import com.github.jknack.handlebars.Handlebars;
-import com.github.jknack.handlebars.io.ClassPathTemplateLoader;
-import com.github.jknack.handlebars.io.TemplateLoader;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.NetworkAdministrationQueryServiceAssociatesSolutionV1;
+import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.Predicate;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
-import java.util.HashMap;
-import java.util.Map;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class NetworkAdminClient {
     private static final String APP_NAME = "network-administration";
     private static final String EVENT_NAME = APP_NAME + ":get-solutionId:v1";
     private static final String QUERY_EVENT_NAME = APP_NAME + ":query-serviceAssociatesSolution:v1";
+
     /**
      * Call the get-solution-id handler in NAA (RX).
      *
-     * @param appName           - App Name
-     * @param ownerId           - Owner ID
-     * @param eventClient       - Non-RX Event Client
-     * @param logger            - Context logger
+     * @param appName     - App Name
+     * @param ownerId     - Owner ID
+     * @param eventClient - Non-RX Event Client
+     * @param logger      - Context logger
      * @return The Solution ID
      */
 
@@ -43,13 +46,14 @@ public class NetworkAdminClient {
                 .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
                 .onFailure(ex -> logger.warn("Failed to retrieve Solution ID", ex));
     }
+
     /**
      * Call the get-solution-id handler in NAA (RX).
      *
-     * @param appName           - App Name
-     * @param ownerId           - Owner ID
-     * @param eventClientRx     - RX Event Client
-     * @param logger            - Context logger
+     * @param appName       - App Name
+     * @param ownerId       - Owner ID
+     * @param eventClientRx - RX Event Client
+     * @param logger        - Context logger
      * @return The Solution ID
      */
 
@@ -69,6 +73,7 @@ public class NetworkAdminClient {
     private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName, String ownerId) {
         return new NetworkAdministrationGetSolutionIdV1().withApplicationName(appName).withOwnerId(ownerId);
     }
+
     /**
      * Call the query-serviceAssociatesSolution handler in NAA (non-RX).
      *
@@ -82,7 +87,7 @@ public class NetworkAdminClient {
                                                           EventClient eventClient,
                                                           ContextLogger logger) {
         return Try.success(generateQueryRequest(serviceId))
-                .peek(req ->  logger.info("Sending request to NOS to fetch solutionId: {}", req))
+                .peek(req -> logger.info("Sending request to NOS to fetch solutionId: {}", req))
                 .flatMap(req -> eventClient.send(QUERY_EVENT_NAME, APP_NAME, req))
                 .peek(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
                 .map(response -> Json.decodeValue(response,
@@ -91,6 +96,7 @@ public class NetworkAdminClient {
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
                 .onFailure(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
+
     /**
      * Call the query-serviceAssociatesSolution handler in NAA (RX).
      *
@@ -114,18 +120,51 @@ public class NetworkAdminClient {
                 .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
 
+    /**
+     * Generate the Query Request with variable serviceId
+     *
+     * @param serviceId     - serviceID
+     * @return requestQuery
+     */
     private static String generateQueryRequest(String serviceId) {
-        TemplateLoader loader = new ClassPathTemplateLoader();
-        loader.setPrefix("/templates");
-        loader.setSuffix(".hbs");
-        Map<String, String> paraMap = new HashMap<>();
-        paraMap.put("serviceId", serviceId);
-        String templateName = "naa-query-template";
-        Handlebars handlebars = new Handlebars(loader).with(EscapingStrategy.JS);
-        handlebars.setPrettyPrint(true);
-        return Try.of(() -> handlebars.compile(templateName))
-                .mapTry(handle -> handle.apply(paraMap))
-                .orElse(StringUtils.EMPTY);
+        NetworkAdministrationQueryServiceAssociatesSolutionV1 requestQuery =
+                new NetworkAdministrationQueryServiceAssociatesSolutionV1()
+                        .withPredicates(preparePredicates(serviceId));
+        return requestQuery.toString();
+    }
+
+    /**
+     * Prepare Predicate with variable serviceId
+     *
+     * @param serviceId     - serviceID
+     * @return requestPredicate
+     */
+    public static List<Predicate> preparePredicates(String serviceId) {
+        ArrayList<Predicate> requestPredicate = new ArrayList<>();
+        Predicate predicates = new Predicate().withLogicalOperator(Predicate.LogicalOperator.TRUE)
+                .withClauses(prepareTerm(serviceId));
+        requestPredicate.add(predicates);
+        return requestPredicate;
+    }
+
+    /**
+     * Prepare Term with variable serviceId
+     *
+     * @param serviceId     - serviceID
+     * @return termObject
+     */
+    public static List<Object> prepareTerm(String serviceId) {
+        List<Object> termObject = new ArrayList<>();
+        String schemaId = "network-administration:query-serviceAssociatesSolution";
+        String attributeName = "indexFromId";
+        termObject.add(Term.builder()
+                .setAttributeName(attributeName)
+                .setComparisonOperator(ComparisonOperator.IN)
+                .setSchemaId(schemaId)
+                .setConstants(Lists.newArrayList(serviceId).toArray())
+                .build());
+        return termObject;
+
     }
 
 }

@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Triple;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Objects;
@@ -19,7 +18,8 @@ import java.util.Objects;
 public class SolutionClientImpl implements SolutionClient {
 
     private final String solutionId;
-    private final Triple<String,String,String> cacheTriple;
+    private final String appName;
+    private final String ownerId;
     private EventClient eventClient;
     private EventClientRx eventClientRx;
     private final ContextLogger logger;
@@ -30,15 +30,17 @@ public class SolutionClientImpl implements SolutionClient {
      * @param solutionId    - Solution ID
      * @param eventClientRx - Rx eventClient
      * @param logger   - Context Logger
-     * @param cacheTriple - Triple containing ProcessNetworkId, AppName and ownerID
+     * @param appName  - App name
+     * @param ownerId  - Owner id
      */
 
-    public SolutionClientImpl(String solutionId, EventClientRx eventClientRx, ContextLogger logger,
-                              Triple<String,String,String> cacheTriple) {
+    public SolutionClientImpl(String solutionId, EventClientRx eventClientRx, ContextLogger logger, String appName,
+                              String ownerId) {
         this.solutionId = solutionId;
         this.eventClientRx = eventClientRx;
         this.logger = logger;
-        this.cacheTriple = cacheTriple;
+        this.appName = appName;
+        this.ownerId = ownerId;
     }
 
     /**
@@ -47,14 +49,16 @@ public class SolutionClientImpl implements SolutionClient {
      * @param solutionId  - Solution ID
      * @param eventClient - nonRxEventClient
      * @param logger   - Context Logger
-     * @param cacheTriple - Triple containing ProcessNetworkId, AppName and ownerID
+     * @param appName  - App name
+     * @param ownerId  - Owner id
      */
     public SolutionClientImpl(String solutionId, EventClient eventClient, ContextLogger logger,
-                              Triple<String,String,String> cacheTriple) {
+                              String appName, String ownerId) {
         this.solutionId = solutionId;
         this.eventClient = eventClient;
         this.logger = logger;
-        this.cacheTriple = cacheTriple;
+        this.appName = appName;
+        this.ownerId = ownerId;
     }
 
     /**
@@ -83,16 +87,18 @@ public class SolutionClientImpl implements SolutionClient {
                     description = "ServiceId")},
             returnType = @JsReturnType(type = String.class, description = "Solution ID"))
     @HostAccess.Export
-    public String idUsingServiceId(String serviceId) {
+    public String id(String serviceId) {
         if (Objects.nonNull(eventClientRx)) {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
-                            .getSolutionIdForServiceId(serviceId, eventClientRx, logger, cacheTriple))
+                            .getSolutionIdForServiceId(serviceId, eventClientRx, logger, appName,
+                                    ownerId))
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
-            return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger, cacheTriple)
+            return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger, appName,
+                            ownerId)
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))

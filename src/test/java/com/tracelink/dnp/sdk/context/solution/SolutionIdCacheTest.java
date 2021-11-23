@@ -35,7 +35,6 @@ public class SolutionIdCacheTest {
     private static final String OWNER_ID = "prometheus";
     private static final String PROCESS_NETWORK_ID = "12345";
     private CacheStats before;
-    private static final Triple<String,String,String> CACHE_TRIPLE = Triple.of("pim", "prometheus", "12345");
     private static final NetworkAdministrationGetSolutionIdResponseV1 MOCKED_RESPONSE =
             new NetworkAdministrationGetSolutionIdResponseV1().withSolutionId(SOLUTION_ID);
     private static final NetworkAdministrationQueryServiceAssociatesSolutionResponseV1 QUERY_MOCKED_RESPONSE =
@@ -130,7 +129,7 @@ public class SolutionIdCacheTest {
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger,CACHE_TRIPLE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
                         .onSuccess(id -> assertThat(id, is(SOLUTION_ID_1))
                         ))
                 .test()
@@ -144,7 +143,7 @@ public class SolutionIdCacheTest {
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger,CACHE_TRIPLE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
                         .onSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
@@ -158,7 +157,7 @@ public class SolutionIdCacheTest {
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger,CACHE_TRIPLE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
                         .onSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();
@@ -177,7 +176,7 @@ public class SolutionIdCacheTest {
         SolutionIdCache.clear();
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger,CACHE_TRIPLE)
+        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
                 .doOnSuccess(id -> assertThat(id, is(SOLUTION_ID_1))
                 )
                 .test()
@@ -190,7 +189,7 @@ public class SolutionIdCacheTest {
         String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger,CACHE_TRIPLE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
                         .doOnSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
@@ -203,7 +202,7 @@ public class SolutionIdCacheTest {
         String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger,CACHE_TRIPLE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
                         .doOnSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();

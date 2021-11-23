@@ -199,7 +199,7 @@ public class DnpContextImpl implements DnpContext {
                         appName, ownerId, processNetworkId, eventClient, this.logger).orElse(StringUtils.EMPTY);
             }
             return new SolutionClientImpl(solutionId, eventClient, this.logger,
-                    Triple.of(processNetworkId, appName, ownerId));
+                     appName, ownerId);
         });
     }
 

@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.concurrent.TimeUnit;
 
@@ -19,7 +18,6 @@ public class SolutionIdCache {
 
     private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
-    private static final String TRIPLE_FORMAT = "%s.%s.%s";
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
 
@@ -32,6 +30,7 @@ public class SolutionIdCache {
                 .recordStats()
                 .build();
     }
+
 
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
@@ -90,17 +89,20 @@ public class SolutionIdCache {
      * @param serviceId   - Service Id
      * @param eventClient - Non-RX Event Client
      * @param logger      - Context logger
-     * @param cacheTriple - Triple containing ProcessNetworkId, AppName and ownerID
+     * @param appName  - App name
+     * @param ownerId  - Owner id
      * @return The Solution ID
      */
     public static Try<String> getSolutionIdForServiceId(String serviceId,
                                                         EventClient eventClient,
                                                         ContextLogger logger,
-                                                        Triple<String, String, String> cacheTriple) {
+                                                        String appName,
+                                                        String ownerId
+                                                        ) {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(serviceId, cacheTriple);
+            String cacheKey = generateCacheKeyForServiceId(appName, ownerId, serviceId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClient, logger)
                             .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
@@ -113,17 +115,20 @@ public class SolutionIdCache {
      * @param serviceId     - Service Id
      * @param eventClientRx - RX Event Client
      * @param logger        - Context logger
-     * @param cacheTriple   - Triple containing ProcessNetworkId, AppName and ownerID
+     * @param appName  - App name
+     * @param ownerId  - Owner id
      * @return The Solution ID
      */
     public static Single<String> getSolutionIdForServiceId(String serviceId,
                                                            EventClientRx eventClientRx,
                                                            ContextLogger logger,
-                                                           Triple<String, String, String> cacheTriple) {
+                                                           String appName,
+                                                           String ownerId
+                                                           ) {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(serviceId, cacheTriple);
+            String cacheKey = generateCacheKeyForServiceId(appName, ownerId, serviceId);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger)
@@ -149,7 +154,8 @@ public class SolutionIdCache {
         return String.join(DELIMITER, appName, ownerId, processNetworkId);
     }
 
-    private static String generateCacheKeyForServiceId(String serviceId, Triple<String, String, String> cacheTriple) {
-        return String.join(DELIMITER, cacheTriple.toString(TRIPLE_FORMAT), serviceId);
+    private static String generateCacheKeyForServiceId(String appName, String ownerId,
+                                                       String serviceId) {
+        return String.join(DELIMITER, appName, ownerId, serviceId);
     }
 }

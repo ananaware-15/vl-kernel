@@ -755,7 +755,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(throwable ->
                         handleExceptionSingle(throwable, s3TypeEnum, keyRelative, versionId));
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT_V2);
     }
 
     /**
@@ -832,7 +832,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .build();
         });
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS_V2);
     }
 
     /**
@@ -911,7 +911,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL_V2);
     }
 
     /**

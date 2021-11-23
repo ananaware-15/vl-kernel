@@ -465,14 +465,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Single.just(input)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
-                .flatMap(in -> handleEvent(in, request, topic))
-                .doOnSuccess(req -> {
-                    logResponse(input.context().log(), topic, req.payload());
-                    handleEventSuccess.increment();
-                })
-                .doOnError(ex -> {
-                    logResponse(input.context().log(), topic, ex);
-                    handleEventFailed.increment();
+                .flatMap(in -> {
+                    long startTime = System.currentTimeMillis();
+                    return handleEvent(in, request, topic)
+                            .doOnSuccess(req -> {
+                                logResponse(input.context().log(), topic, startTime, req.payload());
+                                handleEventSuccess.increment();
+                            })
+                            .doOnError(ex -> {
+                                logResponse(input.context().log(), topic, startTime, ex);
+                                handleEventFailed.increment();
+                            });
                 });
     }
 
@@ -625,14 +628,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
     }
 
-    private void logResponse(ContextLogger logger, String topic, V response) {
+    private void logResponse(ContextLogger logger, String topic, long startTime, V response) {
+        long diff = System.currentTimeMillis() - startTime;
         setBusinessContextLog(logger, responseClass, response);
-        logger.info("handleEvent exit [{}] success", topic);
+        logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
         clearBusinessContextLog(logger);
     }
 
-    private void logResponse(ContextLogger logger, String topic, Throwable ex) {
-        logger.error("handleEvent exit [" + topic + "] error", ex);
+    private void logResponse(ContextLogger logger, String topic, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
         clearBusinessContextLog(logger);
     }
 

@@ -103,7 +103,8 @@ public class TLDBDelegatorTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
-        when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(Map.of()));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
@@ -179,7 +180,8 @@ public class TLDBDelegatorTest {
         String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
         WorldviewReadResultImpl wvReadResult = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
 
-        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(cacheAdapter.getWithLoader(eq(key1),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(wvReadResult));
 
 
@@ -187,7 +189,7 @@ public class TLDBDelegatorTest {
         result.test().assertNoErrors();
 
         verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class),
-                                                     any(ContextLogger.class));
+                any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class));
 
         //now try with cache disabled
         when(internalTLDB.getOne(anyString(), any(
@@ -196,7 +198,8 @@ public class TLDBDelegatorTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(false);
         result.test().assertNoErrors();
 
-        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class), any(ContextLogger.class));
+        verify(cacheAdapter, times(1)).getWithLoader(eq(key1), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(internalTLDB).getOne(anyString(), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
     }
@@ -213,7 +216,8 @@ public class TLDBDelegatorTest {
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
-        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
 
         ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
@@ -224,7 +228,8 @@ public class TLDBDelegatorTest {
                                                       readContextPack);
         result.test().assertNoErrors();
 
-        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class));
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class));
 
         //now try with cache disabled
         when(internalTLDB.getMany(any(List.class), any(
@@ -233,7 +238,8 @@ public class TLDBDelegatorTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(false);
         result.test().assertNoErrors();
 
-        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class));
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(internalTLDB).getMany(any(List.class), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
     }
@@ -250,7 +256,8 @@ public class TLDBDelegatorTest {
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
 
-        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
 
         Single<ReadResult> result = delegator.getMany(List.of(),
@@ -260,7 +267,8 @@ public class TLDBDelegatorTest {
         to.awaitTerminalEvent();
         to.assertError(t -> t instanceof com.tracelink.dnp.api.exceptions.ValidationException);
 
-        verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class));
+        verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(internalTLDB, times(0)).getMany(any(List.class), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
     }
@@ -282,7 +290,8 @@ public class TLDBDelegatorTest {
         String key1 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(0).primaryKey().get();
         String key2 = MOCKING_MULTIPLE_READ_RESULT.getDocuments().get(1).primaryKey().get();
 
-        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class)))
                 .thenReturn(Single.just(readResult));
 
         com.tracelink.wv.client.result.ReadResult wvClientReadResult =
@@ -329,7 +338,8 @@ public class TLDBDelegatorTest {
         verify(internalTLDB, times(1))
                 .query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
                                              any(com.tracelink.wv.common.model.context.ReadContext.class));
-        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class));
+        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
+                any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
 

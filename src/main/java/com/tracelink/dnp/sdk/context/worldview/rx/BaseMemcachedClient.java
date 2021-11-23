@@ -11,16 +11,18 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.utils.parser.Json.decodeValue;
 
 public class BaseMemcachedClient extends BaseWorldviewClient {
     protected MemcachedClientDelegate memcachedClientDelegate;
@@ -44,7 +46,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @param docs the cached documents, key=id of the doc, value is the doc as a string
      * @return access control validation results
      */
-    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs) {
+    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs,
+                                                               ReadContext readContext) {
         return docs.entrySet().stream()
             .collect(Collectors.toMap(
                 Map.Entry::getKey,
@@ -55,7 +58,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                             String payload = (String) docAsMap.get("payload");
                             var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
                             var accessControlFields = getAccessControlFields(payloadAsMap);
-                            validateAccessControl(doc.getKey(), accessControlFields);
+                            var requestAccessControl = prepareRequestAccessControl(doc.getKey(), readContext);
+                            validateAccessControl(doc.getKey(), requestAccessControl, accessControlFields);
                         }
                         return Try.of(() -> true);
                     } catch (Throwable t) {
@@ -63,6 +67,34 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                     }
                 }
             ));
+    }
+
+    private RequestAccessControl prepareRequestAccessControl(String key, ReadContext readContext) {
+        String ownerId = null;
+        String processNetworkId = null;
+        Optional<String> ownerIdOptional = readContext.getOwnerId();
+        if (ownerIdOptional.isPresent()) {
+            ownerId = ownerIdOptional.get();
+            contextLogger.debug("AccessControl: requestAC-read: ownerId: {}", ownerId);
+        }
+        Optional<String> processNetworkIdOptional = readContext.getProcessNetworkId();
+        if (processNetworkIdOptional.isPresent()) {
+            processNetworkId = processNetworkIdOptional.get();
+            contextLogger.debug("AccessControl: requestAC-read: processNetworkId: {}", processNetworkId);
+        }
+
+        Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
+        boolean isLinking = readContext.isLinking();
+        Set<String> linkingOff = readContext.getLinkingOff();
+        Set<String> requesterMembership = readContext.getRequesterMemberships();
+        contextLogger.debug("AccessControl: requestAC-read: processNetworkMemberships: {}, isLinking: {}, "
+                        + "linkingOff: {}, requesterMembership: {}",
+                processNetworkMemberships, isLinking, linkingOff, requesterMembership);
+        return RequestAccessControl.builder(key,
+                ownerId, isLinking, linkingOff, false)
+                .withAppMembershipNetworkNodeIds(requesterMembership)
+                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships())
+                .build();
     }
 
     /**
@@ -73,13 +105,14 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @param accessControlFields access control fields
      * @throws AccessDeniedException AccessDeniedException
      */
-    protected void validateAccessControl(String primaryKey, Map<String, Object> accessControlFields)
+    protected void validateAccessControl(String primaryKey,
+                                         RequestAccessControl requestAccessControl,
+                                         Map<String, Object> accessControlFields)
             throws Exception {
-        if (!wvAccessControls.hasAccess(primaryKey, accessControlFields, dnpHeaderData, false, schemaValidator)) {
+        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, schemaValidator)) {
             throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }
-
 
     private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
         Map<String, Object> accessControlFields =

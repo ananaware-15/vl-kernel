@@ -173,7 +173,8 @@ public class MPFMessageControllerBuilder {
                 .withPolicyVerifier(contextReqs.getPolicyVerifier())
                 .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
                 .withJsContextPoolSupplier(contextReqs.getPoolSupplier())
-                .build();
+                .build()
+                .cache();
     }
 
     private MPFContext buildMpfContext() {

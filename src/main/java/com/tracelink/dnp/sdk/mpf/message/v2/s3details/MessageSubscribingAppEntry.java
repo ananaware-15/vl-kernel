@@ -4,7 +4,7 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
 /**
  * Subscribing app entry for message for S3/kafka.

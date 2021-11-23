@@ -85,6 +85,35 @@ public class MessageClientJs {
 
     /**
      * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     *
+     * @param messageType    Message Type of payload
+     * @param messageService Target message service
+     * @param payload        Payload to publish
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @JsFunction(description = "Cannot be called from message handlers. " +
+            "Publish a V2 message to a Decider, Activity, or Message Flow handler.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "messageType",
+                            description = "Message Type of payload"),
+                    @JsParameter(type = String.class,
+                            name = "messageService",
+                            description = "Target message service"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "payload",
+                            description = "Payload to publish")
+            },
+            returnType = @JsReturnType(type = JsPromise.class))
+    @HostAccess.Export
+    public Value sendRequest(String messageType, String messageService, JsonObject payload) {
+        return jsJava.toCompletable(
+                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap())));
+    }
+
+    /**
+     * Cannot be called from message handlers.
      * Submits a timer to publish a fact at a later time.
      *
      * @param timerName      Name of the timer being submitted

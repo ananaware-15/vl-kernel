@@ -4,7 +4,9 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v2;
+
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 
 import java.util.List;
 

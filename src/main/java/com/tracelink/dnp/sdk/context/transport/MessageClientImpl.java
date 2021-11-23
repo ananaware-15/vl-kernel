@@ -21,8 +21,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
 
-import java.lang.reflect.Array;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -82,21 +80,6 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param messageService Target message service
      * @return Try that indicates success or failure of the operation
      */
-    @Override
-    public Try<Void> sendRequest(String messageType, TLObject payload, String messageService) {
-        return ScheduledRxUtils.tryFromCompletable(sendRequestStartProcessing(messageType, payload, messageService))
-                .onFailure(ex -> logger.error("Fail to send start processing message", ex));
-    }
-
-    /**
-     * Cannot be called from message handlers.
-     * Publish a message to start a message processing in the current environment.
-     *
-     * @param messageType    Message Type of payload
-     * @param payload        Payload to publish
-     * @param messageService Target message service
-     * @return Try that indicates success or failure of the operation
-     */
     @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
@@ -121,6 +104,21 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
             logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
             throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     *
+     * @param messageType    Message Type of payload
+     * @param messageService Target message service
+     * @param payload        Payload to publish
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> sendRequest(String messageType, String messageService, TLObject payload) {
+        return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload))
+                .onFailure(ex -> logger.error("Fail to send request message", ex));
     }
 
     /**

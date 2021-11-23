@@ -11,7 +11,7 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import io.reactivex.Single;
 
 /**

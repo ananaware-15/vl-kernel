@@ -4,7 +4,9 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist;
+
+import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
 
 /**
  * Child response details for S3/kafka.

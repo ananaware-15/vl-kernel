@@ -4,7 +4,7 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v2;
 
 /**
  * Message flow state for S3/kafka.

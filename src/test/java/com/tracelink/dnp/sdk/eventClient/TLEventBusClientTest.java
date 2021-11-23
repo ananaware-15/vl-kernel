@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -164,10 +164,10 @@ public class TLEventBusClientTest {
 
         //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetrieverRegistry.class, "INSTANCE", null, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", null, true));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
 
-        MPFConfigRetrieverRegistry.getInstance().init(vertx);
+        MPFConfigRetriever.getInstance().init(vertx);
         ProducerRegistry.getInstance().init(vertx);
         ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
 

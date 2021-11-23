@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.models.Hello;
@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class})
+@PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
 

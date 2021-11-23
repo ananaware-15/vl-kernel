@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import io.reactivex.Completable;
@@ -129,7 +128,7 @@ public class MPFErrorHandlingUtil {
         } else if (deciderMessage.getPayload() == null) {
             return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
         }
-        MPFConfigRetriever configRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        MPFConfigRetriever configRetriever = MPFConfigRetriever.getInstance();
 
         return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
                 .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
@@ -170,7 +169,7 @@ public class MPFErrorHandlingUtil {
             return Completable.error(new MPFBadRequestException("empty payload"));
         }
 
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
                 .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existedMessageService -> {
@@ -228,8 +227,7 @@ public class MPFErrorHandlingUtil {
             return Completable.error(new MPFBadRequestException("Empty payload"));
 
         }
-        return MPFConfigRetrieverRegistry.getInstance()
-                .getTlMpfConfigRetriever()
+        return MPFConfigRetriever.getInstance()
                 .getConfigForMessageType(messageType)
                 .ignoreElement();
     }

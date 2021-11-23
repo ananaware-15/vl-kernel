@@ -20,7 +20,6 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -65,7 +64,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
-        BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
+        BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
@@ -187,11 +186,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+        mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
@@ -210,7 +207,7 @@ public class MPFTestBaseHelper {
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
 
-        Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
+        Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
     }

@@ -8,7 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -79,8 +79,7 @@ public class MPFKafkaConsumer {
      * @return Completable
      */
     public Completable init() {
-        return MPFConfigRetrieverRegistry.getInstance()
-                .getTlMpfConfigRetriever()
+        return MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->

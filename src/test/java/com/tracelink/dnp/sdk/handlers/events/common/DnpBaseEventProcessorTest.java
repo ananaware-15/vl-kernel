@@ -14,7 +14,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -103,7 +103,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
 
-        Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
+        Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
     }

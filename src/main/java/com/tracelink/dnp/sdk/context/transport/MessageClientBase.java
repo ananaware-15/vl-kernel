@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -62,7 +61,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
 @SuppressWarnings("unchecked")
 public class MessageClientBase {
     protected final ContextLogger logger;
-    protected final MPFConfigRetriever mpfConfigRetriever;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
@@ -85,7 +83,6 @@ public class MessageClientBase {
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                              ModuleContext moduleContext, Vertx vertx) {
         this.logger = logger;
-        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
         this.mpfs3Helper = new MPFS3Helper(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
@@ -234,7 +231,7 @@ public class MessageClientBase {
             throw new IllegalArgumentException("messageType, messageService, or payload is empty");
         }
 
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
                 .flatMap(existingMessageType -> {
                     if (!MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest) {

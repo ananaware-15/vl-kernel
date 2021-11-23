@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -22,7 +23,6 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Messa
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
@@ -72,8 +72,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import io.vertx.reactivex.core.Vertx;
 
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.REQUEST;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -100,7 +98,7 @@ import static org.hamcrest.Matchers.is;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Utils.class,Context.class, Clients.class, MPFS3Helper.class, MessageClientBase.class,
-        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
+        ProducerRegistry.class, MPFConfigRetriever.class, Producer.class, JsonSchemaManager.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
@@ -168,7 +166,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var historyHeader = historyEntry.mpfHeader();
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
-        assertEquals(REQUEST, historyHeader.messageClass());
+        assertEquals(MPFMessageClass.ACTIVITY_REQUEST, historyHeader.messageClass());
         assertFalse(contextImpl.mpfStack().isEmpty());
 
         var stackEntry = contextImpl.mpfStack().peek();
@@ -419,7 +417,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     private void verifyStackEntry(MPFStackEntry stackEntry) {
         assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
         assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
-        assertEquals(RESPONSE, stackEntry.messageClass());
+        assertEquals(MPFMessageClass.ACTIVITY_RESPONSE, stackEntry.messageClass());
         assertEquals(SEQUENCE_NUMBER, stackEntry.sequenceNumber());
     }
 
@@ -427,7 +425,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var list = new ArrayList<MPFStackEntryInternal>();
         var stackEntry = new MPFStackEntryInternal();
         stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
-        stackEntry.setMessageClass(RESPONSE);
+        stackEntry.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
         stackEntry.setReturnMessageService(MESSAGE_SERVICE);
         stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
         list.add(stackEntry);
@@ -462,7 +460,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var header = new MPFHeaderInternal();
         header.setDestinationMessageService(MESSAGE_SERVICE);
         header.setInputMessageType(MESSAGE_TYPE_1);
-        header.setMessageClass(REQUEST);
+        header.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
         header.setMessageKeyId(KEY_ID);
         header.setNeedSkip(false);
         header.setPayloadSchemaName(TEST_SCHEMA);

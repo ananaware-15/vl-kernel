@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverImpl;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
@@ -20,7 +19,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.net.ssl.*", "javax.crypto.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({TLSystemUtils.class, MPFConfigRetrieverRegistry.class, RedisEnvironment.class})
+@PrepareForTest({TLSystemUtils.class, MPFConfigRetriever.class, RedisEnvironment.class})
 public class KafkaInfoTest {
     private static final String LOCALHOST = "127.0.0.1:9092";
     private static final String SERVERADDR = "localhost";
@@ -47,14 +46,9 @@ public class KafkaInfoTest {
         mockStatic(TLSystemUtils.class);
         when(TLSystemUtils.getSystemEnvKafkaClusterName()).thenReturn(LOCALHOST);
 
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
-
-        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-        MPFConfigRetrieverRegistry.getInstance()
-                .getTlMpfConfigRetriever()
+        MPFConfigRetriever mpfConfigRetriever = new MPFConfigRetriever(vertx);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()
                 .test()
                 .assertResult(LOCALHOST)

@@ -20,7 +20,6 @@ import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -98,7 +97,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3Helper.class, MessageClientBase.class,
-        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class,
+        ProducerRegistry.class, MPFConfigRetriever.class, Producer.class, Object.class,
         MessageTimerUtils.class, JsonSchemaManager.class, Schedulers.class})
 public class MessageClientImplTest extends MPFTestBaseHelper {
 
@@ -111,7 +110,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     private static Producer producer;
     private static MessageClientImpl messageClient;
     private static MessageClientImpl spiedMessageClient;
-    private static MPFConfigRetriever mpfConfigRetriever;
     private static Vertx vertx;
     private static DnpContext context;
     private static TransportClient clients;

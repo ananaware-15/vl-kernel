@@ -23,10 +23,10 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -94,7 +94,7 @@ public class MessageUtils {
      * @return payload schema name
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
     }
 
@@ -119,12 +119,12 @@ public class MessageUtils {
     @Deprecated
     private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+            return MPFConfigRetriever.getInstance()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+            return MPFConfigRetriever.getInstance()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
@@ -139,17 +139,15 @@ public class MessageUtils {
      * @return kafka topic
      */
     private static Single<String> getKafkaTopicForMessage(boolean isFact, String topicOwningValue) {
-        if (isFact) {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+        return isFact
+                ? MPFConfigRetriever.getInstance()
                     .getConfigForMessageType(topicOwningValue)
                     .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        } else {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                : MPFConfigRetriever.getInstance()
                     .getConfigForMessageService(topicOwningValue)
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        }
     }
 
     /**
@@ -460,7 +458,7 @@ public class MessageUtils {
         MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
         historyEntryInternal.setSequenceNumber(historySequenceNumber);
         historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
-        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.END_MESSAGE_PROCESSING) {
+        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.DECIDER_RESPONSE) {
             var previousEntry = historyInternal.getHistory().get(historySize - 1);
             previousEntry.setProcessTime(mpfHeaderInternal.getPublishTime() - previousEntry.getConsumedTime());
         }

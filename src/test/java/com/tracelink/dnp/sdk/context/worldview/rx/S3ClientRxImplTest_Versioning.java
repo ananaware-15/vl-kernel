@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -38,8 +39,10 @@ import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -77,6 +80,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
@@ -87,6 +91,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl s3ClientRxWithCacheUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxWithCacheUnderTest;
+    static S3ClientRxImpl s3ClientRxWithUnreachableCacheUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -104,11 +109,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
     private static S3ClientRxImpl s3ClientRxWithCache;
+    private static S3ClientRxImpl s3ClientRxWithUnreachableCache;
     private static S3ClientRxImpl unauthorizedS3ClientRx;
     private static S3ClientRxImpl unauthorizedS3ClientRxWithCache;
     private static MemcachedClientDelegate memcachedClientDelegate;
     private static MemcachedClientRxImpl memcachedClientRx;
     private static MemcachedClientRxImpl unauthorizedMemcachedClientRx;
+    private static MemcachedClientRxImpl unreachableMemcachedClientRx;
     private static SchemaValidator schemaValidator;
     private static WvAccessControls wvAccessControls;
     private static WvAccessControls unauthorizedWvAccessControls;
@@ -235,6 +242,10 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
             throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }).when((BaseMemcachedClient) unauthorizedMemcachedClientRx, "validateAccessControl", anyString(), any(Map.class));
 
+        unreachableMemcachedClientRx = PowerMockito.spy(memcachedClientRx);
+        PowerMockito.doAnswer(inv -> {
+            return Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable"));
+        }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
 
         moduleContext.getConfigMap().put("enableS3DataCache", true);
         moduleContext.getConfigMap().put("enableTLDBDataCacheTestMode", true);
@@ -242,20 +253,23 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         cacheCfg = WvCacheConfig.builder().from(config).build();
 
-        s3ClientRx = getS3Client(false, false, cacheCfg);
-        unauthorizedS3ClientRx = getS3Client(false, true, cacheCfg);
+        s3ClientRx = getS3Client(false, false, false, cacheCfg);
+        unauthorizedS3ClientRx = getS3Client(false, true, false, cacheCfg);
 
-        s3ClientRxWithCache = getS3Client(true, false, cacheCfg);
-        unauthorizedS3ClientRxWithCache = getS3Client(true, true, cacheCfg);
+        s3ClientRxWithCache = getS3Client(true, false, false, cacheCfg);
+        unauthorizedS3ClientRxWithCache = getS3Client(true, true, false, cacheCfg);
+        s3ClientRxWithUnreachableCache = getS3Client(true, false, true, cacheCfg);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         s3ClientRxWithCacheUnderTest = PowerMockito.spy(s3ClientRxWithCache);
 
         unauthorizedS3ClientRxWithCacheUnderTest = PowerMockito.spy(unauthorizedS3ClientRxWithCache);
+        s3ClientRxWithUnreachableCacheUnderTest = PowerMockito.spy(s3ClientRxWithUnreachableCache);
 
         mockGetLatestCustomizationFromRedis(s3ClientRxUnderTest, schemas);
         mockGetLatestCustomizationFromRedis(s3ClientRxWithCacheUnderTest, schemas);
         mockGetLatestCustomizationFromRedis(unauthorizedS3ClientRxWithCacheUnderTest, schemas);
+        mockGetLatestCustomizationFromRedis(s3ClientRxWithUnreachableCacheUnderTest, schemas);
     }
 
     @Test
@@ -734,6 +748,73 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
     }
 
+
+    @Test
+    public void testPutAndGetModeledObjectNoVersionIdWithCacheFallbackLogic() {
+
+        // add a test modeled json object
+        String testKey = "testPutAndGetModeledObjectNoVersionIdWithCacheFallbackLogic";
+        JsonObject jsonObject = getTestModeledObject();
+
+        s3ClientRxWithUnreachableCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_BUSY, "server busy"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.SERVER_OTHERS, "server others"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    PowerMockito.doAnswer(inv -> {
+                        return Single.error(new CacheException(CacheException.Code.UNKNOWN, "unknown"));
+                    }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    // should be from S3 and not from cache
+                    Assert.assertTrue(getObjectFromCache.getLong("lastUpdatedDateTime").toString().startsWith("1"));
+                    return getObjectFromCache;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
     @Test
     public void testPutAndGetModeledObjectNoVersionIdWithCache() throws Exception {
 
@@ -1069,7 +1150,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         var cacheCfg = WvCacheConfig.builder().from(config).build();
 
-        var s3ClientRx = getS3Client(true, false, cacheCfg);
+        var s3ClientRx = getS3Client(true, false, false, cacheCfg);
         var s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         mockGetLatestCustomizationFromRedis(s3ClientRxUnderTest, schemas);
 
@@ -1089,7 +1170,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         var cacheCfg = WvCacheConfig.builder().from(config).build();
 
-        var s3ClientRx = getS3Client(true, false, cacheCfg);
+        var s3ClientRx = getS3Client(true, false, false, cacheCfg);
         var s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         mockGetLatestCustomizationFromRedis(s3ClientRxUnderTest, schemas);
 
@@ -1706,10 +1787,18 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         ((Map<String, String>) obj).put(key, value);
     }
 
-    private static S3ClientRxImpl getS3Client(boolean enableCache, boolean unauthorized, WvCacheConfig cacheCfg) throws Exception {
+    private static S3ClientRxImpl getS3Client(boolean enableCache, boolean unauthorized, boolean unreachable, WvCacheConfig cacheCfg) throws Exception {
+        MemcachedClientRxImpl memcachedClientRxToTest = null;
+        if (unreachable) {
+            memcachedClientRxToTest = unreachableMemcachedClientRx;
+        } else if (unauthorized) {
+            memcachedClientRxToTest = unauthorizedMemcachedClientRx;
+        } else {
+            memcachedClientRxToTest = memcachedClientRx;
+        }
 
         var cacheAdapter = S3ClientRxCacheAdapterImpl.Builder.newInstance()
-                .withMemcachedClient(unauthorized ? unauthorizedMemcachedClientRx : memcachedClientRx)
+                .withMemcachedClient(memcachedClientRxToTest)
                 .withLogger(contextLogger)
                 .withWvCachingEnabled(enableCache)
                 .withWvCacheConfig(cacheCfg)

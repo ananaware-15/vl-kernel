@@ -33,6 +33,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -385,7 +386,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
                     createDataLoader(),
                     contextLogger
-            );
+            ).onErrorResumeNext(throwable -> {
+                // if memcached server error belongs to any of the following, fetch object from S3 as fallback strategy
+                List<CacheException.Code> errCodes = List.of(
+                        CacheException.Code.SERVER_UNREACHABLE,
+                        CacheException.Code.SERVER_BUSY,
+                        CacheException.Code.SERVER_OTHERS,
+                        CacheException.Code.UNKNOWN);
+                if (throwable instanceof CacheException && errCodes.contains(((CacheException) throwable).getCode())) {
+                    return getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
+                } else {
+                    return Maybe.error(throwable);
+                }
+            });
         } else {
             action = getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
         }
@@ -1459,7 +1472,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             // invalidate the cache key and then perform delete
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return cacheAdapter.getCacheInvalidator()
-                            .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                    .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
                     .flatMap(result -> {
                         if (Objects.nonNull(result.getThrowable())) {
                             contextLogger.debug("Failed to invalidate cache key: " + cacheKey);

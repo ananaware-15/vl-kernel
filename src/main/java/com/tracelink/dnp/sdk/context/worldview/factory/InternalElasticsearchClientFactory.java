@@ -5,12 +5,12 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
-import org.elasticsearch.client.RestHighLevelClient;
 
 import java.util.Collections;
 
-public class InternalElasticsearchClientFactory implements CoreElasticsearchClientFactory {
+public class InternalElasticsearchClientFactory implements ElasticsearchCoreClientFactory {
 
     private final ContextLogger contextLogger;
     private final AwsHub awsHub;
@@ -22,7 +22,7 @@ public class InternalElasticsearchClientFactory implements CoreElasticsearchClie
      *
      * @param contextLogger contextLogger
      * @param moduleContext The module context
-     * @param vertx            Vertx instance
+     * @param vertx         Vertx instance
      */
     public InternalElasticsearchClientFactory(ContextLogger contextLogger,
                                               Vertx vertx,
@@ -35,7 +35,22 @@ public class InternalElasticsearchClientFactory implements CoreElasticsearchClie
     /**
      * @return RestHighLevelClient
      */
-    public RestHighLevelClient getClient() {
+    public org.elasticsearch.client.RestHighLevelClient getClient() {
+        var coreClients = loadClients(this,
+                awsHub,
+                contextLogger,
+                DEFAULT_DATASPACE,
+                awsClientConfiguration,
+                Collections.singletonList(org.elasticsearch.client.RestHighLevelClient.class));
+
+        return (org.elasticsearch.client.RestHighLevelClient)
+                coreClients.get(org.elasticsearch.client.RestHighLevelClient.class);
+    }
+
+    /**
+     * @return RestHighLevelClient
+     */
+    public RestHighLevelClient getRxClient() {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,

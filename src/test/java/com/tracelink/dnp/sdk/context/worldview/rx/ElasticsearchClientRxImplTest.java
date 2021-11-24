@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.factory.CoreElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -287,7 +287,7 @@ public class ElasticsearchClientRxImplTest {
     @Before
     public void beforeEach() {
         PowerMockito.mockStatic(ClientFactory.class);
-        BDDMockito.given(CoreElasticsearchClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
+        BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }
 

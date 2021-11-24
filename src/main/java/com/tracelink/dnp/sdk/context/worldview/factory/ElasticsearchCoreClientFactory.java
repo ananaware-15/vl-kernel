@@ -10,7 +10,7 @@ import org.elasticsearch.client.RestClient;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
-public interface CoreElasticsearchClientFactory extends CoreClientFactory {
+public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
 
     String ES_SERVICE_NAME = "es";
 
@@ -55,7 +55,7 @@ public interface CoreElasticsearchClientFactory extends CoreClientFactory {
     default <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration) {
         if (clientClass == RestHighLevelClient.class) {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
-            String esEndpoint = CoreElasticsearchClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
+            String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
 
             return clientClass.cast(RestHighLevelClient.create(vertx,
                     RestClient.builder(HttpHost.create(esEndpoint))
@@ -67,7 +67,7 @@ public interface CoreElasticsearchClientFactory extends CoreClientFactory {
             ));
         } else if (clientClass == org.elasticsearch.client.RestHighLevelClient.class) {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor(awsClientConfiguration);
-            String esEndpoint = CoreElasticsearchClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
+            String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
 
             org.elasticsearch.client.RestHighLevelClient restHighLevelClient =
                     new org.elasticsearch.client.RestHighLevelClient(

@@ -146,7 +146,6 @@ public abstract class BaseWorldviewClient {
         worldviewMetricRegistry.getCounter(metricEnum).get().increment(1);
 
         // record success and failure metrics
-        S3MetricsEnum.GET_MODELED_OBJECT.getSuccessEnum();
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
         WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
         if (ex == null) {
@@ -184,7 +183,6 @@ public abstract class BaseWorldviewClient {
             // success
             if (Objects.nonNull(successEnum)) {
                 worldviewMetricRegistry.getTimer(successEnum).get().record(time, TimeUnit.NANOSECONDS);
-                contextLogger.info("recordTimerMetricData: success enum for " + metricEnum + " is " + successEnum);
             } else {
                 contextLogger.error("recordTimerMetricData: success enum for " + metricEnum + " is null");
             }
@@ -192,7 +190,6 @@ public abstract class BaseWorldviewClient {
             // failure
             if (Objects.nonNull(failureEnum)) {
                 worldviewMetricRegistry.getTimer(failureEnum).get().record(time, TimeUnit.NANOSECONDS);
-                contextLogger.info("recordTimerMetricData: failure enum for " + metricEnum + " is " + failureEnum);
             } else {
                 contextLogger.error("recordTimerMetricData: failure enum for " + metricEnum + " is null");
             }

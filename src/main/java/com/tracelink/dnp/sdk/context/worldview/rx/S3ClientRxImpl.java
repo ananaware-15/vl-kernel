@@ -248,18 +248,29 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked listObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        int maxKeysToList = 1000; // default value
+        if (s3Options != null) {
+            int maxKeysToListFromS3Options = s3Options.getMaxKeysToList() == 0 ? 1000 : s3Options.getMaxKeysToList();
+            if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options <= 1000) {
+                maxKeysToList = maxKeysToListFromS3Options;
+            } else {
+                return Maybe.error(new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
+                        + "a value between 1 and 1000"));
+            }
+        }
+
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             keyRelative = "";
         }
 
-        String finalKeyRelative = keyRelative;
-        Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
-                .flatMap(maxKeysToList -> listObjectsInternal(
-                        s3TypeEnum,
-                        finalKeyRelative,
-                        maxKeysToList,
-                        null).toMaybe());
+        int finalMaxKeysToList = maxKeysToList;
+
+        Maybe<ListObjectsV2Response> action = listObjectsInternal(
+                s3TypeEnum,
+                keyRelative,
+                finalMaxKeysToList,
+                null).toMaybe();
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECTS);
     }
@@ -276,18 +287,25 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        int maxKeysToList = 1000; // default value
+        if (s3Options != null) {
+            int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
+            if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
+                maxKeysToList = maxKeysToListFromS3Options;
+            }
+        }
+
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             keyRelative = "";
         }
 
-        String finalKeyRelative = keyRelative;
-        Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
-                .flatMap(maxKeysToList -> listObjectsInternal(
-                        s3TypeEnum,
-                        finalKeyRelative,
-                        maxKeysToList,
-                        continuationToken).toMaybe());
+        int finalMaxKeysToList = maxKeysToList;
+        Maybe<ListObjectsV2Response> action = listObjectsInternal(
+                s3TypeEnum,
+                keyRelative,
+                finalMaxKeysToList,
+                continuationToken).toMaybe();
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
     }
@@ -1643,22 +1661,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<JsonObject> getObjectFromStore(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
-    }
-
-    private Maybe<Integer> getMaxKeysToList(S3Options s3Options) {
-        return Maybe.fromCallable(() -> {
-            int maxKeysToList = 1000; // default value
-            if (s3Options != null) {
-                int maxKeysFromS3Options = s3Options.getMaxKeysToList() == 0 ? 1000 : s3Options.getMaxKeysToList();
-                if (maxKeysFromS3Options > 0 && maxKeysFromS3Options <= 1000) {
-                    maxKeysToList = maxKeysFromS3Options;
-                } else {
-                    throw new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
-                            + "a value between 1 and 1000");
-                }
-            }
-            return maxKeysToList;
-        });
     }
 
 }

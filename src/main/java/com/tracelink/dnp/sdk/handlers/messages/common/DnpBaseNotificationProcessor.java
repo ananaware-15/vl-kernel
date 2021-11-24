@@ -99,7 +99,15 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .doOnSuccess(msg -> {
+                    defaultLogger.info("43410 stack 1: "
+                            + msg.getMessageInternal().getDnpMessageHeaderInternal().getStack().toString());
+                })
                 .flatMap(this::pushMessageToCallStack)
+                .doOnSuccess(msg -> {
+                    defaultLogger.info("43410 stack 2: "
+                            + msg.getMessageInternal().getDnpMessageHeaderInternal().getStack().toString());
+                })
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))

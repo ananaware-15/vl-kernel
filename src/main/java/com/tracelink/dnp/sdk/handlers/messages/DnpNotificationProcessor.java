@@ -59,6 +59,8 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
     private Single<TLNotificationMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        defaultLogger.info("43410 stack 3: " + mpfIntermidateMessage.getMessageInternal()
+                .getDnpMessageHeaderInternal().getStack().toString());
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())

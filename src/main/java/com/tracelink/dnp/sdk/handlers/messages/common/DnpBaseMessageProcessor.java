@@ -185,6 +185,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                             imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
                     headerInternal.setDestinationMessageService(messageService);
 
+                    defaultLogger.info("43410 about to push to call stack");
                     CallStackUtils.pushMessageToCallStack(moduleContext, logger,
                             imMessage.getMessageInternal(), headerInternal);
                     return imMessage;

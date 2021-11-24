@@ -93,6 +93,7 @@ public class CallStackUtils {
         if (Objects.isNull(message.getDnpMessageHeaderInternal().getStack())) {
             message.getDnpMessageHeaderInternal().setStack(Maps.newHashMap());
         }
+        logger.info("43410 pushing to call stack");
 
         // Message entry:  env|appName|moduleName|messageType|messageService
         String entry = String.join(STACK_DELIMITER,
@@ -101,8 +102,10 @@ public class CallStackUtils {
                 context.getModuleName(),
                 headerInternal.getInputMessageType(),
                 headerInternal.getDestinationMessageService());
+        logger.info("43410 entry: " + entry);
         int idx = message.getDnpMessageHeaderInternal().getStack().size();
         message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
+        logger.info("43410 pushed to stack: " + message.getDnpMessageHeaderInternal().getStack().toString());
     }
 
     /**

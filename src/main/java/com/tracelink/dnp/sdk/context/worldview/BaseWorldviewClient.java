@@ -153,7 +153,6 @@ public abstract class BaseWorldviewClient {
             // success
             if (Objects.nonNull(successEnum)) {
                 worldviewMetricRegistry.getCounter(successEnum).get().increment(1);
-                contextLogger.info("recordCounterMetricData: success enum for " + metricEnum + " is " + successEnum);
             } else {
                 contextLogger.error("recordCounterMetricData: success enum for " + metricEnum + " is null");
             }
@@ -161,7 +160,6 @@ public abstract class BaseWorldviewClient {
             // failure
             if (Objects.nonNull(failureEnum)) {
                 worldviewMetricRegistry.getCounter(failureEnum).get().increment(1);
-                contextLogger.info("recordCounterMetricData: failure enum for " + metricEnum + " is " + failureEnum);
             } else {
                 contextLogger.error("recordCounterMetricData: failure enum for " + metricEnum + " is null");
             }

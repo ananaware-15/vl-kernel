@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 
@@ -32,7 +33,7 @@ public class WorldviewMetricRegistry {
     public Try<Counter> getCounter(WorldviewMetricsEnum metricEnum) {
         return Try.of(() -> {
             if (metricEnum == null) {
-                throw new BadRequestException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
+                throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
             }
             return metricRegistry.counter(cls, metricEnum + "_COUNTER");
         });
@@ -47,7 +48,7 @@ public class WorldviewMetricRegistry {
     public Try<Timer> getTimer(WorldviewMetricsEnum metricEnum) {
         return Try.of(() -> {
             if (metricEnum == null) {
-                throw new BadRequestException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
+                throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
             }
             return metricRegistry.timer(cls, metricEnum + "_TIMER");
         });

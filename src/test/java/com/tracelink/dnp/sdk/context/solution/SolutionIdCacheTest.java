@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.solution;
+
 import com.google.common.cache.CacheStats;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -9,6 +11,7 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
+import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.NetworkAdministrationQueryServiceAssociatesSolutionV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Triple;
@@ -19,13 +22,16 @@ import org.junit.Test;
 import org.mockito.Mockito;
 import org.testcontainers.shaded.com.fasterxml.jackson.core.JsonProcessingException;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.util.ArrayList;
 import java.util.List;
+
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
+
 public class SolutionIdCacheTest {
     private static final String SOLUTION_ID = "abc";
     private static final String SOLUTION_ID_1 = "solutionId";
@@ -34,6 +40,7 @@ public class SolutionIdCacheTest {
     private static final String APP_NAME_2 = "pie";
     private static final String OWNER_ID = "prometheus";
     private static final String PROCESS_NETWORK_ID = "12345";
+    private static final String SOLUTION_ID_CACHE = APP_NAME_1 + "." + OWNER_ID;
     private CacheStats before;
     private static final NetworkAdministrationGetSolutionIdResponseV1 MOCKED_RESPONSE =
             new NetworkAdministrationGetSolutionIdResponseV1().withSolutionId(SOLUTION_ID);
@@ -41,9 +48,9 @@ public class SolutionIdCacheTest {
             new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1().withDocuments(preparedDataForValidId());
     private static final NetworkAdministrationQueryServiceAssociatesSolutionResponseV1 QUERY_MOCKED_RESPONSE_1 =
             new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1().withDocuments(preparedDataForNullId());
-    public static List<Document> preparedDataForValidId()
-    {
-        ArrayList<Document> testDocList=new ArrayList<>();
+
+    public static List<Document> preparedDataForValidId() {
+        ArrayList<Document> testDocList = new ArrayList<>();
         Document testDoc = new Document();
         Payload payload = new Payload();
         Data data = new Data();
@@ -54,9 +61,9 @@ public class SolutionIdCacheTest {
         testDocList.add(testDoc);
         return testDocList;
     }
-    public static List<Document> preparedDataForNullId()
-    {
-        ArrayList<Document> testDocList=new ArrayList<>();
+
+    public static List<Document> preparedDataForNullId() {
+        ArrayList<Document> testDocList = new ArrayList<>();
         Document testDoc = new Document();
         Payload payload = new Payload();
         Data data = new Data();
@@ -67,23 +74,28 @@ public class SolutionIdCacheTest {
         testDocList.add(testDoc);
         return testDocList;
     }
+
     @BeforeClass
     public static void before() {
         System.setProperty("local", "false"); // cache is not utilized when running locally
         SolutionIdCache.clear();
     }
+
     @AfterClass
     public static void after() {
         SolutionIdCache.clear();
     }
+
     @Before
-    public void beforeTest(){
+    public void beforeTest() {
         SolutionIdCache.clear();
         before = SolutionIdCache.getStats();
     }
-    private CacheStats getStats(){
+
+    private CacheStats getStats() {
         return SolutionIdCache.getStats().minus(before);
     }
+
     @Test
     public void testGetSolutionId() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
@@ -121,43 +133,44 @@ public class SolutionIdCacheTest {
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceId() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceId() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE);
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
-        Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
-                        .onSuccess(id -> assertThat(id, is(SOLUTION_ID_1))
+        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE));
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
+                        .onSuccess(id ->
+                                assertThat(id, is(SOLUTION_ID_1))
                         ))
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceIdForNull() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceIdForNull() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
-        Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
+        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE_1));
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
                         .onSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceIdForCache() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceIdForCache() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         SolutionIdCache.clear();
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
-        Mockito.when(mockedEventClient.send(any(String.class),any(String.class),any(String.class))).thenReturn(Try.success(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClient, mockedContextLogger, APP_NAME_1, OWNER_ID)
+        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE));
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
                         .onSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();
@@ -168,41 +181,41 @@ public class SolutionIdCacheTest {
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceIdRx() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceIdRx() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE);
         SolutionIdCache.clear();
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
-        Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
+        Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE));
+        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
                 .doOnSuccess(id -> assertThat(id, is(SOLUTION_ID_1))
                 )
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceIdRxForNull() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceIdRxForNull() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
-        Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
+        Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE_1));
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
                         .doOnSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
                 .assertNoErrors();
     }
+
     @Test
-    public void testSolutionIdUsingServiceIdRxForCache() throws JsonProcessingException {
+    public void testSolutionIdUsingServiceIdRxForCache() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        ObjectMapper mapper = new ObjectMapper();
-        String encodedJson = mapper.writeValueAsString(QUERY_MOCKED_RESPONSE_1);
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
-        Mockito.when(mockedEventClientRx.send(any(String.class),any(String.class),any(String.class))).thenReturn(Single.just(encodedJson));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID,mockedEventClientRx, mockedContextLogger, APP_NAME_1, OWNER_ID)
+        Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
+                any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE_1));
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
                         .doOnSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();

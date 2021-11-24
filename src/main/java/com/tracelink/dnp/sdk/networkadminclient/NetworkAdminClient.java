@@ -87,14 +87,15 @@ public class NetworkAdminClient {
                                                           EventClient eventClient,
                                                           ContextLogger logger) {
         return Try.success(generateQueryRequest(serviceId))
-                .peek(req -> logger.info("Sending request to NOS to fetch solutionId: {}", req))
-                .flatMap(req -> eventClient.send(QUERY_EVENT_NAME, APP_NAME, req))
-                .peek(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
-                .map(response -> Json.decodeValue(response,
+                .peek(req -> logger.debug("Sending request to NOS to fetch solutionId: {}", req))
+                .flatMap(req -> eventClient.send(QUERY_EVENT_NAME, APP_NAME, req,
                         NetworkAdministrationQueryServiceAssociatesSolutionResponseV1.class))
-                .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
-                        : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
-                .onFailure(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
+                .peek(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
+                .map(naaResponseObject -> {
+                    return naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
+                            : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId();
+                })
+                .onFailure(ex -> logger.error("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
 
     /**
@@ -111,32 +112,33 @@ public class NetworkAdminClient {
                                                              ContextLogger logger) {
         return Single.fromCallable(() -> generateQueryRequest(serviceId))
                 .doOnSuccess(req -> logger.debug("Sending request to NOS to fetch solutionId: {}", req))
-                .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req))
-                .doOnSuccess(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
-                .map(response -> Json.decodeValue(response,
+                .flatMap(req -> eventClientRx.send(QUERY_EVENT_NAME, APP_NAME, req,
                         NetworkAdministrationQueryServiceAssociatesSolutionResponseV1.class))
+                .doOnSuccess(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
-                .doOnError(ex -> logger.warn("Failed to retrieve Solution ID using ServiceID:{}", ex));
+                .doOnError(ex -> logger.error("Failed to retrieve Solution ID using ServiceID:{}", ex));
     }
 
     /**
      * Generate the Query Request with variable serviceId
      *
-     * @param serviceId     - serviceID
+     * @param serviceId - serviceID
      * @return requestQuery
      */
-    private static String generateQueryRequest(String serviceId) {
+    private static NetworkAdministrationQueryServiceAssociatesSolutionV1 generateQueryRequest(String serviceId) {
         NetworkAdministrationQueryServiceAssociatesSolutionV1 requestQuery =
                 new NetworkAdministrationQueryServiceAssociatesSolutionV1()
-                        .withPredicates(preparePredicates(serviceId));
-        return requestQuery.toString();
+                        .withPredicates(preparePredicates(serviceId))
+                        .withMaximumResults(10000)
+                        .withKeyFormat(NetworkAdministrationQueryServiceAssociatesSolutionV1.KeyFormat.OBJECT_ID);
+        return requestQuery;
     }
 
     /**
      * Prepare Predicate with variable serviceId
      *
-     * @param serviceId     - serviceID
+     * @param serviceId - serviceID
      * @return requestPredicate
      */
     public static List<Predicate> preparePredicates(String serviceId) {
@@ -150,7 +152,7 @@ public class NetworkAdminClient {
     /**
      * Prepare Term with variable serviceId
      *
-     * @param serviceId     - serviceID
+     * @param serviceId - serviceID
      * @return termObject
      */
     public static List<Object> prepareTerm(String serviceId) {

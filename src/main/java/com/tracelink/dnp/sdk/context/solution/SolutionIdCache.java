@@ -21,6 +21,7 @@ public class SolutionIdCache {
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
 
+
     private final Cache<String, String> solutionIdCache;
 
     private SolutionIdCache() {
@@ -29,6 +30,8 @@ public class SolutionIdCache {
                 .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)
                 .recordStats()
                 .build();
+
+
     }
 
 
@@ -86,23 +89,21 @@ public class SolutionIdCache {
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
      *
-     * @param serviceId   - Service Id
-     * @param eventClient - Non-RX Event Client
-     * @param logger      - Context logger
-     * @param appName  - App name
-     * @param ownerId  - Owner id
+     * @param serviceId          - Service Id
+     * @param eventClient        - Non-RX Event Client
+     * @param logger             - Context logger
+     * @param solutionIdCacheKey - App name + OwnerId
      * @return The Solution ID
      */
     public static Try<String> getSolutionIdForServiceId(String serviceId,
                                                         EventClient eventClient,
                                                         ContextLogger logger,
-                                                        String appName,
-                                                        String ownerId
-                                                        ) {
+                                                        String solutionIdCacheKey
+    ) {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(appName, ownerId, serviceId);
+            String cacheKey = generateCacheKeyForServiceId(solutionIdCacheKey, serviceId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClient, logger)
                             .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
@@ -112,30 +113,27 @@ public class SolutionIdCache {
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via RX call) if it is not present in the cache.
      *
-     * @param serviceId     - Service Id
-     * @param eventClientRx - RX Event Client
-     * @param logger        - Context logger
-     * @param appName  - App name
-     * @param ownerId  - Owner id
+     * @param serviceId          - Service Id
+     * @param eventClientRx      - RX Event Client
+     * @param logger             - Context logger
+     * @param solutionIdCacheKey - App name + OwnerId
      * @return The Solution ID
      */
     public static Single<String> getSolutionIdForServiceId(String serviceId,
                                                            EventClientRx eventClientRx,
                                                            ContextLogger logger,
-                                                           String appName,
-                                                           String ownerId
-                                                           ) {
+                                                           String solutionIdCacheKey
+    ) {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(appName, ownerId, serviceId);
+            String cacheKey = generateCacheKeyForServiceId(solutionIdCacheKey, serviceId);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger)
                             .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
         }
     }
-
 
 
     static CacheStats getStats() {
@@ -154,8 +152,8 @@ public class SolutionIdCache {
         return String.join(DELIMITER, appName, ownerId, processNetworkId);
     }
 
-    private static String generateCacheKeyForServiceId(String appName, String ownerId,
+    private static String generateCacheKeyForServiceId(String solutionIdCacheKey,
                                                        String serviceId) {
-        return String.join(DELIMITER, appName, ownerId, serviceId);
+        return String.join(DELIMITER, solutionIdCacheKey, serviceId);
     }
 }

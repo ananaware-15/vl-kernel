@@ -580,7 +580,6 @@ public class EventUtils {
         HeaderContextV2 headerContext = header.getContext();
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
-
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
         String disableSolutionIdLookupString =
                 (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
@@ -590,13 +589,13 @@ public class EventUtils {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                    appName, ownerId, processNetworkId));
+                    appName, ownerId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                            appName, ownerId, processNetworkId));
+                            appName, ownerId));
         }
     }
     

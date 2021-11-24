@@ -160,6 +160,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(
             Map<String, MPFPayloadBase> mpfMessages,
             MPFKafkaConfig config) {
+        System.out.println("mpfMessages --- : " + mpfMessages.entrySet().size());
         return Observable.fromIterable(mpfMessages.entrySet()).map(entry -> {
             String s3ObjectId = entry.getKey();
             MessageInternal messageInternal = (MessageInternal) entry.getValue();

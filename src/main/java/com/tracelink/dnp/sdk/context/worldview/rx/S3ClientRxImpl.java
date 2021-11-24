@@ -997,6 +997,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
+                                                                byte[] bytes) {
+        return putPresignedObjectBytes(presignedUrl, bytes, null);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
                                                                 byte[] bytes,
                                                                 S3PresignedUrlParams s3PresignedUrlParams) {
         contextLogger.debug(
@@ -1019,13 +1027,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         }
                     }
                     return httpRequestBuilder.build();
-                })
-                        .flatMap(request -> {
-                            CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
-                                    .build()
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofString());
-                            return ScheduledRxUtils.singleFromFuture(response);
-                        });
+                }).flatMap(request -> {
+                    CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                            .build()
+                            .sendAsync(request, HttpResponse.BodyHandlers.ofString());
+                    return ScheduledRxUtils.singleFromFuture(response);
+                });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
     }

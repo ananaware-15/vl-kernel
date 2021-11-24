@@ -545,7 +545,7 @@ async function getPresignedObjectBase64Encoded(s3, event) {
     let url = await s3.getPresignedUrl(event.s3Type, event.key, 10, event.s3Options);
     var obj;
     try {
-        obj = await s3.getPresignedObjectBase64Encoded(url);
+        obj = await s3.getPresignedObjectAsBase64Encoded(url);
     } catch (error) {
         obj = error;
     }

@@ -91,6 +91,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
+    static String userId = "userId";
     static String solutionId = "solutionId";
     static String contextualOwnerId = "contextualOwnerId";
     static String partnerNodeId = "partnerNodeId";
@@ -149,6 +150,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
         solutionClientMock = Mockito.mock(SolutionClient.class);
@@ -317,27 +319,115 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testHeadObject() throws Exception {
         String testKey = "testHeadObject";
 
+        PowerMockito.when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString())
+                .thenCallRealMethod();
+
         // try calling HEAD on an object that does not exist yet
         s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey)
                 .isEmpty()
-                .flatMap(isEmpty -> {
-                    Assert.assertTrue(isEmpty);
-                    // now call HEAD on an existing object
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, "test-json-object").toSingle();
+                .map(isEmpty -> {
+                    assertTrue(isEmpty);
+                    return isEmpty;
+                }).test().awaitCount(1).assertNoErrors();
+
+        // test on a modeled object
+        String testKey1 = "testHeadObject-modeledObject";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject)
+                .flatMap(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey1).toSingle();
                 })
-                .flatMap(headObjectResponse -> {
+                .map(headObjectResponse -> {
                     // verify the response
-                    Assert.assertNotNull(headObjectResponse);
-                    Assert.assertNotNull(headObjectResponse.eTag());
-                    Assert.assertNotNull(headObjectResponse.lastModified());
-                    Assert.assertNotNull(headObjectResponse.contentLength());
-                    Assert.assertNotNull(headObjectResponse.metadata());
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.eTag());
+                    assertNotNull(headObjectResponse.lastModified());
+                    assertNotNull(headObjectResponse.contentLength());
+                    assertNotNull(headObjectResponse.metadata());
                     for (String key : headObjectResponse.metadata().keySet()) {
-                        Assert.assertTrue(CaseUtils.isCamelCase(key));
+                        assertTrue(CaseUtils.isCamelCase(key));
                     }
-                    return Single.just(headObjectResponse);
+                    // test for createdByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
+                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // update the modeled object to test lastUpdatedUserId
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject)
+                .map(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey1).blockingGet();
                 })
-                .test().awaitCount(1).assertNoErrors();
+                .map(headObjectResponse -> {
+                    // check the response contains metadata
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.metadata());
+                    // test for lastUpdatedByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // test on an unmodeled object
+        String testKey2 = "testHeadObject-unmodeledObject";
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testKey2.getBytes())
+                .flatMap(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey2).toSingle();
+                })
+                .map(headObjectResponse -> {
+                    // verify the response
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.eTag());
+                    assertNotNull(headObjectResponse.lastModified());
+                    assertNotNull(headObjectResponse.contentLength());
+                    assertNotNull(headObjectResponse.metadata());
+                    for (String key : headObjectResponse.metadata().keySet()) {
+                        assertTrue(CaseUtils.isCamelCase(key));
+                    }
+                    // test for createdByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
+                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // update the unmodeled object to test lastUpdatedUserId
+        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2)
+                .map(testObject -> {
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testObject).blockingGet();
+                })
+                .map(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey2).blockingGet();
+                })
+                .map(headObjectResponse -> {
+                    // check the response contains metadata
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.metadata());
+                    // test for lastUpdatedByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
     }
 
     @Test

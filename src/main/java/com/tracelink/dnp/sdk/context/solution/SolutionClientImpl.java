@@ -33,4 +33,10 @@ public class SolutionClientImpl implements SolutionClient {
     public String id() {
         return solutionId;
     }
+
+    @Override
+    public String id(String serviceId) {
+        //TODO: override this with implementation from https://bitbucket.org/tracelinkinc/lib-tde-javasdk/pull-requests/1699;
+        return null;
+    }
 }

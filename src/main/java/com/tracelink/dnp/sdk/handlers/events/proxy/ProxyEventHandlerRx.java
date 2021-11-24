@@ -27,7 +27,7 @@ public class ProxyEventHandlerRx extends DnpEventHandlerRx<GenericTLObject, Gene
     }
 
     public boolean getDisableTranslate() {
-        return proxyEvent.isDisableTranslate();
+        return proxyEvent.isDisableTranslation();
     }
 
     public String getOutput() {

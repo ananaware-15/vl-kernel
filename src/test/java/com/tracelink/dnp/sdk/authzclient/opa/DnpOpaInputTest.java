@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -28,6 +29,23 @@ public class DnpOpaInputTest {
                     "          \"Id\": \"1234\",\n" +
                     "          \"name\": \"QA\",\n" +
                     "          \"permissions\": []\n" +
+                    "        }\n" +
+                    "      ],\n" +
+                    "      \"serviceId\": \"b76aabb4-42fb-4745-a96c-3f8794d07e3b\"\n" +
+                    "    },\n" +
+                    "    {\n" +
+                    "      \"applicationName\": \"solution-builder\",\n" +
+                    "      \"applicationOwnerNetworkNodeId\": \"00000000-0000-0000-0000-000000000000\",\n" +
+                    "      \"networkNodeId\": \"1e3a4f40-80c0-11ea-90af-0242ac110018\",\n" +
+                    "      \"roles\": [\n" +
+                    "        {\n" +
+                    "          \"Id\": \"1234\",\n" +
+                    "          \"name\": \"QA\",\n" +
+                    "          \"permissions\": [" +
+                    "            {\n" +
+                    "              \"permissionName\": \"solution-builder:initiate-solution\"" +
+                    "            }\n" +
+                    "          ]\n" +
                     "        }\n" +
                     "      ],\n" +
                     "      \"serviceId\": \"b76aabb4-42fb-4745-a96c-3f8794d07e3b\"\n" +
@@ -103,7 +121,6 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of(), logger);
         assertTrue(input.userBelongsToPrometheusCompany());
 
-
         JsonObject authzTokenJson2 = new JsonObject();
         JsonArray companies2 = new JsonArray();
         JsonObject company2 = new JsonObject();
@@ -169,5 +186,78 @@ public class DnpOpaInputTest {
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
+    }
+
+    @Test
+    public void testUserHasSpecialPermission_Success() {
+        // Previous (n-1) stack element is from same app, initiate-solution is in the stack
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "2", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testUserHasSpecialPermission_Success2() {
+        // Previous (n-2) stack element is from same app, initiate-solution is in the stack
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|type|service",
+                "1", "prod|network-administration|nos|type|service",
+                "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testUserHasSpecialPermission_Failure1() {
+        // Last 2 stack elements are not from the same app
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|type|service",
+                "1", "prod|network-administration|nos|type|service",
+                "2", "prod|network-administration|nos|nos:do-something:v1",
+                "3", "prod|solution-builder|solution-builder|solution-builder:initiate-solution:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:initiate-solution:v2");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testUserHasSpecialPermission_Failure2() {
+        // initiate-solution API is not in the stack
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|type|service",
+                "1", "prod|network-administration|nos|type|service",
+                "2", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v2",
+                "4", "prod|eventgateway|eventgateway|solution-builder:import-solutionPackage:v2");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.userHasSpecialPermission());
     }
 }

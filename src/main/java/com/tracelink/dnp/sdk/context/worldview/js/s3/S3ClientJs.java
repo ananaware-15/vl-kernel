@@ -1476,7 +1476,7 @@ public class S3ClientJs {
                             description = "S3 presigned request"),
             },
             returnType = @JsReturnType(type = JsPromise.class,
-                    genericType = JsAbortMultipartUploadResponse.class,
+                    genericType = String.class,
                     description = "The presigned url"))
     @HostAccess.Export
     public Value generatePresignedUrl(String requestType, JsonObject request) {
@@ -1491,6 +1491,41 @@ public class S3ClientJs {
         }
 
         var result = delegate.generatePresignedUrl(presignedRequest);
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Generate a presigned-url V2.
+     *
+     * @param requestType S3 Presigned URL Request Type
+     * @param request     S3 Presigned URL Request
+     * @return {@code Single<String>} representing the response
+     */
+    @JsFunction(description = "Generate a presigned-url with server side encryption enabled by default",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "requestType",
+                            description = "S3 presigned request type"),
+                    @JsParameter(type = JsS3PresignedRequest.class,
+                            name = "request",
+                            description = "S3 presigned request"),
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = String.class,
+                    description = "The presigned url"))
+    @HostAccess.Export
+    public Value generatePresignedUrlV2(String requestType, JsonObject request) {
+
+        S3PresignedRequest presignedRequest = null;
+        JsS3PresignedRequestType.S3PresignedRequestType s3PresignedRequestType =
+                JsS3PresignedRequestType.convert(requestType);
+        if (s3PresignedRequestType == JsS3PresignedRequestType.S3PresignedRequestType.GET_OBJECT) {
+            presignedRequest = JsS3PresignedToGetRequest.toS3PresignedToGetRequest(request);
+        } else if (s3PresignedRequestType == JsS3PresignedRequestType.S3PresignedRequestType.PUT_OBJECT) {
+            presignedRequest = JsS3PresignedToPutRequest.toS3PresignedToPutRequest(request);
+        }
+
+        var result = delegate.generatePresignedUrlV2(presignedRequest);
         return jsJava.toPromiseString(result);
     }
 

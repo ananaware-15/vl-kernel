@@ -74,7 +74,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
-        CacheBuilder<Object, Object> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
+        CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
                 duration, durationUnit);
         ContextCache<K, V> contextCache = new ContextCacheImpl<>(builder.build());
         CacheRepo.addCache(cacheName, contextCache);
@@ -88,7 +88,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
-        CacheBuilder<Object, Object> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
+        CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
                 duration, durationUnit);
         LoadingCache<K, V> loadingCache = builder.build(CacheLoader.from(loadFunction::apply));
         ContextCache<K, V> contextCache = new ContextLoadingCacheImpl<>(loadingCache);

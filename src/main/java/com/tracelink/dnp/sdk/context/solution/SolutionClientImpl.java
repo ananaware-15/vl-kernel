@@ -23,8 +23,6 @@ public class SolutionClientImpl implements SolutionClient {
     private EventClient eventClient;
     private EventClientRx eventClientRx;
     private final ContextLogger logger;
-    private static String solutionIdCacheKey = "";
-    private static final String DELIMITER = ".";
 
     /**
      * Construct a SolutionClientImpl.
@@ -43,8 +41,6 @@ public class SolutionClientImpl implements SolutionClient {
         this.logger = logger;
         this.appName = appName;
         this.ownerId = ownerId;
-
-        solutionIdCacheKey = String.join(DELIMITER, appName, ownerId);
     }
 
     /**
@@ -63,8 +59,6 @@ public class SolutionClientImpl implements SolutionClient {
         this.logger = logger;
         this.appName = appName;
         this.ownerId = ownerId;
-
-        solutionIdCacheKey = String.join(DELIMITER, appName, ownerId);
     }
 
     /**
@@ -96,13 +90,13 @@ public class SolutionClientImpl implements SolutionClient {
     public String id(String serviceId) {
         if (Objects.nonNull(eventClientRx)) {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
-                            .getSolutionIdForServiceId(serviceId, eventClientRx, logger, solutionIdCacheKey))
+                            .getSolutionIdForServiceId(serviceId, eventClientRx, logger))
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
-            return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger, solutionIdCacheKey)
+            return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger)
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))

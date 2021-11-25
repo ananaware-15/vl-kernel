@@ -92,21 +92,18 @@ public class SolutionIdCache {
      * @param serviceId          - Service Id
      * @param eventClient        - Non-RX Event Client
      * @param logger             - Context logger
-     * @param solutionIdCacheKey - App name + OwnerId
      * @return The Solution ID
      */
     public static Try<String> getSolutionIdForServiceId(String serviceId,
                                                         EventClient eventClient,
-                                                        ContextLogger logger,
-                                                        String solutionIdCacheKey
+                                                        ContextLogger logger
     ) {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(solutionIdCacheKey, serviceId);
-            return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
+            return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(serviceId))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClient, logger)
-                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
+                            .onSuccess(id -> INSTANCE.solutionIdCache.put(serviceId, id)));
         }
     }
 
@@ -116,22 +113,19 @@ public class SolutionIdCache {
      * @param serviceId          - Service Id
      * @param eventClientRx      - RX Event Client
      * @param logger             - Context logger
-     * @param solutionIdCacheKey - App name + OwnerId
      * @return The Solution ID
      */
     public static Single<String> getSolutionIdForServiceId(String serviceId,
                                                            EventClientRx eventClientRx,
-                                                           ContextLogger logger,
-                                                           String solutionIdCacheKey
+                                                           ContextLogger logger
     ) {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String cacheKey = generateCacheKeyForServiceId(solutionIdCacheKey, serviceId);
-            return Maybe.just(cacheKey)
-                    .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
+            return Maybe.just(serviceId)
+                    .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(serviceId)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger)
-                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
+                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(serviceId, id)));
         }
     }
 
@@ -150,10 +144,5 @@ public class SolutionIdCache {
 
     private static String generateCacheKey(String appName, String ownerId, String processNetworkId) {
         return String.join(DELIMITER, appName, ownerId, processNetworkId);
-    }
-
-    private static String generateCacheKeyForServiceId(String solutionIdCacheKey,
-                                                       String serviceId) {
-        return String.join(DELIMITER, solutionIdCacheKey, serviceId);
     }
 }

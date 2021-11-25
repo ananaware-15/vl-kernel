@@ -13,7 +13,6 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.Predicate;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -95,7 +94,7 @@ public class NetworkAdminClient {
                     return naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                             : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId();
                 })
-                .onFailure(ex -> logger.error("Failed to retrieve Solution ID using ServiceID:{}", ex));
+                .onFailure(ex -> logger.error("Failed to retrieve Solution ID using ServiceID: " + serviceId, ex));
     }
 
     /**
@@ -117,7 +116,7 @@ public class NetworkAdminClient {
                 .doOnSuccess(resp -> logger.debug("Received response from NOS for associated serviceId: {}", resp))
                 .map(naaResponseObject -> naaResponseObject.getDocuments().isEmpty() ? StringUtils.EMPTY
                         : naaResponseObject.getDocuments().get(0).getPayload().getData().getToId())
-                .doOnError(ex -> logger.error("Failed to retrieve Solution ID using ServiceID:{}", ex));
+                .doOnError(ex -> logger.error("Failed to retrieve Solution ID using ServiceID: " + serviceId, ex));
     }
 
     /**

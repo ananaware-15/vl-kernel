@@ -40,7 +40,6 @@ public class SolutionIdCacheTest {
     private static final String APP_NAME_2 = "pie";
     private static final String OWNER_ID = "prometheus";
     private static final String PROCESS_NETWORK_ID = "12345";
-    private static final String SOLUTION_ID_CACHE = APP_NAME_1 + "." + OWNER_ID;
     private CacheStats before;
     private static final NetworkAdministrationGetSolutionIdResponseV1 MOCKED_RESPONSE =
             new NetworkAdministrationGetSolutionIdResponseV1().withSolutionId(SOLUTION_ID);
@@ -141,7 +140,7 @@ public class SolutionIdCacheTest {
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger)
                         .onSuccess(id ->
                                 assertThat(id, is(SOLUTION_ID_1))
                         ))
@@ -156,7 +155,7 @@ public class SolutionIdCacheTest {
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE_1));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger)
                         .onSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
@@ -170,7 +169,7 @@ public class SolutionIdCacheTest {
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
         Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Try.success(QUERY_MOCKED_RESPONSE));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger, SOLUTION_ID_CACHE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger)
                         .onSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();
@@ -189,7 +188,7 @@ public class SolutionIdCacheTest {
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE));
-        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
+        SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger)
                 .doOnSuccess(id -> assertThat(id, is(SOLUTION_ID_1))
                 )
                 .test()
@@ -202,7 +201,7 @@ public class SolutionIdCacheTest {
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE_1));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger)
                         .doOnSuccess(id -> assertThat(id, is(nullValue()))
                         ))
                 .test()
@@ -215,7 +214,7 @@ public class SolutionIdCacheTest {
         EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class),
                 any(NetworkAdministrationQueryServiceAssociatesSolutionV1.class), any(Class.class))).thenReturn(Single.just(QUERY_MOCKED_RESPONSE_1));
-        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger, SOLUTION_ID_CACHE)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionIdForServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger)
                         .doOnSuccess(id -> {
                             assertThat(id, is(SOLUTION_ID_1));
                             CacheStats cacheStats = getStats();

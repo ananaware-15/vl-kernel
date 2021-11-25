@@ -74,6 +74,8 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
                         .cluster()
                         .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
                         .doOnSuccess(clusterHealthResponse -> {
+                            logger.info("ElasticsearchHealthCheck status : {}",
+                                    clusterHealthResponse.getStatus().toString());
                             if (clusterHealthResponse.getStatus() == ClusterHealthStatus.RED) {
                                 promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
                             } else {

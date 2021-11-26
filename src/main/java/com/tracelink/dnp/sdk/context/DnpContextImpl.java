@@ -149,13 +149,13 @@ public class DnpContextImpl implements DnpContext {
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         return createTokenClient(builder).map(tc -> {
-                    this.tokenClient = tc;
-                    return this;
-                }).map(dnpContext -> {
-                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                            builder.getMpfContext(), builder.getLogger());
-                    return this;
-                }).flatMapMaybe(dnpContext -> createSolutionClient(builder))
+            this.tokenClient = tc;
+            return this;
+        }).map(dnpContext -> {
+            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                    builder.getMpfContext(), builder.getLogger());
+            return this;
+        }).flatMapMaybe(dnpContext -> createSolutionClient(builder))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
@@ -212,30 +212,30 @@ public class DnpContextImpl implements DnpContext {
 
         return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
-                        Pair.of(WorldviewClientImpl.builder()
-                                        .withMemcached(memcachedClient)
-                                        .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
-                                        .withElasticsearch(getElasticsearch(vertx,
-                                                headers.event(),
-                                                logger,
-                                                moduleContext,
-                                                tokenClient,
-                                                redisClient,
-                                                this)),
-                                memcachedClient))
-                .flatMapMaybe(pair -> {
-                    WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
-                    MemcachedClientImpl memcachedClient = pair.getRight();
-                    if (isWvEnabled()) {
-                        TLDBClientRxCacheAdapter cacheAdapter =
-                                getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
-                                .doOnSuccess(builder::withTLDB)
-                                .map(tldb -> builder);
-                    } else {
-                        return Maybe.fromCallable(() -> builder);
-                    }
-                })
+                             Pair.of(WorldviewClientImpl.builder()
+                                              .withMemcached(memcachedClient)
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
+                                              .withElasticsearch(getElasticsearch(vertx,
+                                                      headers.event(),
+                                                      logger,
+                                                      moduleContext,
+                                                      tokenClient,
+                                                      redisClient,
+                                                      this)),
+                                              memcachedClient))
+                    .flatMapMaybe(pair -> {
+                        WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
+                        MemcachedClientImpl memcachedClient = pair.getRight();
+                        if (isWvEnabled()) {
+                            TLDBClientRxCacheAdapter cacheAdapter =
+                                    getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
+                            return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
+                                    .doOnSuccess(builder::withTLDB)
+                                    .map(tldb -> builder);
+                        } else {
+                            return Maybe.fromCallable(() -> builder);
+                        }
+                    })
                 .map(WorldviewClientImpl.WALClientBuilder::build);
     }
 
@@ -251,7 +251,7 @@ public class DnpContextImpl implements DnpContext {
         String envName = getNamespace();
         return getMemCachedDelegate(vertx,
                 DefaultMetricRegistry.instance(moduleContext),
-                getCacheCfg(appName, dataspace, envName),
+                getCacheCfg(appName,dataspace,envName),
                 memcachedClientDelegateMap)
                 .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
     }
@@ -306,7 +306,7 @@ public class DnpContextImpl implements DnpContext {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        !WorldviewDatabaseUtils.isEnableAccessControl()));
+                        ! WorldviewDatabaseUtils.isEnableAccessControl()));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(MemcachedClientRx memcachedClientRx,
@@ -317,20 +317,20 @@ public class DnpContextImpl implements DnpContext {
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
         logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={} ",
-                wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
-                cacheCfg.isCacheTestMode());
+                     wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
+                     cacheCfg.isCacheTestMode());
 
         if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-                    .withMemcachedClient(memcachedClientRx)
-                    .withLogger(logger)
-                    .withWvCachingEnabled(wvCacheEnabled)
-                    .withWvCacheConfig(cacheCfg)
-                    .withMetricRegistry(new TLDBCacheMetricRegistry(
-                            TLDBClientRxCacheAdapterImpl.class,
-                            moduleContext))
-                    .withCacheInvalidator(CacheInvalidator.newInstance(logger))
-                    .build();
+                                                       .withMemcachedClient(memcachedClientRx)
+                                                       .withLogger(logger)
+                                                       .withWvCachingEnabled(wvCacheEnabled)
+                                                       .withWvCacheConfig(cacheCfg)
+                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
+                                                               TLDBClientRxCacheAdapterImpl.class,
+                                                               moduleContext))
+                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                                                       .build();
         } else {
             return new NoOpRxCacheAdapter();
         }

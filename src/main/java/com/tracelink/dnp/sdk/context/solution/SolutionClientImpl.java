@@ -18,8 +18,6 @@ import java.util.Objects;
 public class SolutionClientImpl implements SolutionClient {
 
     private final String solutionId;
-    private final String appName;
-    private final String ownerId;
     private EventClient eventClient;
     private EventClientRx eventClientRx;
     private final ContextLogger logger;
@@ -30,17 +28,12 @@ public class SolutionClientImpl implements SolutionClient {
      * @param solutionId    - Solution ID
      * @param eventClientRx - Rx eventClient
      * @param logger        - Context Logger
-     * @param appName       - App name
-     * @param ownerId       - Owner id
      */
 
-    public SolutionClientImpl(String solutionId, EventClientRx eventClientRx, ContextLogger logger, String appName,
-                              String ownerId) {
+    public SolutionClientImpl(String solutionId, EventClientRx eventClientRx, ContextLogger logger) {
         this.solutionId = solutionId;
         this.eventClientRx = eventClientRx;
         this.logger = logger;
-        this.appName = appName;
-        this.ownerId = ownerId;
     }
 
     /**
@@ -49,16 +42,11 @@ public class SolutionClientImpl implements SolutionClient {
      * @param solutionId  - Solution ID
      * @param eventClient - nonRxEventClient
      * @param logger      - Context Logger
-     * @param appName     - App name
-     * @param ownerId     - Owner id
      */
-    public SolutionClientImpl(String solutionId, EventClient eventClient, ContextLogger logger,
-                              String appName, String ownerId) {
+    public SolutionClientImpl(String solutionId, EventClient eventClient, ContextLogger logger) {
         this.solutionId = solutionId;
         this.eventClient = eventClient;
         this.logger = logger;
-        this.appName = appName;
-        this.ownerId = ownerId;
     }
 
     /**

@@ -588,14 +588,12 @@ public class EventUtils {
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                    appName, ownerId));
+            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, defaultLogger));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
-                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, defaultLogger,
-                            appName, ownerId));
+                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, defaultLogger));
         }
     }
     

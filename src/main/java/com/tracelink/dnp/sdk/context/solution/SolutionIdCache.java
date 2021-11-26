@@ -89,9 +89,9 @@ public class SolutionIdCache {
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
      *
-     * @param serviceId          - Service Id
-     * @param eventClient        - Non-RX Event Client
-     * @param logger             - Context logger
+     * @param serviceId   - Service Id
+     * @param eventClient - Non-RX Event Client
+     * @param logger      - Context logger
      * @return The Solution ID
      */
     public static Try<String> getSolutionIdForServiceId(String serviceId,
@@ -110,9 +110,9 @@ public class SolutionIdCache {
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via RX call) if it is not present in the cache.
      *
-     * @param serviceId          - Service Id
-     * @param eventClientRx      - RX Event Client
-     * @param logger             - Context logger
+     * @param serviceId     - Service Id
+     * @param eventClientRx - RX Event Client
+     * @param logger        - Context logger
      * @return The Solution ID
      */
     public static Single<String> getSolutionIdForServiceId(String serviceId,

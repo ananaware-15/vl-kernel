@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -7,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
+import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import org.graalvm.polyglot.HostAccess;
 
@@ -85,6 +87,56 @@ public class InstanceCacheClientJS {
                                                  Function<K, V> loadFunction) {
         return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit), loadFunction);
     }
+
+    @JsFunction(description = "Create cache with expire after {access time or last write}",
+            parameters = {
+                    @JsParameter(type = Long.class,
+                            name = "size",
+                            description = "Cache maximum size"),
+                    @JsParameter(type = JsCacheExpirationPolicy.class,
+                            name = "cacheExpirationPolicy",
+                            description = "Type of CacheExpirationPolicy representing duration based policies after "
+                                    + "last access or last write to evict cache entry"),
+                    @JsParameter(type = JsTimeUnit.class,
+                            name = "durationUnit",
+                            description = "The unit that 'duration' is expressed in")
+            },
+            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+    @HostAccess.Export
+    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy, long duration,
+                                                 String durationUnit) {
+        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
+                duration, JsTimeUnit.convert(durationUnit));
+    }
+
+    @JsFunction(description = "Create cache with expire after {access time or last write} and load function",
+            parameters = {
+                    @JsParameter(type = Long.class,
+                            name = "size",
+                            description = "Cache maximum size"),
+                    @JsParameter(type = JsCacheExpirationPolicy.class,
+                            name = "cacheExpirationPolicy",
+                            description = "Type of CacheExpirationPolicy representing duration based policies after "
+                                    + "last access or last write to evict cache entry"),
+                    @JsParameter(type = Long.class,
+                            name = "duration",
+                            description = "The length of time after an entry is last accessed that it should be "
+                                    + "automatically removed"),
+                    @JsParameter(type = JsTimeUnit.class,
+                            name = "durationUnit",
+                            description = "The unit that 'duration' is expressed in"),
+                    @JsParameter(type = JsKeyLoader.class,
+                            name = "loadFunction",
+                            description = "Function to call to load a value for a key")
+            },
+            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+    @HostAccess.Export
+    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy,
+                                                 long duration, String durationUnit, Function<K, V> loadFunction) {
+        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
+                JsTimeUnit.convert(durationUnit), loadFunction);
+    }
+
 
     @JsFunction(description = "Get the already created cache",
             parameters = {},

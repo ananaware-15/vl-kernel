@@ -57,7 +57,7 @@ public class TLAppScannerTest {
                     assertThat(results.getConditionHandlers().size(), is(0));
                     assertThat(results.getTransitionHandlers().size(), is(0));
                     // Should read proxy-events.yml from resources
-                    assertThat(results.getProxyHandlers().size(), is(1));
+                    assertThat(results.getProxyHandlers().size(), is(3));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -82,7 +82,7 @@ public class TLAppScannerTest {
                     assertThat(results.getConditionHandlers().size(), is(0));
                     assertThat(results.getTransitionHandlers().size(), is(0));
                     // Should read proxy-events.yml from resources
-                    assertThat(results.getProxyHandlers().size(), is(1));
+                    assertThat(results.getProxyHandlers().size(), is(3));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -107,7 +107,7 @@ public class TLAppScannerTest {
                     assertThat(results.getConditionHandlers().size(), is(1));
                     assertThat(results.getTransitionHandlers().size(), is(1));
                     // Should read proxy-events.yml from file in dnprx directory
-                    assertThat(results.getProxyHandlers().size(), is(2));
+                    assertThat(results.getProxyHandlers().size(), is(4));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -132,7 +132,7 @@ public class TLAppScannerTest {
                     assertThat(results.getConditionHandlers().size(), is(1));
                     assertThat(results.getTransitionHandlers().size(), is(1));
                     // Should read proxy-events.yml from file in js/module1 directory
-                    assertThat(results.getProxyHandlers().size(), is(3));
+                    assertThat(results.getProxyHandlers().size(), is(5));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

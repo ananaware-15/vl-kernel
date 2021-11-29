@@ -5,7 +5,10 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -928,6 +931,54 @@ public class S3ClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void generatePresignedUrlV2Test() {
+        String mockPresignedUrlToGet = "mock-presigned-url-to-get-object";
+        String mockPresignedUrlToPut = "mock-presigned-url-to-put-object";
+        PowerMockito.when(s3Client.generatePresignedUrlV2(any())).thenAnswer(inv -> {
+            S3PresignedRequest request = inv.getArgument(0);
+            Assert.assertEquals("DYNAMIC", request.getS3Type().toString());
+            Assert.assertEquals("testObject", request.getKeyRelative());
+            Assert.assertEquals(10, request.getSignatureValidityInMins());
+            Assert.assertNotNull(request.getUrlParams());
+            Assert.assertEquals("contentDisposition", request.getUrlParams().getContentDisposition());
+            Assert.assertEquals("contentType", request.getUrlParams().getContentType());
+            if (request instanceof S3PresignedToGetRequest) {
+                return Single.just(mockPresignedUrlToGet);
+            } else if (request instanceof S3PresignedToPutRequest) {
+                return Single.just(mockPresignedUrlToPut);
+            } else {
+                return Single.error(new BadRequestException("unsupported request type"));
+            }
+        });
+
+        String event = createEvent("generatePresignedUrlV2", Pair.of("requestType", "GET_OBJECT"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    assertThat(resp, is(mockPresignedUrlToGet));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        String event2 = createEvent("generatePresignedUrlV2", Pair.of("requestType", "PUT_OBJECT"));
+        jsEntity.asyncExecute(event2)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    assertThat(resp, is(mockPresignedUrlToPut));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

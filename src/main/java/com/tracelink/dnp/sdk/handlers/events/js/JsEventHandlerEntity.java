@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.function.Function;
 
 class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEntity {
+    private static final long EVENT_HANDLER_TIMEOUT = 300000;
     private static final String HANDLER_FUNC = "handleEvent";
     private static final String PRE_REG_FUNC = "preRegister";
     private static final String PRE_DEST_FUNC = "preDestroy";
@@ -115,7 +116,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,
-                        30000,
+                        EVENT_HANDLER_TIMEOUT,
                         HANDLER_FUNC,
                         dnpContextJs,
                         request)

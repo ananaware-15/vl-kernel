@@ -4,6 +4,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -57,37 +58,41 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
 
     @Override
     public <K, V> ContextCache<K, V> createCache(long size, long duration, TimeUnit durationUnit) {
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
+    }
+
+    @Override
+    public <K, V> ContextCache<K, V> createCache(long size, long duration,
+                                                 TimeUnit durationUnit, Function<K, V> loadFunction) {
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS,
+                duration, durationUnit, loadFunction);
+    }
+
+    @Override
+    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
+                                                       long duration, TimeUnit durationUnit) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
-
-        Cache<K, V> cache = CacheBuilder.newBuilder()
-                .maximumSize(size)
-                .expireAfterAccess(duration, durationUnit)
-                .build();
-        ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
+        CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
+                duration, durationUnit);
+        ContextCache<K, V> contextCache = new ContextCacheImpl<>(builder.build());
         CacheRepo.addCache(cacheName, contextCache);
-
         return contextCache;
     }
 
     @Override
-    public <K, V> ContextCache<K, V> createCache(long size,
-                                                 long duration,
-                                                 TimeUnit durationUnit,
-                                                 Function<K, V> loadFunction) {
-
+    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
+                                                       long duration, TimeUnit durationUnit,
+                                                       Function<K, V> loadFunction) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
-
-        LoadingCache<K, V> cache = CacheBuilder.newBuilder()
-                .maximumSize(size)
-                .expireAfterAccess(duration, durationUnit)
-                .build(CacheLoader.from(loadFunction::apply));
-        ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
+        CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
+                duration, durationUnit);
+        LoadingCache<K, V> loadingCache = builder.build(CacheLoader.from(loadFunction::apply));
+        ContextCache<K, V> contextCache = new ContextLoadingCacheImpl<>(loadingCache);
         CacheRepo.addCache(cacheName, contextCache);
-
         return contextCache;
     }
 
@@ -96,5 +101,23 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
         return (ContextCache<K, V>) Optional.ofNullable(CacheRepo.getCache(cacheName))
                 .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
+    }
+
+    private <K, V> CacheBuilder<K, V> getExpiryCacheBuilder(long size, CacheExpirationPolicy cacheExpirationPolicy,
+                                                            long duration, TimeUnit durationUnit) {
+        CacheBuilder builder = CacheBuilder.newBuilder().maximumSize(size);
+        switch (cacheExpirationPolicy) {
+            case NO_EXPIRY:
+                break;
+            case TIME_AFTER_LAST_ACCESS:
+                builder.expireAfterAccess(duration, durationUnit);
+                break;
+            case TIME_AFTER_LAST_WRITE:
+                builder.expireAfterWrite(duration, durationUnit);
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown CacheExpirationPolicy: " + cacheExpirationPolicy);
+        }
+        return builder;
     }
 }

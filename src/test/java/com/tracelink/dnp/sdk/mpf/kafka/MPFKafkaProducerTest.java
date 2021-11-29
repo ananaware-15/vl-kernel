@@ -15,12 +15,12 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -176,6 +176,11 @@ public class MPFKafkaProducerTest extends MPFTestBaseHelper {
         spiedMpfKafkaProducer = spy(mpfKafkaProducer);
     }
 
+    @After
+    public void afterEach() {
+        mpfKafkaProducer.dispose();
+    }
+
     @Test
     public void handleKafkaTransaction() {
         spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
@@ -202,49 +207,28 @@ public class MPFKafkaProducerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(false);
 
-        /*verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume();
-        verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));*/
-
         verify(kafkaProducer, times(2)).rxInitTransactions();
         verify(kafkaProducer, times(2)).rxBeginTransaction();
-        verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     @Test
     public void kafkaPidMappingFailureTest_rxBeginTransaction() throws InterruptedException {
-        // assertFalse(spiedMpfConsumer.isShuttingDown());
         when(kafkaProducer.rxBeginTransaction())
                 .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Completable.complete());
 
-        /*spiedMpfConsumer.startPoll(true)
+        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+                        contextLogger)
                 .test()
-                .assertResult()
-                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
-
-        spiedMpfConsumer.stopPoll();
-
-        Thread.sleep(TIME_TO_SLEEP);*/
-
-        /*verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume();
-        verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));*/
-
+                .awaitCount(1)
+                .assertResult(false);
 
         verify(kafkaProducer, times(2)).rxInitTransactions();
         verify(kafkaProducer, times(2)).rxBeginTransaction();
-        verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
         verify(kafkaProducer, times(1)).rxCommitTransaction();
     }

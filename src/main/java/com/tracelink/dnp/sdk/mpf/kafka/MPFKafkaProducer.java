@@ -108,9 +108,9 @@ public class MPFKafkaProducer {
      * @return completable
      */
     public Completable createKafkaProducer(String bootstrapServerAddress) {
-        // if (null != kafkaProducer) {
-        //    return Completable.complete();
-        // }
+        if (null != kafkaProducer) {
+            return Completable.complete();
+        }
         return Single.fromCallable(() -> {
 
             TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
@@ -131,6 +131,18 @@ public class MPFKafkaProducer {
     }
 
     /**
+     * Recreates the Kafka producer by setting the kafkaProducer to null and calling
+     * the createKafkaProducer method.
+     *
+     * @param bootstrapServerAddress bootstrap server address
+     * @return a Completable
+     */
+    public Completable recreateKafkaProducer(String bootstrapServerAddress) {
+        dispose();
+        return createKafkaProducer(bootstrapServerAddress);
+    }
+
+    /**
      * Handles the outgoing kafka message if the list of messages is not empty.
      *
      * @param outputMessages the list of pairs of kafka topics and payloads
@@ -143,7 +155,6 @@ public class MPFKafkaProducer {
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
 
-        System.out.println("out: " + outputMessages.size());
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return Single.just(consumerRecord)
                 .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
@@ -153,12 +164,11 @@ public class MPFKafkaProducer {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
                     Timer.Sample sample = Timer.start();
-                    System.out.println("rex");
-                    return kafkaProducer.rxSend(producerRecord)
-                            .doOnSubscribe(disposable -> System.out.println("sub")).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
+                    return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
                 .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
-                .retryWhen(throwableFlowable -> recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
+                .retryWhen(throwableFlowable ->
+                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
                 /*  The transactional producer will handle all messages coming in between
                     rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
                     will result in an aborted transaction. */
@@ -192,7 +202,7 @@ public class MPFKafkaProducer {
                         .getTlMpfConfigRetriever()
                         .getKafkaBootstrapServerAddress()
                         .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                        .flatMapCompletable(this::createKafkaProducer)
+                        .flatMapCompletable(this::recreateKafkaProducer)
                         .subscribeOn(Schedulers.io())
                         .andThen(Flowable.just(""));
             }
@@ -255,6 +265,13 @@ public class MPFKafkaProducer {
                 .doOnComplete(() -> {
                     messageLogger.debug("rxCommitTransaction sdk completed.");
                 }).andThen(Single.just(false));
+    }
+
+    /**
+     * Dispose method that sets the kafkaProducer to null. Used by the teardown method
+     */
+    public synchronized void dispose() {
+        kafkaProducer = null;
     }
 }
 

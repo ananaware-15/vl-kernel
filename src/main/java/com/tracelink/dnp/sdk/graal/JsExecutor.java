@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.RequestTimeoutException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
@@ -118,17 +119,21 @@ public class JsExecutor {
                 .flatMap(ctxRef ->
                         asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
                                 .doOnEvent((val, ex) -> {
-                                    logger.info("BUGBUG doOnEvent {} {}, timeout {}, took {} ",
+                                    logger.info("BUGBUG doOnEvent {} {}, timeout {}, took {}, err? {}",
                                             funcName,
                                             ctxRef.data().hashCode(),
                                             timeoutMs,
-                                            System.currentTimeMillis() - startTime);
+                                            System.currentTimeMillis() - startTime,
+                                            ex != null);
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         ctxRef.forceRelease(ex instanceof TimeoutException);
                                     } else {
                                         ctxRef.release();
                                     }
-                                }));
+                                }))
+                .onErrorResumeNext(ex -> ex instanceof TimeoutException
+                        ? Single.error(new RequestTimeoutException("Timeout executing " + funcName, ex))
+                        : Single.error(ex));
     }
 
     /**

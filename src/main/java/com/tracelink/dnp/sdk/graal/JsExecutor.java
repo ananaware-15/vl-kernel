@@ -91,7 +91,7 @@ public class JsExecutor {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode          the javaScript source code to be executed.
+     * @param source              the javaScript source code to be executed.
      * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
      *                            Once the execution is done the graal context will be returned to the pool.
      * @param forceReleaseContext forcibly release the graal context once execution completes
@@ -103,7 +103,7 @@ public class JsExecutor {
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(GraalSource sourceCode,
+    public static Single<String> asyncExecute(GraalSource source,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               boolean forceReleaseContext,
                                               DnpContextJs dnpContextJs,
@@ -112,12 +112,11 @@ public class JsExecutor {
                                               Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
-        JsWrapper jsWrapper = new JsWrapper();
         long startTime = System.currentTimeMillis();
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->
-                        asyncExecute(logger, sourceCode, ctxRef.data(), timeoutMs, funcName, wrap(jsWrapper, funcArgs))
+                        asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
                                 .doOnEvent((val, ex) -> {
                                     logger.info("BUGBUG doOnEvent {} {}, timeout {}, took {} ",
                                             funcName,
@@ -228,10 +227,17 @@ public class JsExecutor {
         }).andFinally(context::leave);
     }
 
-    private static Object[] wrap(JsWrapper jsWrapper, Object... funcArgs) {
-        return Arrays.stream(funcArgs)
-                .map(obj -> wrapObject(jsWrapper, obj))
-                .toArray();
+    private static Object[] wrap(GraalContext context, Object... funcArgs) {
+        context.enter();
+        try {
+            JsWrapper jsWrapper = new JsWrapper();
+
+            return Arrays.stream(funcArgs)
+                    .map(obj -> wrapObject(jsWrapper, obj))
+                    .toArray();
+        } finally {
+            context.leave();
+        }
     }
 
     private static Object wrapObject(JsWrapper jsWrapper, Object obj) {

@@ -101,7 +101,6 @@ public class CallStackUtils {
                 context.getModuleName(),
                 headerInternal.getInputMessageType(),
                 headerInternal.getDestinationMessageService());
-
         int idx = message.getDnpMessageHeaderInternal().getStack().size();
         message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
     }

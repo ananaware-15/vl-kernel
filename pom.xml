@@ -718,7 +718,7 @@
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>

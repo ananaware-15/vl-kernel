@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -14,6 +15,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
+import io.reactivex.Flowable;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -32,6 +35,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 /**
  * MPF Kafka Producer. Contains all generic kafka producer operations.
@@ -128,6 +132,18 @@ public class MPFKafkaProducer {
     }
 
     /**
+     * Recreates the Kafka producer by setting the kafkaProducer to null and calling
+     * the createKafkaProducer method.
+     *
+     * @param bootstrapServerAddress bootstrap server address
+     * @return a Completable
+     */
+    public Completable recreateKafkaProducer(String bootstrapServerAddress) {
+        dispose();
+        return createKafkaProducer(bootstrapServerAddress);
+    }
+
+    /**
      * Handles the outgoing kafka message if the list of messages is not empty.
      *
      * @param outputMessages the list of pairs of kafka topics and payloads
@@ -141,21 +157,23 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return kafkaProducer.rxBeginTransaction().andThen(
-                Observable.fromIterable(outputMessages)
-                        .flatMapSingle(this::publishKafkaMessage)
-                        .toList()
-                        .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
-                        /*  The transactional producer will handle all messages coming in between
-                            rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-                            will result in an aborted transaction. */
-                        .onErrorResumeNext(error -> {
-                            messageLogger.info("Aborting the transaction due to sdk error: " + error);
-                            return kafkaProducer.rxAbortTransaction()
-                                    .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
-                                    .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."))
-                                    .toSingleDefault(true);
-                        }));
+        return Single.just(consumerRecord)
+                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+                .andThen(Observable.fromIterable(outputMessages))
+                .flatMapSingle(this::publishKafkaMessage).toList()
+                .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
+                .retryWhen(throwableFlowable ->
+                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
+                /*  The transactional producer will handle all messages coming in between
+                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
+                    will result in an aborted transaction. */
+                .onErrorResumeNext(error -> {
+                    messageLogger.info("Aborting the transaction due to sdk error: " + error);
+                    return kafkaProducer.rxAbortTransaction()
+                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
+                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."))
+                            .toSingleDefault(true);
+                });
     }
 
     /**
@@ -173,6 +191,35 @@ public class MPFKafkaProducer {
         Timer.Sample sample = Timer.start();
         return kafkaProducer.rxSend(producerRecord)
                 .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+    }
+
+    /**
+     * Recreates the KafkaProducer if the producer throws an error that is an instance of
+     * InvalidPidMappingException exception. This happens if there is no activity from the
+     * producer for a given interval of time (transactional.id.expiration.ms)
+     *
+     * @param throwableFlowable the Flowable throwable from the method that failed
+     * @return a Flowable of string that confirms if the exception was an instanceOf InvalidPidMappingException
+     *     else a Flowable of error is returned.
+     * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
+     * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
+     */
+    private Flowable<Object> recreateProducerOnInvalidPidMappingException(Flowable<Throwable> throwableFlowable) {
+        return throwableFlowable.flatMap(throwable -> {
+            boolean isInvalidPidMappingException = throwable.getCause() instanceof InvalidPidMappingException
+                    || throwable instanceof InvalidPidMappingException;
+
+            if (isInvalidPidMappingException) {
+                contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
+                return MPFConfigRetriever.getInstance()
+                        .getKafkaBootstrapServerAddress()
+                        .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
+                        .flatMapCompletable(this::recreateKafkaProducer)
+                        .subscribeOn(Schedulers.io())
+                        .andThen(Flowable.just(""));
+            }
+            return Flowable.error(throwable);
+        });
     }
 
     /**
@@ -225,6 +272,13 @@ public class MPFKafkaProducer {
                 .andThen(Completable.complete())
                 .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."))
                 .andThen(Single.just(false));
+    }
+
+    /**
+     * Dispose method that sets the kafkaProducer to null. Used by the teardown method
+     */
+    public synchronized void dispose() {
+        kafkaProducer = null;
     }
 }
 

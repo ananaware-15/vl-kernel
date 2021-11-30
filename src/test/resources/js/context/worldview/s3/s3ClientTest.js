@@ -86,6 +86,9 @@ async function handleEvent(context, event) {
         case 'generatePresignedUrl':
             return await generatePresignedUrl(s3, event);
 
+        case 'generatePresignedUrlV2':
+            return await generatePresignedUrlV2(s3, event);
+
         case 'copyObject':
             return await copyObject(s3, event);
 
@@ -439,6 +442,20 @@ async function generatePresignedUrl(s3, event) {
         }
     };
     let presignedUrl = await s3.generatePresignedUrl(event.requestType, request);
+    return presignedUrl;
+}
+
+async function generatePresignedUrlV2(s3, event) {
+    let request = {
+        s3Type: 'DYNAMIC',
+        keyRelative: 'testObject',
+        signatureValidityInMins: 10,
+        urlParams: {
+            contentDisposition: 'contentDisposition',
+            contentType: 'contentType'
+        }
+    };
+    let presignedUrl = await s3.generatePresignedUrlV2(event.requestType, request);
     return presignedUrl;
 }
 

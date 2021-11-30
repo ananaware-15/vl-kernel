@@ -1312,6 +1312,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
+
     @Test
     public void getUnmodeledObjectAsBase64EncodedTest() {
         final String getStringResponse = "Hello from Mock S3!";
@@ -1336,6 +1337,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
+
     @Test
     public void getPresignedObjectBase64EncodedTest() {
         String errorText = "Not found";

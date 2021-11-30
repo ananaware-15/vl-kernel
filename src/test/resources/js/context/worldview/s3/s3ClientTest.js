@@ -485,14 +485,7 @@ async function copyPresignedUrlObject(s3, event) {
 
 async function putUnmodeledObjectAsBase64Encoded(s3, event) {
     const {data} = event
-    // var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
-    // var bufView = new Uint16Array(buf);
-    // for (var i=0, strLen=event.data.length; i<strLen; i++) {
-    //     bufView[i] = event.data.charCodeAt(i);
-    // }
-    //var base64EncodedString = Buffer.from(bufView).toString('base64')
     var base64EncodedString = base64Encode(data)
-
     let result = await s3.putUnmodeledObjectAsBase64Encoded(event.s3Type, event.key, base64EncodedString, event.s3Options);
     return {
         'good': JSON.stringify(result),
@@ -502,8 +495,6 @@ async function putUnmodeledObjectAsBase64Encoded(s3, event) {
         'dataToStore': base64Decode(base64EncodedString),
         's3Options': event.s3Options
     };
-
-
 }
 
 async function updateUnmodeledObjectAsBase64Encoded(s3, event) {
@@ -529,7 +520,6 @@ async function updateUnmodeledObjectAsBase64Encoded(s3, event) {
 async function getUnmodeledObjectAsBase64Encoded(s3, event) {
     console.log("<==EVENT==>\n"+event.key+" "+event.s3Type);
     let good = await s3.getUnmodeledObjectAsBase64Encoded(event.s3Type, event.key);
-    //let good = new Uint8Array(buf);
     let bad = await s3.getUnmodeledObjectAsBase64Encoded(event.s3Type, event.key + 'blah')
     console.log("Good"+good)
     console.log("Bad"+bad)

@@ -2547,12 +2547,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
+
     @Test
     public void testPutUpdateAndGetUnmodeledObjectAsBase64Encoded() throws Exception {
-
         // mock metadata for an unmodeled object
         mockMetadataForAnUnmodeledObject();
-//        // try to get the object
         final String[] out = {null};
         final Throwable[] err = {null};
         final Boolean[] empty = {false};
@@ -2563,14 +2562,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putUnmodeledObjectAsBase64Encoded(S3TypeEnum.DYNAMIC,testKey,testBase64Encoded,s3Options)
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
-//                    Uncomment the lines below to test binary files
-//                    File file = new File("add-local-file-path");
-//                    byte[] fileContent = Files.readAllBytes(file.toPath());
-//                    String encodedString = Base64.getEncoder().encodeToString(fileContent);
-//                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBase64Encoded(
-//                            S3TypeEnum.DYNAMIC,testKey,encodedString,s3Options).blockingGet()
-
-//                    Comment the lines below while testing binary files
                     byte[] updatedByteArray = new String("Hello Universe!").getBytes();
                     String updatedBase64Encoded = Base64.getEncoder().encodeToString(updatedByteArray);
                     return s3ClientRxUnderTest.updateUnmodeledObjectAsBase64Encoded(
@@ -2588,12 +2579,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         Assert.assertNotNull(out[0]);           // expecting the result
-        System.out.println("Output->"+out[0]);
-
         Assert.assertNull(err[0]);
-
     }
-
-
-
 }

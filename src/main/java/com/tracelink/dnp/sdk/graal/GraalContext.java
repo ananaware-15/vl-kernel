@@ -85,7 +85,6 @@ public class GraalContext implements Cancelable {
     public void close(boolean cancelIfExecuting) {
         context.close(cancelIfExecuting);
         cachedSource.clear();
-        logger.info("BUGBUG Closed GraalContext {}, cancelIfExecuting={}", this.hashCode(), cancelIfExecuting);
     }
 
     private CacheEntry evalSource(CacheEntry existing, GraalSource source) {

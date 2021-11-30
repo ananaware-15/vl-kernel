@@ -210,12 +210,6 @@ public class CoreHeadersImpl implements CoreHeaders {
         return new TLCollectionImpl<>(stack);
     }
 
-    @Override
-    public String serviceId() {
-        //TODO: override this with implementation from https://bitbucket.org/tracelinkinc/lib-tde-javasdk/pull-requests/1699;
-        return null;
-    }
-
     /**
      * Change the owner and contextual owner of this header to a different company ID
      *

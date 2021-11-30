@@ -14,8 +14,8 @@ public class MessageFlowState {
 
     private String currentBaseState;
     private String currentSubState;
-    private String messageSentForBSTPA;
-    private String executionCompleteForSSTPA;
+    private String messageSentForBstpa;
+    private String executionCompleteForSstpa;
 
     /**
      * Gets current base state.
@@ -80,27 +80,27 @@ public class MessageFlowState {
      *
      * @return the message sent for bstpa
      */
-    public String getMessageSentForBSTPA() {
-        return messageSentForBSTPA;
+    public String getMessageSentForBstpa() {
+        return messageSentForBstpa;
     }
 
     /**
      * Sets message sent for bstpa.
      *
-     * @param messageSentForBSTPA the message sent for bstpa
+     * @param messageSentForBstpa the message sent for bstpa
      */
-    public void setMessageSentForBSTPA(String messageSentForBSTPA) {
-        this.messageSentForBSTPA = messageSentForBSTPA;
+    public void setMessageSentForBstpa(String messageSentForBstpa) {
+        this.messageSentForBstpa = messageSentForBstpa;
     }
 
     /**
      * With message sent for bstpa message flow state.
      *
-     * @param messageSentForBSTPA the message sent for bstpa
+     * @param messageSentForBstpa the message sent for bstpa
      * @return the message flow state
      */
-    public MessageFlowState withMessageSentForBSTPA(String messageSentForBSTPA) {
-        this.messageSentForBSTPA = messageSentForBSTPA;
+    public MessageFlowState withMessageSentForBstpa(String messageSentForBstpa) {
+        this.messageSentForBstpa = messageSentForBstpa;
         return this;
     }
 
@@ -109,27 +109,27 @@ public class MessageFlowState {
      *
      * @return the execution complete for sstpa
      */
-    public String getExecutionCompleteForSSTPA() {
-        return executionCompleteForSSTPA;
+    public String getExecutionCompleteForSstpa() {
+        return executionCompleteForSstpa;
     }
 
     /**
      * Sets execution complete for sstpa.
      *
-     * @param executionCompleteForSSTPA the execution complete for sstpa
+     * @param executionCompleteForSstpa the execution complete for sstpa
      */
-    public void setExecutionCompleteForSSTPA(String executionCompleteForSSTPA) {
-        this.executionCompleteForSSTPA = executionCompleteForSSTPA;
+    public void setExecutionCompleteForSstpa(String executionCompleteForSstpa) {
+        this.executionCompleteForSstpa = executionCompleteForSstpa;
     }
 
     /**
      * With execution complete for sstpa message flow state.
      *
-     * @param executionCompleteForSSTPA the execution complete for sstpa
+     * @param executionCompleteForSstpa the execution complete for sstpa
      * @return the message flow state
      */
-    public MessageFlowState withExecutionCompleteForSSTPA(String executionCompleteForSSTPA) {
-        this.executionCompleteForSSTPA = executionCompleteForSSTPA;
+    public MessageFlowState withExecutionCompleteForSstpa(String executionCompleteForSstpa) {
+        this.executionCompleteForSstpa = executionCompleteForSstpa;
         return this;
     }
 }

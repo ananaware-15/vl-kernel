@@ -106,7 +106,7 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setMessageKeyId(oldHeader.getMessageKeyId());
                     mpfHeaderInternal.setDestinationMessageService(latestEntry.getReturnMessageService());
                     mpfHeaderInternal.setInputMessageType(messageType);
-                    mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
+                    mpfHeaderInternal.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
                     mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
                     return mpfHeaderInternal;
                 });

@@ -187,7 +187,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     * message type will be used to check for an error message.
+     *     message type will be used to check for an error message.
      */
     @NotNull
     @Override
@@ -208,7 +208,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
             kafkaMessageInternal.setPayload(messageInternal.getPayload());
             kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
             messageLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize,  kafkaMessageInternal.getS3ObjectId());
+                    + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
         } else {
             messageLogger.debug("Message size > {}. Storing message payload only in S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
@@ -222,7 +222,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * Creates the kafka outbound message wrapper.
      *
      * @param kafkaMessageInternal kafka internal message
-     * @param topic                 topic name
+     * @param topic                topic name
      * @return new kafka outbound message wrapper
      */
     private KafkaOutboundMessageWrapper getKafkaOutboundMessageWrapper(MPFKafkaMessageInternal kafkaMessageInternal,

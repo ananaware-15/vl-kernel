@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
+
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -47,7 +48,7 @@ public class MPFConfigRetriever {
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
 
-    private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();;
+    private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
 
     /**
@@ -72,6 +73,12 @@ public class MPFConfigRetriever {
         }
     }
 
+    /**
+     * Fetches the message type configuration based on the FQN.
+     *
+     * @param messageTypeFQN message type fqn
+     * @return message type config
+     */
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
                 .onErrorResumeNext(err -> {
@@ -88,10 +95,17 @@ public class MPFConfigRetriever {
                         .toSingle());
     }
 
+    /**
+     * Fetches the message service configuration based on the FQN.
+     *
+     * @param messageServiceFQN message service fqn
+     * @return message service config
+     */
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
+
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
                         return Single.error(new MPFBadRequestException(errMsg));
@@ -104,6 +118,12 @@ public class MPFConfigRetriever {
                         .toSingle());
     }
 
+    /**
+     * Fetches the message topic configuration based on the FQN.
+     *
+     * @param messageTopicFQN message topic fqn
+     * @return message topic config
+     */
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
@@ -120,6 +140,12 @@ public class MPFConfigRetriever {
                         .toSingle());
     }
 
+    /**
+     * Fetches the app message info configuration based on the app name.
+     *
+     * @param appName app name
+     * @return app message info config
+     */
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
                 .onErrorResumeNext(err -> {
@@ -136,6 +162,11 @@ public class MPFConfigRetriever {
                         .toSingle());
     }
 
+    /**
+     * Gets the bootstrap server address from redis.
+     *
+     * @return bootstrap server address
+     */
     public synchronized Single<String> getKafkaBootstrapServerAddress() {
         String clusterNameServerAddress = TLSystemUtils.getSystemEnvKafkaClusterName();
         contextLogger.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
@@ -155,17 +186,22 @@ public class MPFConfigRetriever {
         }
     }
 
+    /**
+     * Makes the call to redis to get the bootstrap server address.
+     *
+     * @return bootstrap server address
+     */
     private Single<String> getBootstrapFromRedis() {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
             contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
-                .flatMap(address -> {
-                    contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
-                            BOOTSTRAP_SERVER_ADDRESS, address);
-                    bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
-                    return Single.just(address);
-                });
+                    .flatMap(address -> {
+                        contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
+                                BOOTSTRAP_SERVER_ADDRESS, address);
+                        bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
+                        return Single.just(address);
+                    });
         }
         contextLogger.debug("Found the cached bootstrap address: {}", cachedAddress);
         return Single.just(cachedAddress);

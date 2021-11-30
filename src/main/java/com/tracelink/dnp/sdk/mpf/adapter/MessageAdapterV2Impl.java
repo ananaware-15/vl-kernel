@@ -87,8 +87,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 Message Adapter, for use when just uploading a file to S3 and nothing else.
      *
-     * @param mpfS3Helper Existing S3 helper
-     * @param moduleContext   module context
+     * @param mpfS3Helper   Existing S3 helper
+     * @param moduleContext module context
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
         this.mpfS3Helper = mpfS3Helper;
@@ -99,11 +99,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Initialization of the message adapter. Retrieves the payload from the message if available,
      * and from s3 if not available.
      *
-     * @param vertx             vertx instance
+     * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka
-     * @param moduleContext     module context
-     * @param contextLogger     context logger
-     * @param contextReqs       required objects for context
+     * @param moduleContext   module context
+     * @param contextLogger   context logger
+     * @param contextReqs     required objects for context
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Vertx vertx, Message incomingMessage,
@@ -125,12 +125,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Initialization of the message adapter. Only initializes bare minimum to upload messages to S3 and Kafka
      *
-     * @param S3helper      Existing S3 helper
+     * @param s3Helper      Existing S3 helper
      * @param moduleContext module context
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper S3helper, ModuleContext moduleContext) {
-        return Single.just(new MessageAdapterV2Impl(S3helper, moduleContext));
+    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext));
     }
 
     /**
@@ -198,7 +198,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     * message type will be used to check for an error message.
+     *     message type will be used to check for an error message.
      */
     @NotNull
     @Override
@@ -230,7 +230,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
      * Otherwise, fetch it from the config retriever.
      *
-     * @param config                  kafka configuration
+     * @param config          kafka configuration
      * @param outgoingMessage Message to fetch topic name for
      * @return topic name
      */

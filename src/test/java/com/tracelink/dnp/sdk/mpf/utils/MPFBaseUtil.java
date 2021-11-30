@@ -338,7 +338,7 @@ public class MPFBaseUtil {
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
         MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
         mpfHeaderInternal.setInputMessageType(DECIDER_MESSAGE_TYPE);
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(DECIDER_MESSAGE_SERVICE);

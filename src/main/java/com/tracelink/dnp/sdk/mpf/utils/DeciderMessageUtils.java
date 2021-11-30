@@ -82,11 +82,11 @@ public class DeciderMessageUtils {
     private static Single<MPFMessageClass> getMessageClassFromReturn(TLDeciderMessage deciderMessage) {
         return Single.fromCallable(() -> {
             if (deciderMessage instanceof TLStartProcessingMessage) {
-                return MPFMessageClass.START_MESSAGE_PROCESSING;
+                return MPFMessageClass.DECIDER_REQUEST;
             } else if (deciderMessage instanceof TLActivityRequestMessage) {
-                return MPFMessageClass.REQUEST;
+                return MPFMessageClass.ACTIVITY_REQUEST;
             } else if (deciderMessage instanceof TLEndProcessingMessage) {
-                return MPFMessageClass.END_MESSAGE_PROCESSING;
+                return MPFMessageClass.DECIDER_RESPONSE;
             } else {
                 throw new MPFBadRequestException("Invalid class type for TLDeciderMessage");
             }
@@ -143,7 +143,7 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     var time = MessageUtils.getTimeNow();
                     mpfHeaderInternal.setPublishTime(time);
-                    if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
+                    if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.DECIDER_RESPONSE)) {
                         // for END_MESSAGE_PROCESSING, it has been set from the stack information
                         mpfHeaderInternal.setDestinationMessageService(messageService);
                     } else {
@@ -166,8 +166,8 @@ public class DeciderMessageUtils {
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         mpfHeaderInternal.setMessageClass(messageClass);
         // Push current information to stack if next step is activity request or sub message processing
-        if (messageClass.equals(MPFMessageClass.REQUEST)
-                || messageClass.equals(MPFMessageClass.START_MESSAGE_PROCESSING)) {
+        if (messageClass.equals(MPFMessageClass.ACTIVITY_REQUEST)
+                || messageClass.equals(MPFMessageClass.DECIDER_REQUEST)) {
 
             int stackSequenceNumber = stack.size() + 1;
             MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
@@ -176,7 +176,7 @@ public class DeciderMessageUtils {
             stackEntryInternal.setMessageClass(mpfHeaderInternal.getMessageClass());
             stackEntryInternal.setReturnMessageService(mpfHeaderInternal.getDestinationMessageService());
             stack.add(stackEntryInternal);
-        } else if (messageClass.equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
+        } else if (messageClass.equals(MPFMessageClass.DECIDER_RESPONSE)) {
             // top level processing is done
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
@@ -215,7 +215,7 @@ public class DeciderMessageUtils {
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
-                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
+                        MPFMessageClass.DECIDER_REQUEST, processingId))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
@@ -242,20 +242,16 @@ public class DeciderMessageUtils {
     }
 
     /**
-     * Check wether a messageClass is for decider
+     * Check whether a messageClass is for decider
      *
      * @param messageClass - message class
      * @return whether is decider message class or not
      */
     public static boolean isDeciderMessageClass(MPFMessageClass messageClass) {
-        if (MPFMessageClass.RESPONSE.equals(messageClass)
-                || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
-                || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
-                || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
-            return true;
-        } else {
-            return false;
-        }
+        return MPFMessageClass.ACTIVITY_RESPONSE.equals(messageClass)
+                || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
+                || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
+                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass);
     }
 
     /**

@@ -74,7 +74,7 @@ public interface MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     * message type will be used to check for an error message.
+     *     message type will be used to check for an error message.
      */
     Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                            MPFKafkaConfig config);

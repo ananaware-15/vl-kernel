@@ -150,7 +150,7 @@ public class MPFKafkaProducer {
      * @param consumerRecord incoming consumer record
      * @param messageLogger  message logger
      * @return Single(true) if consumer has to commit the message to kafka.
-     * Single(false) if the producer committed the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,

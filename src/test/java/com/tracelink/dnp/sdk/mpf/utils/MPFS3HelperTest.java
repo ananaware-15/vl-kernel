@@ -441,7 +441,7 @@ public class MPFS3HelperTest {
 
         List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
         MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
-        mpfStackEntryInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
         mpfStackEntryInternal.setSequenceNumber(1);
         mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
         mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
@@ -459,7 +459,7 @@ public class MPFS3HelperTest {
 
     private MPFHeaderInternal createMockMPFHeaderInternal() {
         MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
         mpfHeaderInternal.setInputMessageType(MESSAGE_TYPE);
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(MESSAGE_SERVICE);

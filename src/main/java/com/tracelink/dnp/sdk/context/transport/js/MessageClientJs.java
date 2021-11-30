@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+
 import io.vertx.core.json.JsonObject;
 
 import org.graalvm.polyglot.HostAccess;
@@ -92,8 +93,8 @@ public class MessageClientJs {
      * @param payload        Payload to publish
      * @return Completable will indicate successful publishing of message or error
      */
-    @JsFunction(description = "Cannot be called from message handlers. " +
-            "Publish a V2 message to a Decider, Activity, or Message Flow handler.",
+    @JsFunction(description = "Cannot be called from message handlers. "
+            + "Publish a V2 message to a Decider, Activity, or Message Flow handler.",
             parameters = {
                     @JsParameter(type = String.class,
                             name = "messageType",

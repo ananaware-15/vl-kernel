@@ -46,6 +46,7 @@ import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
 import io.reactivex.schedulers.Schedulers;
+
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -127,7 +128,7 @@ public class MessageClientBase {
         };
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
-                ((MessageClientRxImpl)(timerFactHolder).getMessageClient())
+                ((MessageClientRxImpl) (timerFactHolder).getMessageClient())
                         .timerPublishFact(timerFactHolder);
 
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
@@ -172,7 +173,7 @@ public class MessageClientBase {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
-                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
+                        MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
 
     }
@@ -191,7 +192,7 @@ public class MessageClientBase {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
-                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                        MessageUtils.createDNPMessageHeader(header), messageType, payload)
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
@@ -207,8 +208,8 @@ public class MessageClientBase {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
-                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
+                        MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                        factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
@@ -255,7 +256,7 @@ public class MessageClientBase {
 //                                + "should be decider or activity message service", messageServiceType);
 //                        return Completable.error(new MPFBadRequestException(errMsg));
 //                    } else {
-                        return Completable.complete();
+                    return Completable.complete();
 //                    }
                 });
     }
@@ -263,46 +264,46 @@ public class MessageClientBase {
     /**
      * The method to create a MessageInternal instance for start processing message
      *
-     * @param logger                   - contextLogger to log errors
-     * @param messageType              - message type
-     * @param messageService           - message service
-     * @param payload                  - payload
-     * @param translateClient          - translateClient
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param translateClient - translateClient
      * @return Message object for sending an MPF request
      */
     public Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, Optional<TranslateClient> translateClient) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
-                    String guid = Guid.type1();
-                    String messageProcessingId = generateMessageProcessingId(messageService, guid);
-                    long timeNow = MessageUtils.getTimeNow();
-                    List<MessageStackEntry> stack = new ArrayList<>();
-                    stack.add(new MessageStackEntry()
-                            .withMessageId(guid)
-                            .withMessageType(messageType)
-                            .withMessageService(messageService)
-                            .withMessagePublishedTime(timeNow)
-                            .withOriginatingApplication(header.getContext().getAppName())
-                            //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-                    );
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateMessageProcessingId(messageService, guid);
+                            long timeNow = MessageUtils.getTimeNow();
+                            List<MessageStackEntry> stack = new ArrayList<>();
+                            stack.add(new MessageStackEntry()
+                                            .withMessageId(guid)
+                                            .withMessageType(messageType)
+                                            .withMessageService(messageService)
+                                            .withMessagePublishedTime(timeNow)
+                                            .withOriginatingApplication(header.getContext().getAppName())
+                                    //.withOriginatingTLRegion("region") TODO update for cross-region functionality
+                            );
 
 
-
-                    return (Message) new Message()
-                                .withSchemaVersion("2")
-                                .withMessageProcessingId(messageProcessingId)
-                                .withStack(stack)
-                                .withContext(new MessageContext().withHeaders(header))
-                                //All base class setters below this line
-                                .withPayload(getPayload(logger, payload, "Decider createStartMessageInternal", translateClient))
-                                .withMessageService(messageService)
-                                .withMessageType(messageType)
-                                .withMessageClass(redisMessageType.getMessageClass())
-                                .withMessagePublishedTime(MessageUtils.getTimeNow())
-                                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName());}
-
-
+                            return (Message) new Message()
+                                    .withSchemaVersion("2")
+                                    .withMessageProcessingId(messageProcessingId)
+                                    .withStack(stack)
+                                    .withContext(new MessageContext().withHeaders(header))
+                                    //All base class setters below this line
+                                    .withPayload(
+                                            getPayload(logger, payload, "Decider createStartMessageInternal",
+                                                    translateClient))
+                                    .withMessageService(messageService)
+                                    .withMessageType(messageType)
+                                    .withMessageClass(redisMessageType.getMessageClass())
+                                    .withMessagePublishedTime(MessageUtils.getTimeNow())
+                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName());
+                        }
 
 
                         //        private String messageProcessingId;
@@ -348,7 +349,8 @@ public class MessageClientBase {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return DeciderMessageUtils.createStartMessageInternal(logger,
-                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
+                        MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload,
+                        Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -367,6 +369,12 @@ public class MessageClientBase {
         return MessageTimerUtils
                 .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
                 .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    @Deprecated
+    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
+        Timer.Sample sample = Timer.start();
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 
     /**
@@ -395,11 +403,11 @@ public class MessageClientBase {
 
         return (validatePayload
                 ? JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx,
-                                moduleContext.getAppName(),
-                                messageInternal.getPayload(),
-                                topicName,
-                                logger)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        messageInternal.getPayload(),
+                        topicName,
+                        logger)
                 : Completable.complete())
                 .andThen(saveMessageToS3(messageInternal)
                         .map(mpfKafkaMessageInternal -> {
@@ -419,12 +427,6 @@ public class MessageClientBase {
                         }))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
-    }
-
-    @Deprecated
-    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
-        Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
     }
 
     /**

@@ -27,6 +27,7 @@ public class WorldviewMetricRegistry {
      *
      * @param metricEnum metric enum for which counter is needed
      * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
      */
     public Counter getCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
         if (metricEnum == null) {
@@ -40,6 +41,7 @@ public class WorldviewMetricRegistry {
      *
      * @param metricEnum metric enum for which timer is needed
      * @return an instance of {@link Timer}
+     * @throws WvClientException in case of metricEnum is null
      */
     public Timer getTimer(WorldviewMetricsEnum metricEnum) throws WvClientException {
         if (metricEnum == null) {

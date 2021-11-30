@@ -105,6 +105,16 @@ public class GraalEngine {
                     .build()
                     .getSource()
     );
+    private final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
+            "java.lang.System",
+            "java.net.URI",
+            "java.time.Instant",
+            "java.nio.ByteBuffer",
+            "com.tracelink.dnp.sdk.graal.ESModuleIO",
+            "io.vertx.core.json.Json",
+            "io.vertx.core.json.JsonArray",
+            "io.vertx.core.json.JsonObject",
+            "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
     private Map<String, String> buildOptions = Maps.newHashMap();
     private String deployedAt = ".";
@@ -400,16 +410,6 @@ public class GraalEngine {
      */
     public GraalContext newContext() {
         loggerJs.trace("Creating new GraalContext...");
-        final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
-                "java.lang.System",
-                "java.net.URI",
-                "java.time.Instant",
-                "java.nio.ByteBuffer",
-                "com.tracelink.dnp.sdk.graal.ESModuleIO",
-                "io.vertx.core.json.Json",
-                "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject",
-                "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
@@ -420,15 +420,10 @@ public class GraalEngine {
                 .allowHostAccess(hostAccess)
                 .allowPolyglotAccess(PolyglotAccess.ALL)
                 .allowHostClassLoading(false)
-                .allowHostClassLookup(test -> allowedFilter(allowedClasses, test))
-                .option("js.intl-402", "true");
-
-        // Set the engine
-        builder.engine(engine);
-
-        // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", "2021");
-        builder.option("js.foreign-object-prototype", "true");
+                .allowHostClassLookup(this::allowedFilter)
+                .option("js.intl-402", "true")
+                .option("js.foreign-object-prototype", "true")
+                .engine(engine);
 
         // Set any custom options
         Optional.ofNullable(buildOptions)
@@ -632,8 +627,8 @@ public class GraalEngine {
                         && !value.isMetaObject();
     }
 
-    private boolean allowedFilter(List<Pattern> allowed, String test) {
-        return allowed.stream()
+    private boolean allowedFilter(String test) {
+        return allowedClasses.stream()
                 .anyMatch(pattern -> pattern.matcher(test).matches());
     }
 

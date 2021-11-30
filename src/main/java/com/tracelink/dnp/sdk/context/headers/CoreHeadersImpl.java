@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -32,22 +33,6 @@ public class CoreHeadersImpl implements CoreHeaders {
     private final TLAuthzTokenClient tokenClient;
     private final CallStackUtils callStackUtils;
     private List<CallStackEntry> stack = null;
-
-    /**
-     * registers a way to change the ownerId of a EventHeaders object
-     *
-     * @param registerLogger the logger
-     */
-    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
-        registerLogger.debug("Setup change owner id lambda");
-        EventHeaderUtils.changeOwnerId = (EventHeaders eventHeaders, String ownerToBe) -> {
-            CoreHeadersImpl impl = (CoreHeadersImpl) eventHeaders;
-            impl.eventHeaders.getContext().withOwnerId(ownerToBe);
-            // change contextualOwner as well since the prefixLookupManager gets key
-            // by using contextualOwner instead of ownerId
-            impl.eventHeaders.withContextualOwner(ownerToBe);
-        };
-    }
 
     CoreHeadersImpl(ModuleContext moduleContext,
                     HeadersInternalRequestHeaderV2 eventHeaders,
@@ -139,6 +124,15 @@ public class CoreHeadersImpl implements CoreHeaders {
         return eventHeaders.getProcessNetworkId();
     }
 
+    @JsFunction(description = "The service ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Service ID"))
+    @Override
+    @HostAccess.Export
+    public String serviceId() {
+        return eventHeaders.getServiceId();
+    }
+
     @JsFunction(description = "The partner network node ID",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Partner network node ID"))
@@ -214,5 +208,17 @@ public class CoreHeadersImpl implements CoreHeaders {
             stack = callStackUtils.buildStack(eventHeaders);
         }
         return new TLCollectionImpl<>(stack);
+    }
+
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param ownerToBe the owner ID to switch to
+     */
+    public void changeOwnerId(String ownerToBe) {
+        eventHeaders.getContext().withOwnerId(ownerToBe);
+        // change contextualOwner as well since the prefixLookupManager gets key
+        // by using contextualOwner instead of ownerId
+        eventHeaders.withContextualOwner(ownerToBe);
     }
 }

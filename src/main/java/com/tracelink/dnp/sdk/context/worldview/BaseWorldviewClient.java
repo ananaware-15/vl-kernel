@@ -40,9 +40,9 @@ public abstract class BaseWorldviewClient {
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;
     protected final String application;
-    protected final String ownerId;
+    protected String ownerId;
+    protected String contextualOwner;
     protected final String processNetworkId;
-    protected final String contextualOwner;
     protected final ContextLogger contextLogger;
     protected final SchemaValidator schemaValidator;
     protected final WvAccessControls wvAccessControls;

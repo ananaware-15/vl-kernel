@@ -65,14 +65,10 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
 
+import java.io.File;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Random;
-import java.util.Set;
+import java.nio.file.Files;
+import java.util.*;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -2810,5 +2806,39 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata.put("contextualOwnerId", contextualOwnerId);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+    }
+
+    @Test
+    public void testPutUpdateAndGetUnmodeledObjectAsBase64Encoded() throws Exception {
+        // mock metadata for an unmodeled object
+        mockMetadataForAnUnmodeledObject();
+        final String[] out = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        String testKey = "test-image-2";
+        byte[] testByteArray = new String("Hello World!").getBytes();
+        String testBase64Encoded = Base64.getEncoder().encodeToString(testByteArray);
+        S3Options s3Options = S3Options.builder().withCustomFilenameForDownload("hello_world.txt").build();
+        s3ClientRxUnderTest.putUnmodeledObjectAsBase64Encoded(S3TypeEnum.DYNAMIC,testKey,testBase64Encoded,s3Options)
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    byte[] updatedByteArray = new String("Hello Universe!").getBytes();
+                    String updatedBase64Encoded = Base64.getEncoder().encodeToString(updatedByteArray);
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBase64Encoded(
+                            S3TypeEnum.DYNAMIC,testKey,updatedBase64Encoded,s3Options).blockingGet();
+                }).map(putObjectResponseSingle -> {
+                    Assert.assertNotNull(putObjectResponseSingle);
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBase64Encoded(S3TypeEnum.DYNAMIC,testKey,s3Options)
+                            .blockingGet();
+
+                }).map( stringResponse ->{
+                    Assert.assertNotNull(stringResponse);
+                    out[0]=stringResponse;
+                    return 0;
+                    })
+                .test().awaitCount(1).assertNoErrors();
+
+        Assert.assertNotNull(out[0]);           // expecting the result
+        Assert.assertNull(err[0]);
     }
 }

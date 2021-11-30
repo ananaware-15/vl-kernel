@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.history;
 
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 
 /**
  * The class for MPF history entry

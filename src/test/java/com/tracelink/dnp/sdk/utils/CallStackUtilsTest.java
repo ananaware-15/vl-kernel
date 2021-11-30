@@ -6,8 +6,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
@@ -30,6 +30,7 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -153,6 +154,45 @@ public class CallStackUtilsTest {
             assertThat(entry.messageType(), is(emptyString()));
             assertThat(entry.messageService(), is(emptyString()));
         }
+    }
+
+    @Test
+    public void testGetAppName_EventSuccess() {
+        String stackEntry = "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1";
+        assertThat(CallStackUtils.getAppName(stackEntry), is("solution-builder"));
+    }
+
+    @Test
+    public void testGetAppName_MessageSuccess() {
+        String stackEntry =
+                "prod|qa-kerneltest|module-demo-kerneltest|module-demo-kerneltest:assign-testid-messageType:v1|"
+                        + "module-demo-kerneltest:assign-testid-messageService";
+        assertThat(CallStackUtils.getAppName(stackEntry), is("qa-kerneltest"));
+    }
+
+    @Test
+    public void testGetEventTopicName_Success() {
+        String stackEntry = "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1";
+        assertThat(CallStackUtils.getEventOrMessageTopicName(stackEntry),
+                is("solution-builder:import-solutionPackage:v1"));
+    }
+
+    @Test
+    public void testGetMessageTopicName_Success() {
+        String stackEntry =
+                "prod|qa-kerneltest|module-demo-kerneltest|module-demo-kerneltest:assign-testid-messageType:v1|"
+                        + "module-demo-kerneltest:assign-testid-messageService";
+        assertThat(CallStackUtils.getEventOrMessageTopicName(stackEntry),
+                is(
+                        "module-demo-kerneltest:assign-testid-messageType:v1:"
+                                + "module-demo-kerneltest:assign-testid-messageService"));
+    }
+
+    @Test
+    public void testGetEventOrMessageTopicName_Failure() {
+        String stackEntry = "prod|solution-builder|solution-buildersolution-builder:import-solutionPackage:v1";
+        assertThat(CallStackUtils.getEventOrMessageTopicName(stackEntry),
+                is(nullValue()));
     }
 
     private ModuleContext buildContext() {

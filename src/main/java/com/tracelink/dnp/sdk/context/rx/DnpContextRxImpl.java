@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
+import com.tracelink.dnp.adminutils.EventHeaderUtils;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -48,6 +50,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -71,6 +74,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -184,6 +188,21 @@ public class DnpContextRxImpl implements DnpContextRx {
         }).flatMap(this::validateFieldsMaybe);
     }
 
+    /**
+     * Register a way to change the ownerId of a DnpContextRx
+     *
+     * @param registerLogger the logger
+     */
+    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
+        registerLogger.debug("Setup change owner id lambda");
+        EventHeaderUtils.changeOwnerId = (DnpContextRx dnpContextRx, String ownerToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeOwnerId(ownerToBe);
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) dnpContextRx.worldview().s3();
+            s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+    }
+
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
     }
@@ -204,12 +223,12 @@ public class DnpContextRxImpl implements DnpContextRx {
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId));
+            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, this.logger));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
-                    .map(SolutionClientImpl::new);
+                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, this.logger));
         }
     }
 

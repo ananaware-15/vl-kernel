@@ -92,11 +92,6 @@ public class JsonSchemaManager {
                 String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        if (contextLogger.isTraceEnabled()) {
-                            contextLogger.trace("Found {} schemas for app: {}", mapOfSchemas.size(), appName);
-                            mapOfSchemas.forEach((name, schemaDesc) ->
-                                    contextLogger.trace("-- Schema name : {}", name));
-                        }
                         contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
                             contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",

@@ -10,8 +10,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 
@@ -57,12 +56,13 @@ public interface TLMessageProcessor {
     String getName();
 
     /**
-     * Handle message
+     * Process message interface method. Each implementing class will implement this method
+     * to process the message accordingly.
      *
-     * @param mpfIntermidateMessage - input
-     * @return output
+     * @param mpfPayload generic incoming MPF Payload message
+     * @return list of generic MPF payload messages going out
      */
-    Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage);
+    Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload);
 
     /**
      * Get FQN for message handlers

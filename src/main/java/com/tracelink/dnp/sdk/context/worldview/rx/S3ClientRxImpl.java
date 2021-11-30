@@ -895,7 +895,35 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
                             request.getVersionId()));
         } else if (request instanceof S3PresignedToPutRequest) {
-            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request);
+            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, false);
+        } else {
+            action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
+        }
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<String> generatePresignedUrlV2(S3PresignedRequest request) {
+        Single<String> action;
+
+        if (request instanceof S3PresignedToGetRequest) {
+            action = doesObjectExistInternal(request.getS3Type(), request.getKeyRelative(), request.getVersionId())
+                    .filter(exists -> exists)
+                    .switchIfEmpty(Single.error(keyRelativeNotFoundException(request.getKeyRelative())))
+                    .flatMap(exists -> hasAccess(request.getS3Type(), request.getKeyRelative()))
+                    .filter(access -> access)
+                    .switchIfEmpty(Single.error(
+                            accessDeniedException("User does not have access to the object "
+                                    + "to create GET presigned URL")))
+                    .flatMap(access -> presignedUrlToGetInternal((S3PresignedToGetRequest) request))
+                    .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
+                            request.getVersionId()));
+        } else if (request instanceof S3PresignedToPutRequest) {
+            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, true);
         } else {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
@@ -1584,4 +1612,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return deleteUnmodeledObjectInternalV2(s3TypeEnum, keyRelative, null);
     }
 
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param ownerToBe the owner ID to switch to
+     */
+    public void changeOwnerId(String ownerToBe) {
+        ownerId = ownerToBe;
+        contextualOwner = ownerToBe;
+    }
 }

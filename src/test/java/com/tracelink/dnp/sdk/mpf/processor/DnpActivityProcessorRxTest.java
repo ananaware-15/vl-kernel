@@ -24,10 +24,10 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -65,11 +65,11 @@ import static org.mockito.Mockito.times;
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLActivityMessageHandlerRx<TLObject> activityMessageHandlerRx;
-    private volatile DnpActivityProcessorRx dnpActivityProcessorRx;
+    private volatile DnpActivityProcessorRxV1 dnpActivityProcessorRx;
     private volatile TLActivityMessageHandlerRx<TLObject> disableTranslateActivityMessageHandler;
-    private volatile DnpActivityProcessorRx disableTranslateDnpActivityProcessorRx;
+    private volatile DnpActivityProcessorRxV1 disableTranslateDnpActivityProcessorRx;
     private MessageInternal messageInternal;
-    private MPFIntermidateMessage mpfIntermidateMessage;
+    private MPFIntermediateMessage mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
@@ -111,28 +111,28 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
+        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(activityMessageHandlerRx)
                 .withLicensePlate("lp");
         redisClient = RedisClientHolder.getInstance(vertx);
-        dnpActivityProcessorRx = new DnpActivityProcessorRx(messageProcessorBuilder);
+        dnpActivityProcessorRx = new DnpActivityProcessorRxV1(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
         disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
-        DnpMessageProcessorBuilder disableMessageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder disableMessageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateActivityMessageHandler)
                 .withLicensePlate("lp");
-        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRx(disableMessageProcessorBuilder);
+        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV1(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -161,7 +161,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
     }
@@ -180,10 +180,10 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -200,10 +200,10 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test
@@ -213,7 +213,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailure(MPFBadRequestException.class);
     }
@@ -232,7 +232,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
                     .thenReturn(Single.just(errorReturn));
 
-            dnpActivityProcessorRx.processMessage(mpfIntermidateMessage).blockingGet();
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
             Mockito.verify(activityMessageHandlerRx, times(5))
@@ -254,7 +254,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(errorReturn));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_ERROR_MESSAGE");
@@ -276,7 +276,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(errorReturn));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
@@ -293,7 +293,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                 .thenThrow(new IllegalStateException("Illegal State"));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "Illegal State");

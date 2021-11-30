@@ -25,10 +25,10 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -65,11 +65,11 @@ import static org.mockito.Mockito.times;
 @RunWith(PowerMockRunner.class)
 public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandler deciderMessageHandler;
-    private volatile DnpDeciderProcessor dnpDeciderProcessor;
+    private volatile DnpDeciderProcessorNonRxV1 dnpDeciderProcessor;
     private volatile TLDeciderMessageHandler disableTranslateDeciderMessageHandler;
-    private volatile DnpDeciderProcessor disableTranslateDnpDeciderProcessor;
+    private volatile DnpDeciderProcessorNonRxV1 disableTranslateDnpDeciderProcessor;
     private MessageInternal messageInternal;
-    private MPFIntermidateMessage mpfIntermidateMessage;
+    private MPFIntermediateMessage mpfIntermediateMessage;
     private DnpContext context = mock(DnpContext.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
@@ -111,28 +111,28 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
+        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(deciderMessageHandler)
                 .withLicensePlate("lp");
         redisClient = RedisClientHolder.getInstance(vertx);
-        dnpDeciderProcessor = new DnpDeciderProcessor(messageProcessorBuilder);
+        dnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(messageProcessorBuilder);
         dnpDeciderProcessor = spy(dnpDeciderProcessor);
         disableTranslateDeciderMessageHandler = mock(DisableTranslateDecider.class);
-        DnpMessageProcessorBuilder disableTranslateProcessorBuilder = new DnpMessageProcessorBuilder()
+        DnpMessageProcessorV1Builder disableTranslateProcessorBuilder = new DnpMessageProcessorV1Builder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateDeciderMessageHandler)
                 .withLicensePlate("lp");
-        disableTranslateDnpDeciderProcessor = new DnpDeciderProcessor(disableTranslateProcessorBuilder);
+        disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -160,7 +160,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                 .thenReturn(returnSuccess);
 
         dnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
     }
@@ -181,9 +181,9 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -202,9 +202,9 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test
@@ -214,7 +214,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                 .thenReturn(returnSuccess);
         try {
             dnpDeciderProcessor
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -239,7 +239,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(errorReturn);
 
-            dnpDeciderProcessor.processMessage(mpfIntermidateMessage).blockingGet();
+            dnpDeciderProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandler, times(5))
@@ -262,7 +262,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpDeciderProcessor
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -287,7 +287,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpDeciderProcessor
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
@@ -307,7 +307,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
 
         try {
             dnpDeciderProcessor
-                    .processMessage(mpfIntermidateMessage)
+                    .processMessage(mpfIntermediateMessage)
                     .blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {

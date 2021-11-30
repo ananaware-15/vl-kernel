@@ -15,11 +15,9 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -32,6 +30,7 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
@@ -75,9 +74,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -703,7 +700,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testGeneratePresignedUrlToGetObject_ObjectNotFound() {
+    public void testGeneratePresignedUrlToGetObject_ObjectNotFound() throws WvClientException {
 
         String testKey = "test-json-object-that-does-not-exists";
 
@@ -730,7 +727,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testGeneratePresignedUrlToPutObject_Authorized() {
+    public void testGeneratePresignedUrlToPutObject_Authorized() throws WvClientException {
         String testKey = "testGeneratePresignedUrlToPutObject_Authorized";
 
         // get previous metrics
@@ -901,7 +898,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testCopyObject_srcObjectDoesnotExist() {
+    public void testCopyObject_srcObjectDoesnotExist() throws WvClientException {
         String testSrcKey = "test-json-object-that-doesnot-exist";
         String testDestKey = "test-json-object-that-doesnot-exist-copy";
 
@@ -1431,7 +1428,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutModeledData_InvalidJsonData() {
+    public void testPutModeledData_InvalidJsonData() throws WvClientException {
         String testKey = "testPutModeledData_InvalidJsonData";
 
         // get previous metrics
@@ -1472,7 +1469,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutModeledData_InvalidSchemaId() {
+    public void testPutModeledData_InvalidSchemaId() throws WvClientException {
         String testKey = "testPutModeledData_InvalidSchemaId";
 
         // get previous metrics
@@ -1516,7 +1513,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutModeledData_InvalidSchemaVersion() {
+    public void testPutModeledData_InvalidSchemaVersion() throws WvClientException {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
 
         // get previous metrics
@@ -1560,7 +1557,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetModeledData_ExtendedSchema() {
+    public void testPutAndGetModeledData_ExtendedSchema() throws WvClientException {
         String testKey = "testPutAndGetModeledData_ExtendedSchema";
 
         // get previous metrics
@@ -1635,7 +1632,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutModeledData_ExtendedSchema_InvalidData() {
+    public void testPutModeledData_ExtendedSchema_InvalidData() throws WvClientException {
         String testKey = "testPutModeledData_ExtendedSchema_InvalidData";
 
         // get previous metrics

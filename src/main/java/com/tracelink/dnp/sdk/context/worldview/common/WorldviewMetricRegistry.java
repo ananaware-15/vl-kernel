@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -30,13 +28,11 @@ public class WorldviewMetricRegistry {
      * @param metricEnum metric enum for which counter is needed
      * @return an instance of {@link Counter}
      */
-    public Try<Counter> getCounter(WorldviewMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (metricEnum == null) {
-                throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
-            }
-            return metricRegistry.counter(cls, metricEnum + "_COUNTER");
-        });
+    public Counter getCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
+        }
+        return metricRegistry.counter(cls, metricEnum + "_COUNTER");
     }
 
     /**
@@ -45,13 +41,11 @@ public class WorldviewMetricRegistry {
      * @param metricEnum metric enum for which timer is needed
      * @return an instance of {@link Timer}
      */
-    public Try<Timer> getTimer(WorldviewMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (metricEnum == null) {
-                throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
-            }
-            return metricRegistry.timer(cls, metricEnum + "_TIMER");
-        });
+    public Timer getTimer(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
+        }
+        return metricRegistry.timer(cls, metricEnum + "_TIMER");
     }
 
 }

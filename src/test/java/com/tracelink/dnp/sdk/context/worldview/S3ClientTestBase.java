@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.schedulers.Schedulers;
@@ -152,7 +153,7 @@ public class S3ClientTestBase {
     }
 
     @BeforeClass
-    public static void before() {
+    public static void before() throws WvClientException {
         System.out.println("*************************************************************");
         System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -219,7 +220,7 @@ public class S3ClientTestBase {
         return testName.getMethodName();
     }
 
-    public static void initWorldviewMetricRegistryMock() {
+    public static void initWorldviewMetricRegistryMock() throws WvClientException {
 
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
@@ -235,7 +236,7 @@ public class S3ClientTestBase {
         // mock counters
         PowerMockito.doAnswer(inv -> {
             WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
-            return Try.success(counters.computeIfAbsent(metricsEnum, key -> {
+            return counters.computeIfAbsent(metricsEnum, key -> {
                 Counter counter = PowerMockito.spy(metricRegistry.counter(S3ClientTestBase.class, metricsEnum + "_COUNTER"));
                 PowerMockito.doAnswer(inv1 -> {
                     double val = inv1.getArgument(0);
@@ -251,13 +252,13 @@ public class S3ClientTestBase {
                     return val;
                 }).when(counter).count();
                 return counter;
-            }));
+            });
         }).when(worldviewMetricRegistryMock).getCounter(any(WorldviewMetricsEnum.class));
 
         // mock timers
         PowerMockito.doAnswer(inv -> {
             WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
-            return Try.success(timers.computeIfAbsent(metricsEnum, key -> {
+            return timers.computeIfAbsent(metricsEnum, key -> {
                 Timer timer = PowerMockito.spy(metricRegistry.timer(S3ClientTestBase.class, metricsEnum + "_TIMER"));
                 PowerMockito.doAnswer(inv1 -> {
                     long duration = inv1.getArgument(0);
@@ -270,27 +271,27 @@ public class S3ClientTestBase {
                 }).when(timer).record(anyLong(), any(TimeUnit.class));
                 PowerMockito.doAnswer(inv1 -> timerValue.getOrDefault(metricsEnum, 0L)).when(timer).count();
                 return timer;
-            }));
+            });
         }).when(worldviewMetricRegistryMock).getTimer(any(WorldviewMetricsEnum.class));
     }
 
-    public static Triple<Double, Double, Double> getCounterValues(WorldviewMetricsEnum metricsEnum) {
-        double val = worldviewMetricRegistryMock.getCounter(metricsEnum).get().count();
-        double successVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getSuccessEnum()).get().count();
-        double failureVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getFailureEnum()).get().count();
+    public static Triple<Double, Double, Double> getCounterValues(WorldviewMetricsEnum metricsEnum) throws WvClientException {
+        double val = worldviewMetricRegistryMock.getCounter(metricsEnum).count();
+        double successVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getSuccessEnum()).count();
+        double failureVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getFailureEnum()).count();
         return Triple.of(val, successVal, failureVal);
     }
 
-    public static Triple<Long, Long, Long> getTimerValues(WorldviewMetricsEnum metricsEnum) {
-        long val = worldviewMetricRegistryMock.getTimer(metricsEnum).get().count();
-        long successVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getSuccessEnum()).get().count();
-        long failureVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getFailureEnum()).get().count();
+    public static Triple<Long, Long, Long> getTimerValues(WorldviewMetricsEnum metricsEnum) throws WvClientException {
+        long val = worldviewMetricRegistryMock.getTimer(metricsEnum).count();
+        long successVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getSuccessEnum()).count();
+        long failureVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getFailureEnum()).count();
         return Triple.of(val, successVal, failureVal);
     }
 
     public static void verifyMetrics(
             WorldviewMetricsEnum metricsEnum, Triple<Double, Double, Double> previousCounterValues,
-            Triple<Long, Long, Long> previousTimerValues, double successCount, double errorCount) {
+            Triple<Long, Long, Long> previousTimerValues, double successCount, double errorCount) throws WvClientException {
 
         Triple<Double, Double, Double> currentCounterValues = getCounterValues(metricsEnum);
         Triple<Long, Long, Long> currentTimerValues = getTimerValues(metricsEnum);

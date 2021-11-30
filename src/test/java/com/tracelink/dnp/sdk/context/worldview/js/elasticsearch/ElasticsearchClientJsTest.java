@@ -225,8 +225,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Counter counter = registry.counter("dummyCounter", "key1", "value1");
 
         worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
-        Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(Try.success(timer));
-        Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(Try.success(counter));
+        Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(timer);
+        Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(counter);
 
         solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())

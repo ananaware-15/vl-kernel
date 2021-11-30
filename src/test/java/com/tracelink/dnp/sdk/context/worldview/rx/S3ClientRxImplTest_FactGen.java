@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
@@ -154,7 +155,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetObject() {
+    public void testPutAndGetObject() throws WvClientException {
         String testKey = "testPutAndGetObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -201,7 +202,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutObject_WithOnBehalfOfApplication() {
+    public void testPutObject_WithOnBehalfOfApplication() throws WvClientException {
         String testKey = "testPutObject_WithOnBehalfOfApplication";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -231,7 +232,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutObject_Failing() {
+    public void testPutObject_Failing() throws WvClientException {
         String testKey = "testPutObject_Failing";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -260,7 +261,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutObject_Failing_2() {
+    public void testPutObject_Failing_2() throws WvClientException {
         // Fails to publish fact message, but does not fail the transaction
         String testKey = "testPutObject_Failing_2";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
@@ -289,7 +290,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndUpdateObject() {
+    public void testPutAndUpdateObject() throws WvClientException {
         String testKey = "testPutAndUpdateObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -348,7 +349,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndUpdateWithSameObject() {
+    public void testPutAndUpdateWithSameObject() throws WvClientException {
         String testKey = "testPutAndUpdateWithSameObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -490,7 +491,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndDeleteObject() {
+    public void testPutAndDeleteObject() throws WvClientException {
         String testKey = "testPutAndDeleteObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -639,7 +640,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndDeleteObjects() {
+    public void testPutAndDeleteObjects() throws WvClientException {
         List<String> testKeys = new ArrayList<>();
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
@@ -825,7 +826,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutUnmodeledObject() {
+    public void testPutUnmodeledObject() throws WvClientException {
         String testKey = "testPutUnmodeledObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 

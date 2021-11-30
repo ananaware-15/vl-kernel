@@ -3,15 +3,11 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -21,11 +17,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Pair;
-
-import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import java.util.Objects;
 import java.util.Set;
@@ -142,8 +133,8 @@ public abstract class BaseWorldviewClient {
      * @param metricEnum metricEnum
      * @param ex         exception
      */
-    protected void recordCounterMetricData(WorldviewMetricsEnum metricEnum, Throwable ex) {
-        worldviewMetricRegistry.getCounter(metricEnum).get().increment(1);
+    protected void recordCounterMetricData(WorldviewMetricsEnum metricEnum, Throwable ex) throws WvClientException {
+        worldviewMetricRegistry.getCounter(metricEnum).increment(1);
 
         // record success and failure metrics
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
@@ -151,16 +142,16 @@ public abstract class BaseWorldviewClient {
         if (ex == null) {
             // success
             if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getCounter(successEnum).get().increment(1);
+                worldviewMetricRegistry.getCounter(successEnum).increment(1);
             } else {
-                contextLogger.error("recordCounterMetricData: success enum for " + metricEnum + " is null");
+                contextLogger.warn("recordCounterMetricData: success enum for " + metricEnum + " is null");
             }
         } else {
             // failure
             if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getCounter(failureEnum).get().increment(1);
+                worldviewMetricRegistry.getCounter(failureEnum).increment(1);
             } else {
-                contextLogger.error("recordCounterMetricData: failure enum for " + metricEnum + " is null");
+                contextLogger.warn("recordCounterMetricData: failure enum for " + metricEnum + " is null");
             }
         }
     }
@@ -172,9 +163,10 @@ public abstract class BaseWorldviewClient {
      * @param sample     timer sample
      * @param ex         exception
      */
-    protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex) {
-        long time = sample.stop(worldviewMetricRegistry.getTimer(metricEnum).get());
-        worldviewMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
+    protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex)
+            throws WvClientException {
+        long time = sample.stop(worldviewMetricRegistry.getTimer(metricEnum));
+        worldviewMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
 
         // record success and failure metrics
         WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
@@ -182,16 +174,16 @@ public abstract class BaseWorldviewClient {
         if (ex == null) {
             // success
             if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getTimer(successEnum).get().record(time, TimeUnit.NANOSECONDS);
+                worldviewMetricRegistry.getTimer(successEnum).record(time, TimeUnit.NANOSECONDS);
             } else {
-                contextLogger.error("recordTimerMetricData: success enum for " + metricEnum + " is null");
+                contextLogger.warn("recordTimerMetricData: success enum for " + metricEnum + " is null");
             }
         } else {
             // failure
             if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getTimer(failureEnum).get().record(time, TimeUnit.NANOSECONDS);
+                worldviewMetricRegistry.getTimer(failureEnum).record(time, TimeUnit.NANOSECONDS);
             } else {
-                contextLogger.error("recordTimerMetricData: failure enum for " + metricEnum + " is null");
+                contextLogger.warn("recordTimerMetricData: failure enum for " + metricEnum + " is null");
             }
         }
     }

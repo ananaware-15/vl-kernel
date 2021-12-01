@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
@@ -47,6 +48,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
@@ -81,6 +83,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -367,6 +370,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.when(MessageAdapterV1Impl.class, "createAdapter",
                 any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
                 any(ContextLogger.class),any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
+
+        doReturn(Single.just(new ArrayList<>())).when(adapterV1).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new HashMap<>())).when(adapterV1).uploadMessagesToS3(anyList());
+        doReturn(Single.just(
+                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
+                adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);

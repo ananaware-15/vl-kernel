@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
@@ -46,9 +45,9 @@ public interface DnpMessageProcessorRx {
      * @param defaultLogger defaultLogger
      * @return DnpContextRx
      */
-    private Single<DnpContextRx> getContext(Maybe<TLContext> context, ContextLogger defaultLogger) {
-        return context.map(DnpContextRx.class::cast)
-                .toSingle()
+    private Single<DnpContextRx> getContext(TLContext context, ContextLogger defaultLogger) {
+        return Single.just(context)
+                .map(DnpContextRx.class::cast)
                 .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("Failed to get DnpContextRx", ex)))
                 .doOnError(ex -> defaultLogger.error("Failed to convert TLContext to DnpContextRx", ex));
     }

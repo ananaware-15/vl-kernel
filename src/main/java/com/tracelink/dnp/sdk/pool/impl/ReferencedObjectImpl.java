@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,7 +29,7 @@ public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObj
 
     @Override
     public int retain() {
-        return refCount.incrementAndGet();
+        return Optional.ofNullable(data).map(d -> refCount.incrementAndGet()).orElse(0);
     }
 
     @Override
@@ -50,7 +51,7 @@ public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObj
 
     @Override
     public boolean isActive() {
-        return refCount.get() > 0;
+        return refCount.get() > 0 && Objects.nonNull(data);
     }
 
     ReferencedObject<T> activate(ContextLogger logger) {

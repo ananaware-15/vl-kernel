@@ -12,7 +12,7 @@ public class JsPoolOptions {
     private int minIdle = 0;
     private int maxIdle = 0;
     private int maxTotal = 200;
-    private long timeBetweenEvictionRunsMillis = -1; //2L * 60L * 1000L;      // 2 minutes
+    private long timeBetweenEvictionRunsMillis = 2L * 60L * 1000L;      // 2 minutes
     private long softMinEvictableIdleTimeMillis = -1; //20L * 60L * 1000L;    // 20 minutes
     private int numTestsPerEvictionRun = 2;
 

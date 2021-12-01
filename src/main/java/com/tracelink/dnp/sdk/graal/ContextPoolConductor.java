@@ -5,13 +5,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.utils.ContextLoggerOutputStream;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.io.PrintWriter;
 import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
@@ -179,7 +182,14 @@ public class ContextPoolConductor {
         poolConfig.setSoftMinEvictableIdleTimeMillis(poolOptions.getSoftMinEvictableIdleTimeMillis());
         poolConfig.setNumTestsPerEvictionRun(poolOptions.getNumTestsPerEvictionRun());
 
-        return createPool(name, poolConfig, null);
+        AbandonedConfig abandonedConfig = new AbandonedConfig();
+        abandonedConfig.setLogAbandoned(true);
+        abandonedConfig.setLogWriter(new PrintWriter(new ContextLoggerOutputStream(logger)));
+        abandonedConfig.setRequireFullStackTrace(true);
+        abandonedConfig.setRemoveAbandonedOnMaintenance(true);
+        abandonedConfig.setRemoveAbandonedTimeout(300);
+
+        return createPool(name, poolConfig, abandonedConfig, null);
     }
 
     @SuppressWarnings("rawtypes")
@@ -193,7 +203,7 @@ public class ContextPoolConductor {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(2000);
 
-        return createPool(name, poolConfig, null);
+        return createPool(name, poolConfig, null, null);
     }
 
     @SuppressWarnings("rawtypes")
@@ -208,12 +218,13 @@ public class ContextPoolConductor {
         poolConfig.setMaxIdle(1);
         poolConfig.setMaxTotal(1);
 
-        return createPool(name, poolConfig, debugOptions);
+        return createPool(name, poolConfig, null, debugOptions);
     }
 
     @SuppressWarnings("rawtypes")
     private GenericReferencedObjectPool<GraalContext> createPool(String name,
                                                                  GenericObjectPoolConfig poolConfig,
+                                                                 AbandonedConfig abandonedConfig,
                                                                  Map<String, String> debugOptions) {
 
         GraalEngine graalEngine = engines.compute(name, (key, engine) -> {
@@ -232,6 +243,7 @@ public class ContextPoolConductor {
                 .withModuleContext(moduleContext)
                 .withObjectSupplier(graalEngine::newContext)
                 .withPoolConfig(poolConfig)
+                .withAbandonedConfig(abandonedConfig)
                 .build();
     }
 

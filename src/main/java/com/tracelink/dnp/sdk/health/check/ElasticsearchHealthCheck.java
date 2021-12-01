@@ -28,6 +28,7 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
     public static final String CLUSTER_STATUS = "Cluster status is %s";
     public static final String ELASTICSEARCH_RX_CLIENT_IS_NOT_INITIALIZED =
             "Elasticsearch Rx Client is not initialized";
+    public static final String HEALTH_CHECK_STATUS = "ElasticsearchHealthCheck status : {}";
 
     private final CountDownLatch initLatch = new CountDownLatch(1);
 
@@ -74,9 +75,9 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
                         .cluster()
                         .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
                         .doOnSuccess(clusterHealthResponse -> {
-                            logger.info("ElasticsearchHealthCheck status : {}",
-                                    clusterHealthResponse.getStatus().toString());
-                            if (clusterHealthResponse.getStatus() == ClusterHealthStatus.RED) {
+                            ClusterHealthStatus clusterHealthStatus = clusterHealthResponse.getStatus();
+                            logger.debug(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
+                            if (clusterHealthStatus == ClusterHealthStatus.RED) {
                                 promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
                             } else {
                                 promise.complete(PING_RESP);

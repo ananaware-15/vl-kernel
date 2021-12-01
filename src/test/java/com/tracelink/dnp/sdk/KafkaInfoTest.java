@@ -46,7 +46,8 @@ public class KafkaInfoTest {
         mockStatic(TLSystemUtils.class);
         when(TLSystemUtils.getSystemEnvKafkaClusterName()).thenReturn(LOCALHOST);
 
-        MPFConfigRetriever mpfConfigRetriever = new MPFConfigRetriever(vertx);
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        mpfConfigRetriever.init(vertx);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()

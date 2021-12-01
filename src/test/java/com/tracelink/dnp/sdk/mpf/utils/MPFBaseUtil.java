@@ -308,7 +308,7 @@ public class MPFBaseUtil {
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
         stackEntryInternal.setSequenceNumber(1);
         stackEntryInternal.setInputMessgeType(messageInternal.getMpfHeaderInternal().getInputMessageType());
-        stackEntryInternal.setMessageClass(MPFMessageClass.REQUEST);
+        stackEntryInternal.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
         stackEntryInternal
                 .setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
         messageInternal.getMpfContextInternal().getMpfStackInternal().getStack().add(stackEntryInternal);
@@ -350,7 +350,7 @@ public class MPFBaseUtil {
 
     public static MPFHeaderInternal createMockActivityRequestMPFHeaderInternal() {
         MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.REQUEST);
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
         mpfHeaderInternal.setInputMessageType(ACTIVITY_MESSAGE_TYPE);
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);

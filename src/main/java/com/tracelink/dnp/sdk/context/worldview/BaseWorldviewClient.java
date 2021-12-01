@@ -18,7 +18,6 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -137,22 +136,12 @@ public abstract class BaseWorldviewClient {
         worldviewMetricRegistry.getCounter(metricEnum).increment(1);
 
         // record success and failure metrics
-        WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
-        WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
         if (ex == null) {
             // success
-            if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getCounter(successEnum).increment(1);
-            } else {
-                contextLogger.warn("recordCounterMetricData: success enum for " + metricEnum + " is null");
-            }
+            worldviewMetricRegistry.getSuccessCounter(metricEnum).increment(1);
         } else {
             // failure
-            if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getCounter(failureEnum).increment(1);
-            } else {
-                contextLogger.warn("recordCounterMetricData: failure enum for " + metricEnum + " is null");
-            }
+            worldviewMetricRegistry.getFailureCounter(metricEnum).increment(1);
         }
     }
 
@@ -169,22 +158,12 @@ public abstract class BaseWorldviewClient {
         worldviewMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
 
         // record success and failure metrics
-        WorldviewMetricsEnum successEnum = metricEnum.getSuccessEnum();
-        WorldviewMetricsEnum failureEnum = metricEnum.getFailureEnum();
         if (ex == null) {
             // success
-            if (Objects.nonNull(successEnum)) {
-                worldviewMetricRegistry.getTimer(successEnum).record(time, TimeUnit.NANOSECONDS);
-            } else {
-                contextLogger.warn("recordTimerMetricData: success enum for " + metricEnum + " is null");
-            }
+            worldviewMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
         } else {
             // failure
-            if (Objects.nonNull(failureEnum)) {
-                worldviewMetricRegistry.getTimer(failureEnum).record(time, TimeUnit.NANOSECONDS);
-            } else {
-                contextLogger.warn("recordTimerMetricData: failure enum for " + metricEnum + " is null");
-            }
+            worldviewMetricRegistry.getFailureTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
         }
     }
 

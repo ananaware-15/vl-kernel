@@ -142,10 +142,10 @@ public class S3ClientTestBase {
     protected static S3AsyncClient awsAsyncS3Client;
 
     // metrics
-    private static Map<WorldviewMetricsEnum, Counter> counters;
-    private static Map<WorldviewMetricsEnum, Timer> timers;
-    private static Map<WorldviewMetricsEnum, Double> counterValue;
-    private static Map<WorldviewMetricsEnum, Long> timerValue;
+    private static Map<String, Counter> counters;
+    private static Map<String, Timer> timers;
+    private static Map<String, Double> counterValue;
+    private static Map<String, Long> timerValue;
 
     @Before
     public void beforeEach() throws Exception {
@@ -236,56 +236,86 @@ public class S3ClientTestBase {
         // mock counters
         PowerMockito.doAnswer(inv -> {
             WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
-            return counters.computeIfAbsent(metricsEnum, key -> {
-                Counter counter = PowerMockito.spy(metricRegistry.counter(S3ClientTestBase.class, metricsEnum + "_COUNTER"));
-                PowerMockito.doAnswer(inv1 -> {
-                    double val = inv1.getArgument(0);
-                    return counterValue.compute(metricsEnum, (key1, value) -> {
-                        if (value == null) {
-                            value = 0D;
-                        }
-                        return value + val;
-                    });
-                }).when(counter).increment(anyDouble());
-                PowerMockito.doAnswer(inv1 -> {
-                    double val = counterValue.getOrDefault(metricsEnum, 0.0);
-                    return val;
-                }).when(counter).count();
-                return counter;
-            });
+            String metricName = metricsEnum + "_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
         }).when(worldviewMetricRegistryMock).getCounter(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_SUCCESS_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistryMock).getSuccessCounter(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_FAIL_COUNTER";
+            return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
+        }).when(worldviewMetricRegistryMock).getFailureCounter(any(WorldviewMetricsEnum.class));
 
         // mock timers
         PowerMockito.doAnswer(inv -> {
             WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
-            return timers.computeIfAbsent(metricsEnum, key -> {
-                Timer timer = PowerMockito.spy(metricRegistry.timer(S3ClientTestBase.class, metricsEnum + "_TIMER"));
-                PowerMockito.doAnswer(inv1 -> {
-                    long duration = inv1.getArgument(0);
-                    return timerValue.compute(metricsEnum, (key1, value) -> {
-                        if (value == null) {
-                            value = 0L;
-                        }
-                        return value + duration;
-                    });
-                }).when(timer).record(anyLong(), any(TimeUnit.class));
-                PowerMockito.doAnswer(inv1 -> timerValue.getOrDefault(metricsEnum, 0L)).when(timer).count();
-                return timer;
-            });
+            String metricName = metricsEnum + "_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
         }).when(worldviewMetricRegistryMock).getTimer(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_SUCCESS_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistryMock).getSuccessTimer(any(WorldviewMetricsEnum.class));
+
+        PowerMockito.doAnswer(inv -> {
+            WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
+            String metricName = metricsEnum + "_FAIL_TIMER";
+            return timers.computeIfAbsent(metricName, key -> mockTimer(metricRegistry, metricName));
+        }).when(worldviewMetricRegistryMock).getFailureTimer(any(WorldviewMetricsEnum.class));
+    }
+
+    public static Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
+        Counter counter = PowerMockito.spy(metricRegistry.counter(S3ClientTestBase.class, metricName));
+        PowerMockito.doAnswer(inv1 -> {
+            double val = inv1.getArgument(0);
+            return counterValue.compute(metricName, (key1, value) -> {
+                if (value == null) {
+                    value = 0D;
+                }
+                return value + val;
+            });
+        }).when(counter).increment(anyDouble());
+        PowerMockito.doAnswer(inv1 -> {
+            double val = counterValue.getOrDefault(metricName, 0.0);
+            return val;
+        }).when(counter).count();
+        return counter;
+    }
+
+    public static Timer mockTimer(DefaultMetricRegistry metricRegistry, String metricName) {
+        Timer timer = PowerMockito.spy(metricRegistry.timer(S3ClientTestBase.class, metricName));
+        PowerMockito.doAnswer(inv1 -> {
+            long duration = inv1.getArgument(0);
+            return timerValue.compute(metricName, (key1, value) -> {
+                if (value == null) {
+                    value = 0L;
+                }
+                return value + duration;
+            });
+        }).when(timer).record(anyLong(), any(TimeUnit.class));
+        PowerMockito.doAnswer(inv1 -> timerValue.getOrDefault(metricName, 0L)).when(timer).count();
+        return timer;
     }
 
     public static Triple<Double, Double, Double> getCounterValues(WorldviewMetricsEnum metricsEnum) throws WvClientException {
         double val = worldviewMetricRegistryMock.getCounter(metricsEnum).count();
-        double successVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getSuccessEnum()).count();
-        double failureVal = worldviewMetricRegistryMock.getCounter(metricsEnum.getFailureEnum()).count();
+        double successVal = worldviewMetricRegistryMock.getSuccessCounter(metricsEnum).count();
+        double failureVal = worldviewMetricRegistryMock.getFailureCounter(metricsEnum).count();
         return Triple.of(val, successVal, failureVal);
     }
 
     public static Triple<Long, Long, Long> getTimerValues(WorldviewMetricsEnum metricsEnum) throws WvClientException {
         long val = worldviewMetricRegistryMock.getTimer(metricsEnum).count();
-        long successVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getSuccessEnum()).count();
-        long failureVal = worldviewMetricRegistryMock.getTimer(metricsEnum.getFailureEnum()).count();
+        long successVal = worldviewMetricRegistryMock.getSuccessTimer(metricsEnum).count();
+        long failureVal = worldviewMetricRegistryMock.getFailureTimer(metricsEnum).count();
         return Triple.of(val, successVal, failureVal);
     }
 
@@ -317,13 +347,13 @@ public class S3ClientTestBase {
         assertTrue(currentTimerValue > previousTimerValue);
 
         if (successCount > 0) {
-            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum.getSuccessEnum(), successCount, currentSuccessCounterValue - previousSuccessCounterValue),
+            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum + "_SUCCESS", successCount, currentSuccessCounterValue - previousSuccessCounterValue),
                     successCount, currentSuccessCounterValue - previousSuccessCounterValue, 0D);
             assertTrue(currentSuccessTimerValue > previousSuccessTimerValue);
         }
 
         if (errorCount > 0) {
-            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum.getFailureEnum(), errorCount, currentFailureCounterValue - previousFailureCounterValue),
+            assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum + "_FAIL", errorCount, currentFailureCounterValue - previousFailureCounterValue),
                     errorCount, currentFailureCounterValue - previousFailureCounterValue, 0D);
             assertTrue(currentFailureTimerValue > previousFailureTimerValue);
         }

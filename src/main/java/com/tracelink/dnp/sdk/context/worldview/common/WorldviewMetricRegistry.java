@@ -11,6 +11,14 @@ public class WorldviewMetricRegistry {
     private final Class<?> cls;
     private final DefaultMetricRegistry metricRegistry;
 
+    private static final String COUNTER = "_COUNTER";
+    private static final String SUCCESS_COUNTER = "_SUCCESS_COUNTER";
+    private static final String FAILURE_COUNTER = "_FAIL_COUNTER";
+
+    private static final String TIMER = "_TIMER";
+    private static final String SUCCESS_TIMER = "_SUCCESS_TIMER";
+    private static final String FAILURE_TIMER = "_FAIL_TIMER";
+
     /**
      * Constructor
      *
@@ -33,7 +41,31 @@ public class WorldviewMetricRegistry {
         if (metricEnum == null) {
             throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getCounter() is null");
         }
-        return metricRegistry.counter(cls, metricEnum + "_COUNTER");
+        return metricRegistry.counter(cls, metricEnum + COUNTER);
+    }
+
+    /**
+     * @param metricEnum metric enum for which success counter is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Counter getSuccessCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getSuccessCounter() is null");
+        }
+        return metricRegistry.counter(cls, metricEnum + SUCCESS_COUNTER);
+    }
+
+    /**
+     * @param metricEnum metric enum for which failure counter is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Counter getFailureCounter(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getFailureCounter() is null");
+        }
+        return metricRegistry.counter(cls, metricEnum + FAILURE_COUNTER);
     }
 
     /**
@@ -47,7 +79,31 @@ public class WorldviewMetricRegistry {
         if (metricEnum == null) {
             throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getTimer() is null");
         }
-        return metricRegistry.timer(cls, metricEnum + "_TIMER");
+        return metricRegistry.timer(cls, metricEnum + TIMER);
+    }
+
+    /**
+     * @param metricEnum metric enum for which success timer is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Timer getSuccessTimer(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getSuccessTimer() is null");
+        }
+        return metricRegistry.timer(cls, metricEnum + SUCCESS_TIMER);
+    }
+
+    /**
+     * @param metricEnum metric enum for which failure timer is needed
+     * @return an instance of {@link Counter}
+     * @throws WvClientException in case of metricEnum is null
+     */
+    public Timer getFailureTimer(WorldviewMetricsEnum metricEnum) throws WvClientException {
+        if (metricEnum == null) {
+            throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getFailureTimer() is null");
+        }
+        return metricRegistry.timer(cls, metricEnum + FAILURE_TIMER);
     }
 
 }

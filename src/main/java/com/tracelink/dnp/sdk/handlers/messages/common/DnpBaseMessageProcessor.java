@@ -33,12 +33,10 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
@@ -116,10 +114,10 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(
             MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return Single.just(mpfIntermidateMessage.getContext())
                 .map(DnpContextJs.class::cast)
-                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
-                .toSingle()
+                .onErrorResumeNext(ex ->
+                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs", ex)))
                 .map(dnpContextJs -> Triple.of(dnpContextJs,
                         new MPFContextJs(mpfContext, dnpContextJs.getJsWrapper()),
                         mpfIntermidateMessage.getPayload()));
@@ -129,10 +127,10 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected static Single<Triple<DnpContext, MPFContext, TLObject>> getHandlerArgumentsNonRx(
             MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return Single.just(mpfIntermidateMessage.getContext())
                 .map(DnpContext.class::cast)
-                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContext")))
-                .toSingle()
+                .onErrorResumeNext(ex ->
+                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContext", ex)))
                 .map(dnpContext -> Triple.of(dnpContext,
                         mpfContext,
                         mpfIntermidateMessage.getPayload()));
@@ -142,10 +140,10 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected static Single<Triple<DnpContextRx, MPFContext, TLObject>> getHandlerArgumentsRx(
             MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return Single.just(mpfIntermidateMessage.getContext())
                 .map(DnpContextRx.class::cast)
-                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
-                .toSingle()
+                .onErrorResumeNext(ex ->
+                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex)))
                 .map(dnpContextRx -> Triple.of(dnpContextRx,
                         mpfContext,
                         mpfIntermidateMessage.getPayload()));
@@ -173,8 +171,9 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> pushMessageToCallStack(MPFIntermidateMessage imMessage) {
-        return imMessage.getContext()
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx")))
+        return Single.just(imMessage.getContext())
+                .onErrorResumeNext(ex ->
+                        Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx", ex)))
                 .map(TLContext::log)
                 .map(logger -> {
                     String messageService =
@@ -231,11 +230,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {
-
-        TLContext context = ScheduledRxUtils.tryFromSingle(mpfIntermidateMessage.getContext().toSingle())
-                .onFailure(error -> defaultLogger.error("Failed to get TLContext from mpfIntermidateMessage", error))
-                .orElseThrow(error -> new RuntimeException("Could not load TLContext from mpfIntermidateMessage",
-                        error));
+        TLContext context = mpfIntermidateMessage.getContext();
 
         if (context instanceof DnpContextRx) {
             return getHandlerArgumentsRx(mpfIntermidateMessage)

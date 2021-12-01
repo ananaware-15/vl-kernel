@@ -40,16 +40,18 @@
         <!--        </docker.cmd>-->
 
         <!--     Turn Off Your Kit Profiler -->
-        <docker.cmd>$CMD_HELM $CMD_AUX \
+        <docker.cmd>
             JVM_MAX_HEAP="${JVM_MAX_HEAP:=2g}"; \
+            echo graal=$JVM_ARGS_GRAAL; \
+            echo heap=$JVM_ARGS_HEAP; \
+            echo ignite=$JVM_ARGS_IGNITE; \
             java -Djava.net.preferIPv4Stack=true $JVM_ARGS_GRAAL $JVM_ARGS_HEAP $JVM_ARGS_IGNITE $JVM_ARGS_AUX $JAVA_JVM_ARGS \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
-        <docker.cmd.helm>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm;</docker.cmd.helm>
-        <docker.cmd.java.args.graal>--module-path=$COMPILER_HOME -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI --upgrade-module-path=$COMPILER_HOME/compiler.jar</docker.cmd.java.args.graal>
-        <docker.cmd.java.args.heap>-XX:+UseG1GC -Xms512m -Xmx$JVM_MAX_HEAP -XX:-UseAdaptiveSizePolicy -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp</docker.cmd.java.args.heap>
-        <docker.cmd.java.args.ignite>-DIGNITE_QUIET=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true</docker.cmd.java.args.ignite>
+        <docker.java.args.graal>--module-path=$COMPILER_HOME -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI --upgrade-module-path=$COMPILER_HOME/compiler.jar</docker.java.args.graal>
+        <docker.java.args.heap>-XX:+UseG1GC -Xms512m -Xmx$JVM_MAX_HEAP -XX:-UseAdaptiveSizePolicy -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp</docker.java.args.heap>
+        <docker.java.args.ignite>-DIGNITE_QUIET=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true</docker.java.args.ignite>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
@@ -203,15 +205,16 @@
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
                                     <COMPILER_HOME>${docker.compiler.home}</COMPILER_HOME>
                                     <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
-                                    <CMD_HELM>${docker.cmd.helm}</CMD_HELM>
-                                    <JVM_ARGS_GRAAL>${docker.cmd.java.args.graal}</JVM_ARGS_GRAAL>
-                                    <JVM_ARGS_HEAP>${docker.cmd.java.args.heap}</JVM_ARGS_HEAP>
-                                    <JVM_ARGS_IGNITE>${docker.cmd.java.args.ignite}</JVM_ARGS_IGNITE>
+                                    <JVM_ARGS_GRAAL>${docker.java.args.graal}</JVM_ARGS_GRAAL>
+                                    <JVM_ARGS_HEAP>${docker.java.args.heap}</JVM_ARGS_HEAP>
+                                    <JVM_ARGS_IGNITE>${docker.java.args.ignite}</JVM_ARGS_IGNITE>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
                                 <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
                                 <runCmds>
+                                    <run>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm</run>
+                                    <run>chmod +x /usr/local/bin/helm</run>
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.helmclient}</run>

@@ -233,7 +233,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     }
 
     /**
-     * Retrieves the payload and stores the value no this adapter.
+     * Retrieves the payload and stores the value on this adapter.
      * Retrieves the payload from the input kafka message, if it exists, or from s3.
      *
      * @return this message adapter to allow processing to continue

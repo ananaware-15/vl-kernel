@@ -9,17 +9,20 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
@@ -320,6 +323,13 @@ public class MPFController {
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs))
+                .onErrorResumeNext(ign -> {
+                    contextLogger.debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
+                            + " Trying to decode for version 2 Message class.");
+                    return Json.decodeValue(recordValue, Message.class).toMaybe()
+                            .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
+                                    moduleContext, contextLogger, contextReqs));
+                })
                 .doOnError(err -> {
                     contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
                             + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);

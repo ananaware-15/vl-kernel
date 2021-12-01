@@ -22,6 +22,11 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
@@ -382,6 +387,28 @@ public class MPFBaseUtil {
         dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
         dnpMessageHeaderInternal.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return dnpMessageHeaderInternal;
+    }
+
+    public static Message createMockV2Message(ContextLogger contextLogger) {
+        Message message = new Message();
+        MessageS3Detail s3Detail = new MessageS3Detail();
+        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                "Decider createStartMessageInternal",
+                Optional.empty()));
+        s3Detail.withChildListEntry(childListEntry)
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageProcessingId(messageProcessingId)
+                .withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
+        message.withOwnerId(OWNER_ID);
+        message.withPayloadSchemaName(
+                        MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
+                .withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                        "Decider createStartMessageInternal",
+                        Optional.empty()));
+        message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))
+                .withS3Details(s3Detail);
+        return message;
     }
 
     public static class MessagePayload implements TLObject {

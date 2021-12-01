@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -45,6 +46,20 @@ public class MessageS3Detail {
      */
     public MessageS3Detail withSubscribingApps(List<MessageSubscribingAppEntry> subscribingApps) {
         this.subscribingApps = subscribingApps;
+        return this;
+    }
+
+    /**
+     * With subscribing app details message s 3 detail.
+     *
+     * @param subscribingApp a single subscribing app
+     * @return the message s 3 detail
+     */
+    public MessageS3Detail withSubscribingAppDetails(MessageSubscribingAppEntry subscribingApp) {
+        if (null == subscribingApps) {
+            subscribingApps = new ArrayList<>();
+        }
+        this.subscribingApps.add(subscribingApp);
         return this;
     }
 
@@ -103,6 +118,20 @@ public class MessageS3Detail {
      */
     public MessageS3Detail withChildList(List<MessageChildListEntry> childList) {
         this.childList = childList;
+        return this;
+    }
+
+    /**
+     * With child list entry message s 3 detail.
+     *
+     * @param childListEntry the child list entry
+     * @return the message s 3 detail
+     */
+    public MessageS3Detail withChildListEntry(MessageChildListEntry childListEntry) {
+        if (null == childList) {
+            childList = new ArrayList<>();
+        }
+        this.childList.add(childListEntry);
         return this;
     }
 }

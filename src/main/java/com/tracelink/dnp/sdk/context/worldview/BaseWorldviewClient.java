@@ -155,7 +155,6 @@ public abstract class BaseWorldviewClient {
     protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex)
             throws WvClientException {
         long time = sample.stop(worldviewMetricRegistry.getTimer(metricEnum));
-        worldviewMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
 
         // record success and failure metrics
         if (ex == null) {

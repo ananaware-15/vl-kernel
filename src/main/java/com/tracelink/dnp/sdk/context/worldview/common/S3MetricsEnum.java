@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
-import com.tracelink.dnp.utils.functional.Try;
-
 public enum S3MetricsEnum implements WorldviewMetricsEnum {
     DOES_OBJECT_EXISTS,
     HEAD_OBJECT,

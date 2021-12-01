@@ -43,7 +43,7 @@ import static java.util.Objects.isNull;
 public class MPFMessageControllerBuilder {
 
     private MessageInternal messageInternal;
-    private Maybe<TLContext> context;
+    private Maybe<TLContext> contextMaybe;
     private MPFContext mpfContext;
     private String payload;
     private TLMessageProcessor messageProcessor;
@@ -88,11 +88,11 @@ public class MPFMessageControllerBuilder {
      */
     public Single<MPFMessageController> build() {
         return preflightCheck()
-                .andThen(Single.fromCallable(() -> {
+                .andThen(contextMaybe.map(context -> {
                     MPFIntermidateMessage mpfIntermidateMessage =
                             new MPFIntermidateMessage(messageInternal, context, mpfContext);
                     return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
-                }));
+                }).toSingle());
     }
 
     private Completable preflightCheck() {
@@ -114,7 +114,7 @@ public class MPFMessageControllerBuilder {
             return Completable.error(new MPFInternalServerErrorException(errMsg));
         }
         this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
-        this.context = buildContext();
+        this.contextMaybe = buildContext();
         this.mpfContext = buildMpfContext();
         this.payload = messageInternal.getPayload();
         return Completable.complete();

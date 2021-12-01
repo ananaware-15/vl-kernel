@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -40,6 +41,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.http.HttpHeaders;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -73,12 +75,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Collection;
+import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1022,20 +1025,43 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * {@inheritDoc}
      */
-    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl, byte[] bytes) {
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
+                                                                byte[] bytes) {
+        return putPresignedObjectBytes(presignedUrl, bytes, null);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
+                                                                byte[] bytes,
+                                                                S3PresignedUrlParams s3PresignedUrlParams) {
         contextLogger.debug(
                 String.format("Invoked putPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
         var action =
-                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl))
-                        .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
-                        .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes)).build())
-                        .flatMap(request -> {
-                            CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
-                                    .build()
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofString());
-                            return ScheduledRxUtils.singleFromFuture(response);
-                        });
+                Single.fromCallable(() -> {
+                    var httpRequestBuilder = HttpRequest.newBuilder().uri(new URI(presignedUrl))
+                            .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
+                            .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
+
+                    if (s3PresignedUrlParams != null) {
+                        if (StringUtils.isNotEmpty(s3PresignedUrlParams.getContentType())) {
+                            httpRequestBuilder.header(HTTP_HEADER_CONTENT_TYPE,
+                                    s3PresignedUrlParams.getContentType());
+                        }
+                        if (StringUtils.isNotEmpty(s3PresignedUrlParams.getContentDisposition())) {
+                            httpRequestBuilder.header(HTTP_HEADER_CONTENT_DISPOSITION,
+                                    s3PresignedUrlParams.getContentDisposition());
+                        }
+                    }
+                    return httpRequestBuilder.build();
+                }).flatMap(request -> {
+                    CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                            .build()
+                            .sendAsync(request, HttpResponse.BodyHandlers.ofString());
+                    return ScheduledRxUtils.singleFromFuture(response);
+                });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
     }
@@ -1621,4 +1647,39 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         ownerId = ownerToBe;
         contextualOwner = ownerToBe;
     }
+
+    @Override
+    public Maybe<String> getUnmodeledObjectAsBase64Encoded(S3TypeEnum type, String keyRelative, S3Options s3Options) {
+        Maybe<byte[]> action = getUnmodeledObjectAsBytes(type,  keyRelative,  s3Options);
+        Maybe<String> result = action.map(byteArray -> Base64.getEncoder().encodeToString(byteArray));
+        return wrapInMetricsMaybe(result,S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+
+    }
+
+    @Override
+    public Single<PutObjectResponse> putUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                       String base64EncodedString,
+                                                                       S3Options s3Options) {
+        byte[] byteArray = Base64.getDecoder().decode(base64EncodedString);
+        Single<PutObjectResponse> action = putUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,byteArray,s3Options);
+        return wrapInMetricsSingle(action,S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+    }
+
+    @Override
+    public Single<PutObjectResponse> updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
+                                                                          String keyRelative,
+                                                                          String base64EncodedString,
+                                                                          S3Options s3Options) {
+        byte[] bytes = Base64.getDecoder().decode(base64EncodedString);
+        Single<PutObjectResponse> action = updateUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,bytes,s3Options);
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+    }
+
+    @Override
+    public Single<String> getPresignedObjectAsBase64Encoded(String presignedUrl) {
+        Single<byte[]> bytesAction = getPresignedObjectBytes(presignedUrl);
+        Single<String> base64Action = bytesAction.map(bytes -> Base64.getEncoder().encodeToString(bytes));
+        return wrapInMetricsSingle(base64Action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BASE64_ENCODED);
+    }
+
 }

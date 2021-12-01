@@ -728,7 +728,7 @@ public class S3ClientJsTest extends JsTestBase {
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
         PowerMockito.when(s3Client.generatePresignedUrl(any())).thenReturn(Single.just(presignedUrl));
-        PowerMockito.when(s3Client.putPresignedObjectBytes(anyString(), any())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.putPresignedObjectBytes(anyString(), any(), any())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
             HttpResponse<String> httpResponse = mock(HttpResponse.class);
             Mockito.when(httpResponse.statusCode()).thenReturn(200);

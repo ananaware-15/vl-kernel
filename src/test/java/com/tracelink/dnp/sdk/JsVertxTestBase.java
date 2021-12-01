@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -69,7 +68,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class, ApplicationHealthCheck.class,
-        MPFConfigRetrieverRegistry.class, KafkaProducer.class, ProducerRegistry.class})
+        MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
 public class JsVertxTestBase extends JsTestBase {
 
     protected ContextLogger contextLogger;
@@ -130,11 +129,9 @@ public class JsVertxTestBase extends JsTestBase {
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+        mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         @SuppressWarnings("unchecked")
         KafkaProducer<Object, Object> kafkaProducer = mock(KafkaProducer.class);

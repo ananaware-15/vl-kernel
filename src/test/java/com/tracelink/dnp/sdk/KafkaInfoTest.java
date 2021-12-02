@@ -13,6 +13,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -48,6 +49,7 @@ public class KafkaInfoTest {
 
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         mpfConfigRetriever.init(vertx);
+        mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
         MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()

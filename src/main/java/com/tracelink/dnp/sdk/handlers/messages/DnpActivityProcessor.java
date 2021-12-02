@@ -63,7 +63,7 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .flatMap(x -> Try.ofNullable(mpfIntermidateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,

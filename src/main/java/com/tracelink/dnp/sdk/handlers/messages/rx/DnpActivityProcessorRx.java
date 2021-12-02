@@ -54,21 +54,22 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> mpfIntermidateMessage.getContext()
-                        .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
-                        .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> {
-                            Timer.Sample sample = Timer.start();
-                            return Try.of(() -> activityMessageHandlerRx.processMessage(
-                                    dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
-                                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
-                                                    mpfIntermidateMessage,
-                                                    MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
-                                                    MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                                    .getOrElseGet(err ->
-                                            Single.error(new MessageProcessException(err.getMessage(), err)))
-                                    .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
-                        }));
+                .map(x -> mpfIntermidateMessage.getContext())
+                .map(DnpContextRx.class::cast)
+                .onErrorResumeNext(ex ->
+                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex)))
+                .flatMap(dnpContextRx -> {
+                    Timer.Sample sample = Timer.start();
+                    return Try.of(() -> activityMessageHandlerRx.processMessage(
+                                            dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
+                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                            mpfIntermidateMessage,
+                                            MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                            .getOrElseGet(err ->
+                                    Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
+                });
     }
 
 }

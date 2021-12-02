@@ -62,7 +62,7 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .flatMap(x -> Try.ofNullable(mpfIntermidateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,

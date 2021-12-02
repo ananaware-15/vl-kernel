@@ -117,7 +117,10 @@ public class MPFMessageControllerBuilder {
         this.mpfContext = buildMpfContext();
         this.payload = messageInternal.getPayload();
         return buildContext()
-                .map(ctx -> this.context = ctx)
+                .doOnSuccess(ctx -> this.context = ctx)
+                .doOnComplete(() -> {
+                    throw new MPFInternalServerErrorException("Failed building context");
+                })
                 .flatMapCompletable(ctx -> Completable.complete());
     }
 

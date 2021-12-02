@@ -76,19 +76,19 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
                         .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
                         .doOnSuccess(clusterHealthResponse -> {
                             ClusterHealthStatus clusterHealthStatus = clusterHealthResponse.getStatus();
-                            logger.debug(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
+                            logger.info(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
                             if (clusterHealthStatus == ClusterHealthStatus.RED) {
                                 promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
                             } else {
                                 promise.complete(PING_RESP);
                             }
                         })
-                        .doOnError(ex -> promise.fail(ex.getLocalizedMessage()))
+                        .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())
                         .subscribe();
             } else {
                 promise.fail(ELASTICSEARCH_RX_CLIENT_IS_NOT_INITIALIZED);
             }
-        }).onFailure(ex -> promise.fail(ex.getLocalizedMessage()));
+        }).onFailure(promise::fail);
     }
 }

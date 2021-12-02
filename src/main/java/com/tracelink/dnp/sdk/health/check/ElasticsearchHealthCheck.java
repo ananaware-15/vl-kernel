@@ -57,11 +57,9 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
      * @param restHighLevelClient : Elasticsearch Rx Client
      */
     private void setElasticsearchClient(RestHighLevelClient restHighLevelClient) {
-        if (Objects.nonNull(restHighLevelClient)) {
-            this.restHighLevelClient = restHighLevelClient;
-            logger.info(ACQUIRED_ELASTICSEARCH_RX_CLIENT);
-            initLatch.countDown();
-        }
+        this.restHighLevelClient = restHighLevelClient;
+        logger.info(ACQUIRED_ELASTICSEARCH_RX_CLIENT);
+        initLatch.countDown();
     }
 
     /**
@@ -76,7 +74,7 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
                         .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
                         .doOnSuccess(clusterHealthResponse -> {
                             ClusterHealthStatus clusterHealthStatus = clusterHealthResponse.getStatus();
-                            logger.info(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
+                            logger.debug(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
                             if (clusterHealthStatus == ClusterHealthStatus.RED) {
                                 promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
                             } else {

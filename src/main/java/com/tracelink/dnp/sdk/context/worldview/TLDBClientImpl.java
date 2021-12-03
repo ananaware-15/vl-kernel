@@ -404,13 +404,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
                                         contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
-                                                + "Successfully published fact message, factId:{}", factId);
+                                                + "Successfully published fact message, factId: " + factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_FAILED_FACT_MESSAGE).get().increment();
                                         contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientImpl: "
-                                                    + "Failed to publish fact message, factId: {}",
-                                                factId, result.getCause());
+                                                    + "Failed to publish fact message, factId: " + factId,
+                                                result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
                                             throw new WvClientException("Failed to publish fact message",
                                                     result.getCause());

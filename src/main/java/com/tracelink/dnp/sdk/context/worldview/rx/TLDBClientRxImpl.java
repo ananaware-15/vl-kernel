@@ -468,14 +468,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                         .TOTAL_FAILED_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().error(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
-                                                                + "fact message, factId: {} error: {}", factId, e);
+                                                                + "fact message, factId: " + factId, e);
                                             })
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().info(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
-                                                                + "published fact message, factId: {}", factId);
+                                                                + "published fact message, factId: " + factId);
                                             });
 
                                     if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {

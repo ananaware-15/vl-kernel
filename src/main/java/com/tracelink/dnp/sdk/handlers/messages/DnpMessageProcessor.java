@@ -48,8 +48,8 @@ public interface DnpMessageProcessor {
      * @param contextLogger contextLogger
      * @return DnpContext
      */
-    private Try<DnpContext> getContext(TLContext context, ContextLogger contextLogger) {
-        return Try.ofNullable(context)
+    private Try<DnpContext> getContext(Maybe<TLContext> context, ContextLogger contextLogger) {
+        return Try.of(context::blockingGet)
                 .mapException(ex -> new IllegalArgumentException("Failed to get DnpContext:", ex))
                 .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> contextLogger.error("Failed to convert TLContext to DnpContext", ex));

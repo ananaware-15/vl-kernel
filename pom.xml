@@ -9,7 +9,8 @@
     <version>3.5.0-SNAPSHOT</version>
 
     <properties>
-        <vertx.version>4.0.0-milestone5</vertx.version>
+        <compiler.dir>${project.build.directory}/compiler</compiler.dir>
+        <graalvm.version>21.3.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
@@ -17,39 +18,21 @@
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
         <docker.repositoryName>tracelink</docker.repositoryName>
-        <!--
-        For debug use: "-Ddocker.baseImage=gcr.io/distroless/java:11-debug"
-         -->
         <docker.baseImage>openjdk:11</docker.baseImage>
-        <!--
-        For debug use: "-Ddocker.entrypoint=/busybox/sh -c"
-        -->
-        <docker.entryPoint></docker.entryPoint>
-        <!--
-        For debug use: "-Ddocker.cmd=java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n -jar $VERTICLE_FILE -cluster -cp /cluster/"
-        -Xms14g -Xmn3g -Xmx14g -XX:MetaspaceSize=64m -XX:MaxMetaspaceSize=64m -XX:CompressedClassSpaceSize=12m -XX:-UseAdaptiveSizePolicy
-        -->
-        <!--     Turn on Your Kit Profiler -->
-        <!--        <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \-->
-        <!--             java -agentlib:jdwp=transport=dt_socket,server=y,address=8000,suspend=n \-->
-        <!--             -XX:+UseG1GC -Xmx2g -Xms32m -XX:-UseAdaptiveSizePolicy \-->
-        <!--            -agentpath:/usr/local/libyjpagent.so=port=10001,listen=all \-->
-        <!--            -jar $VERTICLE_HOME/$VERTICLE_FILE \-->
-        <!--            -cp /usr/src/app/config/-->
-        <!--        </docker.cmd>-->
-
-        <!--     Turn Off Your Kit Profiler -->
-        <docker.cmd>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
+        <docker.entryPoint/>
+        <docker.cmd>
             JVM_MAX_HEAP="${JVM_MAX_HEAP:=2g}"; \
-            java $JAVA_JVM_ARGS \
-            -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
-            -XX:+UseG1GC -Xmx${JVM_MAX_HEAP} -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
+            --module-path=$COMPILER_HOME -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI --upgrade-module-path=$COMPILER_HOME/compiler.jar \
+            -XX:+UseG1GC -Xms512m -Xmx$JVM_MAX_HEAP -XX:-UseAdaptiveSizePolicy -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            -DIGNITE_QUIET=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.compiler.home>${docker.verticle.home}/compiler</docker.compiler.home>
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
@@ -165,12 +148,22 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
-                                            <!--     Turn on Your Kit Profiler -->
-<!--                                            <file>-->
-<!--                                                <source>${project.basedir}/YourKit-JavaProfiler-2019.1/bin/linux-x86-64/libyjpagent.so</source>-->
-<!--                                                 <outputDirectory>/usr/local</outputDirectory>-->
-<!--                                                <destName>libyjpagent.so</destName>-->
-<!--                                            </file>-->
+                                            <file>
+                                                <source>${compiler.dir}/compiler.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/compiler-management.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/truffle-api.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/graal-sdk.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
                                         </files>
                                     </inline>
                                 </assembly>
@@ -181,12 +174,14 @@
                                     <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
                                     <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                    <COMPILER_HOME>${docker.compiler.home}</COMPILER_HOME>
                                     <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
-                                <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
                                 <runCmds>
+                                    <run>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm</run>
+                                    <run>chmod +x /usr/local/bin/helm</run>
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.helmclient}</run>
@@ -276,6 +271,57 @@
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>2.10</version>
+                <executions>
+                    <execution>
+                        <id>copy</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.graalvm.compiler</groupId>
+                                    <artifactId>compiler</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>compiler.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.compiler</groupId>
+                                    <artifactId>compiler-management</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>compiler-management.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.truffle</groupId>
+                                    <artifactId>truffle-api</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>truffle-api.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.sdk</groupId>
+                                    <artifactId>graal-sdk</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>graal-sdk.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${compiler.dir}</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
 

@@ -6,9 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
-import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.utils.parser.Json;
 

@@ -244,19 +244,13 @@ public class MessageClientBase {
 
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> {
-                    logger.info("AMELIA: The existingMessageType is: " + existingMessageType);
-                    logger.info("AMELIA: The existingMessageType.getMessageClass is: "
-                            + existingMessageType.getMessageClass());
-                    logger.info("AMELIA: The existingMessageType.getMessageClass.name is: "
-                            + existingMessageType.getMessageClass().name());
-                            return !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest
+                .flatMap(existingMessageType ->
+                        (null != existingMessageType.getMessageClass() && !MPFMessageClass.valueOf(
+                                existingMessageType.getMessageClass().name()).isRequest)
                                     ? Single.error(
                                     new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
-                                    : mpfConfigRetriever.getConfigForMessageService(messageService);
-                        }
-                )
-                .flatMapCompletable(existingMessageService -> {
+                                    : mpfConfigRetriever.getConfigForMessageService(messageService)
+                ).flatMapCompletable(existingMessageService -> {
                     //TODO Remove this? Update once we've got confirmation from Vaibhav
 //                    String messageServiceType = existingMessageService.getMessageServiceType();
 //                    if (!DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {

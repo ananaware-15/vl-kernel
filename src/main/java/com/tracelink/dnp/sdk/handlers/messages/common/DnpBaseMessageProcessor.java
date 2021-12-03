@@ -134,7 +134,6 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
             logger.debug("Message Service and Type: " + headers.getEventName());
         }
 
-        logger.info("43588 Header stack: " + headers.getStack());
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
@@ -152,10 +151,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .build()
                 .doOnSuccess(intermidateMessage::setContext)
                 // Throw an error if context is not built
-                .doOnComplete(() -> {
-                    throw new MPFInternalServerErrorException("Cannot build Context");
-                })
-                .toSingle()
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
                 .map(context -> intermidateMessage);
     }
 
@@ -231,7 +227,6 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> pushMessageToCallStack(MPFIntermidateMessage imMessage) {
-        defaultLogger.info("New push");
         return Single.just(imMessage.getContextLogger())
                 .onErrorResumeNext(ex ->
                         Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx", ex)))

@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
@@ -50,9 +51,9 @@ public interface DnpMesssageProcessorJs {
      * @param defaultLogger defaultLogger
      * @return DnpContextJs
      */
-    private Single<DnpContextJs> getContext(TLContext context, ContextLogger defaultLogger) {
-        return Single.just(context)
-                .map(DnpContextJs.class::cast)
+    private Single<DnpContextJs> getContext(Maybe<TLContext> context, ContextLogger defaultLogger) {
+        return context.map(DnpContextJs.class::cast)
+                .toSingle()
                 .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("Failed to get DnpContextJs", ex)))
                 .doOnError(ex -> defaultLogger.error("Failed to convert TLContext to DnpContextJs", ex));
     }

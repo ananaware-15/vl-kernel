@@ -55,10 +55,9 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements Dn
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .map(x -> mpfIntermidateMessage.getContext())
+            .flatMap(x -> mpfIntermidateMessage.getContext()
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .onErrorResumeNext(ex ->
-                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex)))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> deciderMessageHandlerRx
@@ -68,7 +67,7 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements Dn
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
                             .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                             .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
-                });
+                }));
     }
 
 

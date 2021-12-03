@@ -17,7 +17,6 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -72,16 +71,12 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
                 .flatMap(x -> Try.ofNullable(mpfIntermidateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
-                        .map(dnpContext -> {
-                            String opa = ((DnpPolicyClientImpl) dnpContext.policy()).dnpOpaInput.toJson().toString();
-                            defaultLogger.info("43588 after verify opa " + opa);
-                            return createMessageHandlerTimer(mpfIntermidateMessage,
-                                    MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
-                                    MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
-                                    .record(() -> notificationMessageHandler
-                                            .processMessage(dnpContext, mpfContext,
-                                                    mpfIntermidateMessage.getPayload()));
-                        })
+                        .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
+                                MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
+                                MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
+                                .record(() -> notificationMessageHandler
+                                        .processMessage(dnpContext, mpfContext,
+                                                mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(notificationMessageReturn -> {
                             if (!notificationMessageReturn.isError()) {

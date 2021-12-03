@@ -90,7 +90,7 @@ public class MPFMessageControllerBuilder {
         return preflightCheck()
                 .andThen(Single.fromCallable(() -> {
                     MPFIntermidateMessage mpfIntermidateMessage =
-                            new MPFIntermidateMessage(messageInternal, context, mpfContext);
+                            new MPFIntermidateMessage(messageInternal, mpfContext, contextReqs);
                     return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
                 }));
     }
@@ -116,15 +116,16 @@ public class MPFMessageControllerBuilder {
         this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
         this.mpfContext = buildMpfContext();
         this.payload = messageInternal.getPayload();
-        return buildContext()
+        /*return buildContext()
                 .doOnSuccess(ctx -> this.context = ctx)
                 .doOnComplete(() -> {
                     throw new MPFInternalServerErrorException("Failed building context");
                 })
-                .flatMapCompletable(ctx -> Completable.complete());
+                .flatMapCompletable(ctx -> Completable.complete());*/
+        return Completable.complete();
     }
 
-    private Maybe<TLContext> buildContext() {
+    /*private Maybe<TLContext> buildContext() {
         DnpContextBuilder.BuilderType builderType;
         if (messageProcessor instanceof DnpDeciderProcessor
                 || messageProcessor instanceof DnpActivityProcessor
@@ -146,7 +147,7 @@ public class MPFMessageControllerBuilder {
         }
 
         return buildTlContextMaybe(builderType);
-    }
+    }*/
 
     /**
      * Build the DnpContext for the message processor, using the type of processor passed in.
@@ -154,7 +155,7 @@ public class MPFMessageControllerBuilder {
      * @param type Type of message processor. Values are NON_RX, RX, and JS
      * @return Built DNPContext stored in a Maybe
      */
-    private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
+    /*private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
         var headers = MessageUtils.getHeadersFromMessage(messageInternal,
                 moduleContext, messageProcessor.getName());
         ContextLogger logger = createLoggerForHandler(headers,
@@ -163,6 +164,8 @@ public class MPFMessageControllerBuilder {
         if (null != headers) {
             logger.debug("Message Service and Type: " + headers.getEventName());
         }
+
+        logger.info("43588 Header stack: " + headers.getStack());
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
@@ -178,7 +181,7 @@ public class MPFMessageControllerBuilder {
                 .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
                 .withJsContextPoolSupplier(contextReqs.getPoolSupplier())
                 .build();
-    }
+    }*/
 
     private MPFContext buildMpfContext() {
         return MessageUtils.buildMpfContext(messageInternal);

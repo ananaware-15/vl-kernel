@@ -222,7 +222,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
-        return validateRequest(messageType, messageService, payload)
+        return validateRequest(messageType, messageService, payload, logger)
                 .andThen(createRequestMessage(logger, messageType, messageService, payload, Optional.empty()))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
@@ -233,20 +233,28 @@ public class MessageClientBase {
      * @param messageType    - message type
      * @param messageService - destination message service
      * @param payload        - payload
+     * @param logger        - logger
      * @return Completable
      */
-    public static Completable validateRequest(String messageType, String messageService, TLObject payload) {
+    public static Completable validateRequest(String messageType, String messageService, TLObject payload,
+                                              ContextLogger logger) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType, messageService, or payload is empty");
         }
 
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType ->
-                        !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest
-                                ? Single.error(
-                                new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService)
+                .flatMap(existingMessageType -> {
+                    logger.info("AMELIA: The existingMessageType is: " + existingMessageType);
+                    logger.info("AMELIA: The existingMessageType.getMessageClass is: "
+                            + existingMessageType.getMessageClass());
+                    logger.info("AMELIA: The existingMessageType.getMessageClass.name is: "
+                            + existingMessageType.getMessageClass().name());
+                            return !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest
+                                    ? Single.error(
+                                    new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
+                                    : mpfConfigRetriever.getConfigForMessageService(messageService);
+                        }
                 )
                 .flatMapCompletable(existingMessageService -> {
                     //TODO Remove this? Update once we've got confirmation from Vaibhav

@@ -108,6 +108,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
+    // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
+    private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
+            CacheException.Code.SERVER_UNREACHABLE, CacheException.Code.SERVER_OTHERS, CacheException.Code.UNKNOWN);
+
     /**
      * Constructor for TLDBDelegator.
      *
@@ -426,12 +430,22 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithCacheAndDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
+        var key = params.getLeft();
+        var readContext = params.getRight();
+        TLDBDataLoader loader = createDataLoader(db, readContext);
+
+        return cacheAdapter.getWithLoader(toEffectiveKey(key),
                                           loader,
                                           defaultLogger)
-                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                .onErrorResumeNext(throwable -> {
+                    // if memcached server has issues, fallback to DB
+                    if (shouldFallbackToTLDB(throwable)) {
+                        return getOneWithDbOnly(db, key, readContext);
+                    } else {
+                        return TLDBDelegator.toSingleDnpException(throwable);
+                    }
+                });
     }
 
     /*
@@ -481,9 +495,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getManyWithCacheAndDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+
+        var keys = params.getLeft();
+        var readContext = params.getRight();
+
         Try<Boolean> validation = Try.of(
                 () -> {
-                    validate(CollectionUtils.isNotEmpty(params.getLeft()), "keys cannot be empty");
+                    validate(CollectionUtils.isNotEmpty(keys), "keys cannot be empty");
                     return true;
                 }
         );
@@ -493,12 +511,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     "invalid getMany request", validation.getCause()));
         }
 
-        TLDBDataLoader loader = createDataLoader(db,params.getRight());
+        TLDBDataLoader loader = createDataLoader(db, readContext);
 
-        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(keys)),
                                           loader,
                                           defaultLogger)
-                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                .onErrorResumeNext(throwable -> {
+                    // if memcached server has issues, fallback to DB
+                    if (shouldFallbackToTLDB(throwable)) {
+                        return getManyWithDbOnly(db, keys, readContext);
+                    } else {
+                        return TLDBDelegator.toSingleDnpException(throwable);
+                    }
+                });
     }
 
     private static void validate(boolean isSatisfied, String errMsg) {
@@ -665,10 +690,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         if (isTrueQueryCacheEnabled(params.getRight())) {
             return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
-                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                    .onErrorResumeNext(throwable -> {
+                        // if memcached server has issues, fallback to DB
+                        if (shouldFallbackToTLDB(throwable)) {
+                            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+                        } else {
+                            return TLDBDelegator.toSingleDnpException(throwable);
+                        }
+                    });
         } else if (isDataCacheEnabled()) {
             return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
-                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                    .onErrorResumeNext(throwable -> {
+                        // if memcached server has issues, fallback to DB
+                        if (shouldFallbackToTLDB(throwable)) {
+                            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+                        } else {
+                            return TLDBDelegator.toSingleDnpException(throwable);
+                        }
+                    });
         } else {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle())
                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -752,7 +791,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                  // use the "keyOnly" readResult so the pagingInfo and facets are retained
                                  return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
                              }))
-                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertSchemaWithDb(
@@ -1403,6 +1442,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(false);
         readContext.setLuceneFieldsOnly(false);
         return readContext;
+    }
+
+    // method to check if throwable is a CacheException and as a fallback strategy should it fetch records from DB
+    private boolean shouldFallbackToTLDB(Throwable throwable) {
+        if (throwable instanceof CacheException) {
+            return CACHE_FALLBACK_ERRORS.contains(((CacheException) throwable).getCode());
+        } else if (throwable.getCause() instanceof  CacheException) {
+            return CACHE_FALLBACK_ERRORS.contains(((CacheException) throwable.getCause()).getCode());
+        } else {
+            return false;
+        }
     }
 
     public static class Builder {

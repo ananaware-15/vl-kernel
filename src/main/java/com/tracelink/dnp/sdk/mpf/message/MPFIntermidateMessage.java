@@ -18,7 +18,7 @@ import io.reactivex.Maybe;
  */
 public class MPFIntermidateMessage {
     private MessageInternal messageInternal;
-    private TLContext context;
+    private Maybe<TLContext> context;
     private MPFContext mpfContext;
     private TLObject payload;
 
@@ -31,11 +31,11 @@ public class MPFIntermidateMessage {
         this.messageInternal = messageInternal;
     }
 
-    public TLContext getContext() {
+    public Maybe<TLContext> getContext() {
         return context;
     }
 
-    public void setContext(TLContext context) {
+    public void setContext(Maybe<TLContext> context) {
         this.context = context;
     }
 
@@ -65,7 +65,7 @@ public class MPFIntermidateMessage {
      * @param context               - Maybe of DnpContext or DnpContextRx
      * @param mpfContext            - An instance of MPFContext implementation
      */
-    public MPFIntermidateMessage(MessageInternal messageInternal, TLContext context,
+    public MPFIntermidateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
                                  MPFContext mpfContext) {
 
         this.messageInternal = messageInternal;

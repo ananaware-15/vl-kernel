@@ -668,8 +668,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
             @Override
             public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-                return Single.just(mpfIntermidateMessage.getContext())
-                        .flatMap(context -> {
+                return mpfIntermidateMessage.getContext()
+                        .flatMapSingle(context -> {
                             if (context.headers().message().processNetworkId().equals(processNetworkId)
                                     && context.headers().message().contextualOwner().equals(contextualOwner)
                                     && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
@@ -687,7 +687,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .doOnSuccess(controller -> {
                     MPFIntermidateMessage intermediateMessage =
                             Whitebox.getInternalState(controller, "inputIntermidateMessage");
-                    TLContext tlContext = intermediateMessage.getContext();
+                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
                     assertThat(tlContext, is(not(nullValue())));
                     assertThat(tlContext.log(), is(not(nullValue())));
                     Headers headers = tlContext.headers();

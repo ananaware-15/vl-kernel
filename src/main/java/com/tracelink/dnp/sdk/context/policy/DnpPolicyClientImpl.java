@@ -14,7 +14,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import java.util.Map;
 
 public class DnpPolicyClientImpl implements PolicyClient {
-    private final DnpOpaInput dnpOpaInput;
+    public final DnpOpaInput dnpOpaInput;
     private final SolutionClient solutionClient;
     private final PolicyVerifier policyVerifier;
 

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -94,6 +95,11 @@ public class DnpBaseNotificationProcessorTest {
         @Override
         public String getName() {
             return name;
+        }
+
+        @Override
+        public DnpContextBuilder.BuilderType getBuilderType() {
+            return DnpContextBuilder.BuilderType.NON_RX;
         }
     }
 

@@ -102,6 +102,8 @@ public class CallStackUtils {
                 headerInternal.getInputMessageType(),
                 headerInternal.getDestinationMessageService());
         int idx = message.getDnpMessageHeaderInternal().getStack().size();
+        System.out.println("43588 entry: " + entry);
+        System.out.println("43588 before push: " + message.getDnpMessageHeaderInternal().getStack());
         message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
     }
 
@@ -129,6 +131,8 @@ public class CallStackUtils {
             String entry = buildEventEntry(headers);
             if (StringUtils.equals((String) headers.getStack().get(idx), entry)) {
                 headers.getStack().remove(idx);
+                logger.info(String.format("CALLSTACK pop event [%s]=[%s]; stack=%s",
+                        idx, entry, Json.encode(headers.getStack())));
                 logDebug(() -> String.format("CALLSTACK pop event [%s]=[%s]; stack=%s",
                         idx, entry, Json.encode(headers.getStack())));
             }

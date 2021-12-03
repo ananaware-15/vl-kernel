@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.RequestTimeoutException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
@@ -123,10 +122,7 @@ public class JsExecutor {
                                     } else {
                                         ctxRef.release();
                                     }
-                                }))
-                .onErrorResumeNext(ex -> ex instanceof TimeoutException
-                        ? Single.error(new RequestTimeoutException("Timeout executing " + funcName, ex))
-                        : Single.error(ex));
+                                }));
     }
 
     /**

@@ -94,6 +94,14 @@ async function handleEvent(context, event) {
 
         case 'copyPresignedUrlObject':
             return await copyPresignedUrlObject(s3, event);
+        case 'putUnmodeledObjectAsBase64Encoded':
+            return await putUnmodeledObjectAsBase64Encoded(s3, event);
+        case 'updateUnmodeledObjectAsBase64Encoded':
+            return await updateUnmodeledObjectAsBase64Encoded(s3, event);
+        case 'getUnmodeledObjectAsBase64Encoded':
+            return await getUnmodeledObjectAsBase64Encoded(s3,event);
+        case 'getPresignedObjectBase64Encoded':
+            return getPresignedObjectBase64Encoded(s3,event);
 
         default:
             throw new Error('Invalid event type: ' + event.type);
@@ -177,9 +185,9 @@ async function putModeledObject(s3, event) {
 }
 
 async function putUnmodeledObjectAsBytes(s3, event) {
-    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var buf = new ArrayBuffer(event.data.length * 2); // 2 bytes for each char
     var bufView = new Uint16Array(buf);
-    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+    for (var i = 0, strLen = event.data.length; i < strLen; i++) {
         bufView[i] = event.data.charCodeAt(i);
     }
     let result = await s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
@@ -222,17 +230,17 @@ async function updateModeledObject(s3, event) {
 }
 
 async function updateUnmodeledObjectAsBytes(s3, event) {
-    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var buf = new ArrayBuffer(event.data.length * 2); // 2 bytes for each char
     var bufView = new Uint16Array(buf);
-    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+    for (var i = 0, strLen = event.data.length; i < strLen; i++) {
         bufView[i] = event.data.charCodeAt(i);
     }
     let good = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
     try {
-            bad = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah', bufView, event.s3Options);
-        } catch (error) {
-            bad = 'Error: ' + error
-        }
+        bad = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah', bufView, event.s3Options);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
     return {
         'good': JSON.stringify(good),
         'bad': bad,
@@ -461,7 +469,7 @@ async function generatePresignedUrlV2(s3, event) {
 
 async function copyObject(s3, event) {
     let good = await s3.copyObject(event.sourceS3Type, event.sourceKeyRelative,
-                                   event.destinationS3Type, event.destinationKeyRelative);
+        event.destinationS3Type, event.destinationKeyRelative);
     return {
         'good': good
     };
@@ -469,8 +477,118 @@ async function copyObject(s3, event) {
 
 async function copyPresignedUrlObject(s3, event) {
     let good = await s3.copyPresignedUrlObject(event.sourcePresignedUrl,
-                                   event.destinationS3Type, event.destinationKeyRelative);
+        event.destinationS3Type, event.destinationKeyRelative);
     return {
         'good': good
     };
 }
+
+async function putUnmodeledObjectAsBase64Encoded(s3, event) {
+    const {data} = event
+    var base64EncodedString = base64Encode(data)
+    let result = await s3.putUnmodeledObjectAsBase64Encoded(event.s3Type, event.key, base64EncodedString, event.s3Options);
+    return {
+        'good': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
+        'versionId': result.versionId,
+        'dataToStore': base64Decode(base64EncodedString),
+        's3Options': event.s3Options
+    };
+}
+
+async function updateUnmodeledObjectAsBase64Encoded(s3, event) {
+    const {data} = event
+    var base64EncodedString = base64Encode(data)
+
+    let good = await s3.updateUnmodeledObjectAsBase64Encoded(event.s3Type, event.key, base64EncodedString, event.s3Options);
+    try {
+        bad = await s3.updateUnmodeledObjectAsBase64Encoded(event.s3Type, event.key + 'blah', base64EncodedString, event.s3Options);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+    return {
+        'good': JSON.stringify(good),
+        'bad': bad,
+        'eTag': good.eTag,
+        'expiration': good.expiration,
+        'versionId': good.versionId,
+        'dataToStore': base64Decode(base64EncodedString),
+        's3Options': event.s3Options
+    };
+}
+async function getUnmodeledObjectAsBase64Encoded(s3, event) {
+    console.log("<==EVENT==>\n"+event.key+" "+event.s3Type);
+    let good = await s3.getUnmodeledObjectAsBase64Encoded(event.s3Type, event.key);
+    let bad = await s3.getUnmodeledObjectAsBase64Encoded(event.s3Type, event.key + 'blah')
+    console.log("Good"+good)
+    console.log("Bad"+bad)
+    return {
+        'good': good,
+        'good.contentAsString': base64Decode(good),
+        'good.contentLength': good.length,
+        'bad': base64Decode(bad)
+    };
+}
+
+async function getPresignedObjectBase64Encoded(s3, event) {
+    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10, event.s3Options);
+    var obj;
+    try {
+        obj = await s3.getPresignedObjectAsBase64Encoded(url);
+    } catch (error) {
+        obj = error;
+    }
+
+    return {
+        'url': url,
+        'obj': obj
+    };
+}
+
+function base64Encode(str) {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    const encoded = [];
+    let c = 0;
+    while (c < str.length) {
+        const b0 = str.charCodeAt(c++);
+        const b1 = str.charCodeAt(c++);
+        const b2 = str.charCodeAt(c++);
+        const buf = (b0 << 16) + ((b1 || 0) << 8) + (b2 || 0);
+        const i0 = (buf & (63 << 18)) >> 18;
+        const i1 = (buf & (63 << 12)) >> 12;
+        const i2 = isNaN(b1) ? 64 : (buf & (63 << 6)) >> 6;
+        const i3 = isNaN(b2) ? 64 : (buf & 63);
+        encoded[encoded.length] = chars.charAt(i0);
+        encoded[encoded.length] = chars.charAt(i1);
+        encoded[encoded.length] = chars.charAt(i2);
+        encoded[encoded.length] = chars.charAt(i3);
+    }
+    return encoded.join('');
+};
+
+function base64Decode(str) {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+    const invalid = {
+        strlen: (str.length % 4 != 0),
+        chars: new RegExp('[^' + chars + ']').test(str),
+        equals: (/=/.test(str) && (/=[^=]/.test(str) || /={3}/.test(str)))
+    };
+    if (invalid.strlen || invalid.chars || invalid.equals) throw new Error('Invalid base64 data');
+    const decoded = [];
+    let c = 0;
+    while (c < str.length) {
+        const i0 = chars.indexOf(str.charAt(c++));
+        const i1 = chars.indexOf(str.charAt(c++));
+        const i2 = chars.indexOf(str.charAt(c++));
+        const i3 = chars.indexOf(str.charAt(c++));
+        const buf = (i0 << 18) + (i1 << 12) + ((i2 & 63) << 6) + (i3 & 63);
+        const b0 = (buf & (255 << 16)) >> 16;
+        const b1 = (i2 == 64) ? -1 : (buf & (255 << 8)) >> 8;
+        const b2 = (i3 == 64) ? -1 : (buf & 255);
+        decoded[decoded.length] = String.fromCharCode(b0);
+        if (b1 >= 0) decoded[decoded.length] = String.fromCharCode(b1);
+        if (b2 >= 0) decoded[decoded.length] = String.fromCharCode(b2);
+    }
+    return decoded.join('');
+};

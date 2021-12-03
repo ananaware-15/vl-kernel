@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -15,7 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class GraalContext implements Closeable {
+public class GraalContext implements Cancelable {
 
     private final Context context;
     private final ESModuleIO moduleIO;
@@ -81,8 +82,8 @@ public class GraalContext implements Closeable {
      * Closes this context and frees up potentially allocated native resources.
      */
     @Override
-    public void close() {
-        context.close(true);
+    public void close(boolean cancelIfExecuting) {
+        context.close(cancelIfExecuting);
         cachedSource.clear();
     }
 

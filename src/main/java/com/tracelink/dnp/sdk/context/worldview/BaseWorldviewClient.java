@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -18,6 +19,7 @@ import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -86,11 +88,11 @@ public abstract class BaseWorldviewClient {
      * @return Maybe T
      */
     protected <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, WorldviewMetricsEnum metric) {
-        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Maybe.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric));
-                            worldviewMetricRegistry.getCounter(metric).increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -103,11 +105,11 @@ public abstract class BaseWorldviewClient {
      * @return Single T
      */
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
-        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric));
-                            worldviewMetricRegistry.getCounter(metric).increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -119,13 +121,54 @@ public abstract class BaseWorldviewClient {
      * @return Completable
      */
     protected Completable wrapInMetricsCompletable(Completable action, WorldviewMetricsEnum metric) {
-        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+        return Single.fromCallable(Timer::start)
                 .flatMapCompletable(sample ->
                         action.doOnEvent(ex -> {
-                            sample.stop(worldviewMetricRegistry.getTimer(metric));
-                            worldviewMetricRegistry.getCounter(metric).increment();
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
+
+    /**
+     * method to record counter metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex         exception
+     */
+    protected void recordCounterMetricData(WorldviewMetricsEnum metricEnum, Throwable ex) throws WvClientException {
+        worldviewMetricRegistry.getCounter(metricEnum).increment(1);
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            worldviewMetricRegistry.getSuccessCounter(metricEnum).increment(1);
+        } else {
+            // failure
+            worldviewMetricRegistry.getFailureCounter(metricEnum).increment(1);
+        }
+    }
+
+    /**
+     * method to record timer metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param sample     timer sample
+     * @param ex         exception
+     */
+    protected void recordTimerMetricData(WorldviewMetricsEnum metricEnum, Timer.Sample sample, Throwable ex)
+            throws WvClientException {
+        long time = sample.stop(worldviewMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            worldviewMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            worldviewMetricRegistry.getFailureTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        }
+    }
+
 
     /**
      * Get latest customizations from redis
@@ -169,4 +212,5 @@ public abstract class BaseWorldviewClient {
         }
         return solutionClient.id();
     }
+
 }

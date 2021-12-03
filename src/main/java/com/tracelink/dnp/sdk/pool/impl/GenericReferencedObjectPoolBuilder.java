@@ -2,16 +2,16 @@ package com.tracelink.dnp.sdk.pool.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
-import java.io.Closeable;
 import java.util.function.Supplier;
 
 @SuppressWarnings("rawtypes")
-public class GenericReferencedObjectPoolBuilder<T extends Closeable> {
+public class GenericReferencedObjectPoolBuilder<T extends Cancelable> {
 
     private String name;
     private Class<T> type;

@@ -452,7 +452,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
                 .build();
         return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
+                Maybe.just(jsVerticleDelegate.startupContext),
                 mpfContext);
     }
 
@@ -506,7 +506,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
         return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
+                Maybe.just(jsVerticleDelegate.startupContext),
                 mpfContext);
     }
 
@@ -560,7 +560,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
         return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
+                Maybe.just(jsVerticleDelegate.startupContext),
                 mpfContext);
     }
 

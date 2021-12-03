@@ -4,14 +4,11 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
@@ -34,12 +31,6 @@ public interface DnpMessageProcessor {
     default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
                                          ContextLogger defaultLogger, MPFIntermidateMessage input, TLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
-        DnpOpaInput dnpOpaInput = ((DnpPolicyClientImpl) getContext(input.getContext(), defaultLogger).get().policy())
-                .dnpOpaInput;
-        String opa = dnpOpaInput.toJson().toString();
-        defaultLogger.info("43588 during verifyPolicy: " + opa);
-        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(dnpOpaInput, payload);
-        defaultLogger.info("43588 after regenrate: " + dnpOpaInputWithData.toJson().toString());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
                     .flatMap(ctx -> ctx.policy().verify(PolicyVerifyUtils.normalizeForHandler(topic), payload))

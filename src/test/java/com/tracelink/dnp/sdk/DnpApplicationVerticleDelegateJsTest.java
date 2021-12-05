@@ -451,9 +451,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -505,9 +503,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -559,9 +555,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                jsVerticleDelegate.startupContext,
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     private void registerMessageHandlersForTest() {

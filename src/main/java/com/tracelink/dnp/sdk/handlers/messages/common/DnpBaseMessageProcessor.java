@@ -119,6 +119,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * Build the DnpContext for the message processor, using the type of processor passed in.
      *
      * @param type Type of message processor. Values are NON_RX, RX, and JS
+     * @param intermidateMessage the intermidateMessage
      * @return Built DNPContext stored in a Maybe
      */
     protected Single<MPFIntermidateMessage> buildTlContext(DnpContextBuilder.BuilderType type,

@@ -90,20 +90,6 @@ public class MPFIntermidateMessage {
 
     /**
      * The constructor for MPFIntermidateMessage
-     * @param messageInternal       - messageInternal
-     * @param context               - Maybe of DnpContext or DnpContextRx
-     * @param mpfContext            - An instance of MPFContext implementation
-     */
-    public MPFIntermidateMessage(MessageInternal messageInternal, TLContext context,
-                                 MPFContext mpfContext) {
-
-        this.messageInternal = messageInternal;
-        this.context = context;
-        this.mpfContext = mpfContext;
-    }
-
-    /**
-     * The constructor for MPFIntermidateMessage
      *
      * @param messageInternal - messageInternal
      * @param mpfContext      - An instance of MPFContext implementation

@@ -114,8 +114,7 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, context,
-                mpfContext);
+        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -141,6 +140,7 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        initTLBuilderMock(context, mpfIntermidateMessage);
         initTranslationMocks(messageInternal, context, logger);
     }
 

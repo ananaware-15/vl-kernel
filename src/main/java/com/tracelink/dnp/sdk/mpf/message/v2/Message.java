@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.List;
@@ -55,27 +56,27 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase  {
     }
 
     /**
-     * Gets s 3 message file.
+     * Gets s3 message file.
      *
-     * @return the s 3 message file
+     * @return the s3 message file
      */
     public String getS3MessageFile() {
         return s3MessageFile;
     }
 
     /**
-     * Sets s 3 message file.
+     * Sets s3 message file.
      *
-     * @param s3MessageFile the s 3 message file
+     * @param s3MessageFile the s3 message file
      */
     public void setS3MessageFile(String s3MessageFile) {
         this.s3MessageFile = s3MessageFile;
     }
 
     /**
-     * With s 3 message file message.
+     * With s3 message file message.
      *
-     * @param s3MessageFile the s 3 message file
+     * @param s3MessageFile the s3 message file
      * @return the message
      */
     public Message withS3MessageFile(String s3MessageFile) {
@@ -84,27 +85,27 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase  {
     }
 
     /**
-     * Gets s 3 details.
+     * Gets s3 details.
      *
-     * @return the s 3 details
+     * @return the s3 details
      */
     public MessageS3Detail getS3Details() {
         return s3Details;
     }
 
     /**
-     * Sets s 3 details.
+     * Sets s3 details.
      *
-     * @param s3Details the s 3 details
+     * @param s3Details the s3 details
      */
     public void setS3Details(MessageS3Detail s3Details) {
         this.s3Details = s3Details;
     }
 
     /**
-     * With s 3 details message.
+     * With s3 details message.
      *
-     * @param s3Details the s 3 details
+     * @param s3Details the s3 details
      * @return the message
      */
     public Message withS3Details(MessageS3Detail s3Details) {
@@ -242,5 +243,15 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase  {
         return Json.encode(this)
                 .flatMap(jsonStr -> Json.decodeValue(jsonStr, Message.class))
                 .orElseThrow(err -> new IllegalStateException("Failed to clone Message", err));
+    }
+
+    /**
+     * Populates the child entry list with this message as the first entry.
+     *
+     * @return This Message, with child message list populated.
+     */
+    public Message populateSelfToS3ChildList() {
+        s3Details.withChildListEntry(MessageChildListEntry.convertToChildListEntry(this));
+        return this;
     }
 }

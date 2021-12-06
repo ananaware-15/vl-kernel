@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -53,6 +54,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -277,6 +279,7 @@ public class MessageClientBase {
                             String guid = Guid.type1();
                             String messageProcessingId = generateMessageProcessingId(messageService, guid);
                             long timeNow = MessageUtils.getTimeNow();
+
                             List<MessageStackEntry> stack = new ArrayList<>();
                             stack.add(new MessageStackEntry()
                                             .withMessageId(guid)
@@ -287,38 +290,53 @@ public class MessageClientBase {
                                     //.withOriginatingTLRegion("region") TODO update for cross-region functionality
                             );
 
-
-                            return (Message) new Message()
-                                    .withSchemaVersion("2")
-                                    .withMessageProcessingId(messageProcessingId)
-                                    .withStack(stack)
-                                    .withContext(new MessageContext().withHeaders(header))
-                                    //All base class setters below this line
-                                    .withPayload(
-                                            getPayload(logger, payload, "Decider createStartMessageInternal",
-                                                    translateClient))
-                                    .withMessageService(messageService)
+                            return (Message) createNewMessage(messageProcessingId, stack)
+                                    //All BaseMessageDetail setters below this line
+                                    .withMessageId(guid)
                                     .withMessageType(messageType)
+                                    .withMessageService(messageService)
+                                    .withStepName(null)
+                                    .withMessagePublishedTime(timeNow)
+                                    .withPaused(false)
+                                    //.withDestinationTLRegion(null) //TODO update for cross-region functionality
+                                    //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                                    .withContextVariables(new HashMap<>())
                                     .withMessageClass(redisMessageType.getMessageClass())
-                                    .withMessagePublishedTime(MessageUtils.getTimeNow())
-                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName());
+                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                                    //.withPayloadFile(null) //TODO Update for large payload handling
+                                    .withPayload(getPayload(logger, payload, "sendRequest", translateClient));
                         }
-
-                        //        private String s3MessageFile;
-                        //        private MessageS3Detail s3Details;
-                        //        private MessageFlowState messageFlow;
-                        //        private MessageContext context;
-                        //        private List<MessageStackEntry> stack;
-
-                        //    private String stepName;
-                        //    private boolean isPaused;
-                        //    private String destinationTLRegion;
-                        //    private Map<String, String> contextVariables;
-                        //    private String payloadFile;
                 );
     }
 
-    //TODO look into how V1 was doing this
+    /**
+     * Create a new Message with minimum values
+     *
+     * @param messageProcessingId MessageProcessingId for the new message
+     * @param stack               Stack for the new message
+     * @return The new Message
+     */
+    private Message createNewMessage(String messageProcessingId, List<MessageStackEntry> stack) {
+        return new Message()
+                .withSchemaVersion("2")
+                .withMessageProcessingId(messageProcessingId)
+                .withStack(stack)
+                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
+                .withContext(new MessageContext().withHeaders(header))
+                .withS3Details(new MessageS3Detail()
+                        .withSubscribingApps(new ArrayList<>())
+                        .withChildList(new ArrayList<>())
+                        .withHistory(new ArrayList<>())
+                );
+    }
+
+    /**
+     * Generate the ID for the message
+     *
+     * @param messageService Message service of the message
+     * @param guid           Randomly generated GUID for the message
+     * @return Full message processing ID
+     */
     private static String generateMessageProcessingId(String messageService, String guid) {
         return String.format("%s-%s-%s", messageService, "PROCESS", guid);
     }

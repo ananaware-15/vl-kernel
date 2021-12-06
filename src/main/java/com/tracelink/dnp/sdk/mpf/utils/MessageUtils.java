@@ -210,8 +210,7 @@ public class MessageUtils {
      * @param translateClient solutionId associated with the request.
      * @return the translated payload or the same payload if there is an error.
      */
-    public static String getPayload(ContextLogger logger, TLObject payloadObject,
-                                    String method,
+    public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
                                     Optional<TranslateClient> translateClient) {
         String payload = Json.encode(payloadObject)
                 .onFailure(error -> logger.error("Error occurred during " + method

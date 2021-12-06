@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
 import java.util.Map;
 
@@ -418,5 +419,30 @@ public abstract class BaseMessageDetail {
     public BaseMessageDetail withPayload(String payload) {
         this.payload = payload;
         return this;
+    }
+
+    /**
+     * Copies the values from one message to another.
+     * Allows implementing classes to use this for copying over their values into a sub-type of BaseMessageDetail
+     *
+     * @param message The values to copy over
+     * @param cloneMessage The recipient for all the values
+     * @return cloneMessage with the values from message
+     */
+    public static BaseMessageDetail clone(BaseMessageDetail message, BaseMessageDetail cloneMessage) {
+        return cloneMessage
+                .withMessageId(message.getMessageId())
+                .withMessageType(message.getMessageType())
+                .withMessageService(message.getMessageService())
+                .withStepName(message.getStepName())
+                .withMessagePublishedTime(message.getMessagePublishedTime())
+                .withPaused(message.isPaused())
+                .withDestinationTLRegion(message.getDestinationTLRegion())
+                .withOriginatingTLRegion(message.getOriginatingTLRegion())
+                .withContextVariables(message.getContextVariables())
+                .withMessageClass(message.getMessageClass())
+                .withPayloadSchemaName(message.getPayloadSchemaName())
+                .withPayloadFile(message.getPayloadFile())
+                .withPayload(message.getPayload());
     }
 }

@@ -133,4 +133,14 @@ public class MessageChildListEntry extends BaseMessageDetail {
         this.response = response;
         return this;
     }
+
+    /**
+     * Creates a MessageChildListEntry with all the values from the original message
+     *
+     * @param message The message to copy
+     * @return MessageChildListEntry with the same values as the original
+     */
+    public static MessageChildListEntry convertToChildListEntry(BaseMessageDetail message) {
+        return (MessageChildListEntry) BaseMessageDetail.clone(message, new MessageChildListEntry());
+    }
 }

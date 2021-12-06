@@ -39,10 +39,10 @@ public class MessageS3Detail {
     }
 
     /**
-     * With subscribing apps message s 3 detail.
+     * With subscribing apps message s3 detail.
      *
      * @param subscribingApps the subscribing apps
-     * @return the message s 3 detail
+     * @return the message s3 detail
      */
     public MessageS3Detail withSubscribingApps(List<MessageSubscribingAppEntry> subscribingApps) {
         this.subscribingApps = subscribingApps;
@@ -50,10 +50,10 @@ public class MessageS3Detail {
     }
 
     /**
-     * With subscribing app details message s 3 detail.
+     * With subscribing app details message s3 detail.
      *
      * @param subscribingApp a single subscribing app
-     * @return the message s 3 detail
+     * @return the message s3 detail
      */
     public MessageS3Detail withSubscribingAppDetails(MessageSubscribingAppEntry subscribingApp) {
         if (null == subscribingApps) {
@@ -82,10 +82,10 @@ public class MessageS3Detail {
     }
 
     /**
-     * With history message s 3 detail.
+     * With history message s3 detail.
      *
      * @param history the history
-     * @return the message s 3 detail
+     * @return the message s3 detail
      */
     public MessageS3Detail withHistory(List<MessageHistoryEntry> history) {
         this.history = history;
@@ -111,10 +111,10 @@ public class MessageS3Detail {
     }
 
     /**
-     * With child list message s 3 detail.
+     * With child list message s3 detail.
      *
      * @param childList the child list
-     * @return the message s 3 detail
+     * @return the message s3 detail
      */
     public MessageS3Detail withChildList(List<MessageChildListEntry> childList) {
         this.childList = childList;
@@ -122,10 +122,10 @@ public class MessageS3Detail {
     }
 
     /**
-     * With child list entry message s 3 detail.
+     * With child list entry message s3 detail.
      *
      * @param childListEntry the child list entry
-     * @return the message s 3 detail
+     * @return the message s3 detail
      */
     public MessageS3Detail withChildListEntry(MessageChildListEntry childListEntry) {
         if (null == childList) {

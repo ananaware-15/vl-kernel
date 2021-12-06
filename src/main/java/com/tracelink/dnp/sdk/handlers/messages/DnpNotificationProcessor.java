@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -38,6 +39,11 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
 
         super(builder);
         this.initMessageServiceAndType();
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
     }
 
     /**
@@ -69,7 +75,8 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
                                 MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
                                 MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
                                 .record(() -> notificationMessageHandler
-                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
+                                        .processMessage(dnpContext, mpfContext,
+                                                mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(notificationMessageReturn -> {
                             if (!notificationMessageReturn.isError()) {

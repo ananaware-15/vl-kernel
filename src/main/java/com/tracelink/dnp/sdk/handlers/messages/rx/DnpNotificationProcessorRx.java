@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -38,6 +39,11 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
         initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotation for reactive notification handler
      *
@@ -53,9 +59,10 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .map(x -> mpfIntermidateMessage.getContext())
-                .map(DnpContextRx.class::cast)
-                .onErrorResumeNext(ex -> Single.error(new IllegalStateException("Fail to get DnpContextRx", ex)))
+                .flatMap(x -> Single.just(mpfIntermidateMessage.getContext())
+                        .map(DnpContextRx.class::cast)
+                        .onErrorResumeNext(ex ->
+                                Single.error(new IllegalStateException("Fail to get DnpContextRx", ex))))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> notificationMessageHandlerRx.processMessage(

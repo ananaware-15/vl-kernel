@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -12,6 +13,8 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
 public interface DnpMesssageProcessorJs {
+
+    DnpContextBuilder.BuilderType BUILDER_TYPE = DnpContextBuilder.BuilderType.JS;
 
     JsEntity getEntity();
 

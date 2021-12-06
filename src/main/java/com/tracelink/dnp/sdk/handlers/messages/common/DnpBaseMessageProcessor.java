@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -45,8 +47,10 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
@@ -116,6 +120,42 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 });
     }
 
+    /**
+     * Build the DnpContext for the message processor, using the type of processor passed in.
+     *
+     * @param type Type of message processor. Values are NON_RX, RX, and JS
+     * @param intermidateMessage the intermidateMessage
+     * @return Built DNPContext stored in a Maybe
+     */
+    protected Single<MPFIntermidateMessage> buildTlContext(DnpContextBuilder.BuilderType type,
+                                              MPFIntermidateMessage intermidateMessage) {
+        var headers = intermidateMessage.getHeader();
+        ContextLogger logger = intermidateMessage.getContextLogger();
+        if (null != headers) {
+            logger.debug("Message Service and Type: " + headers.getEventName());
+        }
+
+        return DnpContextBuilder.ofType(type)
+                .withConfig(moduleConfig)
+                .withHeader(headers)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(intermidateMessage.getContextReqs().getVaultKeyLoader())
+                // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                //  to support memcache client
+                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .withMpfContext(intermidateMessage.getMpfContext())
+                .withPolicyVerifier(intermidateMessage.getContextReqs().getPolicyVerifier())
+                .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())
+                .withJsContextPoolSupplier(intermidateMessage.getContextReqs().getPoolSupplier())
+                .build()
+                .doOnSuccess(intermidateMessage::setContext)
+                // Throw an error if context is not built
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
+                .map(context -> intermidateMessage);
+    }
+
     protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(
             MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
@@ -175,11 +215,22 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 topicName, this.defaultLogger).toSingleDefault(mpfIntermidateMessage);
     }
 
+    protected Single<MPFIntermidateMessage> populateHeader(MPFIntermidateMessage imMessage) {
+        imMessage.setHeader(
+                MessageUtils.getHeadersFromMessage(imMessage.getMessageInternal(), moduleContext, this.getName()));
+        return Single.just(imMessage);
+    }
+
+    protected Single<MPFIntermidateMessage> populateLogger(MPFIntermidateMessage imMessage) {
+        imMessage.setContextLogger(
+                createLoggerForHandler(imMessage.getHeader(), this.getClass().getSimpleName(), moduleContext));
+        return Single.just(imMessage);
+    }
+
     protected Single<MPFIntermidateMessage> pushMessageToCallStack(MPFIntermidateMessage imMessage) {
-        return Single.just(imMessage.getContext())
+        return Single.just(imMessage.getContextLogger())
                 .onErrorResumeNext(ex ->
                         Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx", ex)))
-                .map(TLContext::log)
                 .map(logger -> {
                     String messageService =
                             getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
@@ -226,6 +277,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     public String getMessageService() {
         return messageService;
     }
+
+    public abstract DnpContextBuilder.BuilderType getBuilderType();
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers

@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -39,6 +40,11 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotations for reactive active handler
      *
@@ -54,10 +60,10 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .map(x -> mpfIntermidateMessage.getContext())
-                .map(DnpContextRx.class::cast)
-                .onErrorResumeNext(ex ->
-                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex)))
+                .flatMap(x -> Single.just(mpfIntermidateMessage.getContext())
+                        .map(DnpContextRx.class::cast)
+                        .onErrorResumeNext(ex ->
+                                Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex))))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> activityMessageHandlerRx.processMessage(

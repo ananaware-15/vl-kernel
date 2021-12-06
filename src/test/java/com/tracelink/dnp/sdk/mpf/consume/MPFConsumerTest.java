@@ -668,8 +668,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
             @Override
             public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-                return mpfIntermidateMessage.getContext()
-                        .flatMapSingle(context -> {
+                return Single.just(mpfIntermidateMessage)
+                        .flatMap(this::populateHeader)
+                        .flatMap(this::populateLogger)
+                        .flatMap(im -> buildTlContext(getBuilderType(), im))
+                        .map(MPFIntermidateMessage::getContext)
+                        .flatMap(context -> {
                             if (context.headers().message().processNetworkId().equals(processNetworkId)
                                     && context.headers().message().contextualOwner().equals(contextualOwner)
                                     && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
@@ -687,26 +691,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .doOnSuccess(controller -> {
                     MPFIntermidateMessage intermediateMessage =
                             Whitebox.getInternalState(controller, "inputIntermidateMessage");
-                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
-                    assertThat(tlContext, is(not(nullValue())));
-                    assertThat(tlContext.log(), is(not(nullValue())));
-                    Headers headers = tlContext.headers();
-                    assertThat(headers, is(not(nullValue())));
-                    assertThat(headers.event(), is(not(nullValue())));
-                    assertThat(headers.message(), is(not(nullValue())));
 
-                    DnpContextRx dnpContext = (DnpContextRx) tlContext;
-                    assertThat(dnpContext.configuration(), is(not(nullValue())));
-                    assertThat(dnpContext.policy(), is(not(nullValue())));
-                    assertThat(dnpContext.timer(), is(not(nullValue())));
-                    TransportClientRx transportClient = dnpContext.transport();
-                    assertThat(transportClient, is(not(nullValue())));
-                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
-                    assertThat(dnpContext.worldview(), is(not(nullValue())));
-                    assertThat(dnpContext.metric(), is(not(nullValue())));
-                    SolutionClient solutionClient = dnpContext.solution();
-                    assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(solutionId));
+                    TLContext tlContext = intermediateMessage.getContext();
+                    // Test that the context was not built when the controller was created
+                    assertThat(tlContext, is(nullValue()));
+
                 })
                 .flatMap(MPFMessageController::processMessage)
                 .test()

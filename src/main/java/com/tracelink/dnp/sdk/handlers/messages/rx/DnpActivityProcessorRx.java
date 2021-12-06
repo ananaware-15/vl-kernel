@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -39,6 +40,11 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotations for reactive active handler
      *
@@ -54,21 +60,22 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> mpfIntermidateMessage.getContext()
-                        .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
+                .flatMap(x -> Single.just(mpfIntermidateMessage.getContext())
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> {
-                            Timer.Sample sample = Timer.start();
-                            return Try.of(() -> activityMessageHandlerRx.processMessage(
-                                    dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
-                                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
-                                                    mpfIntermidateMessage,
-                                                    MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
-                                                    MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                                    .getOrElseGet(err ->
-                                            Single.error(new MessageProcessException(err.getMessage(), err)))
-                                    .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
-                        }));
+                        .onErrorResumeNext(ex ->
+                                Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex))))
+                .flatMap(dnpContextRx -> {
+                    Timer.Sample sample = Timer.start();
+                    return Try.of(() -> activityMessageHandlerRx.processMessage(
+                                            dnpContextRx, mpfContext, mpfIntermidateMessage.getPayload())
+                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                            mpfIntermidateMessage,
+                                            MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                            .getOrElseGet(err ->
+                                    Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .flatMap(ActivityMessageUtils.handleActivityMessageReturn());
+                });
     }
 
 }

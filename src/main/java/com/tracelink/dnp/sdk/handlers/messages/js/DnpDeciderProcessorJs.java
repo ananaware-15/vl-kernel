@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
@@ -48,6 +49,11 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return this.messageHandler.getAnnotationInformation();
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
     }
 
     @Override

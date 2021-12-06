@@ -97,7 +97,10 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermidateMessage))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)

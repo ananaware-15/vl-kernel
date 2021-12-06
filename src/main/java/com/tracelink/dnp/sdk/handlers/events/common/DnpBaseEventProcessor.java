@@ -280,7 +280,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
                     circuitBreaker.getEventPublisher()
-                            .onError(e -> defaultLogger.error("Circuit Breaker Error {}", e.getThrowable()))
+                            .onError(evt -> defaultLogger.error("Circuit Breaker Error", evt.getThrowable()))
                             .onStateTransition(event -> {
                                 if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
                                     defaultLogger.info("Circuit Breaker Event for [{}]: {}, transition {} -> {}",

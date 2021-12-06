@@ -10,12 +10,12 @@ import java.time.temporal.ChronoUnit;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
-    private float failureRateThreshold = 30;
-    private float slowCallRateThreshold = 50;
-    private int minimumNumberOfCalls = 100;
+    private float failureRateThreshold = 30.0F;
+    private float slowCallRateThreshold = 30.0F;
+    private int minimumNumberOfCalls = 50;
     private long slowCallDurationThresholdMs = 30000;
     private int permittedNumberOfCallsInHalfOpenState = 10;
-    private int slidingWindowSize = 100;
+    private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
 
     public TLCircuitBreakerConfig() {

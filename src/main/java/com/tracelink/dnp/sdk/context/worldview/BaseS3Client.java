@@ -1650,7 +1650,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String getUserId() throws WvClientException {
         if (tokenClient == null) {
             String message = "Unable to get userId. TokenClient passed to S3Client is null";
-            contextLogger.error("BaseS3Client: " + message);
             throw new WvClientException(message);
         }
         return tokenClient.getUserId();

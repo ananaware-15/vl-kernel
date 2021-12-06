@@ -37,6 +37,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -85,6 +86,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String MODULE_NAME = "module-qe";
     public DnpApplicationVerticleDelegateJsTest() {
         super(APP_NAME, MODULE_NAME);
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        TestUtils.ignoreNextSetupThreading();
+        super.beforeEach();
     }
 
     @Test
@@ -277,10 +284,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry.isSuccess());
+        GenericTLObject response = TestUtils.assertTry(responseTry);
         String expected = "Handler1 '" + message
                 + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
-        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
+        assertThat(response.get("message").toString(), matchesPattern(expected));
     }
 
     @Test
@@ -297,12 +304,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        SchemaValidationException ex = TestUtils.assertTry(responseTry1, SchemaValidationException.class);
         assertTrue(Stream.of(
                 "validation-failed",
                 "message: is missing but it is required")
-                .allMatch(responseTry1.getCause().getMessage()::contains));
+                .allMatch(ex.getMessage()::contains));
 
         //test malformed request
         Try<String> responseTry2 = eventClient.send(eventInputName,
@@ -327,11 +333,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry.isSuccess());
+        GenericTLObject response = TestUtils.assertTry(responseTry);
 
         String expected = "Handler1 '" + message
                 + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
-        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
+        assertThat(response.get("message").toString(), matchesPattern(expected));
     }
 
     @Test
@@ -345,13 +351,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .put("message", "giveMeBadResult");
 
         Try<String> responseTry1 = eventClient.send(eventInputName, request1.encode());
-        assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        SchemaValidationException ex = TestUtils.assertTry(responseTry1, SchemaValidationException.class);
         assertTrue(Stream.of(
                 "Bad response",
                 "validation-failed",
                 "message: is missing but it is required")
-                .allMatch(responseTry1.getCause().getMessage()::contains));
+                .allMatch(ex.getMessage()::contains));
     }
 
     @Test
@@ -390,15 +395,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // Setup default CRUDQB event handlers
         Try<Completable> whiteboxTry = Try.of(() ->
                 Whitebox.invokeMethod(parentVerticle, "registerDefaultEventHandlers"));
-        assertTrue(whiteboxTry.isSuccess());
-        whiteboxTry.get().test().assertNoErrors();
+        Completable completable = TestUtils.assertTry(whiteboxTry);
+        completable.test().assertNoErrors();
 
         JsonObject request = new JsonObject()
                 .put("data", new GenericTLObject().with("message", "Hello from the unit test"));
         Try<String> responseTry = eventClient.send(eventInputName, request.encode());
-        assertTrue(responseTry.isSuccess());
 
-        JsonObject response = new JsonObject(responseTry.get());
+        JsonObject response = new JsonObject(TestUtils.assertTry(responseTry));
         assertThat(response.getString("id"), is(id));
     }
 

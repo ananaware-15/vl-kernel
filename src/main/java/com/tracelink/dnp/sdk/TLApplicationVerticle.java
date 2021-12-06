@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ElasticsearchHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
@@ -385,6 +386,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableS3HealthCheck", false)) {
             ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxRef.get()));
+        }
+        if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableElasticsearchHealthCheck", false)) {
+            ApplicationHealthCheck.register(new ElasticsearchHealthCheck(vertx, baseLogger, moduleContext));
         }
         if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
                 .enableKafkaHealthCheck()) {

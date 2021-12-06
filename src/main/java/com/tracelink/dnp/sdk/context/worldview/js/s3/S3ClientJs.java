@@ -1253,7 +1253,38 @@ public class S3ClientJs {
                     description = "A JSON response that contains status code and http header"))
     @HostAccess.Export
     public Value putPresignedObjectBytes(String presignedUrl, Buffer data) {
-        var result = delegate.putPresignedObjectBytes(presignedUrl, data.getBytes())
+        return putPresignedObjectBytes(presignedUrl, data, null);
+    }
+
+    /**
+     * Put an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @param data        - Data to upload
+     * @param urlParams  The parameters used when creating presigned URL e.g. Content-Type
+     * @return The S3 object
+     */
+    @JsFunction(description = "Put an S3 object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object"),
+                    @JsParameter(type = Buffer.class,
+                            name = "data",
+                            description = "ArrayBuffer to upload"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "urlParams",
+                            description = "The parameters used when creating presigned URL e.g. Content-Type")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutPresignedObjectBytesResponse.class,
+                    description = "A JSON response that contains status code and http header"))
+    @HostAccess.Export
+    public Value putPresignedObjectBytes(String presignedUrl, Buffer data, JsonObject urlParams) {
+        var result = delegate.putPresignedObjectBytes(
+                presignedUrl,
+                data.getBytes(),
+                JsS3PresignedUrlParams.toS3PresignedUrlParams(urlParams))
                 .map(JsPutPresignedObjectBytesResponse::fromAwsResponse);
         return jsJava.toPromiseJson(result);
     }

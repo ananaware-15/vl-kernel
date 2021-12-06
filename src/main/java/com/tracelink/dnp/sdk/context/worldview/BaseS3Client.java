@@ -1361,14 +1361,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         // add metadata
         metadata.keySet().forEach(key -> {
-            // add only schema-defined attributes
-            // schema-defined attributes will have "schema" prefix
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
-                String valueAsString = metadata.get(key);
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
-                jsonObject.put(keyWithoutPrefix, value);
-            }
+            // schema-defined attributes will have "schema" prefix, need to strip it off
+            String valueAsString = metadata.get(key);
+            key = key.startsWith("schema-") ? key.substring("schema-".length()) : key;
+            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+            jsonObject.put(key, value);
         });
 
         // add data
@@ -1648,6 +1645,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected boolean skipFailingTxInCaseOfErrorsWhileFactGeneration() {
         return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
+    }
+
+    protected String getUserId() throws WvClientException {
+        if (tokenClient == null) {
+            String message = "Unable to get userId. TokenClient passed to S3Client is null";
+            throw new WvClientException(message);
+        }
+        return tokenClient.getUserId();
     }
 
     /**

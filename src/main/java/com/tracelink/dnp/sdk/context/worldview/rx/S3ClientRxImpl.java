@@ -531,6 +531,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
+                            // put createdByUserId
+                            metadata.put(CREATED_BY_USER_ID, getUserId());
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -624,6 +626,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
+                            // put createdByUserId and lastUpdatedByUserId
+                            metadata.put(CREATED_BY_USER_ID, metadataFromS3.getOrDefault(CREATED_BY_USER_ID, ""));
+                            metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -1364,6 +1369,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
                         dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+                    }
+
+                    // put createdByUserId and lastUpdatedByUserId
+                    if (update) {
+                        metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
+                        metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                    } else {
+                        metadata.put(CREATED_BY_USER_ID, getUserId());
                     }
 
                     if (!hasAccess(keyRelative, metadata)) {

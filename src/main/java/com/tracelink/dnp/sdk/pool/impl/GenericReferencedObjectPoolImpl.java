@@ -4,20 +4,20 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 
-import java.io.Closeable;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.ToDoubleFunction;
 
 import static com.tracelink.dnp.sdk.utils.TitleBanner.logAlert;
 
-public class GenericReferencedObjectPoolImpl<T extends Closeable> implements GenericReferencedObjectPool<T> {
+public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements GenericReferencedObjectPool<T> {
 
     private static final long BORROW_BLOCK_TIMEOUT_MS = 5000;
 

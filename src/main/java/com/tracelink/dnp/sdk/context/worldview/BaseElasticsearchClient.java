@@ -738,7 +738,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .collect(Collectors.toList());
 
         var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds))
-                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));;
+                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
         var accessControlCheckResult = getUpdateAccessControlValidationResult(indexedDocs);
         var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
         List<ElasticsearchValidationResult> failures =

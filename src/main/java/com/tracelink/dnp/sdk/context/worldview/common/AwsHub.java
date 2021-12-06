@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.CoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
@@ -20,10 +20,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
-import static com.tracelink.dnp.sdk.context.SchemasRepo.TYPES_KEY;
 
 public class AwsHub implements SchemaRepoObserver {
 
@@ -99,16 +95,18 @@ public class AwsHub implements SchemaRepoObserver {
      * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
      *
      * @param dataspace     dataspace
-     * @param clientFactory Factory class that has details on how to build the client
+     * @param coreClientFactory Factory class that has details on how to build the client
      * @param clientClass   clientClass
      * @param <T>           generic type for client
      * @param contextLogger context logger {@link ContextLogger}
+     * @param awsClientConfiguration AWS Client configuration object
      * @return Client client
      */
     public <T> T getClient(String dataspace,
-                           ClientFactory clientFactory,
+                           CoreClientFactory coreClientFactory,
                            Class<T> clientClass,
-                           ContextLogger contextLogger) {
+                           ContextLogger contextLogger,
+                           AwsClientConfiguration awsClientConfiguration) {
         // try to get from cache
         T clientFromCache = getClient(
                 clientConfig.getRegion(),
@@ -133,7 +131,7 @@ public class AwsHub implements SchemaRepoObserver {
                 if (clientClass.isInstance(clientFromCache2)) {
                     return clientFromCache2;
                 } else {
-                    T genericClient = clientFactory.createCoreClient(clientClass);
+                    T genericClient = coreClientFactory.createCoreClient(clientClass, vertx, awsClientConfiguration);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
                     return genericClient;

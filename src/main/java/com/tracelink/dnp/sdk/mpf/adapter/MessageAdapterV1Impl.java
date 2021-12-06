@@ -207,10 +207,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
         if (payloadSize < kafkaStoragePayloadSize) {
             kafkaMessageInternal.setPayload(messageInternal.getPayload());
             kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-            messageLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
+            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
         } else {
-            messageLogger.debug("Message size > {}. Storing message payload only in S3. "
+            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
         }
 

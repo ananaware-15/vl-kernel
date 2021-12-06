@@ -271,7 +271,7 @@ public class MPFKafkaProducer {
                 })
                 .andThen(Completable.complete())
                 .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."))
-                .andThen(Single.just(false));
+                .toSingleDefault(false);
     }
 
     /**

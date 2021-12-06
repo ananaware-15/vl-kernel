@@ -222,7 +222,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
-        return validateRequest(messageType, messageService, payload, logger)
+        return validateRequest(messageType, messageService, payload)
                 .andThen(createRequestMessage(logger, messageType, messageService, payload, Optional.empty()))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
@@ -233,11 +233,9 @@ public class MessageClientBase {
      * @param messageType    - message type
      * @param messageService - destination message service
      * @param payload        - payload
-     * @param logger        - logger
      * @return Completable
      */
-    public static Completable validateRequest(String messageType, String messageService, TLObject payload,
-                                              ContextLogger logger) {
+    public static Completable validateRequest(String messageType, String messageService, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType, messageService, or payload is empty");
         }
@@ -251,20 +249,19 @@ public class MessageClientBase {
                                     new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
                                     : mpfConfigRetriever.getConfigForMessageService(messageService)
                 ).flatMapCompletable(existingMessageService -> {
-                    //TODO Remove this? Update once we've got confirmation from Vaibhav
-//                    String messageServiceType = existingMessageService.getMessageServiceType();
-//                    if (!DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-//                        String errMsg = String.format("Message service '%s' to send request is not valid, "
-//                                + "should be decider or activity message service", messageServiceType);
-//                        return Completable.error(new MPFBadRequestException(errMsg));
-//                    } else {
-                    return Completable.complete();
-//                    }
+                    String messageServiceType = existingMessageService.getMessageServiceType();
+                    if (!MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                        String errMsg = String.format("Message service '%s' to send request is not valid, "
+                                + "should be decider or activity message service", messageServiceType);
+                        return Completable.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        return Completable.complete();
+                    }
                 });
     }
 
     /**
-     * The method to create a MessageInternal instance for start processing message
+     * The method to create a Message instance for send request message
      *
      * @param logger          - contextLogger to log errors
      * @param messageType     - message type
@@ -307,29 +304,17 @@ public class MessageClientBase {
                                     .withPayloadSchemaName(redisMessageType.getPayloadSchemaName());
                         }
 
-
-                        //        private String messageProcessingId;
                         //        private String s3MessageFile;
                         //        private MessageS3Detail s3Details;
                         //        private MessageFlowState messageFlow;
                         //        private MessageContext context;
                         //        private List<MessageStackEntry> stack;
-                        //        private String schemaVersion;
 
-
-                        //    private String messageId;
-                        //    private String messageType;
-                        //    private String messageService;
                         //    private String stepName;
-                        //    private long messagePublishedTime;
                         //    private boolean isPaused;
                         //    private String destinationTLRegion;
-                        //    private String originatingTLRegion;
                         //    private Map<String, String> contextVariables;
-                        //    private MPFMessageClass messageClass;
-                        //    private String payloadSchemaName;
                         //    private String payloadFile;
-                        //    private String payload;
                 );
     }
 

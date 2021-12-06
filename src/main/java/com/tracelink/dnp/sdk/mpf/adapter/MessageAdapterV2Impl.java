@@ -213,12 +213,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         messageLogger.debug(() -> "Payload size: " + payloadSize);
         if (payloadSize < kafkaStoragePayloadSize) {
-            messageLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
+            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
         } else {
             outgoingMessage.setPayload(null);
             outgoingMessage.setS3Details(null);
-            messageLogger.debug("Message size > {}. Storing message payload only in S3. "
+            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
         }
 

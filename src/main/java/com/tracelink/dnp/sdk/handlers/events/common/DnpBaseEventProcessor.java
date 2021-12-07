@@ -262,20 +262,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = eventTopic;
                     }
 
-                    TLCircuitBreakerConfig tlConfig =
-                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"));
-
                     String circuitBreakerName = String.format("cb-%s", eventTopic);
-                    CircuitBreakerConfig circuitBreakerConfig = CircuitBreakerConfig.custom()
-                            .failureRateThreshold(tlConfig.getFailureRateThreshold())
-                            .slowCallRateThreshold(tlConfig.getSlowCallRateThreshold())
-                            .minimumNumberOfCalls(tlConfig.getMinimumNumberOfCalls())
-                            .slowCallDurationThreshold(tlConfig.getSlowCallDurationThreshold())
-                            .permittedNumberOfCallsInHalfOpenState(tlConfig.getPermittedNumberOfCallsInHalfOpenState())
-                            .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
-                            .slidingWindowSize(tlConfig.getSlidingWindowSize())
-                            .waitDurationInOpenState(tlConfig.getWaitDurationInOpenState())
-                            .automaticTransitionFromOpenToHalfOpenEnabled(true)
+                    CircuitBreakerConfig circuitBreakerConfig =
+                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"))
+                            .toResilience4jConfigBuilder()
                             .recordExceptions(TLDBServerBusyException.class,
                                     InternalServerErrorException.class,
                                     TimeoutException.class)
@@ -283,7 +273,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
                     circuitBreaker.getEventPublisher()
-                            .onError(evt -> defaultLogger.error("Circuit Breaker Error", evt.getThrowable()))
+                            .onError(event -> defaultLogger.error("Circuit Breaker Error", event.getThrowable()))
                             .onStateTransition(event -> {
                                 if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
                                     defaultLogger.info("Circuit Breaker Event for [{}]: {}, transition {} -> {}",

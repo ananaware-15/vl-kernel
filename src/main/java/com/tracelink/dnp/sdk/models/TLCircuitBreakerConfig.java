@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -98,5 +99,19 @@ public class TLCircuitBreakerConfig {
 
     public void setWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
         this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+    }
+
+    @JsonIgnore
+    public CircuitBreakerConfig.Builder toResilience4jConfigBuilder() {
+        return CircuitBreakerConfig.custom()
+                .failureRateThreshold(this.getFailureRateThreshold())
+                .slowCallRateThreshold(this.getSlowCallRateThreshold())
+                .minimumNumberOfCalls(this.getMinimumNumberOfCalls())
+                .slowCallDurationThreshold(this.getSlowCallDurationThreshold())
+                .permittedNumberOfCallsInHalfOpenState(this.getPermittedNumberOfCallsInHalfOpenState())
+                .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
+                .slidingWindowSize(this.getSlidingWindowSize())
+                .waitDurationInOpenState(this.getWaitDurationInOpenState())
+                .automaticTransitionFromOpenToHalfOpenEnabled(true);
     }
 }

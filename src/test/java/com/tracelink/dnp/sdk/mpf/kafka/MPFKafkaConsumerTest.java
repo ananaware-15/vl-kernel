@@ -190,7 +190,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());

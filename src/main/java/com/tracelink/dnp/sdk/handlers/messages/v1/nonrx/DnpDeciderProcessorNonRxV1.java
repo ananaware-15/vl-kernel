@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
@@ -40,6 +41,11 @@ public class DnpDeciderProcessorNonRxV1 extends DnpBaseDeciderProcessorV1 implem
         initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotation for non-reactive decider handler
      *
@@ -62,7 +68,7 @@ public class DnpDeciderProcessorNonRxV1 extends DnpBaseDeciderProcessorV1 implem
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermediateMessage.getContext().blockingGet())
+                .flatMap(x -> Try.ofNullable(mpfIntermediateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermediateMessage,

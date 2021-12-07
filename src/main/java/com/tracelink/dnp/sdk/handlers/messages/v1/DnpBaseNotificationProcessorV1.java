@@ -104,7 +104,10 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
+                .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)

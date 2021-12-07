@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
@@ -40,6 +41,11 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
 
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotation for non-reactive decider handler
      *
@@ -55,9 +61,10 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
-            .flatMap(x -> mpfIntermediateMessage.getContext()
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
-                .map(DnpContextRx.class::cast)
+                .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
+                        .map(DnpContextRx.class::cast)
+                        .onErrorResumeNext(ex ->
+                                Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex))))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> deciderMessageHandlerRx
@@ -68,7 +75,7 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
                             .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                             .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
-                }));
+                });
     }
 
 

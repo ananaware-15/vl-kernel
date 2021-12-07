@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v1.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
@@ -84,7 +85,7 @@ public class DnpBaseActivityProcessorV1Test {
         }
 
         @Override
-        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage) {
+        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
             return null;
         }
 
@@ -96,6 +97,11 @@ public class DnpBaseActivityProcessorV1Test {
         @Override
         public String getName() {
             return name;
+        }
+
+        @Override
+        public DnpContextBuilder.BuilderType getBuilderType() {
+            return DnpContextBuilder.BuilderType.NON_RX;
         }
     }
 

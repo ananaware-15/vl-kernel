@@ -442,8 +442,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     public Single<List<MPFPayloadBase>> processMessage(
             MPFPayloadBase payload, TLMessageProcessor processor) {
         MPFContext mpfContext = buildMpfContext((MessageInternal) payload);
-        Maybe<TLContext> context = buildContext(processor, (MessageInternal) payload, mpfContext);
-        return processor.processMessage(new MPFIntermediateMessage((MessageInternal) payload, context, mpfContext));
+        return processor.processMessage(new MPFIntermediateMessage((MessageInternal) payload, mpfContext, contextReqs));
     }
 
     /**

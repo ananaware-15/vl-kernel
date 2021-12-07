@@ -78,7 +78,7 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage);
+    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage);
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
@@ -92,7 +92,10 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)

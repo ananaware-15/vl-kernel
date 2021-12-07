@@ -111,8 +111,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, Maybe.just(context),
-                mpfContext);
+        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -138,6 +137,8 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
+        initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(messageInternal, context, logger);
     }
 

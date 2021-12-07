@@ -36,9 +36,15 @@ public class ESModuleIOTest {
 
     @Test
     public void testAdaptFileSuccess() {
-        var pair = ESModuleIO.adaptFile(validFile.toString(), Collections.emptyList());
-        assertThat(pair.isSuccess(), is(true));
-        assertThat(pair.get().getLeft(), is(validFile.toString()));
+        var resultTry = ESModuleIO.adaptFile(validFile.toString(), Collections.emptyList());
+        assertThat(resultTry.isSuccess(), is(true));
+
+        ESModuleIO.AdaptFileResult result = resultTry.get();
+        assertThat(result.getName(), is(validFile.toString()));
+        assertThat(result.getCharacters(), is(not(emptyOrNullString())));
+        assertThat(result.getExports().size(), is(2));
+        assertThat(result.getExports().get(0), is("handleMessage"));
+        assertThat(result.getExports().get(1), is("doNothing"));
     }
 
     @Test

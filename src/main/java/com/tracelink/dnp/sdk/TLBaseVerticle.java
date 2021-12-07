@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -115,7 +116,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
 
         // Create logger
-        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        String className;
+        if (this instanceof TLApplicationVerticle) {
+            className = "com.tracelink.startup." + getClass().getName();
+        } else {
+            className = getClass().getName();
+        }
+        baseLogger = Utils.createStartUpLogger(className, moduleContext);
 
         // Display Boot banner
         TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);
@@ -168,14 +175,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx);
-
-        CoreHeadersImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
+        DnpContextRxImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
-
-
     }
 
     private void loadLocalConfig() {

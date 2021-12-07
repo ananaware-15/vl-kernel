@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -32,6 +33,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -40,6 +42,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.http.HttpHeaders;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -56,8 +59,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
-import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -73,12 +76,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Collection;
+import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -130,8 +134,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -191,7 +195,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .onErrorResumeNext(ex -> {
                     contextLogger.info("Unknown error = " + ex.getMessage(), ex);
-                    return Single.just(false);
+                    return Single.error(ex);
                 });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }
@@ -246,30 +250,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked listObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-
-        int maxKeysToList = 1000; // default value
-        if (s3Options != null) {
-            int maxKeysToListFromS3Options = s3Options.getMaxKeysToList() == 0 ? 1000 : s3Options.getMaxKeysToList();
-            if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options <= 1000) {
-                maxKeysToList = maxKeysToListFromS3Options;
-            } else {
-                return Maybe.error(new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
-                        + "a value between 1 and 1000"));
-            }
-        }
-
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             keyRelative = "";
         }
 
-        int finalMaxKeysToList = maxKeysToList;
-
-        Maybe<ListObjectsV2Response> action = listObjectsInternal(
-                s3TypeEnum,
-                keyRelative,
-                finalMaxKeysToList,
-                null).toMaybe();
+        String finalKeyRelative = keyRelative;
+        Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
+                .flatMap(maxKeysToList -> listObjectsInternal(
+                        s3TypeEnum,
+                        finalKeyRelative,
+                        maxKeysToList,
+                        null).toMaybe());
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECTS);
     }
@@ -285,26 +277,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-
-        int maxKeysToList = 1000; // default value
-        if (s3Options != null) {
-            int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
-            if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
-                maxKeysToList = maxKeysToListFromS3Options;
-            }
-        }
-
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
             keyRelative = "";
         }
 
-        int finalMaxKeysToList = maxKeysToList;
-        Maybe<ListObjectsV2Response> action = listObjectsInternal(
-                s3TypeEnum,
-                keyRelative,
-                finalMaxKeysToList,
-                continuationToken).toMaybe();
+        String finalKeyRelative = keyRelative;
+        Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
+                .flatMap(maxKeysToList -> listObjectsInternal(
+                        s3TypeEnum,
+                        finalKeyRelative,
+                        maxKeysToList,
+                        continuationToken).toMaybe());
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
     }
@@ -543,6 +527,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
                             // put ownerId
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
+                            // put createdByUserId
+                            metadata.put(CREATED_BY_USER_ID, getUserId());
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -632,6 +622,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 metadata = s3Options.getMetadataForUnmodeledObject();
                             }
                             metadata.put(OWNER_ID, ownerId);
+                            // put contextualOwnerId
+                            if (StringUtils.isNotEmpty(contextualOwner)) {
+                                metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            }
+                            // put createdByUserId and lastUpdatedByUserId
+                            metadata.put(CREATED_BY_USER_ID, metadataFromS3.getOrDefault(CREATED_BY_USER_ID, ""));
+                            metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -764,7 +761,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(throwable ->
                         handleExceptionSingle(throwable, s3TypeEnum, keyRelative, versionId));
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT_V2);
     }
 
     /**
@@ -841,7 +838,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .build();
         });
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS_V2);
     }
 
     /**
@@ -887,12 +884,40 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
                             request.getVersionId()));
         } else if (request instanceof S3PresignedToPutRequest) {
-            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request);
+            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, false);
         } else {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
 
         return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<String> generatePresignedUrlV2(S3PresignedRequest request) {
+        Single<String> action;
+
+        if (request instanceof S3PresignedToGetRequest) {
+            action = doesObjectExistInternal(request.getS3Type(), request.getKeyRelative(), request.getVersionId())
+                    .filter(exists -> exists)
+                    .switchIfEmpty(Single.error(keyRelativeNotFoundException(request.getKeyRelative())))
+                    .flatMap(exists -> hasAccess(request.getS3Type(), request.getKeyRelative()))
+                    .filter(access -> access)
+                    .switchIfEmpty(Single.error(
+                            accessDeniedException("User does not have access to the object "
+                                    + "to create GET presigned URL")))
+                    .flatMap(access -> presignedUrlToGetInternal((S3PresignedToGetRequest) request))
+                    .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
+                            request.getVersionId()));
+        } else if (request instanceof S3PresignedToPutRequest) {
+            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, true);
+        } else {
+            action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
+        }
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL_V2);
     }
 
     /**
@@ -981,6 +1006,50 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .map(IOUtils::toByteArray);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
+                                                                byte[] bytes) {
+        return putPresignedObjectBytes(presignedUrl, bytes, null);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<HttpResponse<String>> putPresignedObjectBytes(String presignedUrl,
+                                                                byte[] bytes,
+                                                                S3PresignedUrlParams s3PresignedUrlParams) {
+        contextLogger.debug(
+                String.format("Invoked putPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
+
+        var action =
+                Single.fromCallable(() -> {
+                    var httpRequestBuilder = HttpRequest.newBuilder().uri(new URI(presignedUrl))
+                            .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
+                            .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
+
+                    if (s3PresignedUrlParams != null) {
+                        if (StringUtils.isNotEmpty(s3PresignedUrlParams.getContentType())) {
+                            httpRequestBuilder.header(HTTP_HEADER_CONTENT_TYPE,
+                                    s3PresignedUrlParams.getContentType());
+                        }
+                        if (StringUtils.isNotEmpty(s3PresignedUrlParams.getContentDisposition())) {
+                            httpRequestBuilder.header(HTTP_HEADER_CONTENT_DISPOSITION,
+                                    s3PresignedUrlParams.getContentDisposition());
+                        }
+                    }
+                    return httpRequestBuilder.build();
+                }).flatMap(request -> {
+                    CompletableFuture<HttpResponse<String>> response = HttpClient.newBuilder()
+                            .build()
+                            .sendAsync(request, HttpResponse.BodyHandlers.ofString());
+                    return ScheduledRxUtils.singleFromFuture(response);
+                });
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -1148,17 +1217,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
 
-        return getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
+        return getObjectFromStore(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
-            // fetch schemas, models and business rules from MDM
+            // fetch schemas, models and business rules from Redis
+            Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
                         customization.set(customizationFromRedis);
                         return customization;
                     })
-                    .onErrorResumeNext(throwable -> {
-                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                    .doOnSuccess(c -> {
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                    })
+                    .onErrorResumeNext(e -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", e);
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
                         return Single.just(customization);
                     })
                     .flatMap(c -> {
@@ -1237,14 +1313,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
 
-        // fetch schemas, models and business rules from MDM
+        // fetch schemas, models and business rules from Redis
+        Timer.Sample customizationSample = Timer.start();
         return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                 .map(customizationFromRedis -> {
                     customization.set(customizationFromRedis);
                     return customization;
                 })
-                .onErrorResumeNext(throwable -> {
-                    contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                .doOnSuccess(c -> {
+                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
+                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                })
+                .onErrorResumeNext(e -> {
+                    contextLogger.error("Failed to retrieve customizations from Redis", e);
+                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
+                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
                     return Single.just(customization);
                 })
                 .map(c -> {
@@ -1286,6 +1369,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
                         dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+                    }
+
+                    // put createdByUserId and lastUpdatedByUserId
+                    if (update) {
+                        metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
+                        metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                    } else {
+                        metadata.put(CREATED_BY_USER_ID, getUserId());
                     }
 
                     if (!hasAccess(keyRelative, metadata)) {
@@ -1465,9 +1556,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         deletingADeleteMarker.set(deleteMarker);
                         return getLatestVersion(s3TypeEnum, keyRelative)
                                 .flatMap(latestVersionId ->
-                                        getModeledObjectInternal(s3TypeEnum, keyRelative, latestVersionId));
+                                        getObjectFromStore(s3TypeEnum, keyRelative, latestVersionId));
                     } else {
-                        return getModeledObjectInternal(s3TypeEnum, keyRelative, versionId);
+                        return getObjectFromStore(s3TypeEnum, keyRelative, versionId);
                     }
                 })
                 : getModeledObjectInternal(s3TypeEnum, keyRelative);
@@ -1477,14 +1568,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return getModeledObjectMaybe.flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
-            // fetch schemas, models and business rules from MDM
+            // fetch schemas, models and business rules from Redis
+            Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
                         customization.set(customizationFromRedis);
                         return customization;
                     })
-                    .onErrorResumeNext(throwable -> {
-                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                    .doOnSuccess(c -> {
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                    })
+                    .onErrorResumeNext(e -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", e);
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
                         return Single.just(customization);
                     })
                     .flatMap(c -> {
@@ -1556,16 +1654,82 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Get solutionId from solutionClientRx
+     * Change the owner and contextual owner of this header to a different company ID
      *
-     * @return solutionId
-     * @throws WvClientException if solutionClientRx is null
+     * @param ownerToBe the owner ID to switch to
      */
-    private String getSolutionId() throws WvClientException {
-        if (solutionClient == null) {
-            throw new WvClientException("SolutionClient passed to S3ClientRx is null");
-        }
-        return solutionClient.id();
+    public void changeOwnerId(String ownerToBe) {
+        ownerId = ownerToBe;
+        contextualOwner = ownerToBe;
+    }
+
+    private Single<JsonObject> getObjectFromStore(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        Timer.Sample sample = Timer.start();
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
+                .doOnSuccess(jsonObject -> {
+                    recordTimerMetricData(S3MetricsEnum.GET_STORED_DATA_FROM_S3, sample, null);
+                    recordCounterMetricData(S3MetricsEnum.GET_STORED_DATA_FROM_S3, null);
+                })
+                .doOnError(e -> {
+                    contextLogger.debug("Failed to get getObjectFromStore. s3Type:{}, keyRelative:{}, versionId:{}",
+                            s3TypeEnum, keyRelative, versionId);
+                    recordTimerMetricData(S3MetricsEnum.GET_STORED_DATA_FROM_S3, sample, e);
+                    recordCounterMetricData(S3MetricsEnum.GET_STORED_DATA_FROM_S3, e);
+                });
+    }
+
+    private Single<JsonObject> getObjectFromStore(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    private Maybe<Integer> getMaxKeysToList(S3Options s3Options) {
+        return Maybe.fromCallable(() -> {
+            int maxKeysToList = 1000; // default value
+            if (s3Options != null) {
+                int maxKeysFromS3Options = s3Options.getMaxKeysToList() == 0 ? 1000 : s3Options.getMaxKeysToList();
+                if (maxKeysFromS3Options > 0 && maxKeysFromS3Options <= 1000) {
+                    maxKeysToList = maxKeysFromS3Options;
+                } else {
+                    throw new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
+                            + "a value between 1 and 1000");
+                }
+            }
+            return maxKeysToList;
+        });
+    }
+
+    @Override
+    public Maybe<String> getUnmodeledObjectAsBase64Encoded(S3TypeEnum type, String keyRelative, S3Options s3Options) {
+        Maybe<byte[]> action = getUnmodeledObjectAsBytes(type,  keyRelative,  s3Options);
+        Maybe<String> result = action.map(byteArray -> Base64.getEncoder().encodeToString(byteArray));
+        return wrapInMetricsMaybe(result,S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+
+    }
+
+    @Override
+    public Single<PutObjectResponse> putUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                       String base64EncodedString,
+                                                                       S3Options s3Options) {
+        byte[] byteArray = Base64.getDecoder().decode(base64EncodedString);
+        Single<PutObjectResponse> action = putUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,byteArray,s3Options);
+        return wrapInMetricsSingle(action,S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+    }
+
+    @Override
+    public Single<PutObjectResponse> updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
+                                                                          String keyRelative,
+                                                                          String base64EncodedString,
+                                                                          S3Options s3Options) {
+        byte[] bytes = Base64.getDecoder().decode(base64EncodedString);
+        Single<PutObjectResponse> action = updateUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,bytes,s3Options);
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+    }
+
+    @Override
+    public Single<String> getPresignedObjectAsBase64Encoded(String presignedUrl) {
+        Single<byte[]> bytesAction = getPresignedObjectBytes(presignedUrl);
+        Single<String> base64Action = bytesAction.map(bytes -> Base64.getEncoder().encodeToString(bytes));
+        return wrapInMetricsSingle(base64Action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BASE64_ENCODED);
     }
 
 }

@@ -22,11 +22,23 @@ public interface TLEventProcessor {
     Completable unregister(TLContext context);
 
     /**
+     * Get if the event is currently registered on the event bus.
+     * @return <c>true</c> if the event handler is registered. Otherwise <c>false</c>
+     */
+    boolean isRegistered();
+
+    /**
      * Get event prefix.
      *
      * @return Event prefix
      */
     String getPrefix();
+
+    /**
+     * Get the event topic.
+     * @return Event topic
+     */
+    String getEventTopic();
 
     /**
      * Get input event name.

@@ -5,6 +5,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -46,7 +47,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
         super(scriptLocation);
     }
     private TranslateClientImpl translateClient;
-    private SolutionClient solutionClient;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
     private static final String detailedKey1 = "incident.welcomeMessage";
@@ -61,9 +61,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = PowerMockito.mock(SolutionClient.class);
-        when(solutionClient.id()).thenReturn("xyz");
-        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient, dnpContext.transport().events());
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events());
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
@@ -385,7 +383,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:solution1", List.of(detailedKey4));
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
@@ -404,27 +402,64 @@ public class TranslateClientJsImplTest extends JsTestBase {
     @Test
     public void testAppNamePayloadSubstitutionTranslateSuccess() {
         String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
-        String v1 = "Your total is 1,63 \u20AC";
+        String k2 = String.format(APP_KEY_FORMAT, "mdm" , detailedKey3);
+        String k3 = String.format(APP_KEY_FORMAT, "test-app" , detailedKey3);
+        String v1 = "APT Your total is 1,63 \u20AC";
+        String v2 = "MDM Your total is 1,63 \u20AC";
+        String v3 = "Test-app Your total is 1,63 \u20AC";
         String lang1 = "English";
 
 
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")
                 .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
+                .withValue(v1)
+                .withLanguage(lang1)
+                .withIsRef(false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v2)
+                .withLanguage(lang1)
+                .withIsRef(false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v3)
                 .withLanguage(lang1)
                 .withIsRef(false);
 
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv3 = List.of(localizedValueTypeDefinitionv3);
+
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Data data3 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv3);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
+        Single<Map<String, String>> allKeysAndValues2 =
+                Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
+        Single<Map<String, String>> allKeysAndValues3 =
+                Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
         when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS,
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution2"));
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS,
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:rootSolution",
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                         List.of(detailedKey3));
+        doReturn(allKeysAndValues2)
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution2}",
+                List.of(detailedKey3));
+        doReturn(allKeysAndValues3)
+                .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution3}",
+                List.of(detailedKey3));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
@@ -435,6 +470,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> {
                             assertEquals(x.getString(k1), v1);
+                            assertEquals(x.getString(k2), v2);
+                            assertEquals(x.getString(k3), v3);
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)

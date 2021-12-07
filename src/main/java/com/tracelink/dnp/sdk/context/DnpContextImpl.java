@@ -67,6 +67,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -158,7 +159,8 @@ public class DnpContextImpl implements DnpContext {
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
-                    this.translateClient = new TranslateClientImpl(builder, solutionClient, transportClient.events());
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            transportClient.events());
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -196,7 +198,7 @@ public class DnpContextImpl implements DnpContext {
                 solutionId = SolutionIdCache.getSolutionId(
                         appName, ownerId, processNetworkId, eventClient, this.logger).orElse(StringUtils.EMPTY);
             }
-            return new SolutionClientImpl(solutionId);
+            return new SolutionClientImpl(solutionId, eventClient, this.logger);
         });
     }
 
@@ -218,6 +220,7 @@ public class DnpContextImpl implements DnpContext {
                                                       logger,
                                                       moduleContext,
                                                       tokenClient,
+                                                      redisClient,
                                                       this)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
@@ -366,6 +369,7 @@ public class DnpContextImpl implements DnpContext {
             ContextLogger logger,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
         return new ElasticsearchClientFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -374,7 +378,9 @@ public class DnpContextImpl implements DnpContext {
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContext.log())).createClient();
+                        dnpContext.log()),
+                redisClient,
+                dnpContext.solution()).createClient();
     }
 
     @Override

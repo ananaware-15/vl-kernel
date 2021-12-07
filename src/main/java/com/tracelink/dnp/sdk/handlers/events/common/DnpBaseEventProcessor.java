@@ -117,6 +117,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected PolicyVerifier policyVerifier;
 
     private final String className;
+    private String eventTopic;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private BusinessContextConfiguration businessContextCfg;
@@ -176,6 +177,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return MapUtils.getBoolean(moduleConfig.getMap(), key, defaultValue);
     }
 
+    public boolean isRegistered() {
+        return messageConsumer.isRegistered();
+    }
+
     /**
      * Get event prefix.
      *
@@ -184,6 +189,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     @Override
     public String getPrefix() {
         return prefix;
+    }
+
+    public String getEventTopic() {
+        return eventTopic;
     }
 
     @Override
@@ -231,17 +240,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Try<MessageConsumer<String>> registerTry() {
         return getAnnotationInformation()
                 .map(annotationInfo -> {
-                    String topic = annotationInfo.input();
+                    eventTopic = annotationInfo.input();
                     String replyTopic = annotationInfo.output();
 
-                    String addressFQN = prefix + topic;
+                    String addressFQN = prefix + eventTopic;
                     final String address;
                     if (!PropertiesUtils.disableRouting()) {
-                        defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
+                        defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, eventTopic, addressFQN);
                         address = addressFQN;
                     } else {
-                        defaultLogger.info("Disabled routing, the FQN is {}", topic);
-                        address = topic;
+                        defaultLogger.info("Disabled routing, the FQN is {}", eventTopic);
+                        address = eventTopic;
                     }
 
                     messageConsumer = eventBus.consumer(address);
@@ -253,9 +262,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 var err = errorHandlingUtils.createDnpError(
                                         new ServiceTemporaryUnavailableException(moduleContext.getAppName()),
                                         msg,
-                                        topic
+                                        eventTopic
                                 );
-                                replyOnFailure(msg, defaultLogger, err, topic, replyTopic).subscribe();
+                                replyOnFailure(msg, defaultLogger, err, eventTopic, replyTopic).subscribe();
                             })
                             .observeOn(RxHelper.scheduler(vertx.getDelegate()),
                                     false, EnvironmentUtils.getEventProcessorBufferSize())
@@ -264,13 +273,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 messageConsumer.resume();
                                 return Completable.defer(() -> {
                                     var timerStart = Timer.start();
-                                    return processEvent(request, topic, replyTopic)
+                                    return processEvent(request, eventTopic, replyTopic)
                                             .doOnComplete(() -> timerStart.stop(processEventTimer));
                                 }).subscribeOn(Schedulers.io());
                             })
                             .subscribe(() -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.trace("Registered event handler [{}] @ [{}]", topic, address);
+                    defaultLogger.trace("Registered event handler [{}] @ [{}]", eventTopic, address);
 
                     return messageConsumer;
                 })
@@ -330,7 +339,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
                 .flatMap(this::appendChildLicensePlate)
-                .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
+                .map(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -456,14 +465,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Single.just(input)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
-                .flatMap(in -> handleEvent(in, request, topic))
-                .doOnSuccess(req -> {
-                    logResponse(input.context().log(), topic, req.payload());
-                    handleEventSuccess.increment();
-                })
-                .doOnError(ex -> {
-                    logResponse(input.context().log(), topic, ex);
-                    handleEventFailed.increment();
+                .flatMap(in -> {
+                    long startTime = System.currentTimeMillis();
+                    return handleEvent(in, request, topic)
+                            .doOnSuccess(req -> {
+                                logResponse(input.context().log(), topic, startTime, req.payload());
+                                handleEventSuccess.increment();
+                            })
+                            .doOnError(ex -> {
+                                logResponse(input.context().log(), topic, startTime, ex);
+                                handleEventFailed.increment();
+                            });
                 });
     }
 
@@ -529,12 +541,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpIntermediateRequest<V> originalResponse,
             String replyTopic,
             Pair<DeliveryOptions, String> responsePair) {
+        String translatedPayload = getAnnotationInformation()
+                .map(TLHandler::disableTranslation).orElse(false) ? responsePair.getRight()
+                : eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
         return Single.just(
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
                         .withHeaders(originalResponse.headers())
-                        .withPayload(responsePair.getRight())
+                        .withPayload(translatedPayload)
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
                 .onErrorResumeNext(ex ->
@@ -613,14 +628,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
     }
 
-    private void logResponse(ContextLogger logger, String topic, V response) {
+    private void logResponse(ContextLogger logger, String topic, long startTime, V response) {
+        long diff = System.currentTimeMillis() - startTime;
         setBusinessContextLog(logger, responseClass, response);
-        logger.info("handleEvent exit [{}] success", topic);
+        logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
         clearBusinessContextLog(logger);
     }
 
-    private void logResponse(ContextLogger logger, String topic, Throwable ex) {
-        logger.error("handleEvent exit [" + topic + "] error", ex);
+    private void logResponse(ContextLogger logger, String topic, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
         clearBusinessContextLog(logger);
     }
 

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -98,7 +99,7 @@ public class DnpEventProcessorJs
 
     @Override
     protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
-        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
+        DnpContextBuilder dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
                 .withLogger(logger)
@@ -108,8 +109,9 @@ public class DnpEventProcessorJs
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
-                .withJsContextPoolSupplier(poolSupplier)
-                .buildJs();
+                .withJsContextPoolSupplier(poolSupplier);
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
     }
 
     @Override

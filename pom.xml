@@ -6,7 +6,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>2.38.0-SNAPSHOT</version>
+    <version>3.5.0-SNAPSHOT</version>
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
@@ -17,8 +17,8 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
-        <ignite.version>2.10.0</ignite.version>
-        <graalvm.version>21.2.0</graalvm.version>
+        <ignite.version>2.11.0</ignite.version>
+        <graalvm.version>21.3.0</graalvm.version>
         <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
@@ -98,8 +98,20 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-utils</artifactId>
+            <version>1.10.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>dnp-vertx-ignite</artifactId>
+            <version>4.1.9-tl</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.40.0</version>
+            <version>2.47.0</version>
         </dependency>
 
         <dependency>
@@ -111,7 +123,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.31.0</version>
+            <version>1.37.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -137,7 +149,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.17.0</version>
+            <version>2.19.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -149,13 +161,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.25.0</version>
+            <version>1.29.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.7.0</version>
+            <version>1.8.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -171,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.7.0</version>
+            <version>1.8.0</version>
         </dependency>
 
         <dependency>
@@ -189,7 +201,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.6.0</version>
+            <version>1.7.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -279,7 +291,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.12.7</version>
+            <version>5.15.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -689,7 +701,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.5.0</version>
+                <version>3.8.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -714,8 +726,10 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
-                        <param>schemas/events/network-administration:getTLRegion:v1</param>
-                        <param>schemas/events/network-administration:getTLRegion-response:v1</param>
+                        <param>schemas/events/network-administration:query-serviceAssociatesSolution:v1</param>
+                        <param>schemas/events/network-administration:query-serviceAssociatesSolution-response:v1</param>
+                        <param>schemas/events/network-administration:get-tlRegion:v1</param>
+                        <param>schemas/events/network-administration:get-tlRegion-response:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
 
@@ -751,7 +765,9 @@
                         <id>add-typescript-definition-files</id>
                         <phase>prepare-package</phase>
                         <configuration>
-                            <sources>src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/models,src/main/java/com/tracelink/dnp/sdk/mpf</sources>
+                            <sources>
+                                src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/models,src/main/java/com/tracelink/dnp/sdk/mpf
+                            </sources>
                             <targetFile>target/index.d.ts</targetFile>
                             <intermediatePath>target/intermediate-jsdoc-files/</intermediatePath>
                         </configuration>

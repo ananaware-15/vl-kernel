@@ -22,7 +22,6 @@ import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 
 import java.io.File;
@@ -34,12 +33,15 @@ import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 
@@ -63,34 +65,16 @@ public class ESModuleIO {
      * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return The File
      */
-    public static Try<Pair<String, String>> adaptFile(String filename, List<String> defaultExports) {
-        return Try.of(() -> {
-            Path filePath = Path.of(filename).toAbsolutePath().normalize();
-            var code = Files.readString(filePath);
-            var content = adapt(code);
-
-            // If text does not have a module.exports block add default
-            var contentMin = content.replaceAll("\\s+", "");
-            if (!contentMin.contains("module.exports={")) {
-                StringBuilder sb = new StringBuilder();
-                sb.append(content);
-                sb.append("\n");
-                sb.append("module.exports = { ");
-                String prefix = "\n";
-                for (var item : defaultExports) {
-                    if (contentMin.contains("function" + item + "(")) {
-                        sb.append(prefix);
-                        var export = format("  %s: %s", item, item);
-                        prefix = ",\n";
-                        sb.append(export);
-                    }
-                }
-                sb.append("\n}\n");
-
-                content = sb.toString();
-            }
-            return Pair.of(filePath.toString(), content);
-        });
+    public static Try<AdaptFileResult> adaptFile(String filename, List<String> defaultExports) {
+        AdaptFileResult adaptFileResult = new AdaptFileResult();
+        return Try.ofNullable(filename)
+                .map(Path::of)
+                .map(Path::toAbsolutePath)
+                .map(Path::normalize)
+                .onSuccess(path -> adaptFileResult.withName(path.toString()))
+                .mapTry(Files::readString)
+                .flatMap(code -> adaptSource(code, defaultExports))
+                .map(res -> adaptFileResult.withCharacters(res.getCharacters()).withExports(res.getExports()));
     }
 
     /**
@@ -100,13 +84,16 @@ public class ESModuleIO {
      * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return The File
      */
-    public static Try<String> adaptSource(String code, List<String> defaultExports) {
-        return Try.of(() -> {
+    public static Try<AdaptSourceResult> adaptSource(String code, List<String> defaultExports) {
+        final String moduleExportsStart = "module.exports={";
+        return Try.success(new AdaptSourceResult()).map(result -> {
             var content = adapt(code);
+            List<String> exports;
 
             // If text does not have a module.exports block add default
-            var contentMin = content.replaceAll("\\s+", "");
-            if (!contentMin.contains("module.exports={")) {
+            String contentMin = content.replaceAll("\\s+", "");
+            int idx = contentMin.indexOf(moduleExportsStart);
+            if (idx < 0) {
                 StringBuilder sb = new StringBuilder();
                 sb.append(content);
                 sb.append("\n");
@@ -123,8 +110,20 @@ public class ESModuleIO {
                 sb.append("\n}\n");
 
                 content = sb.toString();
+                exports = defaultExports;
+            } else {
+                String exportsMin = contentMin.substring(idx + moduleExportsStart.length());
+                int endIdx = exportsMin.indexOf("}");
+                if (endIdx > 0) {
+                    exportsMin = exportsMin.substring(0, endIdx);
+                }
+
+                exports = Arrays.stream(exportsMin.split(","))
+                        .map(str -> str.split(":")[0])
+                        .collect(Collectors.toList());
             }
-            return content;
+
+            return result.withCharacters(content).withExports(exports);
         });
     }
 
@@ -527,5 +526,61 @@ public class ESModuleIO {
     @HostAccess.Export
     public String uuidv4() {
         return UUID.randomUUID().toString();
+    }
+
+    public static class AdaptSourceResult {
+        private String characters;
+        private List<String> exports = Collections.emptyList();
+
+        public String getCharacters() {
+            return characters;
+        }
+
+        AdaptSourceResult withCharacters(String characters) {
+            this.characters = characters;
+            return this;
+        }
+
+        public List<String> getExports() {
+            return exports;
+        }
+
+        AdaptSourceResult withExports(List<String> exports) {
+            this.exports = exports;
+            return this;
+        }
+    }
+
+    public static class AdaptFileResult {
+        private String name;
+        private String characters;
+        private List<String> exports = Collections.emptyList();
+
+        public String getName() {
+            return name;
+        }
+
+        AdaptFileResult withName(String name) {
+            this.name = name;
+            return this;
+        }
+
+        public String getCharacters() {
+            return characters;
+        }
+
+        AdaptFileResult withCharacters(String characters) {
+            this.characters = characters;
+            return this;
+        }
+
+        public List<String> getExports() {
+            return exports;
+        }
+
+        AdaptFileResult withExports(List<String> exports) {
+            this.exports = exports;
+            return this;
+        }
     }
 }

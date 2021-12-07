@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -33,6 +32,8 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -88,11 +89,9 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return TLDBClientImpl
      */
     public TLDBClientImpl initProcessorChain() {
-        getContextLogger().info("TLDBClient: initializing ProcessorChain.");
-        tlCustomizationCache = TLCustomizationCache.getInstance();
+        tlCustomizationCache = new TLCustomizationCache(new SchemaValidator(SchemaType.TLDB));
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
-        getContextLogger().info("TLDBClient: ProcessorChain initialization is done.");
         return this;
     }
 
@@ -395,15 +394,23 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
+                                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                            .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                    String factId = context.getDataMeshFactMessage().getId();
                                     Try<Void> result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
-                                        contextPack.getContextLogger().info("TLDBClientImpl: "
-                                                + "Successfully published fact message");
+                                        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                        contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                                + "Successfully published fact message, factId: " + factId);
                                     } else {
-                                        contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
-                                                + "fact message", result.getCause());
+                                        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                                                .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                        contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientImpl: "
+                                                    + "Failed to publish fact message, factId: " + factId,
+                                                result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
                                             throw new WvClientException("Failed to publish fact message",
                                                     result.getCause());

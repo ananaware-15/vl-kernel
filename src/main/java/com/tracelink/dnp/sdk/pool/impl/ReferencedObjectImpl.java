@@ -1,17 +1,21 @@
 package com.tracelink.dnp.sdk.pool.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.utils.functional.Try;
 
-import java.io.Closeable;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObject<T> {
+public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObject<T> {
 
     private final GenericReferencedObjectPoolImpl<T> owningPool;
-    private final T data;
+    private T data;
     private final AtomicInteger refCount = new AtomicInteger(0);
     private ContextLogger logger;
+    private boolean cancelIfExecuting = false;
 
     ReferencedObjectImpl(GenericReferencedObjectPoolImpl<T> owningPool, T data) {
         this.owningPool = owningPool;
@@ -24,23 +28,30 @@ public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObje
     }
 
     @Override
-    public int refCount() {
-        return refCount.get();
-    }
-
-    @Override
     public int retain() {
-        return refCount.incrementAndGet();
+        return Optional.ofNullable(data).map(d -> refCount.incrementAndGet()).orElse(0);
     }
 
     @Override
     public boolean release() {
         if (refCount.decrementAndGet() == 0) {
-            owningPool.returnObject(this);
-            logger = null;
+            forceRelease(false);
         }
 
-        return refCount() <= 0;
+        return refCount.get() <= 0;
+    }
+
+    @Override
+    public void forceRelease(boolean cancelIfExecuting) {
+        this.cancelIfExecuting = cancelIfExecuting;
+        refCount.set(0);
+        owningPool.returnObject(this);
+        logger = null;
+    }
+
+    @Override
+    public boolean isActive() {
+        return refCount.get() > 0 && Objects.nonNull(data);
     }
 
     ReferencedObject<T> activate(ContextLogger logger) {
@@ -51,5 +62,10 @@ public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObje
 
     ContextLogger logger() {
         return logger;
+    }
+
+    void close() {
+        Optional.ofNullable(data).ifPresent(d -> Try.run(() -> d.close(cancelIfExecuting)));
+        data = null;
     }
 }

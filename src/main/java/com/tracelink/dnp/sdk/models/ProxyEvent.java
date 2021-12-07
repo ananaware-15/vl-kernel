@@ -7,6 +7,7 @@ public class ProxyEvent {
     private String output;
     private String targetEvent;
     private String targetAppName;
+    private boolean disableTranslation = true;
     private String[] policies = new String[0];
     private String[] enforcementPoints = new String[0];
 
@@ -61,5 +62,13 @@ public class ProxyEvent {
     @Override
     public String toString() {
         return Json.encode(this);
+    }
+
+    public boolean isDisableTranslation() {
+        return disableTranslation;
+    }
+
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 }

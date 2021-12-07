@@ -39,20 +39,22 @@ public class CallStackUtils {
      *
      * @param context - Module context
      * @param logger  - Context logger
-     * @param headers - Event headers
+     * @param headers - Internal header
+     * @return Internal header with updated stack
      */
-    public static void pushEventToCallStack(ModuleContext context,
-                                            ContextLogger logger,
-                                            HeadersInternalRequestHeaderV2 headers) {
-        new CallStackUtils(context, logger).pushEventToCallStack(headers);
+    public static HeadersInternalRequestHeaderV2 pushEventToCallStack(ModuleContext context,
+                                                                      ContextLogger logger,
+                                                                      HeadersInternalRequestHeaderV2 headers) {
+        return new CallStackUtils(context, logger).pushEventToCallStack(headers);
     }
 
     /**
      * Add current event to the stack.
      *
      * @param headers - Internal header
+     * @return Internal header with updated stack
      */
-    public void pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
+    public HeadersInternalRequestHeaderV2 pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
         if (Objects.isNull(headers.getStack())) {
             headers.withStack(Maps.newHashMap());
         }
@@ -63,6 +65,7 @@ public class CallStackUtils {
         headers.getStack().put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
+        return headers;
     }
 
     /**
@@ -152,6 +155,44 @@ public class CallStackUtils {
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(stack)));
         return stack;
+    }
+
+    /**
+     * Extract the app name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entry
+     * @return The app name
+     */
+    public static String getAppName(String callStackEntry) {
+        if (StringUtils.isEmpty(callStackEntry)) {
+            return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            return parts.get(1);
+        }
+    }
+
+    /**
+     * Extract the event/message topic name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entryr
+     * @return The event/message topic name
+     */
+    public static String getEventOrMessageTopicName(String callStackEntry) {
+        if (StringUtils.isEmpty(callStackEntry)) {
+            return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            if (parts.size() == 4) {
+                // Event entry:  env|appName|moduleName|event
+                return parts.get(3);
+            } else if (parts.size() == 5) {
+                // Message entry:  env|appName|moduleName|messageType|messageService
+                return parts.get(3) + ":" + parts.get(4);
+            } else {
+                return null;
+            }
+        }
     }
 
     /**

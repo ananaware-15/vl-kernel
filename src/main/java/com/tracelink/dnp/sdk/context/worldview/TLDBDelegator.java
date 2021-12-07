@@ -174,7 +174,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
-                    .subscribeOn(Schedulers.io())
+                    .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
@@ -384,7 +384,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
                                           loader,
-                                          defaultLogger)
+                                          defaultLogger, params.getRight())
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
@@ -451,7 +451,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
                                           loader,
-                                          defaultLogger)
+                                          defaultLogger, params.getRight())
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
@@ -700,7 +700,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(blender.getRequestedPks(),
                                                                     loader,
-                                                                    defaultLogger)
+                                                                    defaultLogger, readContext)
                              .doOnError(t -> defaultLogger.error("getWithLoader err", t))
                              .flatMap(rr -> {
                                  // use the "keyOnly" readResult so the pagingInfo and facets are retained

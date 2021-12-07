@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Objects;
 
+@JsClass(displayName = "Metadata")
 public class WorldviewMetadataImpl implements Metadata {
 
     private String schemaId;
@@ -15,7 +18,8 @@ public class WorldviewMetadataImpl implements Metadata {
     private String indexTarget;
     private long dbTxId;
 
-    public WorldviewMetadataImpl() {}
+    public WorldviewMetadataImpl() {
+    }
 
     /**
      * Construct the document metadata with worldview document metadata
@@ -30,36 +34,54 @@ public class WorldviewMetadataImpl implements Metadata {
         this.dbTxId = metadata.getDbTxId();
     }
 
+    @JsFunction(description = "Schema ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Schema ID"))
     @HostAccess.Export
     @Override
     public String getSchemaId() {
         return schemaId;
     }
 
+    @JsFunction(description = "Schema version",
+            parameters = {},
+            returnType = @JsReturnType(type = Integer.class, description = "Schema version"))
     @HostAccess.Export
     @Override
     public int getSchemaVersion() {
         return schemaVersion;
     }
 
+    @JsFunction(description = "Primary key",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Primary key"))
     @HostAccess.Export
     @Override
     public String getPrimaryKey() {
         return primaryKey;
     }
 
+    @JsFunction(description = "Data version",
+            parameters = {},
+            returnType = @JsReturnType(type = Integer.class, description = "Data version"))
     @HostAccess.Export
     @Override
     public int getDataVersion() {
         return dataVersion;
     }
 
+    @JsFunction(description = "Index target",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Index target"))
     @HostAccess.Export
     @Override
     public String getIndexTarget() {
         return indexTarget;
     }
 
+    @JsFunction(description = "DB TX ID",
+            parameters = {},
+            returnType = @JsReturnType(type = Integer.class, description = "DB TX ID"))
     @HostAccess.Export
     @Override
     public long getDbTxId() {

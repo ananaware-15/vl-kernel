@@ -91,14 +91,17 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermidateMessage);
+    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage);
 
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
         MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)

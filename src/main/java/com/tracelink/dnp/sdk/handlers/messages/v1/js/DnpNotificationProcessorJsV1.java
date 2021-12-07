@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
@@ -47,6 +48,11 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return this.messageHandler.getAnnotationInformation();
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
     }
 
     @Override

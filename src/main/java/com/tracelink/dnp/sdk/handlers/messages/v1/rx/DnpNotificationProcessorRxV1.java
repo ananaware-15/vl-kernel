@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
@@ -38,6 +39,11 @@ public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1
         initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotation for reactive notification handler
      *
@@ -52,22 +58,23 @@ public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
-                .flatMap(x -> mpfIntermediateMessage.getContext()
-                        .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
+        mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+                .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
                         .map(DnpContextRx.class::cast)
-                        .flatMap(dnpContextRx -> {
-                            Timer.Sample sample = Timer.start();
-                            return Try.of(() -> notificationMessageHandlerRx.processMessage(
-                                    dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
-                                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
-                                                    mpfIntermediateMessage,
-                                                    MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
-                                                    MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                                    .getOrElseGet(err ->
-                                            Single.error(new MessageProcessException(err.getMessage(), err)))
-                                    .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
-                        }));
+                        .onErrorResumeNext(ex ->
+                                Single.error(new IllegalStateException("Fail to get DnpContextRx", ex))))
+                .flatMap(dnpContextRx -> {
+                    Timer.Sample sample = Timer.start();
+                    return Try.of(() -> notificationMessageHandlerRx.processMessage(
+                                            dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                                    .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                            mpfIntermediateMessage,
+                                            MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                            .getOrElseGet(err ->
+                                    Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .flatMap(NotificationMessageUtils.handleNotificationMessageReturn());
+                });
     }
 
 }

@@ -5,14 +5,16 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
 public interface DnpMessageProcessorNonRxV1 {
+
+    DnpContextBuilder.BuilderType BUILDER_TYPE = DnpContextBuilder.BuilderType.NON_RX;
 
     /**
      * When policy enforcement is enabled for the module, it verifies message payload for all non rx messages
@@ -48,8 +50,8 @@ public interface DnpMessageProcessorNonRxV1 {
      * @param contextLogger contextLogger
      * @return DnpContext
      */
-    private Try<DnpContext> getContext(Maybe<TLContext> context, ContextLogger contextLogger) {
-        return Try.of(context::blockingGet)
+    private Try<DnpContext> getContext(TLContext context, ContextLogger contextLogger) {
+        return Try.ofNullable(context)
                 .mapException(ex -> new IllegalArgumentException("Failed to get DnpContext:", ex))
                 .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> contextLogger.error("Failed to convert TLContext to DnpContext", ex));

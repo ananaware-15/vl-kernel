@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
@@ -38,6 +39,11 @@ public class DnpActivityProcessorNonRxV1 extends DnpBaseActivityProcessorV1 impl
 
         super(builder);
         initMessageServiceAndType();
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
     }
 
     /**
@@ -63,7 +69,7 @@ public class DnpActivityProcessorNonRxV1 extends DnpBaseActivityProcessorV1 impl
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermediateMessage.getContext().blockingGet())
+                .flatMap(x -> Try.ofNullable(mpfIntermediateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermediateMessage,

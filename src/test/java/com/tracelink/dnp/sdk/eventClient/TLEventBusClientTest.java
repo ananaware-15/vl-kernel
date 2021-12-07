@@ -3,9 +3,12 @@ package com.tracelink.dnp.sdk.eventClient;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
@@ -25,6 +28,7 @@ import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -33,7 +37,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
@@ -75,6 +78,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -99,9 +103,9 @@ public class TLEventBusClientTest {
     private ModuleContext moduleContext;
     private PrefixLookupManagerVertex prefixLookupManager;
     private ContextLogger contextLogger;
+    private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private static String deploymentId;
     private static TestingServer zkServer;
-    private static MeterRegistry registry;
 
 
     @BeforeClass
@@ -129,6 +133,7 @@ public class TLEventBusClientTest {
         vertx.close();
     }
 
+    @SuppressWarnings({"ConstantConditions", "unchecked"})
     @Before
     public void setUp() throws MalformedURLException {
 
@@ -145,8 +150,14 @@ public class TLEventBusClientTest {
                 .withApplicationId(deployConfig.getString("applicationId"))
                 .withConfigMap(deployConfig.getJsonObject(("moduleConfigMap")).getMap())
                 .build();
+
+        com.tracelink.dnp.utils.parser.JsonObject jo =
+                new com.tracelink.dnp.utils.parser.JsonObject(
+                        (Map<String, Object>) moduleContext.getConfigMap().get("eventCircuitBreakerConfig"));
+
+        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(jo);
+
         ApplicationContext.init(moduleContext);
-        registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                 .setEnabled(true);
@@ -201,8 +212,7 @@ public class TLEventBusClientTest {
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
-                    Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test" +
-                            "/resources");
+                    Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath() + "/src/test/resources");
                     return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
@@ -220,20 +230,15 @@ public class TLEventBusClientTest {
      */
     @Test
     public void testSend() {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
+        HelloSchema req = new HelloSchema().withMessage("I am sent using RX");
 
-        DnpContextRx context = getContext("demo:hello-request:v1");
-        context.transport().events()
-                .send("demo:hello-request:v1", req, HelloResponseSchema.class)
-                .map(resp -> {
-                    assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
-                    return resp;
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertNoErrors();
+        String topic = "demo:hello-request:v1";
+        DnpContextRx context = getContext(topic);
+        sendEventSuccess(context,
+                topic,
+                req,
+                HelloResponseSchema.class,
+                resp -> assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage())));
     }
 
     @Test
@@ -242,20 +247,17 @@ public class TLEventBusClientTest {
         req.setMessage("I am sent using proxy");
 
         String topic = "foo:bar:v1";
-        DnpContextRx context = getContext("foo:bar:v1");
-        context.transport().events()
-                .send(topic, req, FooBarResponseSchema.class)
-                .map(resp -> {
+        DnpContextRx context = getContext(topic);
+        sendEventSuccess(context,
+                topic,
+                req,
+                FooBarResponseSchema.class,
+                resp -> {
                     String expectedStack = String.format("Stack[0]: [ app: %s, eventTopic: %s ]",
                             moduleContext.getAppName(), topic);
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
                     assertThat(resp.getMessage(), endsWith(expectedStack));
-                    return resp;
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertNoErrors();
+                });
     }
 
     /**
@@ -263,16 +265,80 @@ public class TLEventBusClientTest {
      */
     @Test
     public void testExceptionInSend() {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
+        HelloSchema req = new HelloSchema().withMessage("I am sent using RX");
 
-        DnpContextRx context = getContext("demo:npe-request:v1");
+        String topic = "demo:npe-request:v1";
+        DnpContextRx context = getContext(topic);
+        sendEventFailure(context, topic, req, BadRequestException.class);
+    }
+
+    @Test
+    public void testCircuitBreakerSlowHandler() {
+        String topic = "demo:error-request:v1";
+        DnpContextRx context = getContext(topic);
+        HelloSchema req;
+
+        // Prime the circuit breaker
+        for (int i = 0; i < tlCircuitBreakerConfig.getMinimumNumberOfCalls() * 2; i++) {
+            req = new HelloSchema().withMessage("I am sent using RX: " + i);
+            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+        }
+
+        // Send a long event
+        long sleepTime = tlCircuitBreakerConfig.getSlowCallDurationThresholdMs() * 2;
+        String msg = "Slow:" + sleepTime;
+        req = new HelloSchema().withMessage(msg);
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+
+        // Next event should fail
+        sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
+    }
+
+    @Test
+    public void testCircuitBreakerHandlerErrors() {
+        String topic = "demo:error-request:v1";
+        DnpContextRx context = getContext(topic);
+        HelloSchema req;
+
+        // Prime the circuit breaker
+        for (int i = 0; i < tlCircuitBreakerConfig.getMinimumNumberOfCalls() * 2; i++) {
+            req = new HelloSchema().withMessage("I am sent using RX: " + i);
+            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+        }
+
+        // Send an event that causes an error
+        req = new HelloSchema().withMessage("InternalServerErrorException: Initial error");
+        sendEventFailure(context, topic, req, InternalServerErrorException.class);
+
+        // Send another event that causes an error, circuit should open
+        req = new HelloSchema().withMessage("InternalServerErrorException: Second error");
+        sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
+    }
+
+    private <T extends TLObject> void sendEventSuccess(DnpContextRx context,
+                                                       String topic,
+                                                       TLObject req,
+                                                       Class<T> responseClass,
+                                                       Consumer<T> doOnSuccess) {
         context.transport().events()
-                .send("demo:npe-request:v1", req, HelloResponseSchema.class)
+                .send(topic, req, responseClass)
+                .doOnSuccess(doOnSuccess::accept)
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(BadRequestException.class)
+                .assertNoErrors();
+    }
+
+    private void sendEventFailure(DnpContextRx context,
+                                  String topic,
+                                  TLObject req,
+                                  Class<? extends Throwable> exceptionClass) {
+        context.transport().events()
+                .send(topic, req, HelloResponseSchema.class)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(exceptionClass)
                 .assertNoTimeout();
     }
 

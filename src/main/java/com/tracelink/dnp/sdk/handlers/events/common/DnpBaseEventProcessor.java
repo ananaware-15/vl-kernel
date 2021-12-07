@@ -84,6 +84,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
@@ -275,7 +276,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .slidingWindowSize(tlConfig.getSlidingWindowSize())
                             .waitDurationInOpenState(tlConfig.getWaitDurationInOpenState())
                             .automaticTransitionFromOpenToHalfOpenEnabled(true)
-                            .recordExceptions(TLDBServerBusyException.class, TimeoutException.class)
+                            .recordExceptions(TLDBServerBusyException.class,
+                                    InternalServerErrorException.class,
+                                    TimeoutException.class)
                             .build();
 
                     circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
@@ -327,8 +330,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                    Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
-                          ? exception.getCause()
-                          : exception;
+                ? exception.getCause()
+                : exception;
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
@@ -345,8 +348,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .onErrorResumeNext(
                         (Function<? super Throwable,
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
-                                failedExtraction(request, topic, e)
-                )
+                                failedExtraction(request, topic, e))
                 .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
@@ -366,7 +368,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 ? "CircuitBreaker Tripped"
                                 : "RateLimiter Tripped";
                         replyEx = errorHandlingUtils.createDnpError(
-                                new ServiceTemporaryUnavailableException(msg),
+                                new ServiceTemporaryUnavailableException(msg, ex),
                                 request,
                                 eventTopic);
                     } else {
@@ -523,15 +525,20 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      T request,
                                                                      String topic);
 
-    protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
+    protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input,
+                                                                Throwable err,
                                                                 String topic) {
-        // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+        long diff = System.currentTimeMillis() - input.createTime();
+        circuitBreaker.onError(diff, TimeUnit.MILLISECONDS, err);
+
+        // TODO Backward Compatibility remove for https://tracelink.jira.com/browse/TLNK-17466
         if (err instanceof HttpCodedException) {
-            return Single.error(exceptionUtils.createError((HttpCodedException) err,
-                    input.event(), topic));
+            return Single.error(exceptionUtils.createError((HttpCodedException) err, input.event(), topic));
+        } else if (err instanceof TLDBServerBusyException) {
+            DnpException dnpEx = new ServiceTemporaryUnavailableException("TLDB Server unavailable", err.getCause());
+            return Single.error(exceptionUtils.createDnpError(dnpEx, input.event(), topic));
         } else if (err instanceof DnpException) {
-            return Single.error(exceptionUtils.createDnpError((DnpException) err,
-                    input.event(), topic));
+            return Single.error(exceptionUtils.createDnpError((DnpException) err, input.event(), topic));
         } else if (err instanceof ReplyException) {
             var replyException = (ReplyException) err;
             switch (replyException.failureType()) {
@@ -551,7 +558,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
                             err), input.event(), topic));
             }
-        } else if (err instanceof TooManyRetriesException) {
+        } else if (err instanceof TooManyRetriesException || err instanceof TimeoutException) {
             return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
                     err), input.event(), topic));
         } else {

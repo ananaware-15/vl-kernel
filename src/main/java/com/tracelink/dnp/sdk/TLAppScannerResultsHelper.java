@@ -13,6 +13,13 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.api.messages.v2.handlers.TLActivityMessageHandlerV2;
+import com.tracelink.dnp.api.messages.v2.handlers.TLDeciderMessageHandlerV2;
+import com.tracelink.dnp.api.messages.v2.handlers.TLErrorMessageHandlerV2;
+import com.tracelink.dnp.api.messages.v2.handlers.TLNotificationMessageHandlerV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
@@ -49,7 +56,9 @@ public class TLAppScannerResultsHelper {
                 FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModule.class),
                 FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandler.class),
                 FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandler.class,
-                        TLActivityMessageHandler.class, TLNotificationMessageHandler.class)
+                        TLActivityMessageHandler.class, TLNotificationMessageHandler.class,
+                        TLDeciderMessageHandlerV2.class, TLActivityMessageHandlerV2.class,
+                        TLNotificationMessageHandlerV2.class)
         );
 
         Map<String, List<Class<?>>> dnpRxMap = Map.of(
@@ -57,7 +66,9 @@ public class TLAppScannerResultsHelper {
                 FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandlerRx.class),
                 FILTER_PROXY_HANDLERS, Collections.singletonList(Class.class),
                 FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandlerRx.class,
-                        TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class),
+                        TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class,
+                        TLDeciderMessageHandlerRxV2.class, TLActivityMessageHandlerRxV2.class,
+                        TLNotificationMessageHandlerRxV2.class),
                 FILTER_CONDITION_HANDLERS, Collections.singletonList(TLConditionHandler.class),
                 FILTER_TRANSITION_HANDLERS, Collections.singletonList(TLTransitionEventHandler.class)
         );

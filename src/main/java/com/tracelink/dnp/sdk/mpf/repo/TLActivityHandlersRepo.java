@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 
 import java.util.Optional;
 
@@ -30,11 +31,29 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
+     * Add a v2 activity message processor
+     *
+     * @param activityHandlerProcessor - v2 activity message processor
+     */
+    public void addActivityHandler(DnpBaseActivityProcessorV2 activityHandlerProcessor) {
+        super.addMessageHandler(activityHandlerProcessor);
+    }
+
+    /**
      * Remove an activity message processor
      *
      * @param activityHandlerProcessor - activity message processor
      */
     public void removeActivityHandler(DnpBaseActivityProcessorV1 activityHandlerProcessor) {
+        super.removeMessageHandler(activityHandlerProcessor);
+    }
+
+    /**
+     * Remove a v2 activity message processor
+     *
+     * @param activityHandlerProcessor - v2 activity message processor
+     */
+    public void removeActivityHandler(DnpBaseActivityProcessorV2 activityHandlerProcessor) {
         super.removeMessageHandler(activityHandlerProcessor);
     }
 

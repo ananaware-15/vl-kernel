@@ -101,6 +101,11 @@ public class TLCircuitBreakerConfig {
         this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
     }
 
+    /**
+     * Create a CircuitBreakerConfig.Builder and initialize with the current values.
+     *
+     * @return New CircuitBreakerConfig.Builder object
+     */
     @JsonIgnore
     public CircuitBreakerConfig.Builder toResilience4jConfigBuilder() {
         return CircuitBreakerConfig.custom()

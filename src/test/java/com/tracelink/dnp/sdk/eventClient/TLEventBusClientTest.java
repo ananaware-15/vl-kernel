@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.TestInjector;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -292,6 +293,13 @@ public class TLEventBusClientTest {
 
         // Next event should fail
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
+
+        // Sleep a bit to let circuit breaker reset
+        TestUtils.sleep(1500);
+
+        // Next event should succeed
+        req = new HelloSchema().withMessage("I am fixed");
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
     }
 
     @Test
@@ -313,6 +321,13 @@ public class TLEventBusClientTest {
         // Send another event that causes an error, circuit should open
         req = new HelloSchema().withMessage("InternalServerErrorException: Second error");
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
+
+        // Sleep a bit to let circuit breaker reset
+        TestUtils.sleep(1500);
+
+        // Next event should succeed
+        req = new HelloSchema().withMessage("I am fixed");
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
     }
 
     private <T extends TLObject> void sendEventSuccess(DnpContextRx context,

@@ -10,17 +10,22 @@ package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import io.reactivex.Maybe;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 
 /**
  * The Intermidate class that contains required information and clients that can be used to execute message handlers
  */
 public class MPFIntermidateMessage {
     private MessageInternal messageInternal;
-    private Maybe<TLContext> context;
+    private TLContext context;
     private MPFContext mpfContext;
     private TLObject payload;
+    private MPFContextReqsCarrier contextReqs;
+    private ContextLogger contextLogger;
+    private HeadersInternalRequestHeaderV2 header;
 
 
     public MessageInternal getMessageInternal() {
@@ -31,11 +36,11 @@ public class MPFIntermidateMessage {
         this.messageInternal = messageInternal;
     }
 
-    public Maybe<TLContext> getContext() {
+    public TLContext getContext() {
         return context;
     }
 
-    public void setContext(Maybe<TLContext> context) {
+    public void setContext(TLContext context) {
         this.context = context;
     }
 
@@ -55,21 +60,49 @@ public class MPFIntermidateMessage {
         this.payload = payload;
     }
 
+    public MPFContextReqsCarrier getContextReqs() {
+        return contextReqs;
+    }
+
+    public void setContextReqs(MPFContextReqsCarrier contextReqs) {
+        this.contextReqs = contextReqs;
+    }
+
+    public ContextLogger getContextLogger() {
+        return contextLogger;
+    }
+
+    public void setContextLogger(ContextLogger contextLogger) {
+        this.contextLogger = contextLogger;
+    }
+
+    public HeadersInternalRequestHeaderV2 getHeader() {
+        return header;
+    }
+
+    public void setHeader(HeadersInternalRequestHeaderV2 header) {
+        this.header = header;
+    }
+
     public MPFIntermidateMessage(MessageInternal messageInternal) {
         this.messageInternal = messageInternal;
     }
 
     /**
      * The constructor for MPFIntermidateMessage
-     * @param messageInternal       - messageInternal
-     * @param context               - Maybe of DnpContext or DnpContextRx
-     * @param mpfContext            - An instance of MPFContext implementation
+     *
+     * @param messageInternal - messageInternal
+     * @param mpfContext      - An instance of MPFContext implementation
+     * @param contextReqs     - contextReqs
      */
-    public MPFIntermidateMessage(MessageInternal messageInternal, Maybe<TLContext> context,
-                                 MPFContext mpfContext) {
+    public MPFIntermidateMessage(MessageInternal messageInternal,
+                                 MPFContext mpfContext,
+                                 MPFContextReqsCarrier contextReqs) {
 
         this.messageInternal = messageInternal;
-        this.context = context;
         this.mpfContext = mpfContext;
+        this.contextReqs = contextReqs;
     }
+
+
 }

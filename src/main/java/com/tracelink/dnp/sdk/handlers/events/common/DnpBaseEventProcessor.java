@@ -333,7 +333,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
-                .flatMap(im -> invokeHandler(im, topic))
+                .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .flatMapCompletable(this::replyOnSuccess)
                 .onErrorResumeNext(ex -> replyOnFailure(request, defaultLogger, ex, topic, replyTopic));
@@ -454,16 +454,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
+    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input,
+                                                            String topic, String replyTopic) {
 
         return Single.just(input)
-                .flatMap(in -> handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic)
-                        .onErrorResumeNext(err -> handleException(in, err, topic)));
+                .flatMap(in ->
+                        handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic, replyTopic)
+                                .onErrorResumeNext(err -> handleException(in, err, topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
-                                                              T request,
-                                                              String topic) {
+    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input, T request,
+                                                              String topic, String replyTopic) {
 
         return Single.just(input)
                 .observeOn(Schedulers.io())
@@ -472,11 +473,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     long startTime = System.currentTimeMillis();
                     return handleEvent(in, request, topic)
                             .doOnSuccess(req -> {
-                                logResponse(input.context().log(), topic, startTime, req.payload());
+                                logResponse(input.context().log(), replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();
                             })
                             .doOnError(ex -> {
-                                logResponse(input.context().log(), topic, startTime, ex);
+                                logResponse(input.context().log(), replyTopic, startTime, ex);
                                 handleEventFailed.increment();
                             });
                 });
@@ -677,16 +678,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             return rulesForTopicName;
         }
 
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(V\\d)$", "$1");
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
         if (topicName.equals(nonVersionTopicName)) {
             return rulesForTopicName;
         }
 
         List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
-                .getOrDefault(topicName, Lists.newArrayList());
-        return Stream.of(rulesForTopicName, rulesForNonVersionTopicName)
-                .flatMap(Collection::stream)
-                .collect(Collectors.toList());
+                .getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        return rulesForNonVersionTopicName;
     }
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {

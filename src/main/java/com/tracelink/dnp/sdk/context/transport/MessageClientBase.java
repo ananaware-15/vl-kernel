@@ -62,7 +62,7 @@ public class MessageClientBase {
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
-    private static MPFContextReqsCarrier contextReqs = null;
+    private MPFContextReqsCarrier contextReqs;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -97,10 +97,11 @@ public class MessageClientBase {
      * @param registerLogger the logger
      * @param moduleContext  the module context
      * @param vertx          the vertx
+     * @param contextReqs    context reqs
      */
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
-                                                                     Vertx vertx) {
+                                                                     Vertx vertx, MPFContextReqsCarrier contextReqs) {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {

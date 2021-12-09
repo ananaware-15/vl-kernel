@@ -236,7 +236,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3() {
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -272,7 +272,7 @@ public class MPFS3HelperTest {
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
 
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -323,7 +323,7 @@ public class MPFS3HelperTest {
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
-        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
                 .flatMap(Single::just)
                 // Use the s3ObjectId provided here to retrieve the message by in the retrieve test.
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))

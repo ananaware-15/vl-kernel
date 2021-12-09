@@ -189,13 +189,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                createContextReqsCarrier());
-
         policyVerifier = new PolicyVerifier(vertx);
 
         baseLogger.info("Creating ContextPoolConductor");
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
+
+        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
+                createContextReqsCarrier());
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 

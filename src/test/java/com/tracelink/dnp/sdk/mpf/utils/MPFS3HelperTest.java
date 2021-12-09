@@ -236,13 +236,20 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3() {
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, "app-name:activity-service:v1app-name:activity:v1");
+
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                        messageInternal.getDnpMessageHeaderInternal(),
+                        messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                        messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertNoErrors()
-                .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
+                .assertValue(km -> km.contains(messageProcessingId));
     }
 
     @Test
@@ -271,10 +278,16 @@ public class MPFS3HelperTest {
     public void testSaveToS3Failure() {
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, "app-name:activity-service:v1app-name:activity:v1");
 
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertFailure(err -> "No such key".equals(err.getMessage()));
@@ -323,10 +336,17 @@ public class MPFS3HelperTest {
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
-        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, "app-name:activity-service:v1app-name:activity:v1");
+
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
                 // Use the s3ObjectId provided here to retrieve the message by in the retrieve test.
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .subscribe();
     }

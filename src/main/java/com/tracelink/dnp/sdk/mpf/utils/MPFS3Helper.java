@@ -39,8 +39,9 @@ public interface MPFS3Helper {
      *
      * @param messageInternal the internal s3 message to store.
      * @param sample          the timer sample
+     * @param contextReqs     context reqs
      * @return a Single containing the put object response as a string
      */
     Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
-                                                       Timer.Sample sample);
+                                                       Timer.Sample sample, MPFContextReqsCarrier contextReqs);
 }

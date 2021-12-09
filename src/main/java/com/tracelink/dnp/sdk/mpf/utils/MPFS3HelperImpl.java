@@ -137,34 +137,43 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
-     * @param sample the timer sample
+     * @param sample          the timer sample
+     * @param contextReqs     context reqs
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
-                                                              Timer.Sample sample) {
-        S3ClientRxBuilder bldr = new S3ClientRxBuilder()
-                .withVertx(vertx)
-                .withModuleContext(moduleContext)
-                .withDnpHeaderData(DnpHeaderDataAdapter.from(getMessageHeaderInternalForS3Client(
-                        messageInternal.getDnpMessageHeaderInternal())))
-                .withContextLogger(contextLogger)
-                // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
-                .withPolicyClientRx(getPolicyClient())
-                .withWvAccessControls(WvAccessControls.create(null,
-                        moduleContext.isLinking(),
-                        moduleContext.getLinkingOff(),
-                        contextLogger,
-                        true));
-
-        S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
+                                                              Timer.Sample sample, MPFContextReqsCarrier contextReqs) {
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger, moduleContext);
 
-        return s3Client
+        return TLAuthzTokenFactory.getInstance().getTokenClient(
+                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                .withLogger(contextLogger)
+                                .withModuleContext(moduleContext)
+                                .withHeader(MessageUtils.getHeadersFromMessage(kafkaMessageInternal, moduleContext))
+                                .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
+                                .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
+                                .withPolicyVerifier(contextReqs.getPolicyVerifier()))
+                .map(tokenClient -> new S3ClientRxBuilder()
+                        .withVertx(vertx)
+                        .withModuleContext(moduleContext)
+                        .withDnpHeaderData(DnpHeaderDataAdapter.from(getMessageHeaderInternalForS3Client(
+                                messageInternal.getDnpMessageHeaderInternal())))
+                        .withContextLogger(contextLogger)
+                        // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is
+                        //  available
+                        .withPolicyClientRx(getPolicyClient())
+                        .withWvAccessControls(WvAccessControls.create(tokenClient,
+                                moduleContext.isLinking(),
+                                moduleContext.getLinkingOff(),
+                                contextLogger,
+                                true)))
+                .map(bldr -> new S3ClientRxFactory(bldr).createClient())
+                .flatMap(s3Client -> s3Client
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
+                .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal)));
     }
 
     /**

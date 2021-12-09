@@ -25,6 +25,12 @@ public class TransportClientImpl implements TransportClient {
         this.sqsSubscriberClient = null;    // TODO
     }
 
+    /**
+     * Creates an mpf context reqs carrier to transport clients down to mpf level to use them.
+     *
+     * @param builder dnp context builder
+     * @return mpf context reqs carrier
+     */
     private MPFContextReqsCarrier createContextReqsCarrier(DnpContextBuilder builder) {
         return new MPFContextReqsCarrier(
                 builder.getVaultKeyLoader(),

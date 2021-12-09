@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -110,6 +111,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     /**
+     * Creates a mpf context reqs carrier to transport clients down to mpf level to use them.
+     *
+     * @return mpf context reqs carrier
+     */
+    private MPFContextReqsCarrier createContextReqsCarrier() {
+        return new MPFContextReqsCarrier(
+                vaultKeyLoader,
+                getPrefixLookupManager(),
+                policyVerifier,
+                contextPoolConductor::getPoolForHandler);
+    }
+
+    /**
      * Getter for pipelineManagerRegistry.
      *
      * @return Value of pipelineManagerRegistry
@@ -175,6 +189,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
+        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
+                createContextReqsCarrier());
+
         policyVerifier = new PolicyVerifier(vertx);
 
         baseLogger.info("Creating ContextPoolConductor");

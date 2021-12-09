@@ -200,11 +200,13 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
+        String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
         String configJson = "{"
                 + "\"s3bucket\":\"my-bucket\","
                 + "\"logging\":{"
-                + "  \"businessContext\":{"
-                + "    \"HelloRequest\":["
+                + "  \"businessContext\":{\""
+                + eventName + "\":["
                 + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
                 + "    ]"
                 + "  }"
@@ -215,9 +217,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), configObj);
         assertThat(processor, is(not(nullValue())));
 
-        String eventName = "foo:bar:v1";
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
-
         DnpContextRx context = DnpContextBuilder.forProcessor(processor)
                 .withHeader(header)
                 .withConfig(configObj)
@@ -248,7 +248,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         // Test private method
         Try<Single<DnpIntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request, header.getEventName()));
+                        request, header.getEventName(), replyTopic));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
         var result = whiteBoxResult.get();
@@ -273,7 +273,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         // 'After' log
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("handleEvent exit"));
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("success"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(header.getEventName()));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(replyTopic));
         // Business context for HelloRequest (configured at top of test method)
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
@@ -286,6 +286,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         assertThat(processor, is(not(nullValue())));
 
         String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
         HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
 
         DnpContextRx context = DnpContextBuilder.forProcessor(processor)
@@ -317,7 +318,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         // Test private method
         Try<Single<DnpIntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request, header.getEventName()));
+                        request, header.getEventName(), replyTopic));
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
         var result = whiteBoxResult.get();

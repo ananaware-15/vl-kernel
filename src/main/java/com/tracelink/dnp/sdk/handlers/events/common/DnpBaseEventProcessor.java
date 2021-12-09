@@ -473,7 +473,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     long startTime = System.currentTimeMillis();
                     return handleEvent(in, request, topic)
                             .doOnSuccess(req -> {
-                                logResponse(input.context().log(), replyTopic, startTime, req.payload());
+                                logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();
                             })
                             .doOnError(ex -> {
@@ -632,9 +632,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
     }
 
-    private void logResponse(ContextLogger logger, String topic, long startTime, V response) {
+    private void logResponse(ContextLogger logger, String topic, String replyTopic, long startTime, V response) {
         long diff = System.currentTimeMillis() - startTime;
-        setBusinessContextLog(logger, topic, response);
+        setBusinessContextLog(logger, replyTopic, response);
         logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
         clearBusinessContextLog(logger);
     }

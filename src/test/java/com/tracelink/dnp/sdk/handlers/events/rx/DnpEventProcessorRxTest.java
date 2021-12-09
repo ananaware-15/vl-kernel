@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -202,16 +203,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     public void testInvokeHandlerSuccess() {
         String eventName = "foo:bar:v1";
         String replyTopic = "foo:bar-response:v1";
-        String configJson = "{"
-                + "\"s3bucket\":\"my-bucket\","
-                + "\"logging\":{"
-                + "  \"businessContext\":{\""
-                + eventName + "\":["
-                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
-                + "    ]"
-                + "  }"
-                + "}," +
-                "\"initialOwner\":\"me\"}";
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
         JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), configObj);
@@ -273,7 +265,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         // 'After' log
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("handleEvent exit"));
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("success"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(replyTopic));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(eventName));
         // Business context for HelloRequest (configured at top of test method)
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));

@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -206,7 +207,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
         String eventName = "foo:bar:v1";
-        String configJson = getConfigJsonWithBusinessContext(eventName);
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
         JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
 
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), configObj);
@@ -271,31 +272,17 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         // 'After' log
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("handleEvent exit"));
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("success"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(replyTopic));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(eventName));
         // Business context for HelloRequest (configured at top of test method)
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
         MatcherAssert.assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
     }
 
-    @NotNull
-    private String getConfigJsonWithBusinessContext(String eventName) {
-        return "{"
-                + "\"s3bucket\":\"my-bucket\","
-                + "\"logging\":{"
-                + "  \"businessContext\":{\""
-                + eventName + "\":["
-                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
-                + "    ]"
-                + "  }"
-                + "}," +
-                "\"initialOwner\":\"me\"}";
-    }
-
     @Test(timeout = TIMEOUT)
     public void testCreateSuccessMessage() {
         String eventName = "foo:bar:v1";
-        String configJson = getConfigJsonWithBusinessContext(eventName);
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
         JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
 
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), configObj);

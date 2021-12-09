@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -515,17 +516,9 @@ public class TLEventProcessorTest {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         Counter processEventSuccess = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.success");
         Counter processEventFailed = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.failed");
-
-        String configJson = "{"
-                + "\"s3bucket\":\"my-bucket\","
-                + "\"logging\":{"
-                + "  \"businessContext\":{"
-                + "    \"HelloRequest\":["
-                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
-                + "    ]"
-                + "  }"
-                + "}," +
-                "\"initialOwner\":\"me\"}";
+        String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
         JsonObject configObj = new JsonObject(configJson);
 
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();
@@ -580,7 +573,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request, header.getEventName()));
+                        request, header.getEventName(), replyTopic));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
@@ -621,12 +614,16 @@ public class TLEventProcessorTest {
     public void testInvokeHandlerRxSuccess()
             throws InterruptedException {
 
+        String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
         Map<String, Object> moduleConfig = Map.of("logging",
                 Map.of(ContextKeys.BUSINESS_CONTEXT,
-                        Map.of(HelloRequest.class.getSimpleName(),
-                                List.of(new Rule("req", "$.message"), new Rule("hi", "$.hello[*].intValue")),
-                                HelloResponse.class.getSimpleName(),
-                                List.of(new Rule("res", "$.message"), new Rule("hi", "$.hello[*].strValue")))));
+                        Map.of(eventName,
+                                List.of(new Rule("req", "$.message"),
+                                        new Rule("hi", "$.hello[*].intValue")),
+                                 replyTopic,
+                                List.of(new Rule("res", "$.message"),
+                                        new Rule("hi", "$.hello[*].strValue")))));
 
         TLEventHandlerGoodRx goodHandler = new TLEventHandlerGoodRx();
         TLEventProcessor processor = TLEventProcessor.builder()
@@ -649,7 +646,7 @@ public class TLEventProcessorTest {
                 .withPublisher(UUID.randomUUID().toString())
                 .withTimestamp(new Date().getTime());
 
-        header.withEventName("foo:bar:v1")
+        header.withEventName(eventName)
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -685,7 +682,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor,
-                        "invokeHandler", request, header.getEventName()));
+                        "invokeHandler", request, header.getEventName(), replyTopic));
 
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
@@ -735,8 +732,9 @@ public class TLEventProcessorTest {
                 .withOwnerId(UUID.randomUUID().toString())
                 .withPublisher(UUID.randomUUID().toString())
                 .withTimestamp(new Date().getTime());
-
-        header.withEventName("foo:bar:v1")
+        String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
+        header.withEventName(eventName)
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -766,7 +764,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor, "invokeHandler",
-                        request, header.getEventName()));
+                        request, header.getEventName(), replyTopic));
 
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();
         assertNotNull("Handler processing should have succeeded", result);
@@ -808,8 +806,9 @@ public class TLEventProcessorTest {
                 .withOwnerId(UUID.randomUUID().toString())
                 .withPublisher(UUID.randomUUID().toString())
                 .withTimestamp(new Date().getTime());
-
-        header.withEventName("foo:bar:v1")
+        String eventName = "foo:bar:v1";
+        String replyTopic = "foo:bar-response:v1";
+        header.withEventName(eventName)
                 .withLicensePlate("XXYY")
                 .withContext(contextV1);
 
@@ -839,7 +838,7 @@ public class TLEventProcessorTest {
         // Test private method
         Try<Single<IntermediateRequest<HelloResponse>>> whiteBoxResult =
                 Try.of(() -> Whitebox.invokeMethod(processor,
-                        "invokeHandler", request, header.getEventName()));
+                        "invokeHandler", request, header.getEventName(), replyTopic));
 
         assertTrue("Private method invocation should succeed", whiteBoxResult.isSuccess());
         Single<IntermediateRequest<HelloResponse>> result = whiteBoxResult.get();

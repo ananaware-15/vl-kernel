@@ -166,7 +166,7 @@ public class MPFS3Helper {
                                         true
                                 )
                         )
-                ).map(bldr -> new S3ClientRxFactory(bldr).createClient()).doOnError(err -> contextLogger.error("AMELIA " + err));
+                ).map(bldr -> new S3ClientRxFactory(bldr).createClient());
     }
 
     /**
@@ -213,9 +213,8 @@ public class MPFS3Helper {
         Timer.Sample sample = Timer.start();
         return getS3Client(headerV2, contextReqs, messageHeaderInternal)
                 .flatMap(s3Client -> s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
-                                messagePayloadJson.getBytes()).doOnError(err -> contextLogger.error("AMELIA " + err))
-                        .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                        .map(ign -> s3ObjectId).doOnError(err -> contextLogger.error("AMELIA " + err)));
+                                messagePayloadJson.getBytes()).doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                        .map(ign -> s3ObjectId));
     }
 
     /**

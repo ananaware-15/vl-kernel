@@ -153,7 +153,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
             s3Id = mpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
                     messageInternal.getDnpMessageHeaderInternal(),
                     messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                    messageInternal.getMpfContextInternal().getVersion());
+                    messageInternal.getMpfContextInternal().getVersion(),
+                    getHeaderFromMessage(messageInternal.getDnpMessageHeaderInternal(),
+                            messageInternal.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
+                    contextReqs);
         } else {
             s3Id = Single.just(MessageUtils
                     .generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),

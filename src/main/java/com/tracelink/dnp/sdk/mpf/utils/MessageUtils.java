@@ -222,34 +222,18 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
      *
-     * @param messageInternal       - Internal message
-     * @param moduleContext         - Module context
-     * @param messageServiceAndType - handler service and type
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
-                                                                       ModuleContext moduleContext,
-                                                                       String messageServiceAndType) {
-        return getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal(),
-                moduleContext, messageServiceAndType);
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
      * @param dnpMessageHeaderInternal - dnp message header
-     * @param mpfHeaderInternal        - MPF header
+     * @param inputMessageType         - input message type
      * @param moduleContext            - module context
-     * @param messageServiceAndType    - handler service and type
+     * @param messageService           - handler service
      * @return HeadersInternalRequestHeaderV2
      */
-    private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            MPFHeaderInternal mpfHeaderInternal,
+            String inputMessageType,
             ModuleContext moduleContext,
-            String messageServiceAndType) {
+            String messageService) {
+        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);;
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -278,7 +262,7 @@ public class MessageUtils {
                 .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
                 .withContext(contextV2)
                 .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, inputMessageType);
     }
 
     /**

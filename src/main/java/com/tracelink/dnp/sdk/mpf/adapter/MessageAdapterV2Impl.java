@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpMessageProcessorRxV1;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -160,9 +162,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
                 moduleContext.getAppName())) {
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                    MessageUtils.createDNPMessageHeader(uploadMessage.getContext().getHeaders()),
-                    uploadMessage.getMessageProcessingId(), 1);
+            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
+                    uploadMessage.getContext().getHeaders());
+            s3Id = mpfS3Helper.saveMPFMessageToS3(
+                    Json.encode(message).get(),
+                    dnpMessageHeaderInternal,
+                    uploadMessage.getMessageProcessingId(), 1,
+                    MessageUtils.getHeadersFromMessage(dnpMessageHeaderInternal, uploadMessage.getMessageType(),
+                            moduleContext, getMessageService()),
+                    contextReqs);
             //TODO Update this once S3 object version numbering is figured out for V2
         } else {
             s3Id = Single.just(

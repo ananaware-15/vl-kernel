@@ -2,6 +2,7 @@
   "handlersInformation": {
     "eventHandlers": [
       {
+        "handlerStyle": "NON_RX",
         "input": "demo:hello-world:v1",
         "output": "demo:hello-world-response:v1",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.EventHandler"
@@ -9,6 +10,8 @@
     ],
     "messageHandlers": [
       {
+        "handlerStyle": "NON_RX",
+        "handlerVersion": 1,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.ActivityHandler",
@@ -18,6 +21,8 @@
         ]
       },
       {
+        "handlerStyle": "NON_RX",
+        "handlerVersion": 1,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.DeciderHandler",
@@ -27,6 +32,8 @@
         ]
       },
       {
+        "handlerStyle": "NON_RX",
+        "handlerVersion": 1,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.NotificationHandler",

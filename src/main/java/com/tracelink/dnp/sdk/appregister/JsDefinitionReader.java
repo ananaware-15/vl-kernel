@@ -5,12 +5,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
-import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
-import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -64,26 +59,6 @@ class JsDefinitionReader extends OpusDefinitionReader {
                         logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);
                     }
                 });
-    }
-
-    protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
-        return new JsModuleScanRecord(moduleInformation);
-    }
-
-    protected ScanRecord createScanRecord(EventHandler eventHandler) {
-        return new JsEventScanRecord(eventHandler);
-    }
-
-    protected ScanRecord createScanRecord(MessageHandler messageHandler) {
-        return new JsMessageScanRecord(messageHandler);
-    }
-
-    protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
-        return new JsConditionEventScanRecord(conditionEventHandler);
-    }
-
-    protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
-        return new JsTransitionEventScanRecord(transitionEventHandler);
     }
 
     private Single<List<ScanRecord>> findProxyEventHandlersFromFile() {

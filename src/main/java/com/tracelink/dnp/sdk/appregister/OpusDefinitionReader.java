@@ -114,17 +114,27 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .toSingle();
     }
 
+    protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
+        return new JsModuleScanRecord(moduleInformation);
+    }
+
+    protected ScanRecord createScanRecord(EventHandler eventHandler) {
+        return new JsEventScanRecord(eventHandler);
+    }
+
+    protected ScanRecord createScanRecord(MessageHandler messageHandler) {
+        return new JsMessageScanRecord(messageHandler);
+    }
+
+    protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
+        return new JsConditionEventScanRecord(conditionEventHandler);
+    }
+
+    protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
+        return new JsTransitionEventScanRecord(transitionEventHandler);
+    }
+
     protected ScanRecord createScanRecord(ProxyEvent proxyEvent) {
         return new ProxyEventScanRecord(proxyEvent);
     }
-
-    protected abstract ScanRecord createScanRecord(ModuleInformation moduleInformation);
-
-    protected abstract ScanRecord createScanRecord(EventHandler eventHandler);
-
-    protected abstract ScanRecord createScanRecord(MessageHandler messageHandler);
-
-    protected abstract ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler);
-
-    protected abstract ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler);
 }

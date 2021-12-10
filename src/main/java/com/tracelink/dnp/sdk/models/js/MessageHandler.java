@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.models.js;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
@@ -17,16 +18,26 @@ public class MessageHandler {
             "activity", MessageHandlerType.ACTIVITY_JS,
             "decider", MessageHandlerType.DECIDER_JS,
             "notification", MessageHandlerType.NOTIFICATION_JS);
+    private HandlerStyle handlerStyle;
     private String messageType;
     private String messageService;
     private String handler;
     private String handlerType;
+    private int handlerVersion = 1;
     private boolean disableTranslate = false;
     private String[] enforcementPoints = new String[0];
     private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
+    }
+
+    public HandlerStyle getHandlerStyle() {
+        return handlerStyle;
+    }
+
+    public void setHandlerStyle(HandlerStyle handlerStyle) {
+        this.handlerStyle = handlerStyle;
     }
 
     public String getMessageType() {
@@ -67,6 +78,22 @@ public class MessageHandler {
 
     public String[] getEnforcementPoints() {
         return enforcementPoints;
+    }
+
+    public int getHandlerVersion() {
+        return handlerVersion;
+    }
+
+    public void setHandlerVersion(int handlerVersion) {
+        this.handlerVersion = handlerVersion;
+    }
+
+    public boolean isDisableTranslate() {
+        return disableTranslate;
+    }
+
+    public void setDisableTranslate(boolean disableTranslate) {
+        this.disableTranslate = disableTranslate;
     }
 
     public void setEnforcementPoints(String[] enforcementPoints) {
@@ -164,13 +191,5 @@ public class MessageHandler {
                 .append(extendedTypeNames)
                 .append(transitions)
                 .toHashCode();
-    }
-
-    public boolean isDisableTranslate() {
-        return disableTranslate;
-    }
-
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
     }
 }

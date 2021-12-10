@@ -2,16 +2,10 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
-import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.OpusModuleDefinitionUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.FileNotFoundException;
 
@@ -48,38 +42,5 @@ class JavaDefinitionReader extends OpusDefinitionReader {
         return OpusModuleDefinitionUtils.loadModuleDefinition(deployedAt,
                 OPUS_MODULE_DEF_JSON,
                 Json.IMPL::decodeValueRelaxed);
-    }
-
-    protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
-        return createScanRecord(moduleInformation.getModuleFileName());
-    }
-
-    protected ScanRecord createScanRecord(EventHandler eventHandler) {
-        return createScanRecord(eventHandler.getHandler());
-    }
-
-    protected ScanRecord createScanRecord(MessageHandler messageHandler) {
-        return createScanRecord(messageHandler.getHandler());
-    }
-
-    protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
-        return createScanRecord(conditionEventHandler.getHandler());
-    }
-
-    protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
-        return createScanRecord(transitionEventHandler.getHandler());
-    }
-
-    private ScanRecord createScanRecord(String classFQN) {
-        return Try.ofNullable(classFQN)
-                .filter(StringUtils::isNotEmpty)
-                .mapTry(Class::forName)
-                .map(JavaClassScanRecord::new)
-                .getOrElseGet(ex -> {
-                    if (StringUtils.isNotEmpty(classFQN)) {
-                        logger.error("Failed to find Class for name [" + classFQN + "]", ex);
-                    }
-                    return null;
-                });
     }
 }

@@ -2,11 +2,13 @@
   "handlersInformation": {
     "eventHandlers": [
       {
+        "handlerStyle": "NON_RX",
         "input": "nonrx:foo-bar:v1",
         "output": "nonrx:foo-bar-response:v1",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.legacy.EventHandler"
       },
       {
+        "handlerStyle": "RX",
         "input": "rx:foo-bar:v1",
         "output": "rx:foo-bar-response:v1",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.legacy.EventHandlerRx"

@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.List;
 
 public class EventHandler {
+    private HandlerStyle handlerStyle;
     private String input;
     private String output;
     private String handler;
@@ -15,6 +17,14 @@ public class EventHandler {
     private List<String> extendedTypeNames = Lists.newArrayList();
 
     EventHandler() {
+    }
+
+    public HandlerStyle getHandlerStyle() {
+        return handlerStyle;
+    }
+
+    public void setHandlerStyle(HandlerStyle handlerStyle) {
+        this.handlerStyle = handlerStyle;
     }
 
     public String getInput() {

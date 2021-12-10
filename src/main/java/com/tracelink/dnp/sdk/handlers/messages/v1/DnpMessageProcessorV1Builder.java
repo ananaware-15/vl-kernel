@@ -8,15 +8,13 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
@@ -28,84 +26,21 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.ObjectUtils;
-
-import java.util.List;
-import java.util.function.Function;
-
-import static java.util.Objects.isNull;
 
 /**
- * The builder class to create different types of message handler processors
+ * The builder class to create different types of V1 message handler processors
  */
 
-public class DnpMessageProcessorV1Builder {
-    private Vertx vertx;
-    private JsonObject config;
-    private String licensePlate;
+public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase {
     private TLDeciderMessageHandler deciderMessageHandler;
     private TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     private TLActivityMessageHandler activityMessageHandler;
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
-    private MessageHandlerType messageHandlerType;
-    private ModuleContext moduleContext;
-    private MessageHandler jsMessageHandlerInfo;
-    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-
-    /**
-     * Pass Vertx to message processor
-     *
-     * @param vertx - Vertx
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withVertx(Vertx vertx) {
-        this.vertx = vertx;
-        return this;
-    }
-
-    /**
-     * Pass Module context to message processor
-     *
-     * @param moduleContext - module context
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
-        return this;
-    }
-
-    /**
-     * Pass module config to message processor
-     *
-     * @param config - module config
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleConfig(JsonObject config) {
-        this.config = config;
-        return this;
-    }
-
-    /**
-     * Pass licensePlate to message processor
-     *
-     * @param licensePlate - license plate
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-        return this;
-    }
 
     /**
      * Pass TLDeciderMessageHandler to non-reactive decider processor
@@ -116,7 +51,7 @@ public class DnpMessageProcessorV1Builder {
     public DnpMessageProcessorV1Builder withMessageHandler(TLDeciderMessageHandler deciderMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.deciderMessageHandler = deciderMessageHandler;
-        messageHandlerType = MessageHandlerType.DECIDER;
+        messageHandlerType = MessageHandlerType.DECIDER_NONRX;
         return this;
     }
 
@@ -142,7 +77,7 @@ public class DnpMessageProcessorV1Builder {
     public DnpMessageProcessorV1Builder withMessageHandler(TLActivityMessageHandler activityMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.activityMessageHandler = activityMessageHandler;
-        messageHandlerType = MessageHandlerType.ACTIVITY;
+        messageHandlerType = MessageHandlerType.ACTIVITY_NONRX;
         return this;
     }
 
@@ -168,7 +103,7 @@ public class DnpMessageProcessorV1Builder {
     public DnpMessageProcessorV1Builder withMessageHandler(TLNotificationMessageHandler notificationMessageHandler) {
         preflightCheckMessageHandlerNotAssigned();
         this.notificationMessageHandler = notificationMessageHandler;
-        messageHandlerType = MessageHandlerType.NOTIFICATION;
+        messageHandlerType = MessageHandlerType.NOTIFICATION_NONRX;
         return this;
     }
 
@@ -211,42 +146,6 @@ public class DnpMessageProcessorV1Builder {
         }
     }
 
-    /**
-     * Pass jsMessageHandlerInfo to js message processor
-     *
-     * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
-        this.jsMessageHandlerInfo = jsMessageHandlerInfo;
-        messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
-        return this;
-    }
-
-    /**
-     * Pass poolSupplier to js message processor
-     *
-     * @param poolSupplier - poolSupplier that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsContextPoolSupplier(
-            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-    public Vertx getVertx() {
-        return vertx;
-    }
-
-    public JsonObject getConfig() {
-        return config;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
     public TLDeciderMessageHandler getDeciderMessageHandler() {
         return deciderMessageHandler;
     }
@@ -271,29 +170,13 @@ public class DnpMessageProcessorV1Builder {
         return notificationMessageHandlerRx;
     }
 
-    public MessageHandlerType getMessageHandlerType() {
-        return messageHandlerType;
-    }
-
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public MessageHandler getJsMessageHandlerInfo() {
-        return jsMessageHandlerInfo;
-    }
-
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
-    }
-
     /**
      * Build non-reactive message processor
      *
      * @return Try of TLMessageProcessor
      */
-    private Try<TLMessageProcessor> buildProcessor() {
-        return Try.of(this::getTLMessageProcessor);
+    private Try<TLMessageProcessor> buildProcessorNonRx() {
+        return Try.of(this::getTLMessageProcessorNonRx);
     }
 
     /**
@@ -301,16 +184,16 @@ public class DnpMessageProcessorV1Builder {
      *
      * @return TLMessageProcessor
      */
-    private TLMessageProcessor getTLMessageProcessor() {
+    private TLMessageProcessor getTLMessageProcessorNonRx() {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
-            case DECIDER:
+            case DECIDER_NONRX:
                 messageProcessor = new DnpDeciderProcessorNonRxV1(this);
                 break;
-            case ACTIVITY:
+            case ACTIVITY_NONRX:
                 messageProcessor = new DnpActivityProcessorNonRxV1(this);
                 break;
-            case NOTIFICATION:
+            case NOTIFICATION_NONRX:
                 messageProcessor = new DnpNotificationProcessorNonRxV1(this);
                 break;
             default:
@@ -352,7 +235,16 @@ public class DnpMessageProcessorV1Builder {
     }
 
     /**
-     * Method to create different types of reactive message handlers
+     * Build Javascript message processor
+     *
+     * @return Try of TLMessageProcessor
+     */
+    private Try<TLMessageProcessor> buildProcessorJs() {
+        return Try.of(this::getTLMessageProcessorJs);
+    }
+
+    /**
+     * Method to create different types of Javascript message handlers
      *
      * @return TLMessageProcessor
      */
@@ -374,71 +266,15 @@ public class DnpMessageProcessorV1Builder {
         return messageProcessor;
     }
 
-    private Try<TLMessageProcessor> buildProcessorJs() {
-        return Try.of(this::getTLMessageProcessorJs);
-    }
-
-    private Try<Void> preflightCheckJsComponents() {
-        return Try.run(() -> {
-            List<String> missing = Lists.newArrayList();
-            if (isNull(jsMessageHandlerInfo)) {
-                missing.add("jsMessageHandlerInfo");
-            }
-            if (isNull(jsContextPoolSupplier)) {
-                missing.add("jsContextPoolSupplier");
-            }
-            if (CollectionUtils.isNotEmpty(missing)) {
-                throw new IllegalArgumentException("Builder missing required components: " + missing);
-            }
-        });
-    }
-
-    private void preflightCheckMessageHandlerNotAssigned() {
-        if (messageHandlerType != null) {
-            throw new IllegalArgumentException("Builder already assigned a message handler");
-        }
-    }
-
-    /**
-     * Check required fields for message handler creation
-     *
-     * @return Try of Void
-     */
-    private Try<Void> preflightCheck() {
-        return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext)
-                    || (isNull(messageHandlerType))) {
-
-                List<String> missing = Lists.newArrayList();
-                if (isNull(vertx)) {
-                    missing.add("vertx");
-                }
-                if (isNull(config)) {
-                    missing.add("config");
-                }
-                if (isNull(moduleContext)) {
-                    missing.add("moduleContext");
-                }
-                if (isNull(licensePlate)) {
-                    missing.add("licensePlate");
-                }
-                if (isNull(messageHandlerType)) {
-                    missing.add("messageHandlerType/messageHandlerTypeRx");
-                }
-
-                throw new IllegalArgumentException("Builder missing required components: " + missing);
-            }
-        });
-    }
-
     /**
      * Build non-reactive message handler
      *
      * @return Single of TLMessageProcessor
      */
+    @Override
     public Single<TLMessageProcessor> buildNonRx() {
         return preflightCheck()
-                .flatMap(x -> buildProcessor())
+                .flatMap(x -> buildProcessorNonRx())
                 .toSingle();
     }
 
@@ -447,6 +283,7 @@ public class DnpMessageProcessorV1Builder {
      *
      * @return Single of TLMessageProcessor
      */
+    @Override
     public Single<TLMessageProcessor> buildRx() {
         return preflightCheck()
                 .flatMap(x -> buildProcessorRx())
@@ -454,10 +291,11 @@ public class DnpMessageProcessorV1Builder {
     }
 
     /**
-     * Build java script message handler
+     * Build Javascript message handler
      *
      * @return Single of TLMessageProcessor
      */
+    @Override
     public Single<TLMessageProcessor> buildJs() {
         return preflightCheck()
                 .flatMap(x -> preflightCheckJsComponents())

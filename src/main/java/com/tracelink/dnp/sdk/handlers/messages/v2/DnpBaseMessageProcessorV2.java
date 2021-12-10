@@ -11,19 +11,17 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.v2.handlers.TLActivityMessageHandlerV2;
-import com.tracelink.dnp.api.messages.v2.handlers.TLDeciderMessageHandlerV2;
-import com.tracelink.dnp.api.messages.v2.handlers.TLNotificationMessageHandlerV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -40,7 +38,9 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -49,10 +49,6 @@ import org.apache.commons.lang3.tuple.Triple;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
@@ -67,12 +63,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
-    protected final TLDeciderMessageHandlerV2 deciderMessageHandler;
-    protected final TLDeciderMessageHandlerRxV2 deciderMessageHandlerRx;
-    protected final TLActivityMessageHandlerV2 activityMessageHandler;
-    protected final TLActivityMessageHandlerRxV2 activityMessageHandlerRx;
-    protected final TLNotificationMessageHandlerV2 notificationMessageHandler;
-    protected final TLNotificationMessageHandlerRxV2 notificationMessageHandlerRx;
+    protected final TLMessageHandlerRxV2 messageHandlerRx;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
@@ -88,7 +79,6 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     private static final String MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY = "message.handler.code.type";
     protected static final String MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE = "js";
     protected static final String MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE = "rx";
-    protected static final String MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE = "non.rx";
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
@@ -96,12 +86,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
-        this.deciderMessageHandler = builder.getDeciderMessageHandler();
-        this.activityMessageHandler = builder.getActivityMessageHandler();
-        this.notificationMessageHandler = builder.getNotificationMessageHandler();
-        this.activityMessageHandlerRx = builder.getActivityMessageHandlerRx();
-        this.deciderMessageHandlerRx = builder.getDeciderMessageHandlerRx();
-        this.notificationMessageHandlerRx = builder.getNotificationMessageHandlerRx();
+        this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();

@@ -15,7 +15,7 @@ public enum MessageHandlerType {
     /**
      * Represents for TLDeciderMessageHandler
      */
-    DECIDER,
+    DECIDER_NONRX,
     /**
      * Represents for TLDeciderMessageHandlerRx
      */
@@ -27,7 +27,7 @@ public enum MessageHandlerType {
     /**
      * Represents for TLActivityMessageHandler
      */
-    ACTIVITY,
+    ACTIVITY_NONRX,
     /**
      * Represents for TLActivityMessageHandlerRx
      */
@@ -39,7 +39,7 @@ public enum MessageHandlerType {
     /**
      * TLNotificationMessageHandler
      */
-    NOTIFICATION,
+    NOTIFICATION_NONRX,
     /**
      * TLNotificationMessageHandlerRx
      */

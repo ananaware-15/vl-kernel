@@ -1,0 +1,82 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.v2.js;
+
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
+
+/**
+ * The class for java script decider message processor
+ */
+public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implements DnpMessageProcessorJsV2 {
+    private final JsMessageHandlerEntity<TLDeciderMessageReturn> messageHandler;
+
+    /**
+     * The constructor method for DnpDeciderProcessorJs
+     *
+     * @param builder       - builder
+     */
+    public DnpDeciderProcessorJsV2(DnpMessageProcessorV2Builder builder) {
+
+        super(builder);
+        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                jsContextPoolSupplier);
+        initMessageServiceAndType();
+    }
+
+    @Override
+    public JsEntity getEntity() {
+        return messageHandler;
+    }
+
+    @Override
+    protected Try<TLMessageHandler> getAnnotationInformation() {
+        return this.messageHandler.getAnnotationInformation();
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
+    @Override
+    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+        return makePayloadForJsHandler(mpfIntermediateMessage);
+    }
+
+    @Override
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
+                .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))
+                .flatMap(handlerArgs -> {
+                    Timer.Sample sample = Timer.start();
+                    return messageHandler.processMessage(handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLDeciderMessageReturnSuccess.class,
+                                    TLDeciderMessageReturnError.class)
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
+                                    MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
+                });
+    }
+}

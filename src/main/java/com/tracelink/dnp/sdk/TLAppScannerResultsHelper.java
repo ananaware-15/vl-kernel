@@ -13,10 +13,6 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.messages.v2.handlers.TLActivityMessageHandlerV2;
-import com.tracelink.dnp.api.messages.v2.handlers.TLDeciderMessageHandlerV2;
-import com.tracelink.dnp.api.messages.v2.handlers.TLErrorMessageHandlerV2;
-import com.tracelink.dnp.api.messages.v2.handlers.TLNotificationMessageHandlerV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
@@ -56,9 +52,7 @@ public class TLAppScannerResultsHelper {
                 FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModule.class),
                 FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandler.class),
                 FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandler.class,
-                        TLActivityMessageHandler.class, TLNotificationMessageHandler.class,
-                        TLDeciderMessageHandlerV2.class, TLActivityMessageHandlerV2.class,
-                        TLNotificationMessageHandlerV2.class)
+                        TLActivityMessageHandler.class, TLNotificationMessageHandler.class)
         );
 
         Map<String, List<Class<?>>> dnpRxMap = Map.of(

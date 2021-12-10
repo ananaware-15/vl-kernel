@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -107,5 +108,19 @@ public class MPFContextReqsCarrier {
      */
     public Function<String, GenericReferencedObjectPool<GraalContext>> getPoolSupplier() {
         return poolSupplier;
+    }
+
+    /**
+     * Creates an mpf context reqs carrier to transport clients down to mpf level to use them.
+     *
+     * @param builder dnp context builder
+     * @return mpf context reqs carrier
+     */
+    public static MPFContextReqsCarrier createContextReqsCarrier(DnpContextBuilder builder) {
+        return new MPFContextReqsCarrier(
+                builder.getVaultKeyLoader(),
+                builder.getPrefixLookupManager(),
+                builder.getPolicyVerifier(),
+                builder.getJsContextPoolSupplier());
     }
 }

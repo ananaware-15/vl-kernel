@@ -381,7 +381,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void startMessageProcessingS3FailureTest() {
         TLObject tlObject = new HelloRequest();
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class), any(HeadersInternalRequestHeaderV2.class)));
+                any(MPFContextReqsCarrier.class), any(HeadersInternalRequestHeaderV2.class)))
+                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));;
         spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
                 .doOnComplete(() -> System.out.println("start message processing succeeded."))
                 .doOnError(e -> System.out.println("start message processing error encountered: " + e))

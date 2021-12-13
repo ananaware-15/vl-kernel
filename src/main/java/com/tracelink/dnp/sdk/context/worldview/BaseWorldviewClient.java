@@ -18,6 +18,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -40,7 +41,12 @@ public abstract class BaseWorldviewClient {
     public static final String PROPERTIES_NODE = "properties";
     public static final String CREATED_BY_USER_ID = "createdByUserId";
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
+    public static final String CREATION_DATE_TIME = "creationDateTime";
+    public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
 
+    public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
+            OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
+            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;

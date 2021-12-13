@@ -1459,8 +1459,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                     }
                 }
-            } else {
-                // add to metadata
+            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
+                // add to metadata if it is not supposed to be populated internally
                 // prefix with "schema-" to differentiate from system-defined metadata
                 metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
             }

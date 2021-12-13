@@ -1343,20 +1343,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 .map(metadata -> {
-                    jsonObject.forEach(entry -> {
-                        String key = entry.getKey();
-                        if (key.equals(JsonAttributes.DATA)) {
-                            String dataStr = entry.getValue().toString();
-                            if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                // put partnerNodeId in metadata
-                                String partnerNodeId = JsonObject.fromJson(dataStr).get()
-                                        .getString(PARTNER_NETWORK_NODE_ID);
-                                metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                            }
-                        } else {
-                            metadata.put(key, entry.getValue().toString());
-                        }
-                    });
                     // put ownerId
                     metadata.put(OWNER_ID, ownerId);
                     // put contextualOwnerId

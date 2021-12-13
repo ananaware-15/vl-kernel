@@ -15,14 +15,13 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
 
-import java.lang.reflect.Array;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -35,10 +34,23 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
     private final EventClient eventClient;
+    private final MPFContextReqsCarrier contextReqs;
 
+    /**
+     * Constructor.
+     *
+     * @param logger        - logger
+     * @param header        - internal header
+     * @param moduleContext - the module context
+     * @param vertx         - vertx instance
+     * @param eventClient   - event client
+     * @param contextReqs   - context reqs
+     */
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext, Vertx vertx, EventClient eventClient) {
-        super(logger, header, moduleContext, vertx);
+                             ModuleContext moduleContext, Vertx vertx, EventClient eventClient,
+                             MPFContextReqsCarrier contextReqs) {
+        super(logger, header, moduleContext, vertx, contextReqs);
+        this.contextReqs = contextReqs;
         this.eventClient = eventClient;
     }
 

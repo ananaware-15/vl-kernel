@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -98,7 +99,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
@@ -126,7 +128,8 @@ public class MessageClientJsTest extends JsTestBase {
         String exceptionMessage = "Test exception";
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));
@@ -158,7 +161,8 @@ public class MessageClientJsTest extends JsTestBase {
                 ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
@@ -187,7 +191,8 @@ public class MessageClientJsTest extends JsTestBase {
 
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));

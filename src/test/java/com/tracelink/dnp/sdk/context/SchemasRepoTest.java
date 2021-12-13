@@ -40,7 +40,9 @@ public class SchemasRepoTest {
         //assert the schemas of an existing app
         Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
         //ensure that only the jar schemas were loaded.
-        assertEquals(5, schemasMap.size());
+        assertEquals(7, schemasMap.size());
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:error-request:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:npe-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-response:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar:v1.json")));
@@ -99,7 +101,7 @@ public class SchemasRepoTest {
 
         //assert the schemas of an existing app
         Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
-        assertEquals(8, schemasMap.size());
+        assertEquals(10, schemasMap.size());
 
         //ensure that the JS schemas were loaded.
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
@@ -107,6 +109,8 @@ public class SchemasRepoTest {
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("types/type-event.json")));
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
         //ensure that the jar schemas were loaded.
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:error-request:v1.json")));
+        assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:npe-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-request:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-response:v1.json")));
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/foo:bar:v1.json")));

@@ -1365,7 +1365,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (update) {
                         metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
                         metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
-                        metadata.put(CREATION_DATE_TIME, objectFromStore.getString(CREATION_DATE_TIME, ""));
+                        if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
+                            metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME).toString());
+                        }
                         metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                     } else {
                         metadata.put(CREATED_BY_USER_ID, getUserId());

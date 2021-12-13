@@ -11,13 +11,18 @@ import org.graalvm.polyglot.HostAccess;
 public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider {
     public static final String LD_KEY_PATH = "ld";
     public static final String LD_KEY = "sdk_key";
+    public static final String CLIENT_KEY = "client_key";
+    public static final String CLIENT_PREFIX = "ld-flags-";
+    public static final String REDIS_PREFIX = "redis://";
+    public static final String DELIMITER = ":";
 
     @Override
     @HostAccess.Export
     public Single<FeatureFlagClient> createRx(DnpContextRx context) {
         context.log().info("Initializing rx FeatureFlag client using rx context");
         return context.secret().getGlobalSecret(LD_KEY_PATH, LD_KEY)
-                .map(FeatureFlagClientImpl::new);
+                .flatMap(sdkyKey -> context.secret().getGlobalSecret(LD_KEY_PATH, CLIENT_KEY)
+                    .map(clientKey -> new FeatureFlagClientImpl(sdkyKey, clientKey)));
     }
 
     @Override
@@ -25,6 +30,7 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
     public Try<FeatureFlagClient> create(DnpContext context) {
         context.log().info("Initializing non-rx FeatureFlag client using rx context");
         return context.secret().getGlobalSecret(LD_KEY_PATH, LD_KEY)
-                .map(FeatureFlagClientImpl::new);
+                .flatMap(sdkyKey -> context.secret().getGlobalSecret(LD_KEY_PATH, CLIENT_KEY)
+                        .map(clientKey -> new FeatureFlagClientImpl(sdkyKey, clientKey)));
     }
 }

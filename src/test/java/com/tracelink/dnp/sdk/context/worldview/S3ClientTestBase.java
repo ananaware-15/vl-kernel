@@ -363,6 +363,22 @@ public class S3ClientTestBase {
         }
     }
 
+    // util method to compare two modeled objects
+    // S3Client internally adds few metadata during PUT or UPDATE if those needs to be skipped while compare, set skipS3ClientAddedMetadata to true
+    public static boolean compareModeledObjects(com.tracelink.dnp.utils.parser.JsonObject expected,
+                                                com.tracelink.dnp.utils.parser.JsonObject actual,
+                                                boolean skipS3ClientAddedMetadata) {
+        List<String> s3ClientAddedMetadata = List.of("ownerId", "contextualOwnerId", "createdByUserId", "lastUpdatedByUserId");
+        if (skipS3ClientAddedMetadata) {
+            s3ClientAddedMetadata.forEach(key -> {
+                if (actual.containsKey(key)) {
+                    actual.remove(key);
+                }
+            });
+        }
+        return expected.equals(actual);
+    }
+
     public static void createAllBuckets(S3Client awsS3Client) {
         allBuckets.forEach(bucket -> {
             awsS3Client.createBucket(b -> b.bucket(bucket));

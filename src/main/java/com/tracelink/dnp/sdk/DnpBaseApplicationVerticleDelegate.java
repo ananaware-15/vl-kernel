@@ -8,9 +8,8 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -29,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -40,12 +38,8 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +58,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
-        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
+        MPFConfigRetriever.getInstance().init(getVertex());
         parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
                 parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
@@ -422,7 +416,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                        || PropertiesUtils.disableLocalMessageHandlers()
                ? Completable.complete()
-               : messagePipelineManager.start(createContextReqsCarrier())
+               : messagePipelineManager.start(parent.createContextReqsCarrier())
                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
@@ -515,14 +509,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     List<ModuleHealthCheck> getModuleHealthChecks() {
         return moduleHealthChecks;
-    }
-
-    private MPFContextReqsCarrier createContextReqsCarrier() {
-        return new MPFContextReqsCarrier(
-                parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager(),
-                parent.getPolicyVerifier(),
-                parent.getContextPoolConductor()::getPoolForHandler);
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {

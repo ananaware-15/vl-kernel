@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.reactivex.Single;
@@ -81,8 +81,7 @@ public class ProducerRegistry {
 
     private Single<String> getBootStrapServerAddress() {
         if (StringUtils.isEmpty(bootstrapServerAddress)) {
-            return MPFConfigRetrieverRegistry.getInstance()
-                    .getTlMpfConfigRetriever()
+            return MPFConfigRetriever.getInstance()
                     .getKafkaBootstrapServerAddress()
                     .map(address -> {
                         this.bootstrapServerAddress = address;

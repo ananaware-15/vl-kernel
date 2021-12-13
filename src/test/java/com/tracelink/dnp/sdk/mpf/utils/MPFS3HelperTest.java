@@ -214,8 +214,10 @@ public class MPFS3HelperTest {
     @Test
     public void testRetrieveFromS3() {
         MessageInternal messageInternal = createMockMessageInternal();
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
-                moduleContext, "app-name:activity-service:v1app-name:activity:v1");;
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
 
         String s3ObjectId = "123456789-1591904768144";
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
@@ -236,13 +238,22 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3() {
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
+
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                        messageInternal.getDnpMessageHeaderInternal(),
+                        messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                        messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertNoErrors()
-                .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
+                .assertValue(km -> km.contains(messageProcessingId));
     }
 
     @Test
@@ -250,8 +261,10 @@ public class MPFS3HelperTest {
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeBytes());
 
         MessageInternal messageInternal = createMockMessageInternal();
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
-                moduleContext, "app-name:activity-service:v1app-name:activity:v1");
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
         String s3ObjectId = "123456789-1591904768144";
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
         kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
@@ -271,10 +284,18 @@ public class MPFS3HelperTest {
     public void testSaveToS3Failure() {
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
 
-        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertFailure(err -> "No such key".equals(err.getMessage()));
@@ -294,8 +315,10 @@ public class MPFS3HelperTest {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
         MessageInternal messageInternal = createMockMessageInternal();
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
-                moduleContext, "app-name:activity-service:v1app-name:activity:v1");
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
         String s3ObjectId = "123456789-1591994540476";
 
         MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
@@ -323,10 +346,19 @@ public class MPFS3HelperTest {
         ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
 
-        mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start())
+        MessageInternal messageInternal = createMockMessageInternal();
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, "activity-service");
+
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfContextInternal().getMessageProcessingId(),
+                messageInternal.getMpfContextInternal().getVersion(), headers, contextReqs)
                 .flatMap(Single::just)
                 // Use the s3ObjectId provided here to retrieve the message by in the retrieve test.
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .subscribe();
     }
@@ -441,7 +473,7 @@ public class MPFS3HelperTest {
 
         List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
         MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
-        mpfStackEntryInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
         mpfStackEntryInternal.setSequenceNumber(1);
         mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
         mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
@@ -459,7 +491,7 @@ public class MPFS3HelperTest {
 
     private MPFHeaderInternal createMockMPFHeaderInternal() {
         MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.START_MESSAGE_PROCESSING);
+        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
         mpfHeaderInternal.setInputMessageType(MESSAGE_TYPE);
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(MESSAGE_SERVICE);
@@ -489,7 +521,7 @@ public class MPFS3HelperTest {
             + "\t\t\t\t\"mpfHeader\": {\n"
             + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
             + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
             + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
             + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
             + "\t\t\t\t\t\"publishTime\": 1,\n"
@@ -504,7 +536,7 @@ public class MPFS3HelperTest {
             + "\t\t\t\t\"mpfHeader\": {\n"
             + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
             + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
             + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
             + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
             + "\t\t\t\t\t\"publishTime\": 1,\n"
@@ -519,7 +551,7 @@ public class MPFS3HelperTest {
             + "\t\t\"mpfStackInternal\": {\n"
             + "\t\t\t\"stack\": [{\n"
             + "\t\t\t\t\"sequenceNumber\": 1,\n"
-            + "\t\t\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
             + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
             + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
             + "\t\t\t}, {\n"
@@ -533,7 +565,7 @@ public class MPFS3HelperTest {
             + "\t\"mpfHeaderInternal\": {\n"
             + "\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
             + "\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\"messageClass\": \"START_MESSAGE_PROCESSING\",\n"
+            + "\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
             + "\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
             + "\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
             + "\t\t\"publishTime\": 1,\n"

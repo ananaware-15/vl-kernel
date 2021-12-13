@@ -16,8 +16,12 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.functional.Try;
+
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
@@ -35,9 +39,20 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
 
     private final EventClientRx eventClient;
 
+    /**
+     * Constructor.
+     *
+     * @param logger        - logger
+     * @param header        - internal header
+     * @param moduleContext - the module context
+     * @param vertx         - vertx instance
+     * @param eventClient   - event client
+     * @param contextReqs   - context reqs
+     */
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                               ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
-        super(logger, header, moduleContext, vertx);
+                               ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient,
+                               MPFContextReqsCarrier contextReqs) {
+        super(logger, header, moduleContext, vertx, contextReqs);
         this.eventClient = eventClient;
     }
 
@@ -64,6 +79,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param environment Environment to publish to
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable publishFact(String messageType, TLObject payload, String environment) {
         logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
@@ -79,6 +95,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param messageService Target message service
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload, String messageService) {
         return super.startProcessingBase(messageType, payload, messageService)
@@ -95,11 +112,27 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param environment    Environment to publish to
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload,
                                               String messageService, String environment) {
         logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         return Completable.error(new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     *
+     * @param messageType    Message Type of payload
+     * @param messageService Target message service
+     * @param payload        Payload to publish
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @Override
+    public Completable sendRequest(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload)
+                .doOnError(ex -> logger.error("Fail to send request message", ex));
     }
 
     /**

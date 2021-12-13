@@ -26,7 +26,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -94,8 +94,18 @@ public class MessageUtils {
      * @return payload schema name
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
+    }
+
+    /**
+     * Retrieves the message type from Redis.
+     *
+     * @param messageType message type name
+     * @return Message type
+     */
+    public static Single<MessageType> getMessageType(String messageType) {
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
     }
 
     /**
@@ -119,12 +129,12 @@ public class MessageUtils {
     @Deprecated
     private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+            return MPFConfigRetriever.getInstance()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
                     .map(MessageType::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
+            return MPFConfigRetriever.getInstance()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
@@ -134,36 +144,21 @@ public class MessageUtils {
     /**
      * Fetches the kafka topic for a message.
      *
-     * @param isFact           boolean for if the message is a fact.
-     * @param topicOwningValue input message type for facts, message service for all others
+     * @param isFact         boolean for if the message is a fact.
+     * @param messageType    Message type for the outgoing message
+     * @param messageService Message service for the outgoing message, if present
      * @return kafka topic
      */
-    private static Single<String> getKafkaTopicForMessage(boolean isFact, String topicOwningValue) {
-        if (isFact) {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
-                    .getConfigForMessageType(topicOwningValue)
+    public static Single<String> getKafkaTopicForMessage(boolean isFact, String messageType, String messageService) {
+        return isFact
+                ? MPFConfigRetriever.getInstance()
+                    .getConfigForMessageType(messageType)
                     .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        } else {
-            return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever()
-                    .getConfigForMessageService(topicOwningValue)
+                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                : MPFConfigRetriever.getInstance()
+                    .getConfigForMessageService(messageService)
                     .map(MessageService::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        }
-    }
-
-    /**
-     * Fetches the kafka topic name.
-     *
-     * @param kafkaMessageInternal - MessageInternal
-     * @return Single of kafka topic name
-     */
-    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
-                                                           kafkaMessageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
-        boolean isFact = mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT);
-        return getKafkaTopicForMessage(isFact,
-                (isFact ? mpfHeaderInternal.getInputMessageType() : mpfHeaderInternal.getDestinationMessageService()));
     }
 
     /**
@@ -215,8 +210,7 @@ public class MessageUtils {
      * @param translateClient solutionId associated with the request.
      * @return the translated payload or the same payload if there is an error.
      */
-    public static String getPayload(ContextLogger logger, TLObject payloadObject,
-                                    String method,
+    public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
                                     Optional<TranslateClient> translateClient) {
         String payload = Json.encode(payloadObject)
                 .onFailure(error -> logger.error("Error occurred during " + method
@@ -228,34 +222,18 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
      *
-     * @param messageInternal       - Internal message
-     * @param moduleContext         - Module context
-     * @param messageServiceAndType - handler service and type
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
-                                                                       ModuleContext moduleContext,
-                                                                       String messageServiceAndType) {
-        return getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal(),
-                moduleContext, messageServiceAndType);
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
      * @param dnpMessageHeaderInternal - dnp message header
-     * @param mpfHeaderInternal        - MPF header
+     * @param inputMessageType         - input message type
      * @param moduleContext            - module context
-     * @param messageServiceAndType    - handler service and type
+     * @param messageService           - handler service
      * @return HeadersInternalRequestHeaderV2
      */
-    private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            MPFHeaderInternal mpfHeaderInternal,
+            String inputMessageType,
             ModuleContext moduleContext,
-            String messageServiceAndType) {
+            String messageService) {
+        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);;
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -284,7 +262,7 @@ public class MessageUtils {
                 .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
                 .withContext(contextV2)
                 .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, inputMessageType);
     }
 
     /**
@@ -340,29 +318,12 @@ public class MessageUtils {
     }
 
     /**
-     * Build MPF context from the message internal.
-     *
-     * @param messageInternal Message to build context from
-     * @return MPFContext
-     */
-    public static MPFContext buildMpfContext(MessageInternal messageInternal) {
-        return MPFContextImpl.builder()
-                .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
-                .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
-                .withPublishingAppName(messageInternal.getDnpMessageHeaderInternal().getPublishingAppName())
-                .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
-                        .getMpfHistoryInternal()))
-                .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))
-                .build();
-    }
-
-    /**
      * Build a MPFHistoryImpl from MPFHistoryInternal.
      *
      * @param mpfHistoryInternal Object to build Impl from.
      * @return MPFHistory
      */
-    private static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
+    public static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
         return MPFHistoryImpl.builder()
                 .withHistory(mpfHistoryInternal.getHistory().stream()
                         .map(MessageUtils::buildHistoryEntryFromInternal)
@@ -407,7 +368,7 @@ public class MessageUtils {
      * @param mpfStackInternal Object to build Impl from
      * @return MPFStack
      */
-    private static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
+    public static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
         return MPFStackImpl.builder()
                 .withStack(mpfStackInternal.getStack().stream()
                         .map(MessageUtils::buildMpfStackEntryFromInternal)
@@ -460,7 +421,7 @@ public class MessageUtils {
         MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
         historyEntryInternal.setSequenceNumber(historySequenceNumber);
         historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
-        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.END_MESSAGE_PROCESSING) {
+        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.DECIDER_RESPONSE) {
             var previousEntry = historyInternal.getHistory().get(historySize - 1);
             previousEntry.setProcessTime(mpfHeaderInternal.getPublishTime() - previousEntry.getConsumedTime());
         }

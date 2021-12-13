@@ -12,6 +12,9 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
@@ -41,20 +44,40 @@ public interface MessageAdapter {
      * @param mpfMessages the list of messages to upload.
      * @return a map of mpf message and s3 id.
      */
-    Single<Map<String, MPFPayloadBase>> uploadToS3(List<MPFPayloadBase> mpfMessages);
+    Single<Map<String, MPFPayloadBase>> uploadMessagesToS3(List<MPFPayloadBase> mpfMessages);
+
+    /**
+     * Uploads a single message to S3.
+     *
+     * @param message Message to upload
+     * @return Pair of the S3 ID and the message that was uploaded
+     */
+    Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message);
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects
      * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
      *
-     * @param mpfMessages map of mpf payload and s3 object ID.
+     * @param mpfMessages map of s3 object ID and mpf payload.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of triples of topic names and kafka json messages and message type.
      *     message type will be used to check for an error message.
      */
-    Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(
-            Map<String, MPFPayloadBase> mpfMessages,
-            MPFKafkaConfig config);
+    Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
+                                                                  MPFKafkaConfig config);
+
+    /**
+     * Creates the MPF Kafka Message objects given a list of MPF Payload objects
+     * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
+     *
+     * @param s3ObjectId S3 object ID for the message
+     * @param message    Message to be published to Kafka
+     * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
+     * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
+     *     message type will be used to check for an error message.
+     */
+    Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
+                                                           MPFKafkaConfig config);
 
     /**
      * Determines if the message should be skipped.
@@ -75,14 +98,14 @@ public interface MessageAdapter {
      *
      * @return input message type
      */
-    String getInputMessageType();
+    String getMessageType();
 
     /**
      * Getter for destination message service.
      *
      * @return destination message service
      */
-    String getDestinationMessageService();
+    String getMessageService();
 
     /**
      * Getter for message class.
@@ -133,11 +156,11 @@ public interface MessageAdapter {
     MPFPayloadBase getMessage();
 
     /**
-     * Setter for input error message type.
+     * Setter for error message type.
      *
      * @param inputMessageType input message type
      */
-    void setInputMessageTypeForError(String inputMessageType);
+    void setMessageTypeForError(String inputMessageType);
 
     /**
      * Processes message for the processor.

@@ -219,7 +219,8 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
 
     protected Single<MPFIntermediateMessage> populateHeader(MPFIntermediateMessage imMessage) {
         imMessage.setHeader(
-                MessageUtils.getHeadersFromMessage(imMessage.getMessageInternal(), moduleContext, this.getName()));
+                MessageUtils.getHeadersFromMessage(imMessage.getMessageInternal().getDnpMessageHeaderInternal(),
+                        messageType, moduleContext, messageService));
         return Single.just(imMessage);
     }
 

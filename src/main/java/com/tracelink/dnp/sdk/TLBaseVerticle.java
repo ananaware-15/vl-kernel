@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
@@ -174,7 +173,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Register config monitor load configs");
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
-        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx);
         DnpContextRxImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
 
         return this.registerConsumers()

@@ -169,7 +169,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     dnpMessageHeaderInternal,
                     uploadMessage.getMessageProcessingId(), 1,
                     MessageUtils.getHeadersFromMessage(dnpMessageHeaderInternal, uploadMessage.getMessageType(),
-                            moduleContext, getMessageService()),
+                            moduleContext, uploadMessage.getMessageService()),
                     contextReqs);
             //TODO Update this once S3 object version numbering is figured out for V2
         } else {

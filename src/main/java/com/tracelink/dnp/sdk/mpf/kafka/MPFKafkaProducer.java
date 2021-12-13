@@ -157,10 +157,8 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return Single.just(consumerRecord)
-                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
-                .andThen(Observable.fromIterable(outputMessages))
-                .flatMapSingle(this::publishKafkaMessage).toList()
+        return Observable.fromIterable(outputMessages)
+                .map(this::publishKafkaMessage).toList()
                 .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
                 .retryWhen(throwableFlowable ->
                         recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
@@ -189,8 +187,9 @@ public class MPFKafkaProducer {
 
         kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
-        return kafkaProducer.rxSend(producerRecord)
-                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+        return kafkaProducer.rxBeginTransaction()
+                .andThen(kafkaProducer.rxSend(producerRecord)
+                        .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
     }
 
     /**

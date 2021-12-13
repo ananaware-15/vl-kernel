@@ -91,10 +91,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param mpfS3Helper   Existing S3 helper
      * @param moduleContext module context
+     * @param contextReqs contextReqs
      */
-    private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
+    private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
+                                 MPFContextReqsCarrier contextReqs) {
         this.mpfS3Helper = mpfS3Helper;
         this.moduleContext = moduleContext;
+        this.contextReqs = contextReqs;
     }
 
     /**
@@ -129,10 +132,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param s3Helper      Existing S3 helper
      * @param moduleContext module context
+     * @param contextReqs contextReqs
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext));
+    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
+                                                                    MPFContextReqsCarrier contextReqs) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs));
     }
 
     /**

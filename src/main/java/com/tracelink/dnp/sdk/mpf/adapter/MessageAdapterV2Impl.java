@@ -252,8 +252,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return topic name
      */
     private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage) {
-        String inputMessageType = getMessageType();
-        if (config != null && MPFErrorHandlingUtil.isErrorMessageType(inputMessageType, moduleContext.getAppName())) {
+        if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
+                moduleContext.getAppName())) {
             messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
                     config.getDeadletterQueueTopicName()));
             return Single.just(config.getDeadletterQueueTopicName());

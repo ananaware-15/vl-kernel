@@ -40,6 +40,8 @@ public abstract class BaseWorldviewClient {
     public static final String PROPERTIES_NODE = "properties";
     public static final String CREATED_BY_USER_ID = "createdByUserId";
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
+    public static final String CREATION_DATE_TIME = "creationDateTime";
+    public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
 
 
     protected final DnpHeaderData dnpHeaderData;

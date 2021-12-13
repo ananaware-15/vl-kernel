@@ -386,9 +386,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         assertTrue(CaseUtils.isCamelCase(key));
                     }
                     // test for createdByUserId field in metadata
-                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
-                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
-                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
+                    assertEquals(userId, headObjectResponse.metadata().get(CREATED_BY_USER_ID));
+                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
+                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
 
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
@@ -403,9 +405,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     assertNotNull(headObjectResponse);
                     assertNotNull(headObjectResponse.metadata());
                     // test for lastUpdatedByUserId field in metadata
-                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
-                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
-                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
 
@@ -426,9 +430,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         assertTrue(CaseUtils.isCamelCase(key));
                     }
                     // test for createdByUserId field in metadata
-                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
-                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
-                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
+                    assertEquals(userId, headObjectResponse.metadata().get(CREATED_BY_USER_ID));
+                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
+                    assertTrue(!headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
 
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
@@ -446,14 +452,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     assertNotNull(headObjectResponse);
                     assertNotNull(headObjectResponse.metadata());
                     // test for lastUpdatedByUserId field in metadata
-                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
-                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
-                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_BY_USER_ID));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get(LAST_UPDATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATED_BY_USER_ID));
+                    assertTrue(headObjectResponse.metadata().containsKey(LAST_UPDATED_DATE_TIME));
+                    assertTrue(headObjectResponse.metadata().containsKey(CREATION_DATE_TIME));
                     return headObjectResponse;
                 }).test().assertNoErrors().awaitCount(1);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 2, 0);
+        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 5, 0);
     }
 
     @Test

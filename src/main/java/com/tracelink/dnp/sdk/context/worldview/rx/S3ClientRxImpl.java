@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -531,8 +532,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
-                            // put createdByUserId
+                            // put createdByUserId, creationDateTime
                             metadata.put(CREATED_BY_USER_ID, getUserId());
+                            metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -626,9 +628,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
-                            // put createdByUserId and lastUpdatedByUserId
+                            // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
                             metadata.put(CREATED_BY_USER_ID, metadataFromS3.getOrDefault(CREATED_BY_USER_ID, ""));
                             metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                            metadata.put(CREATION_DATE_TIME, metadataFromS3.getOrDefault(CREATION_DATE_TIME, ""));
+                            metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -1371,12 +1375,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
                     }
 
-                    // put createdByUserId and lastUpdatedByUserId
+                    // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
                     if (update) {
                         metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
                         metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                        metadata.put(CREATION_DATE_TIME, objectFromStore.getString(CREATION_DATE_TIME, ""));
+                        metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                     } else {
                         metadata.put(CREATED_BY_USER_ID, getUserId());
+                        metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                     }
 
                     if (!hasAccess(keyRelative, metadata)) {

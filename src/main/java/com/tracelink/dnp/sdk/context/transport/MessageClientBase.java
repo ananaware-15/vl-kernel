@@ -466,7 +466,8 @@ public class MessageClientBase {
                         FilenameUtils.removeExtension(message.getPayloadSchemaName()),
                         logger)
                 : Completable.complete())
-                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext, contextReqs))
+                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext, contextReqs,
+                        logger))
                 .flatMap(adapter -> adapter.uploadMessageToS3(message)
                         .map(uploadPair -> Pair.of(adapter, uploadPair)))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(

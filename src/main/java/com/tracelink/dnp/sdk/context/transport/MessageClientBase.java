@@ -197,8 +197,9 @@ public class MessageClientBase {
         }
 
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass() &&
-                        MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()) != MPFMessageClass.FACT)
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                        != MPFMessageClass.FACT)
                         ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
                         : Single.just(existingMessageType));
     }

@@ -18,7 +18,6 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
 import io.reactivex.Flowable;
 import io.reactivex.schedulers.Schedulers;
-
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -37,7 +36,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 /**
@@ -117,19 +115,19 @@ public class MPFKafkaProducer {
         }
         return Single.fromCallable(() -> {
 
-                    TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
-                            .withBootstrapServers(bootstrapServerAddress)
-                            .withRetries(3)
-                            .withIsLocal(PropertiesUtils.isLocal())
-                            .withTransactionalId();
+            TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
+                    .withBootstrapServers(bootstrapServerAddress)
+                    .withRetries(3)
+                    .withIsLocal(PropertiesUtils.isLocal())
+                    .withTransactionalId();
 
-                    transactionalId = builder.getTransactionalId();
-                    TLKafkaProducerConfig kafkaProducerConfig = builder.build();
+            transactionalId = builder.getTransactionalId();
+            TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
-                    Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-                    kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-                    return kafkaProducer;
-                }).flatMapCompletable(KafkaProducer::rxInitTransactions)
+            Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
+            return kafkaProducer;
+        }).flatMapCompletable(KafkaProducer::rxInitTransactions)
                 .doOnComplete(() -> contextLogger.debug("Successfully initialized transactions for kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
@@ -153,7 +151,7 @@ public class MPFKafkaProducer {
      * @param consumerRecord incoming consumer record
      * @param messageLogger  message logger
      * @return Single(true) if consumer has to commit the message to kafka.
-     *         Single(false) if the producer committed the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
@@ -210,7 +208,7 @@ public class MPFKafkaProducer {
      * @return Result of publishing the Kafka message
      */
     private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
-                                                       KafkaProducer<Object, String> producer) {
+                                                      KafkaProducer<Object, String> producer) {
         KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
                 outboundKafkaMessage.getTopicName(),
                 outboundKafkaMessage.getKafkaMessageJson());
@@ -228,7 +226,7 @@ public class MPFKafkaProducer {
      *
      * @param throwableFlowable the Flowable throwable from the method that failed
      * @return a Flowable of string that confirms if the exception was an instanceOf InvalidPidMappingException
-     *         else a Flowable of error is returned.
+     *     else a Flowable of error is returned.
      * @see <a href="https://kafka.apache.org/documentation/#brokerconfigs_transactional.id.expiration.ms">transactional.id.expiration.ms</a>
      * @see <a href="https://tracelink.jira.com/browse/TLNK-40706">Kafka Bug TLNK-40706</a>
      */
@@ -258,7 +256,7 @@ public class MPFKafkaProducer {
      * @param consumerRecord the consumed records from the consumer poll.
      * @param messageLogger  message logger
      * @return Single(true) if consumer has to commit the message to kafka.
-     *         Single(false) if the producer committed the message to kafka.
+     *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord,
                                                      ContextLogger messageLogger) {

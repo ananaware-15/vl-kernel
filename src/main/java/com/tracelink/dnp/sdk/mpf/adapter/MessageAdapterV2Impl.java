@@ -66,7 +66,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private MPFContextReqsCarrier contextReqs;
 
     /**
-     * Constructor for V1 message adapter.
+     * Constructor for V2 message adapter.
      *
      * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka

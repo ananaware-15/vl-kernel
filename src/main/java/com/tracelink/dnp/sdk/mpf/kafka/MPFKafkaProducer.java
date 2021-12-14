@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
@@ -157,8 +158,10 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return Observable.fromIterable(outputMessages)
-                .map(this::publishKafkaMessage).toList()
+        return Single.just(consumerRecord)
+                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+                .andThen(Observable.fromIterable(outputMessages))
+                .flatMapSingle(this::publishKafkaMessageTransactional).toList()
                 .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
                 .retryWhen(throwableFlowable ->
                         recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
@@ -174,22 +177,31 @@ public class MPFKafkaProducer {
                 });
     }
 
+    public Single<RecordMetadata> publishKafkaMessageTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        return publishKafkaMessage(outboundKafkaMessage, kafkaProducer);
+    }
+
+    public Single<RecordMetadata> publishKafkaMessageNonTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        return ProducerRegistry.getInstance().getKafkaProducer()
+                .flatMap(producer -> publishKafkaMessage(outboundKafkaMessage, producer));
+    }
+
     /**
      * Publishes a single Kafka message
      *
      * @param outboundKafkaMessage The wrapper object containing all the values for the Kafka message
      * @return Result of publishing the Kafka message
      */
-    public Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+    private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
+                                                      KafkaProducer<Object, String> producer) {
         KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
                 outboundKafkaMessage.getTopicName(),
                 outboundKafkaMessage.getKafkaMessageJson());
 
         kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
-        return kafkaProducer.rxBeginTransaction()
-                .andThen(kafkaProducer.rxSend(producerRecord)
-                        .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
+        return producer.rxSend(producerRecord)
+                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
     }
 
     /**

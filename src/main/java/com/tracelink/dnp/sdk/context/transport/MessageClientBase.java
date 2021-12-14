@@ -476,7 +476,7 @@ public class MessageClientBase {
                         uploadPair.getValue().getKey(),
                         uploadPair.getValue().getValue(),
                         null))
-                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessage(record))
+                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
     }

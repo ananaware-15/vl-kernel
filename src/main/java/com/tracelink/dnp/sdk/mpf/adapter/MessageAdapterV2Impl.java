@@ -123,7 +123,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID,
-                MessageAdapterV1Impl.class,
+                MessageAdapterV2Impl.class,
                 incomingMessage.getContext().getHeaders().getLicensePlate(),
                 moduleContext);
         return messageAdapter.retrievePayload();

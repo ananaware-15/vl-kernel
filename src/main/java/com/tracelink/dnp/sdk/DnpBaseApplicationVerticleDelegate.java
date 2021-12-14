@@ -416,7 +416,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                        || PropertiesUtils.disableLocalMessageHandlers()
                ? Completable.complete()
-               : messagePipelineManager.start(createContextReqsCarrier())
+               : messagePipelineManager.start(parent.createContextReqsCarrier())
                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
@@ -509,14 +509,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     List<ModuleHealthCheck> getModuleHealthChecks() {
         return moduleHealthChecks;
-    }
-
-    private MPFContextReqsCarrier createContextReqsCarrier() {
-        return new MPFContextReqsCarrier(
-                parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager(),
-                parent.getPolicyVerifier(),
-                parent.getContextPoolConductor()::getPoolForHandler);
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {

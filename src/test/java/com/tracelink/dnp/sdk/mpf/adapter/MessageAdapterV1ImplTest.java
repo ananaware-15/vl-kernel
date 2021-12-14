@@ -270,7 +270,8 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt())).thenReturn(Single.just(getS3IdForMessage()));
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class)))
+                .thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
                 any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
@@ -299,7 +300,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
                         any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt());
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -315,7 +316,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                 .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
                         any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt());
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test

@@ -20,7 +20,7 @@ import org.apache.commons.lang3.StringUtils;
  * The class for ProducerRegistry
  */
 public class ProducerRegistry {
-    private volatile KafkaProducer kafkaProducer;
+    private volatile KafkaProducer<Object, String> kafkaProducer;
     private final Object kafkaProducerLock = new Object();
     private String bootstrapServerAddress;
     private Vertx vertx;
@@ -50,7 +50,7 @@ public class ProducerRegistry {
      *
      * @return a Vertx KafkaProducer
      */
-    public Single<KafkaProducer> getKafkaProducer() {
+    public Single<KafkaProducer<Object, String>> getKafkaProducer() {
         if (!initialized) {
             throw new IllegalStateException("ProducerRegistry not initialized");
         } else {

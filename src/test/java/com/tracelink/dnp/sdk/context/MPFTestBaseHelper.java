@@ -138,7 +138,9 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
                 moduleContext, MSG_SERVICE_AND_TYPE);
 
         headers.setLocalizationCode("en-US");

@@ -280,13 +280,13 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
                 vertx,
-                eventClient);
+                eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
         MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
                 vertx,
-                eventClient);
+                eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
         MessageServiceManagerTimerMessagePayloadV1 message = new MessageServiceManagerTimerMessagePayloadV1();
 

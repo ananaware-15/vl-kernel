@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.models.Hello;
@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class})
+@PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
 
@@ -68,7 +68,7 @@ public class MessageClientJsTest extends JsTestBase {
     private JsTestEntity jsEntity;
 
     @Mock
-    private KafkaProducer<Object, Object> kafkaProducer;
+    private KafkaProducer<Object, String> kafkaProducer;
     private ProducerRegistry producerRegistry;
 
     public MessageClientJsTest() {

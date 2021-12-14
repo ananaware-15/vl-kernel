@@ -100,6 +100,7 @@ public class MPFS3Helper {
      *
      * @param contextReqs          Required objects to create a context
      * @param kafkaMessageInternal Kafka message containing s3 metadata and header info.
+     * @param headerV2             headers v2
      * @return single of s3 client
      */
     @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
@@ -211,10 +212,9 @@ public class MPFS3Helper {
         String s3ObjectId = MessageUtils.generateS3ObjectId(messageProcessingId, version);
         Timer.Sample sample = Timer.start();
         return getS3Client(headerV2, contextReqs, messageHeaderInternal)
-                .flatMap(client -> client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
-                        messagePayloadJson.getBytes()))
-                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                .map(resp -> s3ObjectId);
+                .flatMap(s3Client -> s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
+                                messagePayloadJson.getBytes()).doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                        .map(ign -> s3ObjectId));
     }
 
     /**

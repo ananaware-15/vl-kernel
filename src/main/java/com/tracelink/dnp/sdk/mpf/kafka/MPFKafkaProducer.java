@@ -7,10 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
@@ -30,6 +31,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -43,7 +45,7 @@ import org.apache.kafka.common.errors.InvalidPidMappingException;
  * Created by alyman on 27Oct2021
  */
 public class MPFKafkaProducer {
-    private KafkaProducer kafkaProducer;
+    private KafkaProducer<Object, String> kafkaProducer;
     private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
@@ -158,14 +160,8 @@ public class MPFKafkaProducer {
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return Single.just(consumerRecord)
                 .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
-                .andThen(Observable.fromIterable(outputMessages).map(wrapper ->
-                        KafkaProducerRecord.create(wrapper.getTopicName(), wrapper.getKafkaMessageJson())))
-                .flatMapSingle(producerRecord -> {
-                    kafkaMetricRecordSize
-                            .record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
-                    Timer.Sample sample = Timer.start();
-                    return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
-                }).toList()
+                .andThen(Observable.fromIterable(outputMessages))
+                .flatMapSingle(this::publishKafkaMessageTransactional).toList()
                 .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
                 .retryWhen(throwableFlowable ->
                         recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
@@ -176,8 +172,51 @@ public class MPFKafkaProducer {
                     messageLogger.info("Aborting the transaction due to sdk error: " + error);
                     return kafkaProducer.rxAbortTransaction()
                             .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
-                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."));
+                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."))
+                            .toSingleDefault(true);
                 });
+    }
+
+    /**
+     * Publish kafka message to the transactional producer. This requires a transaction to work against.
+     * rxBeginTransaction must be called before this method.
+     *
+     * @param outboundKafkaMessage message to send
+     * @return Result of publishing the Kafka message
+     */
+    public Single<RecordMetadata> publishKafkaMessageTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        return publishKafkaMessage(outboundKafkaMessage, kafkaProducer);
+    }
+
+    /**
+     * Publish kafka message to the non-transactional producer. This should not have a transaction to work against.
+     *
+     * @param outboundKafkaMessage message to send
+     * @return Result of publishing the Kafka message
+     */
+    public Single<RecordMetadata> publishKafkaMessageNonTransactional(
+            KafkaOutboundMessageWrapper outboundKafkaMessage) {
+        return ProducerRegistry.getInstance().getKafkaProducer()
+                .flatMap(producer -> publishKafkaMessage(outboundKafkaMessage, producer));
+    }
+
+    /**
+     * Publishes a single Kafka message
+     *
+     * @param outboundKafkaMessage The wrapper object containing all the values for the Kafka message
+     * @param producer kafka producer to call rxSend on. (transactional or non-transactional)
+     * @return Result of publishing the Kafka message
+     */
+    private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
+                                                      KafkaProducer<Object, String> producer) {
+        KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
+                outboundKafkaMessage.getTopicName(),
+                outboundKafkaMessage.getKafkaMessageJson());
+
+        kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
+        Timer.Sample sample = Timer.start();
+        return producer.rxSend(producerRecord)
+                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
     }
 
     /**
@@ -198,8 +237,7 @@ public class MPFKafkaProducer {
 
             if (isInvalidPidMappingException) {
                 contextLogger.warn("Recreating kafka producer because of isInvalidPidMappingException");
-                return MPFConfigRetrieverRegistry.getInstance()
-                        .getTlMpfConfigRetriever()
+                return MPFConfigRetriever.getInstance()
                         .getKafkaBootstrapServerAddress()
                         .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                         .flatMapCompletable(this::recreateKafkaProducer)
@@ -254,17 +292,12 @@ public class MPFKafkaProducer {
                 .onErrorResumeNext(error -> {
                     messageLogger.error("Aborting the transaction due to sdk error: " + error);
                     return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> {
-                                messageLogger.error("rxAbortTransaction error: " + th);
-                            })
-                            .doOnComplete(() -> {
-                                messageLogger.debug("rxAbortTransaction completed.");
-                            });
+                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
+                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."));
                 })
                 .andThen(Completable.complete())
-                .doOnComplete(() -> {
-                    messageLogger.debug("rxCommitTransaction sdk completed.");
-                }).andThen(Single.just(false));
+                .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."))
+                .toSingleDefault(false);
     }
 
     /**

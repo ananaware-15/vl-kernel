@@ -79,11 +79,11 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class, DnpApplicationVerticleDelegateJs.class})
+@PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
+        DnpApplicationVerticleDelegateJs.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
-
     public DnpApplicationVerticleDelegateJsTest() {
         super(APP_NAME, MODULE_NAME);
     }

@@ -11,6 +11,8 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
@@ -35,7 +37,13 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -76,6 +84,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -110,6 +122,17 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
+
+    private static final String MESSAGE_TYPE_1 = "messageType1";
+    private static final String MESSAGE_TYPE_2 = "messageType2";
+    private static final String MESSAGE_SERVICE = "messageService";
+    private static final String KEY_ID = "keyID";
+    private static final String TEST_SCHEMA = "testSchema";
+    private static final String MPF_ID_1 = "mpfId1";
+    private static final long CONSUMED_TIME = 1L;
+    private static final long PROCESS_TIME = 10L;
+    private static final long PUBLISH_TIME = 11L;
+    private static final int SEQUENCE_NUMBER = 1;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -218,7 +241,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         dnpBaseDeciderProcessor1 =
                 spy(new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
-        doReturn(Single.just(Arrays.asList(messageInternal))).when(dnpBaseDeciderProcessor1)
+        doReturn(Single.just(List.of(messageInternal))).when(dnpBaseDeciderProcessor1)
                 .processMessage(any(MPFPayloadBase.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -268,7 +291,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3Success() {
-        spiedMessageAdapter.uploadToS3(List.of(messageInternal))
+        spiedMessageAdapter.uploadMessagesToS3(List.of(messageInternal))
                 .test()
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), messageInternal));
@@ -284,7 +307,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
     public void testUploadToS3ErrorMessageType() {
         messageInternal.getMpfHeaderInternal()
                 .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-        spiedMessageAdapter.uploadToS3(List.of(messageInternal))
+        spiedMessageAdapter.uploadMessagesToS3(List.of(messageInternal))
                 .test()
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), messageInternal));
@@ -310,7 +333,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessage() {
-        spiedMessageAdapter.createAdapter(vertx, kafkaMessageInternal,
+        MessageAdapterV1Impl.createAdapter(vertx, kafkaMessageInternal,
                         moduleContext, contextLogger, contextReqs)
                 .test()
                 .awaitCount(1)
@@ -334,7 +357,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
             fail();
         }
 
-        spiedMessageAdapter.createAdapter(vertx, kafkaMessageInternal,
+        MessageAdapterV1Impl.createAdapter(vertx, kafkaMessageInternal,
                         moduleContext, contextLogger, contextReqs)
                 .test()
                 .awaitCount(1)
@@ -345,9 +368,122 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                         any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
     }
 
+    @Test
+    public void testBuildMpfContext() {
+        var contextImpl = MessageAdapterV1Impl.buildMpfContext(getMessage());
+        assertNotNull(contextImpl);
+        assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
+        assertEquals("test-app", contextImpl.publishingAppName());
+        assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
+
+        assertEquals(1, contextImpl.mpfHistory().history().size());
+        var historyEntry = contextImpl.mpfHistory().history().get(0);
+        assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
+        assertEquals(PUBLISH_TIME, historyEntry.publishTime());
+        assertEquals(PROCESS_TIME, historyEntry.processTime());
+        assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
+
+        var historyHeader = historyEntry.mpfHeader();
+        assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
+        assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
+        assertEquals(MPFMessageClass.ACTIVITY_REQUEST, historyHeader.messageClass());
+        assertFalse(contextImpl.mpfStack().isEmpty());
+
+        var stackEntry = contextImpl.mpfStack().peek();
+        verifyStackEntry(stackEntry);
+        assertFalse(contextImpl.mpfStack().isEmpty());
+
+        stackEntry = contextImpl.mpfStack().pop();
+        verifyStackEntry(stackEntry);
+        assertTrue(contextImpl.mpfStack().isEmpty());
+    }
+
+    /*************************
+     * Util methods
+     *************************/
+
     private String getS3IdForMessage() {
         return MessageUtils.generateS3ObjectId(
                 messageInternal.getMpfContextInternal().getMessageProcessingId(),
                 messageInternal.getMpfContextInternal().getVersion());
+    }
+
+    private void verifyStackEntry(MPFStackEntry stackEntry) {
+        assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
+        assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
+        assertEquals(MPFMessageClass.ACTIVITY_RESPONSE, stackEntry.messageClass());
+        assertEquals(SEQUENCE_NUMBER, stackEntry.sequenceNumber());
+    }
+
+    private List<MPFStackEntryInternal> getStackEntries() {
+        var list = new ArrayList<MPFStackEntryInternal>();
+        var stackEntry = new MPFStackEntryInternal();
+        stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
+        stackEntry.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
+        stackEntry.setReturnMessageService(MESSAGE_SERVICE);
+        stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
+        list.add(stackEntry);
+        return list;
+    }
+
+    private MPFStackInternal getStack() {
+        var stack = new MPFStackInternal();
+        stack.setStack(getStackEntries());
+        return stack;
+    }
+
+    private List<MPFHistoryEntryInternal> getHistoryEntries() {
+        var list = new ArrayList<MPFHistoryEntryInternal>();
+        var entry = new MPFHistoryEntryInternal();
+        entry.setConsumedTime(CONSUMED_TIME);
+        entry.setProcessTime(PROCESS_TIME);
+        entry.setPublishTime(PUBLISH_TIME);
+        entry.setSequenceNumber(SEQUENCE_NUMBER);
+        entry.setMpfHeader(getHeader());
+        list.add(entry);
+        return list;
+    }
+
+    private MPFHistoryInternal getHistory() {
+        var history = new MPFHistoryInternal();
+        history.setHistory(getHistoryEntries());
+        return history;
+    }
+
+    private MPFHeaderInternal getHeader() {
+        var header = new MPFHeaderInternal();
+        header.setDestinationMessageService(MESSAGE_SERVICE);
+        header.setInputMessageType(MESSAGE_TYPE_1);
+        header.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
+        header.setMessageKeyId(KEY_ID);
+        header.setNeedSkip(false);
+        header.setPayloadSchemaName(TEST_SCHEMA);
+        return header;
+    }
+
+    private DNPMessageHeaderInternal getMessageHeader() {
+        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
+        messageHeader.setPublishingAppName("test-app");
+        return messageHeader;
+    }
+
+    private MPFContextInternal getContext() {
+        var context = new MPFContextInternal();
+        context.setMessageProcessingId(MPF_ID_1);
+        context.setMpfHistoryInternal(getHistory());
+        context.setMpfStackInternal(getStack());
+        return context;
+    }
+
+    private MessageInternal getMessage() {
+        var msg = new MessageInternal();
+        msg.setMpfContextInternal(getContext());
+
+        var header = getHeader();
+        header.setInputMessageType(MESSAGE_TYPE_2);
+        msg.setMpfHeaderInternal(header);
+
+        msg.setDnpMessageHeaderInternal(getMessageHeader());
+        return msg;
     }
 }

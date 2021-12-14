@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 
 import java.util.Optional;
 
@@ -21,20 +22,38 @@ public class TLDeciderHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Add a decider message processor
+     * Add a v1 decider message processor
      *
      * @param deciderProcessor - decider message processor
      */
-    public void addDecider(DnpBaseDeciderProcessorV1 deciderProcessor) {
+    public void addDeciderHandler(DnpBaseDeciderProcessorV1 deciderProcessor) {
         addMessageHandler(deciderProcessor);
     }
 
     /**
-     * Remove a decider message processor
+     * Add a v2 decider message processor
      *
      * @param deciderProcessor - decider message processor
      */
-    public void removeDecider(DnpBaseDeciderProcessorV1 deciderProcessor) {
+    public void addDeciderHandler(DnpBaseDeciderProcessorV2 deciderProcessor) {
+        addMessageHandler(deciderProcessor);
+    }
+
+    /**
+     * Remove a v1 decider message processor
+     *
+     * @param deciderProcessor - decider message processor
+     */
+    public void removeDeciderHandler(DnpBaseDeciderProcessorV1 deciderProcessor) {
+        removeMessageHandler(deciderProcessor);
+    }
+
+    /**
+     * Remove a v2 decider message processor
+     *
+     * @param deciderProcessor - decider message processor
+     */
+    public void removeDeciderHandler(DnpBaseDeciderProcessorV2 deciderProcessor) {
         removeMessageHandler(deciderProcessor);
     }
 

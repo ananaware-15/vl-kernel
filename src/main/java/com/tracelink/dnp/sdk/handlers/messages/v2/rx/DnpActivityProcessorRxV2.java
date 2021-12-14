@@ -18,7 +18,9 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -53,7 +55,7 @@ public class DnpActivityProcessorRxV2 extends DnpBaseActivityProcessorV2 impleme
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(activityMessageHandlerRx.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(messageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
@@ -67,8 +69,9 @@ public class DnpActivityProcessorRxV2 extends DnpBaseActivityProcessorV2 impleme
                         Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex))))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
-                    return Try.of(() -> activityMessageHandlerRx.processMessage(
-                                            dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                    return Try.of(() -> messageHandlerRx.processMessage(//TODO TLNK-39500 update me
+//                                            dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                                            dnpContextRx, new SingleMessageImpl<GenericTLObject>())
                                     .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,

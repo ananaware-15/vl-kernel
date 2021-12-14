@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -56,15 +55,9 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -92,13 +85,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import io.reactivex.Completable;
@@ -110,7 +101,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
@@ -122,15 +112,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -279,12 +266,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
 
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new TLDeciderTest())
-                .withLicensePlate(LICENSE_PLATE);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new TLDeciderTest())
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(LICENSE_PLATE);
         DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
                 new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
@@ -293,8 +281,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();
-        handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor1);
-        handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor2);
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -387,7 +375,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private void mockAdapterV1(Vertx vertx, MPFKafkaMessageInternal kafkaMessageInternal,
-                           Map<String, MPFPayloadBase> s3Resp) throws Exception {
+                               Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV1Impl adapterV1Object = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx,
                 kafkaMessageInternal, moduleContext, contextLogger, contextReqs).blockingGet();
         adapterV1 = spy(adapterV1Object);
@@ -395,9 +383,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockStatic(MessageAdapterV1Impl.class);
         PowerMockito.when(MessageAdapterV1Impl.class, "createAdapter",
                 any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
-                any(ContextLogger.class),any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
 
-        doReturn(Single.just(new ArrayList<>())).when(adapterV1).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new ArrayList<>())).when(adapterV1)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV1).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
@@ -414,9 +403,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
                 any(Vertx.class), any(Message.class), any(ModuleContext.class),
-                any(ContextLogger.class),any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV2));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV2));
 
-        doReturn(Single.just(new ArrayList<>())).when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new ArrayList<>())).when(adapterV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
                 List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
@@ -534,7 +524,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
         List<Triple<String, String, String>> retVal = new ArrayList();
-        retVal.add(Triple.of("","", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
+        retVal.add(Triple.of("", "", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
         doReturn(Single.just(retVal)).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         doReturn("").when(consumerConfig).getDeadletterQueueTopicName();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
@@ -585,6 +575,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         KafkaConsumerRecords kafkaConsumerRecords = new KafkaConsumerRecords(records);
         return kafkaConsumerRecords;
     }
+
     private KafkaConsumerRecord getMockKafkaConsumerRecordV2() {
         return getMockKafkaConsumerRecordsV2().recordAt(0);
     }

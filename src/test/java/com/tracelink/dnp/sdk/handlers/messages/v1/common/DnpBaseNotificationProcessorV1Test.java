@@ -21,8 +21,10 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -37,7 +39,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 
 /**
  * The test class for DnpBaseNotificationProcessor
- *
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
@@ -55,6 +56,7 @@ public class DnpBaseNotificationProcessorV1Test {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -72,11 +74,13 @@ public class DnpBaseNotificationProcessorV1Test {
     }
 
     @After
-    public void clean() {}
+    public void clean() {
+    }
 
     static class NotificationTestProcessorV1 extends DnpBaseNotificationProcessorV1 {
 
         String name;
+
         protected NotificationTestProcessorV1(DnpMessageProcessorV1Builder builder, String name) {
             super(builder);
             this.name = name;
@@ -108,11 +112,12 @@ public class DnpBaseNotificationProcessorV1Test {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
         TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withLicensePlate(licensePlate);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor1 =
                 new NotificationTestProcessorV1(messageProcessorBuilder, "n1");
         DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor2 =
@@ -129,13 +134,14 @@ public class DnpBaseNotificationProcessorV1Test {
 
     @Test
     public void prefixFQNTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-            .withVertx(vertx)
-            .withModuleConfig(moduleConfig)
-            .withModuleContext(moduleContext)
-            .withLicensePlate(licensePlate);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpBaseNotificationProcessorV1 dnpBaseNotificationProcessor1 =
-            new NotificationTestProcessorV1(messageProcessorBuilder, "n1");
+                new NotificationTestProcessorV1(messageProcessorBuilder, "n1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseNotificationProcessor1.getPrefix();
@@ -143,7 +149,7 @@ public class DnpBaseNotificationProcessorV1Test {
         String name = dnpBaseNotificationProcessor1.getName();
 
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 

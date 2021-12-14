@@ -22,9 +22,8 @@ import org.junit.Test;
 
 /**
  * The test class for DnpDeciderProcessor
- *
  */
-public class DnpDeciderProcessorV1Test extends DnpBaseDeciderProcessorV1Test {
+public class DnpDeciderProcessorNonRxV1Test extends DnpBaseDeciderProcessorV1Test {
 
     private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
     private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
@@ -32,14 +31,15 @@ public class DnpDeciderProcessorV1Test extends DnpBaseDeciderProcessorV1Test {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpDeciderProcessorV1Test.class));
+        System.out.println(String.format("**** Begin Test %s", DnpDeciderProcessorNonRxV1Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpDeciderProcessorV1Test.class));
+        System.out.println(String.format("**** End Test %s", DnpDeciderProcessorNonRxV1Test.class));
         System.out.println("*************************************************************");
     }
 
@@ -66,14 +66,15 @@ public class DnpDeciderProcessorV1Test extends DnpBaseDeciderProcessorV1Test {
 
     @Test
     public void createDnpDeciderProcessorTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-            .withVertx(vertx)
-            .withModuleConfig(moduleConfig)
-            .withModuleContext(moduleContext)
-            .withMessageHandler(new Decider1())
-            .withLicensePlate(licensePlate);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new Decider1())
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpDeciderProcessorNonRxV1 deciderProcessorTest = new DnpDeciderProcessorNonRxV1(messageProcessorBuilder);
 
-        Assert.assertEquals(deciderProcessorTest.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
+        Assert.assertEquals(deciderProcessorTest.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }
 }

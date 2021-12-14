@@ -22,7 +22,7 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Add an activity message processor
+     * Add a v1 activity message processor
      *
      * @param activityHandlerProcessor - activity message processor
      */
@@ -40,7 +40,7 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Remove an activity message processor
+     * Remove a v1 activity message processor
      *
      * @param activityHandlerProcessor - activity message processor
      */

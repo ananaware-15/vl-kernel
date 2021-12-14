@@ -13,11 +13,15 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -51,7 +55,7 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(notificationMessageHandlerRx.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(messageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
@@ -65,8 +69,9 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
                                 Single.error(new IllegalStateException("Fail to get DnpContextRx", ex))))
                 .flatMap(dnpContextRx -> {
                     Timer.Sample sample = Timer.start();
-                    return Try.of(() -> notificationMessageHandlerRx.processMessage(
-                                            dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                    return Try.of(() -> messageHandlerRx.processMessage(
+//                                            dnpContextRx, mpfContext, mpfIntermediateMessage.getPayload())
+                                    dnpContextRx, new SingleMessageImpl<GenericTLObject>()) //TODO TLNK-39500 update me
                                     .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,

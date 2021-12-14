@@ -34,9 +34,11 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -58,7 +60,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
 @PrepareForTest({
-    JsonSchemaManager.class
+        JsonSchemaManager.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
@@ -112,28 +114,31 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, mpfContext, contextReqs);
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-            .withVertx(vertx)
-            .withModuleConfig(moduleConfig)
-            .withModuleContext(moduleContext)
-            .withMessageHandler(activityMessageHandler)
-            .withLicensePlate("lp");
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(activityMessageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
         dnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
         disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
-        DnpMessageProcessorV1Builder disableMessageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(disableTranslateActivityMessageHandler)
-                .withLicensePlate("lp");
+        DnpMessageProcessorV1Builder disableMessageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(disableTranslateActivityMessageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         redisClient = RedisClientHolder.getInstance(vertx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
 
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(messageInternal, context, logger);
@@ -212,7 +217,8 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
             Mockito.verify(activityMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
-            Assert.assertEquals(e.getCause().getMessage(), "Invalid TLActivityMessageReturnSuccess, message type or payload is empty");
+            Assert.assertEquals(e.getCause().getMessage(),
+                    "Invalid TLActivityMessageReturnSuccess, message type or payload is empty");
         }
     }
 
@@ -314,7 +320,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
             messageType = "app-name:activity:v1",
             messageService = "app-name:activity-service:v1"
     )
-    public static class Activity extends TLActivityMessageHandler<TLObject>{
+    public static class Activity extends TLActivityMessageHandler<TLObject> {
 
         @Override
         public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
@@ -327,7 +333,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
             messageService = "app-name:activity-service:v1",
             disableTranslation = true
     )
-    public static class DisableTranslateActivity extends TLActivityMessageHandler<TLObject>{
+    public static class DisableTranslateActivity extends TLActivityMessageHandler<TLObject> {
 
         @Override
         public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {

@@ -14,7 +14,9 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseActivityProcessorV1Test;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+
 import io.reactivex.Single;
+
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -22,7 +24,6 @@ import org.junit.Test;
 
 /**
  * The class for DnpActivityProcessor
- *
  */
 public class DnpActivityProcessorRxV1Test extends DnpBaseActivityProcessorV1Test {
 
@@ -36,6 +37,7 @@ public class DnpActivityProcessorRxV1Test extends DnpBaseActivityProcessorV1Test
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -59,19 +61,21 @@ public class DnpActivityProcessorRxV1Test extends DnpBaseActivityProcessorV1Test
     public static class ActivityRx1 extends TLActivityMessageHandlerRx<HelloRequest> {
 
         @Override
-        public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, HelloRequest payload) {
+        public Single<TLActivityMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
+                                                              HelloRequest payload) {
             return null;
         }
     }
 
     @Test
     public void createDnpActivityProcessorTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new ActivityRx1())
-                .withLicensePlate(licensePlate);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new ActivityRx1())
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpActivityProcessorRxV1 activityProcessorRXTest = new DnpActivityProcessorRxV1(messageProcessorBuilder);
 
         Assert.assertEquals(activityProcessorRXTest.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);

@@ -231,12 +231,13 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new TLDeciderTest())
-                .withLicensePlate(LICENSE_PLATE);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new TLDeciderTest())
+                        .withVertx(vertx)
+                        .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(LICENSE_PLATE);
         messageInternal = createMockDeciderMessageInternal(contextLogger);
         dnpBaseDeciderProcessor1 =
                 spy(new DeciderTestProcessorV1(messageProcessorBuilder,

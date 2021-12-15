@@ -66,7 +66,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private MPFContextReqsCarrier contextReqs;
 
     /**
-     * Constructor for V1 message adapter.
+     * Constructor for V2 message adapter.
      *
      * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka
@@ -91,10 +91,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param mpfS3Helper   Existing S3 helper
      * @param moduleContext module context
+     * @param contextReqs contextReqs
+     * @param messageLogger logger
      */
-    private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext) {
+    private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger) {
         this.mpfS3Helper = mpfS3Helper;
         this.moduleContext = moduleContext;
+        this.contextReqs = contextReqs;
+        this.messageLogger = messageLogger;
     }
 
     /**
@@ -118,7 +123,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID,
-                MessageAdapterV1Impl.class,
+                MessageAdapterV2Impl.class,
                 incomingMessage.getContext().getHeaders().getLicensePlate(),
                 moduleContext);
         return messageAdapter.retrievePayload();
@@ -129,10 +134,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param s3Helper      Existing S3 helper
      * @param moduleContext module context
+     * @param contextReqs   contextReqs
+     * @param messageLogger logger
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext));
+    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
+                                                                    MPFContextReqsCarrier contextReqs,
+                                                                    ContextLogger messageLogger) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
     }
 
     /**
@@ -243,8 +252,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return topic name
      */
     private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage) {
-        String inputMessageType = getMessageType();
-        if (config != null && MPFErrorHandlingUtil.isErrorMessageType(inputMessageType, moduleContext.getAppName())) {
+        if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
+                moduleContext.getAppName())) {
             messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
                     config.getDeadletterQueueTopicName()));
             return Single.just(config.getDeadletterQueueTopicName());

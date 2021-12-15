@@ -138,8 +138,9 @@ public class JsVertxTestBase extends JsTestBase {
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
 
+        KafkaProducer<Object, String> kafkaProducer2 = mock(KafkaProducer.class);
         ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer2));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 

@@ -68,7 +68,7 @@ public class MessageClientJsTest extends JsTestBase {
     private JsTestEntity jsEntity;
 
     @Mock
-    private KafkaProducer<Object, Object> kafkaProducer;
+    private KafkaProducer<Object, String> kafkaProducer;
     private ProducerRegistry producerRegistry;
 
     public MessageClientJsTest() {

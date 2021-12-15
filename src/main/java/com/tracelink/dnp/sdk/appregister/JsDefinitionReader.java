@@ -35,7 +35,7 @@ class JsDefinitionReader extends OpusDefinitionReader {
      * @param logger        - Context logger
      */
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
-        super(loadModuleDefinition(moduleContext, logger), logger);
+        super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.JS, HandlerStyle.JS);
         this.deployedAt = moduleContext.getDeployedAt();
     }
 

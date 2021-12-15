@@ -1,71 +1,37 @@
 package com.tracelink.dnp.sdk;
 
-import com.tracelink.dnp.api.ApplicationModule;
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
-import com.tracelink.dnp.api.annotation.TLConditionHandler;
-import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
-import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
-import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.module.DnpApplicationModule;
-import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsScanRecord;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
+import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleStyle;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
+import com.tracelink.dnp.utils.functional.Try;
 
-import java.lang.annotation.Annotation;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
-
-import static java.util.Collections.emptyList;
 
 public class TLAppScannerResultsHelper {
 
-    private static final String FILTER_APP_MODULES = "appModules";
-    private static final String FILTER_EVENT_HANDLERS = "eventHandlers";
-    private static final String FILTER_PROXY_HANDLERS = "proxyHandlers";
-    private static final String FILTER_MESSAGE_HANDLERS = "messageHandlers";
-    private static final String FILTER_CONDITION_HANDLERS = "conditionHandlers";
-    private static final String FILTER_TRANSITION_HANDLERS = "transitionHandlers";
-    private static final Map<Class<?>, Map<String, List<Class<?>>>> SCAN_FILTER_MAP;
+    private static final Map<Class<?>, ModuleStyle> MODULE_STYLE_MAP;
+    private static final Map<Class<?>, HandlerStyle> HANDLER_STYLE_MAP;
 
     static {
-        Map<String, List<Class<?>>> legacyMap = Map.of(
-                FILTER_APP_MODULES, Collections.singletonList(ApplicationModule.class),
-                FILTER_EVENT_HANDLERS, Arrays.asList(TLEventHandlerReactive.class, TLEventHandler.class)
+        MODULE_STYLE_MAP = Map.of(
+                DnpApplicationVerticleDelegate.class, ModuleStyle.NON_RX,
+                DnpApplicationVerticleDelegateRx.class, ModuleStyle.RX,
+                DnpApplicationVerticleDelegateJs.class, ModuleStyle.JS
         );
 
-        Map<String, List<Class<?>>> dnpMap = Map.of(
-                FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModule.class),
-                FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandler.class),
-                FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandler.class,
-                        TLActivityMessageHandler.class, TLNotificationMessageHandler.class)
-        );
-
-        Map<String, List<Class<?>>> dnpRxMap = Map.of(
-                FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModuleRx.class),
-                FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandlerRx.class),
-                FILTER_PROXY_HANDLERS, Collections.singletonList(Class.class),
-                FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandlerRx.class,
-                        TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class),
-                FILTER_CONDITION_HANDLERS, Collections.singletonList(TLConditionHandler.class),
-                FILTER_TRANSITION_HANDLERS, Collections.singletonList(TLTransitionEventHandler.class)
-        );
-
-        SCAN_FILTER_MAP = Map.of(
-                LegacyApplicationVerticleDelegate.class, legacyMap,
-                DnpApplicationVerticleDelegate.class, dnpMap,
-                DnpApplicationVerticleDelegateRx.class, dnpRxMap
+        HANDLER_STYLE_MAP = Map.of(
+                DnpApplicationVerticleDelegate.class, HandlerStyle.NON_RX,
+                DnpApplicationVerticleDelegateRx.class, HandlerStyle.RX,
+                DnpApplicationVerticleDelegateJs.class, HandlerStyle.JS
         );
     }
 
@@ -80,100 +46,106 @@ public class TLAppScannerResultsHelper {
                                                 Class<? extends TLApplicationVerticle.InternalDelegate> delegateClass) {
 
         TLAppScannerResults subset;
-        if (DnpApplicationVerticleDelegateJs.class.equals(delegateClass)) {
-            subset = getJsSubset(masterResults);
-        } else if (SCAN_FILTER_MAP.containsKey(delegateClass)) {
-            Map<String, List<Class<?>>> filterMap = SCAN_FILTER_MAP.get(delegateClass);
-            subset = getJavaSubset(masterResults,
-                    filterMap.getOrDefault(FILTER_APP_MODULES, emptyList()),
-                    filterMap.getOrDefault(FILTER_EVENT_HANDLERS, emptyList()),
-                    filterMap.getOrDefault(FILTER_PROXY_HANDLERS, emptyList()),
-                    filterMap.getOrDefault(FILTER_MESSAGE_HANDLERS, emptyList()),
-                    filterMap.getOrDefault(FILTER_CONDITION_HANDLERS, emptyList()),
-                    filterMap.getOrDefault(FILTER_TRANSITION_HANDLERS, emptyList()));
+        if (MODULE_STYLE_MAP.containsKey(delegateClass)) {
+            ModuleStyle moduleStyle = MODULE_STYLE_MAP.get(delegateClass);
+            HandlerStyle handlerStyle = HANDLER_STYLE_MAP.get(delegateClass);
+            subset = getSubset(masterResults, moduleStyle, handlerStyle);
         } else {
-            throw new IllegalArgumentException("Unknown App Verticle Delegate " + delegateClass.getSimpleName());
+            subset = new TLAppScannerResults();
         }
 
         return subset;
     }
 
-    /**
-     * Get a subset of the TLAppScannerResults based on input Java classes.
-     *
-     * @param masterResults         - Master scan results
-     * @param appModuleClasses      - List of supported Application Module classes
-     * @param eventHandlerClasses   - List of support Event Handler classes
-     * @param messageHandlerClasses - List of support Message Handler classes
-     * @param conditionClasses      - List of supported Condition Handler classes
-     * @param transitionClasses     - List of supported Transition Handler classes
-     * @return New TLAppScannerResults, a subset of the original
-     */
-    private static TLAppScannerResults getJavaSubset(TLAppScannerResults masterResults,
-                                                     List<Class<?>> appModuleClasses,
-                                                     List<Class<?>> eventHandlerClasses,
-                                                     List<Class<?>> proxyHandlerClasses,
-                                                     List<Class<?>> messageHandlerClasses,
-                                                     List<Class<?>> conditionClasses,
-                                                     List<Class<?>> transitionClasses) {
+    private static TLAppScannerResults getSubset(TLAppScannerResults masterResults,
+                                                 ModuleStyle moduleStyle,
+                                                 HandlerStyle handlerStyle) {
+        TLAppScannerResults results = new TLAppScannerResults()
+                .withAppModules(filterAppModules(masterResults.getAppModules(), moduleStyle))
+                .withEventHandlers(filterEventHandlers(masterResults.getEventHandlers(), handlerStyle))
+                .withMessageHandlers(filterMessageHandlers(masterResults.getMessageHandlers(), handlerStyle))
+                .withConditionHandlers(filterConditionHandlers(masterResults.getConditionHandlers(), handlerStyle))
+                .withTransitionHandlers(filterTransitionHandlers(masterResults.getTransitionHandlers(), handlerStyle));
 
-        return new TLAppScannerResults()
-                .withAppModules(filterRecordsAssignable(masterResults.getAppModules(), appModuleClasses))
-                .withEventHandlers(filterRecordsAssignable(masterResults.getEventHandlers(), eventHandlerClasses))
-                .withProxyHandlers(proxyHandlerClasses.size() > 0 ? masterResults.getProxyHandlers() : emptyList())
-                .withMessageHandlers(filterRecordsAssignable(masterResults.getMessageHandlers(), messageHandlerClasses))
-                .withConditionHandlers(filterRecordsAnnotated(masterResults.getConditionHandlers(), conditionClasses))
-                .withTransitionHandlers(filterRecordsAnnotated(masterResults.getTransitionHandlers(),
-                        transitionClasses));
+        if (handlerStyle == HandlerStyle.RX) {
+            results.withProxyHandlers(masterResults.getProxyHandlers());
+        }
+
+        return results;
     }
 
-    /**
-     * Get a subset of the TLAppScannerResults that are JavaScript results.
-     *
-     * @param masterResults - Master scan results
-     * @return New TLAppScannerResults, a subset of the original
-     */
-    private static TLAppScannerResults getJsSubset(TLAppScannerResults masterResults) {
-        return new TLAppScannerResults()
-                .withAppModules(filterJsRecords(masterResults.getAppModules()))
-                .withEventHandlers(filterJsRecords(masterResults.getEventHandlers()))
-                .withProxyHandlers(emptyList())
-                .withMessageHandlers(filterJsRecords(masterResults.getMessageHandlers()))
-                .withConditionHandlers(filterJsRecords(masterResults.getConditionHandlers()))
-                .withTransitionHandlers(filterJsRecords(masterResults.getTransitionHandlers()));
-    }
-
-    private static List<ScanRecord> filterRecordsAssignable(List<ScanRecord> masterList, List<Class<?>> filter) {
-        return masterList.stream()
-                .filter(record -> record instanceof JavaClassScanRecord)
-                .map(JavaClassScanRecord.class::cast)
-                .filter(record -> isAssignable(record, filter))
+    private static List<ScanRecord> filterAppModules(List<ScanRecord> records, ModuleStyle style) {
+        return records.stream()
+                .filter(rec -> filterAppModule(rec, style))
                 .collect(Collectors.toList());
     }
 
-    private static List<ScanRecord> filterRecordsAnnotated(List<ScanRecord> masterList, List<Class<?>> filter) {
-        return masterList.stream()
-                .filter(record -> record instanceof JavaClassScanRecord)
-                .map(JavaClassScanRecord.class::cast)
-                .filter(record -> isAnnotated(record, filter))
+    private static Boolean filterAppModule(ScanRecord record, ModuleStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(JsModuleScanRecord.class::cast)
+                .map(JsModuleScanRecord::getModuleAnnotation)
+                .filter(Objects::nonNull)
+                .map(info -> info.getModuleStyle() == style)
+                .orElse(false);
+    }
+
+    private static List<ScanRecord> filterEventHandlers(List<ScanRecord> records, HandlerStyle style) {
+        return records.stream()
+                .filter(rec -> filterEventHandler(rec, style))
                 .collect(Collectors.toList());
     }
 
-    private static boolean isAssignable(JavaClassScanRecord record, List<Class<?>> filter) {
-        return filter.stream().anyMatch(clazz -> clazz.isAssignableFrom(record.getAnnotatedClass()));
+    private static Boolean filterEventHandler(ScanRecord record, HandlerStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(JsEventScanRecord.class::cast)
+                .map(JsEventScanRecord::getHandlerInfo)
+                .filter(Objects::nonNull)
+                .map(info -> info.getHandlerStyle() == style)
+                .orElse(false);
     }
 
-    @SuppressWarnings("unchecked")
-    private static boolean isAnnotated(JavaClassScanRecord record, List<Class<?>> filter) {
-        return filter.stream()
-                .filter(Class::isAnnotation)
-                .map(clazz -> (Class<? extends Annotation>) clazz)
-                .anyMatch(clazz -> record.getAnnotatedClass().isAnnotationPresent(clazz));
-    }
-
-    private static List<ScanRecord> filterJsRecords(List<ScanRecord> masterList) {
-        return masterList.stream()
-                .filter(record -> record instanceof JsScanRecord)
+    private static List<ScanRecord> filterMessageHandlers(List<ScanRecord> records, HandlerStyle style) {
+        return records.stream()
+                .filter(rec -> filterMessageHandler(rec, style))
                 .collect(Collectors.toList());
+    }
+
+    private static Boolean filterMessageHandler(ScanRecord record, HandlerStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(JsMessageScanRecord.class::cast)
+                .map(JsMessageScanRecord::getHandlerInfo)
+                .filter(Objects::nonNull)
+                .map(info -> info.getHandlerStyle() == style)
+                .orElse(false);
+    }
+
+    private static List<ScanRecord> filterConditionHandlers(List<ScanRecord> records, HandlerStyle style) {
+        return records.stream()
+                .filter(rec -> filterConditionHandler(rec, style))
+                .collect(Collectors.toList());
+    }
+
+    private static Boolean filterConditionHandler(ScanRecord record, HandlerStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(JsConditionEventScanRecord.class::cast)
+                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .filter(Objects::nonNull)
+                .map(info -> info.getHandlerStyle() == style)
+                .orElse(false);
+    }
+
+    private static List<ScanRecord> filterTransitionHandlers(List<ScanRecord> records, HandlerStyle style) {
+        return records.stream()
+                .filter(rec -> filterTransitionHandler(rec, style))
+                .collect(Collectors.toList());
+    }
+
+    private static Boolean filterTransitionHandler(ScanRecord record, HandlerStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(JsTransitionEventScanRecord.class::cast)
+                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .filter(Objects::nonNull)
+                .map(info -> info.getHandlerStyle() == style)
+                .orElse(false);
     }
 }

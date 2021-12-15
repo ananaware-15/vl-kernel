@@ -209,8 +209,7 @@ public class JsVertxTestBase extends JsTestBase {
                 moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
-        TLAppScanner appScanner =
-                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger);
 
         appScanner.performScan()
                 .flatMapCompletable(results ->

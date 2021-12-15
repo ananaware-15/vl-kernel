@@ -15,8 +15,8 @@
         "targetEvent": "demo-motd-js:get-stuff:v1",
         "targetAppName": "demo-motd-js",
         "enforcementPoints": [
-          "ep1",
-          "ep2"
+          "policy-g1",
+          "policy-g2"
         ]
       },
       {
@@ -25,8 +25,30 @@
         "targetEvent": "demo-motd-js:do-stuff:v1",
         "targetAppName": "demo-motd-js",
         "enforcementPoints": [
-          "ep3",
-          "ep4"
+          "policy-d1",
+          "policy-d2"
+        ]
+      },
+      {
+        "input": "demo-motd:do-disableTrue-stuff:v1",
+        "output": "demo-motd:do-disableTrue-stuff-response:v1",
+        "targetEvent": "demo-motd-js:do-stuff:v1",
+        "targetAppName": "demo-motd-js",
+        "disableTranslation": true,
+        "enforcementPoints": [
+          "policy-d1",
+          "policy-d2"
+        ]
+      },
+      {
+        "input": "demo-motd:do-disableFalse-stuff:v1",
+        "output": "demo-motd:do-disableFalse-stuff-response:v1",
+        "targetEvent": "demo-motd-js:do-stuff:v1",
+        "targetAppName": "demo-motd-js",
+        "disableTranslation": false,
+        "enforcementPoints": [
+          "policy-d1",
+          "policy-d2"
         ]
       }
     ],

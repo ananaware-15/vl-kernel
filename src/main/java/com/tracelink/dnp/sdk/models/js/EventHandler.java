@@ -1,30 +1,21 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.sdk.appregister.HandlerStyle;
+import com.tracelink.dnp.api.annotation.TLHandler;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 
-public class EventHandler {
-    private HandlerStyle handlerStyle;
+@SuppressWarnings("unused")
+public class EventHandler extends HandlerInfo<EventHandler> {
     private String input;
     private String output;
-    private String handler;
     private boolean disableTranslate = false;
-    private String[] enforcementPoints = new String[0];
     private List<String> extendedTypeNames = Lists.newArrayList();
 
     EventHandler() {
-    }
-
-    public HandlerStyle getHandlerStyle() {
-        return handlerStyle;
-    }
-
-    public void setHandlerStyle(HandlerStyle handlerStyle) {
-        this.handlerStyle = handlerStyle;
     }
 
     public String getInput() {
@@ -43,20 +34,12 @@ public class EventHandler {
         this.output = output;
     }
 
-    public String getHandler() {
-        return handler;
+    public boolean isDisableTranslate() {
+        return disableTranslate;
     }
 
-    public void setHandler(String handler) {
-        this.handler = handler;
-    }
-
-    public String[] getEnforcementPoints() {
-        return enforcementPoints;
-    }
-
-    public void setEnforcementPoints(String[] enforcementPoints) {
-        this.enforcementPoints = enforcementPoints;
+    public void setDisableTranslate(boolean disableTranslate) {
+        this.disableTranslate = disableTranslate;
     }
 
     public List<String> getExtendedTypeNames() {
@@ -65,6 +48,53 @@ public class EventHandler {
 
     public void setExtendedTypeNames(List<String> extendedTypeNames) {
         this.extendedTypeNames = extendedTypeNames;
+    }
+
+    /**
+     * @return a TLHandler containing the info of this object.
+     */
+    public TLHandler toTLHandler() {
+        return new TLHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLHandler.class;
+            }
+
+            @Override
+            public String input() {
+                return input;
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return disableTranslate;
+            }
+
+            @Override
+            public String output() {
+                return output;
+            }
+
+            @Override
+            public String[] publish() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return enforcementPoints;
+            }
+        };
     }
 
     @Override
@@ -98,13 +128,5 @@ public class EventHandler {
                 .append(enforcementPoints)
                 .append(extendedTypeNames)
                 .toHashCode();
-    }
-
-    public boolean isDisableTranslate() {
-        return disableTranslate;
-    }
-
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
     }
 }

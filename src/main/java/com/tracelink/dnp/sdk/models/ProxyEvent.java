@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.models;
 
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 public class ProxyEvent {
     private String input;
@@ -43,6 +45,14 @@ public class ProxyEvent {
         this.targetAppName = targetAppName;
     }
 
+    public boolean isDisableTranslation() {
+        return disableTranslation;
+    }
+
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
+    }
+
     public String[] getPolicies() {
         return policies;
     }
@@ -64,11 +74,38 @@ public class ProxyEvent {
         return Json.encode(this);
     }
 
-    public boolean isDisableTranslation() {
-        return disableTranslation;
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (!(other instanceof ProxyEvent)) {
+            return false;
+        }
+
+        ProxyEvent that = (ProxyEvent) other;
+        return new EqualsBuilder()
+                .append(disableTranslation, that.disableTranslation)
+                .append(input, that.input)
+                .append(output, that.output)
+                .append(targetEvent, that.targetEvent)
+                .append(targetAppName, that.targetAppName)
+                .append(policies, that.policies)
+                .append(enforcementPoints, that.enforcementPoints)
+                .isEquals();
     }
 
-    public void setDisableTranslation(boolean disableTranslation) {
-        this.disableTranslation = disableTranslation;
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(input)
+                .append(output)
+                .append(targetEvent)
+                .append(targetAppName)
+                .append(disableTranslation)
+                .append(policies)
+                .append(enforcementPoints)
+                .toHashCode();
     }
 }

@@ -1,13 +1,11 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -42,31 +40,16 @@ public class TLAppScannerResultsHelperTest {
 
     @Test
     public void testGetSubset() {
-
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(),
-                createAnnotationProcessor(),
-                getBasePackageName(),
-                logger);
-
+        TLAppScanner scanner = new TLAppScanner(createModuleContext(), logger);
         scanner.performScan()
                 .doOnSuccess(results -> {
                     // Make sure all classes have been found
                     assertThat(results.getAppModules().size(), is(2));
-                    assertThat(results.getEventHandlers().size(), is(6));
-                    assertThat(results.getProxyHandlers().size(), is(4));
+                    assertThat(results.getEventHandlers().size(), is(4));
+                    assertThat(results.getProxyHandlers().size(), is(5));
                     assertThat(results.getMessageHandlers().size(), is(7));
                     assertThat(results.getConditionHandlers().size(), is(2));
                     assertThat(results.getTransitionHandlers().size(), is(2));
-
-                    // Now get each subset
-                    TLAppScannerResults legacy = TLAppScannerResultsHelper.getSubset(results, LegacyApplicationVerticleDelegate.class);
-                    assertThat(legacy.getAppModules().size(), is(0));
-                    assertThat(legacy.getEventHandlers().size(), is(2));
-                    assertThat(legacy.getProxyHandlers().size(), is(0));
-                    assertThat(legacy.getMessageHandlers().size(), is(0));
-                    assertThat(legacy.getConditionHandlers().size(), is(0));
-                    assertThat(legacy.getTransitionHandlers().size(), is(0));
 
                     TLAppScannerResults dnp = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegate.class);
                     assertThat(dnp.getAppModules().size(), is(0));
@@ -79,7 +62,7 @@ public class TLAppScannerResultsHelperTest {
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
                     assertThat(dnpRx.getAppModules().size(), is(1));
                     assertThat(dnpRx.getEventHandlers().size(), is(1));
-                    assertThat(dnpRx.getProxyHandlers().size(), is(4));
+                    assertThat(dnpRx.getProxyHandlers().size(), is(5));
                     assertThat(dnpRx.getMessageHandlers().size(), is(3));
                     assertThat(dnpRx.getConditionHandlers().size(), is(1));
                     assertThat(dnpRx.getTransitionHandlers().size(), is(1));
@@ -103,13 +86,5 @@ public class TLAppScannerResultsHelperTest {
         ModuleContext moduleContext = PowerMockito.mock(ModuleContext.class);
         PowerMockito.when(moduleContext.getDeployedAt()).thenReturn(javaDir).thenReturn(jsDir);
         return moduleContext;
-    }
-
-    private AnnotationProcessor createAnnotationProcessor() {
-        return new AnnotationProcessor(this.getClass().getClassLoader(), createModuleContext());
-    }
-
-    private String getBasePackageName() {
-        return "com.tracelink.dnp.sdk.appregister.testCases";
     }
 }

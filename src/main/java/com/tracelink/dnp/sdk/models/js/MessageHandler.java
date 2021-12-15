@@ -11,33 +11,43 @@ import org.apache.commons.lang3.builder.HashCodeBuilder;
 import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
-public class MessageHandler {
-    @JsonIgnore
-    private static final Map<String, MessageHandlerType> SUPPORTED_HANDLER_TYPES = Map.of(
-            "activity", MessageHandlerType.ACTIVITY_JS,
-            "decider", MessageHandlerType.DECIDER_JS,
-            "notification", MessageHandlerType.NOTIFICATION_JS);
-    private HandlerStyle handlerStyle;
+@SuppressWarnings("unused")
+public class MessageHandler extends HandlerInfo<MessageHandler> {
+    private static final String HANDLER_TYPE_ACTIVITY = "activity";
+    private static final String HANDLER_TYPE_DECIDER = "decider";
+    private static final String HANDLER_TYPE_NOTIFICATION = "notification";
+
+    private static final Map<String, MessageHandlerType> HANDLER_TYPES_NONRX = Map.of(
+            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY,
+            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER,
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION);
+
+    private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
+            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
+            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_RX,
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_RX);
+
+    private static final Map<String, MessageHandlerType> HANDLER_TYPES_JS = Map.of(
+            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_JS,
+            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_JS,
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_JS);
+
+    private static final Map<HandlerStyle, Map<String, MessageHandlerType>> HANDLER_TYPES = Map.of(
+            HandlerStyle.NON_RX, HANDLER_TYPES_NONRX,
+            HandlerStyle.RX, HANDLER_TYPES_RX,
+            HandlerStyle.JS, HANDLER_TYPES_JS);
+
     private String messageType;
     private String messageService;
-    private String handler;
     private String handlerType;
     private int handlerVersion = 1;
     private boolean disableTranslate = false;
-    private String[] enforcementPoints = new String[0];
     private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
-    }
-
-    public HandlerStyle getHandlerStyle() {
-        return handlerStyle;
-    }
-
-    public void setHandlerStyle(HandlerStyle handlerStyle) {
-        this.handlerStyle = handlerStyle;
     }
 
     public String getMessageType() {
@@ -56,14 +66,6 @@ public class MessageHandler {
         this.messageService = messageService;
     }
 
-    public String getHandler() {
-        return handler;
-    }
-
-    public void setHandler(String handler) {
-        this.handler = handler;
-    }
-
     public String getHandlerType() {
         return handlerType;
     }
@@ -72,12 +74,16 @@ public class MessageHandler {
         this.handlerType = handlerType;
     }
 
+    /**
+     * Get the handler type as a MessageHandlerType.
+     *
+     * @return MessageHandlerType
+     */
+    @JsonIgnore
     public MessageHandlerType getHandlerTypeAsEnum() {
-        return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
-    }
-
-    public String[] getEnforcementPoints() {
-        return enforcementPoints;
+        return Optional.ofNullable(HANDLER_TYPES.get(handlerStyle))
+                .map(map -> map.get(handlerType))
+                .orElse(null);
     }
 
     public int getHandlerVersion() {
@@ -94,10 +100,6 @@ public class MessageHandler {
 
     public void setDisableTranslate(boolean disableTranslate) {
         this.disableTranslate = disableTranslate;
-    }
-
-    public void setEnforcementPoints(String[] enforcementPoints) {
-        this.enforcementPoints = enforcementPoints;
     }
 
     public List<String> getExtendedTypeNames() {

@@ -11,6 +11,7 @@ public class HandlersInformation {
     private List<MessageHandler> messageHandlers = Lists.newArrayList();
     private List<ConditionEventHandlerInfo> conditionEventHandlers = Lists.newArrayList();
     private List<TransitionEventHandlerInfo> transitionEventHandlers = Lists.newArrayList();
+    private List<TransitionMessageHandlerInfo> transitionMessageHandlers = Lists.newArrayList();
 
     public HandlersInformation() {
     }
@@ -43,8 +44,7 @@ public class HandlersInformation {
         return conditionEventHandlers;
     }
 
-    public void setConditionEventHandlers(
-            List<ConditionEventHandlerInfo> conditionEventHandlers) {
+    public void setConditionEventHandlers(List<ConditionEventHandlerInfo> conditionEventHandlers) {
         this.conditionEventHandlers = conditionEventHandlers;
     }
 
@@ -52,8 +52,15 @@ public class HandlersInformation {
         return transitionEventHandlers;
     }
 
-    public void setTransitionEventHandlers(
-            List<TransitionEventHandlerInfo> transitionEventHandlers) {
+    public void setTransitionEventHandlers(List<TransitionEventHandlerInfo> transitionEventHandlers) {
         this.transitionEventHandlers = transitionEventHandlers;
+    }
+
+    public List<TransitionMessageHandlerInfo> getTransitionMessageHandlers() {
+        return transitionMessageHandlers;
+    }
+
+    public void setTransitionMessageHandlers(List<TransitionMessageHandlerInfo> transitionMessageHandlers) {
+        this.transitionMessageHandlers = transitionMessageHandlers;
     }
 }

@@ -3,40 +3,26 @@ package com.tracelink.dnp.sdk.appregister;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 
 public class TLAppScanner {
 
-    private final DnpScanner javaScanner;   // Needed until all apps update to Maven plugin 3.8.0
     private final DnpScanner javaReader;
     private final DnpScanner jsReader;
 
     /**
      * Construct a new TLAppScanner.
      *
-     * @param vertx               - Current Vertx instance
-     * @param moduleContext       - Module context
-     * @param annotationProcessor - Annotation processor
-     * @param basePackageName     - Base package name
-     * @param logger              - Context logger
+     * @param moduleContext - Module context
+     * @param logger        - Context logger
      */
-    public TLAppScanner(Vertx vertx,
-                        ModuleContext moduleContext,
-                        AnnotationProcessor annotationProcessor,
-                        String basePackageName,
-                        ContextLogger logger) {
-
-        javaScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
+    public TLAppScanner(ModuleContext moduleContext, ContextLogger logger) {
         javaReader = new JavaDefinitionReader(moduleContext, logger);
         jsReader = new JsDefinitionReader(moduleContext, logger);
     }
@@ -50,14 +36,12 @@ public class TLAppScanner {
         Single<List<ScanRecord>> appModules = Single.zip(
                 javaReader.findApplicationModules(),
                 jsReader.findApplicationModules(),
-                TLAppScanner::union)
-                .flatMap(list -> compatibilitySupport(list, javaScanner::findApplicationModules));
+                TLAppScanner::union);
 
         Single<List<ScanRecord>> eventHandlers = Single.zip(
                 javaReader.findEventHandlers(),
                 jsReader.findEventHandlers(),
-                TLAppScanner::union)
-                .flatMap(list -> compatibilitySupport(list, javaScanner::findEventHandlers));
+                TLAppScanner::union);
 
         Single<List<ScanRecord>> proxyHandlers = Single.zip(
                 javaReader.findProxyHandlers(),
@@ -67,20 +51,17 @@ public class TLAppScanner {
         Single<List<ScanRecord>> messageHandlers = Single.zip(
                 javaReader.findMessageHandlers(),
                 jsReader.findMessageHandlers(),
-                TLAppScanner::union)
-                .flatMap(list -> compatibilitySupport(list, javaScanner::findMessageHandlers));
+                TLAppScanner::union);
 
         Single<List<ScanRecord>> conditionHandlers = Single.zip(
                 javaReader.findConditionHandlers(),
                 jsReader.findConditionHandlers(),
-                TLAppScanner::union)
-                .flatMap(list -> compatibilitySupport(list, javaScanner::findConditionHandlers));
+                TLAppScanner::union);
 
         Single<List<ScanRecord>> transitionHandlers = Single.zip(
                 javaReader.findTransitionHandlers(),
                 jsReader.findTransitionHandlers(),
-                TLAppScanner::union)
-                .flatMap(list -> compatibilitySupport(list, javaScanner::findTransitionHandlers));
+                TLAppScanner::union);
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
                 conditionHandlers, transitionHandlers,
@@ -92,14 +73,6 @@ public class TLAppScanner {
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions))
                 .subscribeOn(Schedulers.io());
-    }
-
-    @SuppressWarnings("UnstableApiUsage")
-    private Single<List<ScanRecord>> compatibilitySupport(List<ScanRecord> records,
-                                                          Supplier<Single<List<ScanRecord>>> supplyIfEmtpy) {
-        return Single.just(records)
-                .filter(CollectionUtils::isNotEmpty)
-                .switchIfEmpty(supplyIfEmtpy.get());
     }
 
     @SafeVarargs

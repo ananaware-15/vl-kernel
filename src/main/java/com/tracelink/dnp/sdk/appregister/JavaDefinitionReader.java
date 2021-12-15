@@ -20,7 +20,7 @@ class JavaDefinitionReader extends OpusDefinitionReader {
      * @param logger        - Context logger
      */
     JavaDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
-        super(loadModuleDefinition(moduleContext, logger), logger);
+        super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.RX, HandlerStyle.RX);
     }
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {

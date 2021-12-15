@@ -16,16 +16,28 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 abstract class OpusDefinitionReader implements DnpScanner {
 
     protected final ContextLogger logger;
-    private final OpusModuleDefinition moduleDefinition;
+    protected final OpusModuleDefinition moduleDefinition;
+    private final HandlerStyle defaultHandlerStyle;
 
-    OpusDefinitionReader(OpusModuleDefinition moduleDefinition, ContextLogger logger) {
+    OpusDefinitionReader(OpusModuleDefinition moduleDefinition,
+                         ContextLogger logger,
+                         ModuleStyle defaultModuleStyle,
+                         HandlerStyle defaultHandlerStyle) {
         this.moduleDefinition = moduleDefinition;
         this.logger = logger;
+        this.defaultHandlerStyle = defaultHandlerStyle;
+
+        Optional.ofNullable(moduleDefinition.getModuleInformation()).ifPresent(info -> {
+            if (info.getModuleStyle() == null) {
+                info.setModuleStyle(defaultModuleStyle);
+            }
+        });
     }
 
     @Override
@@ -119,19 +131,19 @@ abstract class OpusDefinitionReader implements DnpScanner {
     }
 
     protected ScanRecord createScanRecord(EventHandler eventHandler) {
-        return new JsEventScanRecord(eventHandler);
+        return new JsEventScanRecord(eventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
     }
 
     protected ScanRecord createScanRecord(MessageHandler messageHandler) {
-        return new JsMessageScanRecord(messageHandler);
+        return new JsMessageScanRecord(messageHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
     }
 
     protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
-        return new JsConditionEventScanRecord(conditionEventHandler);
+        return new JsConditionEventScanRecord(conditionEventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
     }
 
     protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
-        return new JsTransitionEventScanRecord(transitionEventHandler);
+        return new JsTransitionEventScanRecord(transitionEventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
     }
 
     protected ScanRecord createScanRecord(ProxyEvent proxyEvent) {

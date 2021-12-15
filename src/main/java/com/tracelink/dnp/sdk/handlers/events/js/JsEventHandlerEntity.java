@@ -44,47 +44,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
         this.name = createName(handlerInfo);
         this.loggerName = createLoggerName(handlerInfo);
         this.poolSupplier = poolSupplier;
-        this.annotationData = new TLHandler() {
-            @Override
-            public Class<? extends Annotation> annotationType() {
-                return TLHandler.class;
-            }
-
-            @Override
-            public String input() {
-                return handlerInfo.getInput();
-            }
-
-            @Override
-            public boolean disableTranslation() {
-                return handlerInfo.isDisableTranslate();
-            }
-
-            @Override
-            public String output() {
-                return handlerInfo.getOutput();
-            }
-
-            @Override
-            public String[] publish() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] uses() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] policies() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] enforcementPoints() {
-                return handlerInfo.getEnforcementPoints();
-            }
-        };
+        this.annotationData = handlerInfo.toTLHandler();
     }
 
     String getLoggerName() {

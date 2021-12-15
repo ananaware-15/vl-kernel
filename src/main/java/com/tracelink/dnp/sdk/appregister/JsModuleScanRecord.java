@@ -6,7 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
-public class JsModuleScanRecord implements JsScanRecord {
+public class JsModuleScanRecord implements ScanRecord {
     private final ModuleInformation moduleAnnotation;
 
     JsModuleScanRecord(ModuleInformation moduleAnnotation) {

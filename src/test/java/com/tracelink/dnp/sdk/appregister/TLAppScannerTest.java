@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -40,38 +39,10 @@ public class TLAppScannerTest {
     }
 
     @Test
-    public void testLegacy() {
-        String subPackage = "legacy";
-        var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                moduleContext,
-                createAnnotationProcessor(moduleContext),
-                getBasePackageName(subPackage),
-                logger);
-
-        scanner.performScan()
-                .doOnSuccess(results -> {
-                    assertThat(results.getAppModules().size(), is(1));
-                    assertThat(results.getEventHandlers().size(), is(2));
-                    assertThat(results.getProxyHandlers().size(), is(0));
-                    assertThat(results.getMessageHandlers().size(), is(0));
-                    assertThat(results.getConditionHandlers().size(), is(0));
-                    assertThat(results.getTransitionHandlers().size(), is(0));
-                })
-                .test()
-                .awaitDone(10, TimeUnit.SECONDS)
-                .assertNoErrors();
-    }
-
-    @Test
     public void testDnp() {
         String subPackage = "dnp";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                moduleContext,
-                createAnnotationProcessor(moduleContext),
-                getBasePackageName(subPackage),
-                logger);
+        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
@@ -91,17 +62,13 @@ public class TLAppScannerTest {
     public void testDnpRX() {
         String subPackage = "dnprx";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                moduleContext,
-                createAnnotationProcessor(moduleContext),
-                getBasePackageName(subPackage),
-                logger);
+        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
                     assertThat(results.getAppModules().size(), is(1));
                     assertThat(results.getEventHandlers().size(), is(1));
-                    assertThat(results.getProxyHandlers().size(), is(2));
+                    assertThat(results.getProxyHandlers().size(), is(4));
                     assertThat(results.getMessageHandlers().size(), is(3));
                     assertThat(results.getConditionHandlers().size(), is(1));
                     assertThat(results.getTransitionHandlers().size(), is(1));
@@ -115,11 +82,7 @@ public class TLAppScannerTest {
     public void testJs() {
         String subPackage = "js";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                moduleContext,
-                createAnnotationProcessor(moduleContext),
-                getBasePackageName(subPackage),
-                logger);
+        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
@@ -129,7 +92,7 @@ public class TLAppScannerTest {
                     assertThat(results.getConditionHandlers().size(), is(1));
                     assertThat(results.getTransitionHandlers().size(), is(1));
                     // Should read proxy-events.yml from file in js/module1 directory
-                    assertThat(results.getProxyHandlers().size(), is(3));
+                    assertThat(results.getProxyHandlers().size(), is(5));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

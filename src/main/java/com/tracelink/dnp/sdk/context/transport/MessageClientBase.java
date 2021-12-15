@@ -341,7 +341,7 @@ public class MessageClientBase {
      * @param messageType     - message type
      * @param payload         - payload
      * @param translateClient - translateClient
-     * @return Message object for sending an MPF request
+     * @return Message object for sending a fact
      */
     public Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                              Optional<TranslateClient> translateClient) {

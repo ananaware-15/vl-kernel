@@ -335,7 +335,7 @@ public class MessageClientBase {
     }
 
     /**
-     * The method to create a Message instance for send request message
+     * The method to create a Message instance for publish fact message
      *
      * @param logger          - contextLogger to log errors
      * @param messageType     - message type

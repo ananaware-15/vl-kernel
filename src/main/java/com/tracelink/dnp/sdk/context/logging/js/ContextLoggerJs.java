@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 @JsClass(displayName = "ContextLogger")
@@ -50,6 +52,7 @@ public class ContextLoggerJs implements ContextLogger {
             },
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @Deprecated(since = "2.50.0", forRemoval = true)
     public void addContextParam(String key, String value) {
         delegate.addContextParam(key, value);
     }
@@ -63,8 +66,83 @@ public class ContextLoggerJs implements ContextLogger {
             },
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @Deprecated(since = "2.50.0", forRemoval = true)
     public void removeContextParam(String key) {
         delegate.removeContextParam(key);
+    }
+
+    @Override
+    @JsFunction(description = "Add or overwrite a business context parameter",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "attributeName",
+                            description = "Attribute name to appear in business context log"),
+                    @JsParameter(type = String.class,
+                            name = "attributeValue",
+                            description = "Attribute value to appear in business context log")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public void addBusinessContext(String attributeName, String attributeValue) {
+        delegate.addBusinessContext(attributeName, attributeValue);
+    }
+
+    @Override
+    @JsFunction(description = "Add or overwrite business context parameters",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "keyValuePairsForLogging",
+                            description = "Business Context parameters to appear in logs")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public void addBusinessContext(Map<String, String> keyValuePairsForLogging) {
+        delegate.addBusinessContext(keyValuePairsForLogging);
+    }
+
+    @Override
+    @JsFunction(description = "Remove a business context parameter for given key.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "attributeName",
+                            description = "Attribute name to remove from business context")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public void removeBusinessContext(String attributeName) {
+        delegate.removeBusinessContext(attributeName);
+    }
+
+    @Override
+    @JsFunction(description = "Remove business context parameters for given keys.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "attributeList",
+                            description = "List of attribute names to remove from business context")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public  void removeBusinessContext(List<String> attributeList) {
+        delegate.removeBusinessContext(attributeList);
+    }
+
+    @Override
+    @JsFunction(description = "Remove all business context parameters for current event.",
+            parameters = {},
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public  void clearBusinessContext() {
+        delegate.clearBusinessContext();
+    }
+
+    @Override
+    @JsFunction(description = "Get business context parameters for current event.",
+            parameters = {},
+            returnType = @JsReturnType(type = Map.class,
+                    description = "<Key, Value> pairs of Business Context parameters"))
+    @HostAccess.Export
+    public Map<String, String> getBusinessContext() {
+        return delegate.getBusinessContext();
     }
 
     @Override

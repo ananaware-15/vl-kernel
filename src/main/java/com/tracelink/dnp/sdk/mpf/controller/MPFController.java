@@ -85,9 +85,25 @@ public class MPFController {
                                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+            controllerInstance.mpfStartupDebugLogs();
             MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
+    }
+
+    /**
+     * Method for logging any debug info that should be logged during startup.
+     */
+    private void mpfStartupDebugLogs() {
+        contextLogger.debug(() -> "Available decider message services: " + messageHandlerRegistry
+                .getDeciderHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
+        contextLogger.debug(() -> "Available activity message services: " + messageHandlerRegistry
+                .getActivityHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
+        contextLogger.debug(() -> "Available fact message services: " + messageHandlerRegistry
+                .getNotificationHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
     }
 
     /**
@@ -150,7 +166,7 @@ public class MPFController {
      *
      * @param consumerRecord incoming consumer record from MPFKafkaConsumer
      * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
         return Single.just(consumerRecord.value())
@@ -194,7 +210,7 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @param consumerRecord incoming kafka consumer message.
      * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord) {
@@ -240,7 +256,7 @@ public class MPFController {
      *                       message type will be used to check for an error message.
      * @param consumerRecord input kafka consumer record
      * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
+     * Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
@@ -417,9 +433,9 @@ public class MPFController {
      * @return map of message processors and ownerId
      */
     private Single<Map<TLMessageProcessor, String>> getMessageProcessorsFromRepo(MessageAdapter messageAdapter,
-                                                                        Map<String, String> messageHandlerFQNs,
-                                                                        TLMessageHandlersRepo messageHandlersRepo,
-                                                                                        String messageType) {
+                                                                                 Map<String, String> messageHandlerFQNs,
+                                                                                 TLMessageHandlersRepo messageHandlersRepo,
+                                                                                 String messageType) {
         return Observable.fromIterable(messageHandlerFQNs.entrySet())
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional =

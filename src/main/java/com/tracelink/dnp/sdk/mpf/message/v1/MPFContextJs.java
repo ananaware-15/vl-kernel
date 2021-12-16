@@ -1,15 +1,14 @@
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v1;
 
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;

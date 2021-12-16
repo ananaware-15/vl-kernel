@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.mpf.message.stack;
+package com.tracelink.dnp.sdk.mpf.message.v1.stack;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 

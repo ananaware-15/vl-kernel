@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.mpf.message.stack;
+package com.tracelink.dnp.sdk.mpf.message.v1.stack;
 
 import java.util.ArrayList;
 import java.util.List;

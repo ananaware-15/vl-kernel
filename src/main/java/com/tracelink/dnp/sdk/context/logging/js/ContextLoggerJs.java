@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import org.graalvm.polyglot.HostAccess;
 
@@ -90,7 +91,7 @@ public class ContextLoggerJs implements ContextLogger {
     @Override
     @JsFunction(description = "Add or overwrite business context parameters",
             parameters = {
-                    @JsParameter(type = String.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "keyValuePairsForLogging",
                             description = "Business Context parameters to appear in logs")
             },
@@ -117,6 +118,7 @@ public class ContextLoggerJs implements ContextLogger {
     @JsFunction(description = "Remove business context parameters for given keys.",
             parameters = {
                     @JsParameter(type = String.class,
+                            isArray = true,
                             name = "attributeList",
                             description = "List of attribute names to remove from business context")
             },
@@ -138,7 +140,7 @@ public class ContextLoggerJs implements ContextLogger {
     @Override
     @JsFunction(description = "Get business context parameters for current event.",
             parameters = {},
-            returnType = @JsReturnType(type = Map.class,
+            returnType = @JsReturnType(type = GenericTLObject.class,
                     description = "<Key, Value> pairs of Business Context parameters"))
     @HostAccess.Export
     public Map<String, String> getBusinessContext() {

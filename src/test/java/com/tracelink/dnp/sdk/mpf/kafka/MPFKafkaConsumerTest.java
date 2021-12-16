@@ -42,7 +42,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -189,7 +189,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());

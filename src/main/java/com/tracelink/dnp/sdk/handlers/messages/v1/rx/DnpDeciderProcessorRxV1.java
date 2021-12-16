@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -57,7 +57,7 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())

@@ -44,7 +44,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -177,7 +177,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());

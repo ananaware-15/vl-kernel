@@ -14,7 +14,7 @@ import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -96,12 +96,12 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage
+    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1
                                                                                         intermediateMessage);
 
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
@@ -123,7 +123,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     }
 
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -139,13 +139,13 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                      TLNotificationMessageReturnSuccess notificationMessageReturn
     ) {
         return handleSuccessReturn(mpfIntermediateMessage, notificationMessageReturn);
     }
 
-    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                              TLNotificationMessageReturnSuccess
                                                                           notificationMessageReturnSuccess) {
         List<TLStartProcessingMessage> startProcessingMessages = notificationMessageReturnSuccess

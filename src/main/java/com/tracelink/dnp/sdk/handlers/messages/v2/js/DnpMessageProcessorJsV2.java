@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
@@ -31,7 +31,7 @@ public interface DnpMessageProcessorJsV2 {
      * @return boolean that determines if policy was successfully verified
      */
     default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
-                                         ContextLogger defaultLogger, MPFIntermediateMessage input, TLObject request) {
+                                         ContextLogger defaultLogger, MPFIntermediateMessageV1 input, TLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)

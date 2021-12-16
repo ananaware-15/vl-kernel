@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -250,7 +250,7 @@ public class MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
     }
 
-    public void initTLBuilderMock(TLContext context, MPFIntermediateMessage mpfIntermediateMessage) {
+    public void initTLBuilderMock(TLContext context, MPFIntermediateMessageV1 mpfIntermediateMessage) {
 
         mpfIntermediateMessage.setContext(context);
         mpfIntermediateMessage.setContextReqs(contextReqs);

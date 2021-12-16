@@ -13,14 +13,12 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -59,7 +57,7 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
         mpfIntermediateMessage, mpfIntermediateMessage.getPayload())

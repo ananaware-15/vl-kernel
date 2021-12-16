@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -56,12 +56,12 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
     }
 
     @Override
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 
     @Override
-    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))

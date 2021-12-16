@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
@@ -78,7 +78,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage);
+    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage);
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
@@ -89,7 +89,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) mpfPayload;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
@@ -111,7 +111,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .map(List::of);
     }
 
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
 
         String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
                 .getMessageInternal()
@@ -128,12 +128,12 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<MessageInternal> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
+    private Single<MessageInternal> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return handleSuccessReturn(mpfIntermediateMessage, activityMessageReturnSuccess);
     }
 
-    protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
+    protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getTranslateClient(mpfIntermediateMessage).flatMap(translateClient -> ActivityMessageUtils
                 .createActivityMessageInternal(this.defaultLogger, disableTranslate ? Optional.empty()

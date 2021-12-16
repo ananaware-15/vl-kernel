@@ -31,7 +31,7 @@ import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -129,8 +129,8 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
      * @param mpfIntermediateMessage the mpfIntermediateMessage
      * @return Built DNPContext stored in a Maybe
      */
-    protected Single<MPFIntermediateMessage> buildTlContext(DnpContextBuilder.BuilderType type,
-                                                            MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> buildTlContext(DnpContextBuilder.BuilderType type,
+                                                              MPFIntermediateMessageV1 mpfIntermediateMessage) {
         HeadersInternalRequestHeaderV2 headers = mpfIntermediateMessage.getHeader();
         ContextLogger logger = mpfIntermediateMessage.getContextLogger();
         if (null != headers) {
@@ -159,7 +159,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
     }
 
     protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(
-            MPFIntermediateMessage mpfIntermediateMessage) {
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return Single.just(mpfIntermediateMessage.getContext())
                 .map(DnpContextJs.class::cast)
@@ -172,7 +172,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
 
 
     protected static Single<Triple<DnpContext, MPFContext, TLObject>> getHandlerArgumentsNonRx(
-            MPFIntermediateMessage mpfIntermediateMessage) {
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return Single.just(mpfIntermediateMessage.getContext())
                 .map(DnpContext.class::cast)
@@ -185,7 +185,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
 
 
     protected static Single<Triple<DnpContextRx, MPFContext, TLObject>> getHandlerArgumentsRx(
-            MPFIntermediateMessage mpfIntermediateMessage) {
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return Single.just(mpfIntermediateMessage.getContext())
                 .map(DnpContextRx.class::cast)
@@ -203,7 +203,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
      * @param mpfIntermediateMessage Incoming intermediate message with payload
      * @return MPFIntermediateMessage with payload in form of GenericTLObject
      */
-    protected Single<MPFIntermediateMessage> makePayloadForJsHandler(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> makePayloadForJsHandler(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         GenericTLObject payloadObject = new GenericTLObject()
                 .with(PAYLOAD_KEY, mpfIntermediateMessage.getMessageInternal().getPayload());
         String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
@@ -217,20 +217,20 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
                 topicName, this.defaultLogger).toSingleDefault(mpfIntermediateMessage);
     }
 
-    protected Single<MPFIntermediateMessage> populateHeader(MPFIntermediateMessage imMessage) {
+    protected Single<MPFIntermediateMessageV1> populateHeader(MPFIntermediateMessageV1 imMessage) {
         imMessage.setHeader(
                 MessageUtils.getHeadersFromMessage(imMessage.getMessageInternal().getDnpMessageHeaderInternal(),
                         messageType, moduleContext, messageService));
         return Single.just(imMessage);
     }
 
-    protected Single<MPFIntermediateMessage> populateLogger(MPFIntermediateMessage imMessage) {
+    protected Single<MPFIntermediateMessageV1> populateLogger(MPFIntermediateMessageV1 imMessage) {
         imMessage.setContextLogger(
                 createLoggerForHandler(imMessage.getHeader(), this.getClass().getSimpleName(), moduleContext));
         return Single.just(imMessage);
     }
 
-    protected Single<MPFIntermediateMessage> pushMessageToCallStack(MPFIntermediateMessage imMessage) {
+    protected Single<MPFIntermediateMessageV1> pushMessageToCallStack(MPFIntermediateMessageV1 imMessage) {
         return Single.just(imMessage.getContextLogger())
                 .onErrorResumeNext(ex ->
                         Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx", ex)))
@@ -249,7 +249,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
                 });
     }
 
-    protected Single<MPFIntermediateMessage> appendChildLicensePlate(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> appendChildLicensePlate(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return Single.fromCallable(() -> {
             DNPMessageHeaderInternal internalHeader = mpfIntermediateMessage
                     .getMessageInternal()
@@ -260,7 +260,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
         });
     }
 
-    protected Timer createMessageHandlerTimer(MPFIntermediateMessage mpfIntermediateMessage,
+    protected Timer createMessageHandlerTimer(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                               String messageHandlerType,
                                               String messageHandlerCodeType) {
         MPFMessageClass messageClass =
@@ -290,7 +290,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         TLContext context = mpfIntermediateMessage.getContext();
 
         if (context instanceof DnpContextRx) {

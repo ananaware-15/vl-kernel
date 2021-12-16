@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryImpl;
@@ -502,7 +502,7 @@ public class MessageUtils {
      * @param moduleContext          module context to use
      * @return single of the decoded tlobject
      */
-    public static Single<TLObject> decodePayload(MPFIntermediateMessage mpfIntermediateMessage,
+    public static Single<TLObject> decodePayload(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                  ModuleContext moduleContext) {
 
         return Single.fromCallable(() -> mpfIntermediateMessage.getMessageInternal()

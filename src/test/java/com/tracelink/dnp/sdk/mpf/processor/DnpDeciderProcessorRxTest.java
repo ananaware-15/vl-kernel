@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -70,7 +69,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRx disableTranslateDeciderMessageHandler;
     private volatile DnpDeciderProcessorRxV1 disableTranslateDnpDeciderProcessor;
     private MessageInternal messageInternal;
-    private MPFIntermediateMessage mpfIntermediateMessage;
+    private MPFIntermediateMessageV1 mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
@@ -112,7 +111,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
         mpfContext = mock(MPFContext.class);
-        mpfIntermediateMessage = new MPFIntermediateMessage(messageInternal, mpfContext, contextReqs);
+        mpfIntermediateMessage = new MPFIntermediateMessageV1(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

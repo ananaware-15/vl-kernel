@@ -43,6 +43,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.WVCacheCompartmentImpl;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -52,6 +53,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.json.JsonObject;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -73,6 +75,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -91,6 +94,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private PublishSubject<ConfigChange> configChangePublisher;
     private final Map<String, TLApplicationVerticle> moduleKeyToVerticle = Maps.newHashMap();
     private AtomicBoolean isShutdown = new AtomicBoolean();
+    private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
+    private AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -110,6 +115,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
         DeployConfigUtil.setLogger(kernelLogger);
         LivenessManager.getInstance().setLogger(kernelLogger);
+
+        this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
+                totalDeployedVerticles);
 
         setupConfigChange();
 
@@ -503,12 +511,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     //save the verticle so we can notify it for reset-cache calls
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
+                    totalDeployedVerticles.getAndIncrement();
                 });
     }
 
     private Completable undeployVerticle(String deploymentID) {
         return vertx.rxUndeploy(deploymentID)
-                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
+                .doOnComplete(() -> {
+                    kernelLogger.info("Undeployed deployment ID [{}]", deploymentID);
+                    totalDeployedVerticles.getAndDecrement();
+                });
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

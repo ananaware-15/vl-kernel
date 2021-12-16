@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -29,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -40,12 +38,8 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -571,7 +565,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @SuppressWarnings("rawtypes")
     protected Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
                                                               DnpEventHandlerRx handler) {
+        return buildEventProcessor(null, configMapAsJsonObject, handler);
+    }
+
+    @SuppressWarnings("rawtypes")
+    protected Single<DnpEventProcessorRx> buildEventProcessor(ScanRecord scanRecord,
+                                                              JsonObject configMapAsJsonObject,
+                                                              DnpEventHandlerRx handler) {
         return setupEventProcessorBuilder(configMapAsJsonObject, handler)
+                .withScanRecord(scanRecord)
                 .buildRx(parent.moduleContext.getPrefix());
     }
 

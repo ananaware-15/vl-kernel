@@ -7,6 +7,11 @@
         "handler": "com.tracelink.dnp.sdk.eventClient.testClasses.NPEEventHandler"
       },
       {
+        "input": "demo:error-request:v1",
+        "output": "demo:hello-response:v1",
+        "handler": "com.tracelink.dnp.sdk.eventClient.testClasses.TestErrorHandler"
+      },
+      {
         "input": "demo:hello-request:v1",
         "output": "demo:hello-response:v1",
         "handler": "com.tracelink.dnp.sdk.eventClient.testClasses.TestEventHandler"

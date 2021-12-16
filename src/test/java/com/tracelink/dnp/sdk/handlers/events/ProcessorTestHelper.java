@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -13,6 +14,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -22,10 +24,10 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Map;
-
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import java.util.Objects;
 
 @SuppressWarnings("rawtypes")
 public class ProcessorTestHelper {
@@ -72,6 +74,21 @@ public class ProcessorTestHelper {
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
                                                    Vertx vertx,
                                                    JsonObject config) {
+        JsEventScanRecord record;
+        TLHandler tlHandler = handler.getClass().getAnnotation(TLHandler.class);
+        if (Objects.nonNull(tlHandler)) {
+            EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
+            PowerMockito.when(eventHandler.getInput()).thenReturn(tlHandler.input());
+            PowerMockito.when(eventHandler.getOutput()).thenReturn(tlHandler.output());
+            PowerMockito.when(eventHandler.isDisableTranslate()).thenReturn(tlHandler.disableTranslation());
+            PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
+
+            record = PowerMockito.mock(JsEventScanRecord.class);
+            PowerMockito.when(record.getHandlerInfo()).thenReturn(eventHandler);
+        } else {
+            record = null;
+        }
+
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withModuleConfig(config)
@@ -83,6 +100,7 @@ public class ProcessorTestHelper {
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withScanRecord(record)
                 .buildNonRx("test")
                 .blockingGet();
     }
@@ -104,6 +122,21 @@ public class ProcessorTestHelper {
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
                                                      Vertx vertx,
                                                      JsonObject config) {
+        JsEventScanRecord record;
+        TLHandler tlHandler = handler.getClass().getAnnotation(TLHandler.class);
+        if (Objects.nonNull(tlHandler)) {
+            EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
+            PowerMockito.when(eventHandler.getInput()).thenReturn(tlHandler.input());
+            PowerMockito.when(eventHandler.getOutput()).thenReturn(tlHandler.output());
+            PowerMockito.when(eventHandler.isDisableTranslate()).thenReturn(tlHandler.disableTranslation());
+            PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
+
+            record = PowerMockito.mock(JsEventScanRecord.class);
+            PowerMockito.when(record.getHandlerInfo()).thenReturn(eventHandler);
+        } else {
+            record = null;
+        }
+
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withModuleConfig(config)
@@ -115,6 +148,7 @@ public class ProcessorTestHelper {
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withScanRecord(record)
                 .buildRx("test")
                 .blockingGet();
     }

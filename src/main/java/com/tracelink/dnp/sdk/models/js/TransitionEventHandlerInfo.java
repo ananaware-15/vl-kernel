@@ -48,24 +48,20 @@ public class TransitionEventHandlerInfo extends HandlerInfo<TransitionEventHandl
 
         TransitionEventHandlerInfo that = (TransitionEventHandlerInfo) obj;
         return new EqualsBuilder()
-                .append(handlerStyle, that.handlerStyle)
+                .appendSuper(super.equals(obj))
                 .append(fromState, that.fromState)
                 .append(toState, that.toState)
-                .append(handler, that.handler)
                 .append(objectType, that.objectType)
-                .append(enforcementPoints, that.enforcementPoints)
                 .isEquals();
     }
 
     @Override
     public int hashCode() {
         return new HashCodeBuilder(17, 37)
-                .append(handlerStyle)
+                .appendSuper(super.hashCode())
                 .append(fromState)
                 .append(toState)
-                .append(handler)
                 .append(objectType)
-                .append(enforcementPoints)
                 .toHashCode();
     }
 }

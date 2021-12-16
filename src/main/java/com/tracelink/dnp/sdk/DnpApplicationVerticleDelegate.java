@@ -80,6 +80,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                                 .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
                                 .withPolicyVerifier(parent.getPolicyVerifier())
+                                .withScanRecord(scanRecord)
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
 

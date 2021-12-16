@@ -179,7 +179,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff().size(), is(2));
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
-        assertThat(jsVerticleDelegate.eventProcessors.size(), is(5));
+        assertThat(jsVerticleDelegate.eventProcessors.size(), is(3));
         assertThat(jsVerticleDelegate.messageProcessors.size(), is(3));
 
         jsVerticleDelegate.onStartup()

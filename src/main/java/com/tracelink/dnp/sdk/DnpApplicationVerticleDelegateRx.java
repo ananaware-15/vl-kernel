@@ -88,7 +88,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .createEventProcessor(scanRecord,
                         defaultLogger,
                         DnpEventHandlerRx.class,
-                        handler -> buildEventProcessor(config, handler));
+                        handler -> buildEventProcessor(scanRecord, config, handler));
     }
 
     @Override

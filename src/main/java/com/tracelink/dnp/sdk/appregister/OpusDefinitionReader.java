@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.js.HandlerInfo;
 import com.tracelink.dnp.sdk.models.js.HandlersInformation;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.models.js.ModuleInformation;
@@ -58,6 +59,7 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .mapNullable(HandlersInformation::getEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .map(this::withHandlerStyleIfMissing)
                         .distinct()
                         .map(this::createScanRecord)
                         .filter(Objects::nonNull)
@@ -88,6 +90,7 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .mapNullable(HandlersInformation::getMessageHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .map(this::withHandlerStyleIfMissing)
                         .distinct()
                         .map(this::createScanRecord)
                         .filter(Objects::nonNull)
@@ -103,6 +106,7 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .mapNullable(HandlersInformation::getConditionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .map(this::withHandlerStyleIfMissing)
                         .distinct()
                         .map(this::createScanRecord)
                         .filter(Objects::nonNull)
@@ -118,6 +122,7 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .mapNullable(HandlersInformation::getTransitionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .map(this::withHandlerStyleIfMissing)
                         .distinct()
                         .map(this::createScanRecord)
                         .filter(Objects::nonNull)
@@ -131,22 +136,26 @@ abstract class OpusDefinitionReader implements DnpScanner {
     }
 
     protected ScanRecord createScanRecord(EventHandler eventHandler) {
-        return new JsEventScanRecord(eventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
+        return new JsEventScanRecord(eventHandler);
     }
 
     protected ScanRecord createScanRecord(MessageHandler messageHandler) {
-        return new JsMessageScanRecord(messageHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
+        return new JsMessageScanRecord(messageHandler);
     }
 
     protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
-        return new JsConditionEventScanRecord(conditionEventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
+        return new JsConditionEventScanRecord(conditionEventHandler);
     }
 
     protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
-        return new JsTransitionEventScanRecord(transitionEventHandler.withHandlerStyleIfMissing(defaultHandlerStyle));
+        return new JsTransitionEventScanRecord(transitionEventHandler);
     }
 
     protected ScanRecord createScanRecord(ProxyEvent proxyEvent) {
         return new ProxyEventScanRecord(proxyEvent);
+    }
+
+    private <T extends HandlerInfo<T>> T withHandlerStyleIfMissing(T info) {
+        return info.withHandlerStyleIfMissing(defaultHandlerStyle);
     }
 }

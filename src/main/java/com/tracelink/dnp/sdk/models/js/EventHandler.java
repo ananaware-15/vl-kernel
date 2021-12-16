@@ -109,11 +109,10 @@ public class EventHandler extends HandlerInfo<EventHandler> {
 
         EventHandler that = (EventHandler) obj;
         return new EqualsBuilder()
+                .appendSuper(super.equals(obj))
                 .append(input, that.input)
                 .append(output, that.output)
-                .append(handler, that.handler)
                 .append(disableTranslate, that.disableTranslate)
-                .append(enforcementPoints, that.enforcementPoints)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .isEquals();
     }
@@ -121,11 +120,10 @@ public class EventHandler extends HandlerInfo<EventHandler> {
     @Override
     public int hashCode() {
         return new HashCodeBuilder(17, 37)
+                .appendSuper(super.hashCode())
                 .append(input)
                 .append(output)
-                .append(handler)
                 .append(disableTranslate)
-                .append(enforcementPoints)
                 .append(extendedTypeNames)
                 .toHashCode();
     }

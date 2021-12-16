@@ -172,11 +172,12 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
 
         MessageHandler that = (MessageHandler) obj;
         return new EqualsBuilder()
+                .appendSuper(super.equals(obj))
                 .append(messageType, that.messageType)
                 .append(messageService, that.messageService)
-                .append(handler, that.handler)
                 .append(handlerType, that.handlerType)
-                .append(enforcementPoints, that.enforcementPoints)
+                .append(handlerVersion, that.handlerVersion)
+                .append(disableTranslate, that.disableTranslate)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .append(transitions, that.transitions)
                 .isEquals();
@@ -185,11 +186,12 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     @Override
     public int hashCode() {
         return new HashCodeBuilder(17, 37)
+                .appendSuper(super.hashCode())
                 .append(messageType)
                 .append(messageService)
-                .append(handler)
                 .append(handlerType)
-                .append(enforcementPoints)
+                .append(handlerVersion)
+                .append(disableTranslate)
                 .append(extendedTypeNames)
                 .append(transitions)
                 .toHashCode();

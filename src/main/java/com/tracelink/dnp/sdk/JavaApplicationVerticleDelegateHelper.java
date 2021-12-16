@@ -1,12 +1,16 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsScanRecord;
+import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.models.js.HandlerInfo;
+import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import io.reactivex.Completable;
@@ -36,7 +40,7 @@ class JavaApplicationVerticleDelegateHelper {
                                               ApplicationVerticleType type,
                                               ContextLogger logger) {
         return Observable.fromIterable(scanRecords)
-                .flatMapSingle(JavaApplicationVerticleDelegateHelper::getScanRecordClass)
+                .flatMapSingle(record -> getScanRecordClass(record, logger))
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
                         .doOnSuccess(schemasForApp ->
@@ -65,7 +69,7 @@ class JavaApplicationVerticleDelegateHelper {
             Class<T> appModuleClass,
             Function<T, TLApplicationModuleHolder> holderMapper) {
 
-        return getScanRecordClass(scanRecord)
+        return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                         .map(appModuleClass::cast)
                         .doOnError(ex -> logger.error("The class " + clazz.getSimpleName()
@@ -89,7 +93,7 @@ class JavaApplicationVerticleDelegateHelper {
             Class<T> handlerClass,
             Function<T, Single<? extends TLEventProcessor>> procMapper) {
 
-        return getScanRecordClass(scanRecord)
+        return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                         .map(handlerClass::cast)
                         .doOnError(ex -> logger.error("The class " + clazz.getSimpleName()
@@ -110,7 +114,7 @@ class JavaApplicationVerticleDelegateHelper {
             ContextLogger logger,
             Function<Object, Single<? extends TLMessageProcessor>> procMapper) {
 
-        return getScanRecordClass(scanRecord)
+        return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                         .doOnError(ex -> logger.error("The class " + clazz.getSimpleName()
                                 + " is not a valid Message Processor", ex))
@@ -130,16 +134,37 @@ class JavaApplicationVerticleDelegateHelper {
             ContextLogger logger,
             Function<Class<?>, TransitionKey> keyMapper) {
 
-        return getScanRecordClass(scanRecord)
+        return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                         .doOnError(ex -> logger.error("Failed to create new instance of class"
                                 + clazz.getSimpleName()))
                         .map(obj -> Pair.of(keyMapper.apply(clazz), obj)));
     }
 
-    private static Single<Class<?>> getScanRecordClass(ScanRecord scanRecord) {
+    private static Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
+        if (scanRecord instanceof JsScanRecord) {
+            return getScanRecordClass((JsScanRecord<?>) scanRecord, logger);
+        } else if (scanRecord instanceof JsModuleScanRecord) {
+            return getScanRecordClass((JsModuleScanRecord) scanRecord, logger);
+        } else {
+            return Single.error(new IllegalArgumentException("Unknown ScanRecord type: "
+                    + scanRecord.getClass().getName()));
+        }
+    }
+
+    private static Single<? extends Class<?>> getScanRecordClass(JsScanRecord<?> scanRecord, ContextLogger logger) {
         return Single.just(scanRecord)
-                .map(JavaClassScanRecord.class::cast)
-                .map(JavaClassScanRecord::getAnnotatedClass);
+                .map(JsScanRecord::getHandlerInfo)
+                .map(HandlerInfo::getHandler)
+                .map(Class::forName)
+                .doOnError(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
+    }
+
+    private static Single<? extends Class<?>> getScanRecordClass(JsModuleScanRecord scanRecord, ContextLogger logger) {
+        return Single.just(scanRecord)
+                .map(JsModuleScanRecord::getModuleAnnotation)
+                .map(ModuleInformation::getModuleFileName)
+                .map(Class::forName)
+                .doOnError(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
     }
 }

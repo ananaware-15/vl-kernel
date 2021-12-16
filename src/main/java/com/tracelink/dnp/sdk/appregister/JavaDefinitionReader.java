@@ -2,10 +2,12 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.OpusModuleDefinitionUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.FileNotFoundException;
 
@@ -21,6 +23,14 @@ class JavaDefinitionReader extends OpusDefinitionReader {
      */
     JavaDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
         super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.RX, HandlerStyle.RX);
+    }
+
+    @Override
+    protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
+        if (StringUtils.isEmpty(moduleInformation.getModuleFileName())) {
+            return null;
+        }
+        return super.createScanRecord(moduleInformation);
     }
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {

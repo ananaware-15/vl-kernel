@@ -84,11 +84,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     @Override
-    protected Try<TLHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
-    }
-
-    @Override
     protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         DnpContextBuilder dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withConfig(moduleConfig)

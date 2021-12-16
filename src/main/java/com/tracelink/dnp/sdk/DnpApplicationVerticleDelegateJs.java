@@ -170,6 +170,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
                         .withPolicyVerifier(parent.getPolicyVerifier())
+                        .withScanRecord(scanRecord)
                         .buildJs(parent.moduleContext.getPrefix()))
                 .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
                 .map(TLEventProcessor.class::cast);

@@ -125,11 +125,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
                 .doOnSuccess(x -> logRuntimeInfo())
                 .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
-                .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
+                .doOnError(e -> {
+                    kernelLogger.error("Failed to retrieve config", e);
+                    LivenessManager.getInstance().setAliveStatusFalse("Failed to retrieve config");
+                })
                 .flatMap(this::setUpKafkaListCluster)
                 .flatMap(this::processConfig)
                 .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
-                .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
+                .doOnError(ex -> {
+                    kernelLogger.error("Failed to process config", ex);
+                    LivenessManager.getInstance().setAliveStatusFalse("Failed to process config");
+                })
                 .flatMapCompletable(this::publishStartupMessage)
                 .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())

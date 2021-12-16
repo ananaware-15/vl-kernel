@@ -44,6 +44,7 @@ import com.tracelink.dnp.utils.parser.Yaml;
 import com.tracelink.wvcache.WVCacheCompartment;
 import com.tracelink.wvcache.WVCacheCompartmentImpl;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -115,9 +116,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
         DeployConfigUtil.setLogger(kernelLogger);
         LivenessManager.getInstance().setLogger(kernelLogger);
-
-        this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
-                totalDeployedVerticles);
 
         setupConfigChange();
 
@@ -424,6 +422,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .map(this::getModuleContextList)
+                .doOnSuccess(ign -> {
+                    this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
+                            List.of(
+                                    Tag.of("deploymentName", deploymentConfig.getDeploymentName()),
+                                    Tag.of("deploymentTag", deploymentConfig.getDeploymentTag())),
+                                    totalDeployedVerticles
+                    );
+                })
                 .map(modules -> {
                     if (modules.isEmpty()) {
                         throw new IllegalStateException("Empty module list, nothing to deploy");

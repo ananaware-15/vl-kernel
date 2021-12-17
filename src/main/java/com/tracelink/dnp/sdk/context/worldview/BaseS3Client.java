@@ -153,6 +153,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     // type of buckets that supports versioning
     protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
     protected static final String HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION = "x-amz-server-side-encryption";
+    protected static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
     protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
 
@@ -1363,14 +1364,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         metadata.keySet().forEach(key -> {
             // schema-defined attributes will have "schema" prefix, need to strip it off
             String valueAsString = metadata.get(key);
-            key = key.startsWith("schema-") ? key.substring("schema-".length()) : key;
-            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
-            jsonObject.put(key, value);
+            key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
+            // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID as they are not part of standard metadata
+            if (!key.equals(PARTNER_NETWORK_NODE_ID) && !key.equals(PROCESS_NETWORK_ID)) {
+                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+                jsonObject.put(key, value);
+            }
         });
 
         // add data
         JsonObject data = JsonObject.fromJson(dataJsonStr).get();
-        jsonObject.put("data", data);
+        jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;
     }
 
@@ -1385,12 +1389,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Map<String, String> metadata = new HashMap<>();
         for (String key : metadataWithPrefix.keySet()) {
             // schema-defined attributes will have "schema" prefix, need to remove them
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
+            if (key.startsWith(SCHEMA_PREFIX)) {
+                String keyWithoutPrefix = key.substring(SCHEMA_PREFIX.length());
                 metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
             } else {
                 metadata.put(key, metadataWithPrefix.get(key));
             }
+        }
+        return metadata;
+    }
+
+    protected Map<String, String> removeAccessControlsFieldsFromMetadata(Map<String, String> metadata) {
+        // remove PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID fields from metadata
+        // do not remove OWNER_ID as it is part of standard metadata fields
+        if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
+            metadata.remove(PARTNER_NETWORK_NODE_ID);
+        }
+        if (metadata.containsKey(PROCESS_NETWORK_ID)) {
+            metadata.remove(PROCESS_NETWORK_ID);
         }
         return metadata;
     }
@@ -1443,11 +1459,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                     }
                 }
-            } else {
-                // add to metadata
+            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
+                // add to metadata if it is not supposed to be populated internally
                 // prefix with "schema-" to differentiate from system-defined metadata
-                metadata.put("schema-" + key,
-                        String.valueOf(jsonObject.getMap().get(key)));
+                metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
             }
         });
         return metadata;

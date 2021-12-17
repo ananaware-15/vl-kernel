@@ -61,8 +61,6 @@ public class CaseUtilsTest {
             String input = inputs.get(i);
             String output = CaseUtils.camelCaseToSnakeCase(input);
             String expectedOutput = expectedOutputs.get(i);
-
-            System.out.println(String.format("input: %s, output: %s, expectedOutput: %s", input, output, expectedOutput));
             Assert.assertEquals(output, expectedOutput);
         }
     }
@@ -90,8 +88,6 @@ public class CaseUtilsTest {
             String input = inputs.get(i);
             String output = CaseUtils.snakeCaseToCamelCase(input);
             String expectedOutput = expectedOutputs.get(i);
-
-            System.out.println(String.format("input: %s, output: %s, expectedOutput: %s", input, output, expectedOutput));
             Assert.assertEquals(output, expectedOutput);
         }
     }

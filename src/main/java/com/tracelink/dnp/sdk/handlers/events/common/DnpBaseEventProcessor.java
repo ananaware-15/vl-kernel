@@ -77,6 +77,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -411,7 +412,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
-                .flatMap(im -> invokeHandler(im, topic))
+                .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
                 .compose(CircuitBreakerOperator.of(circuitBreaker))
                 .flatMapCompletable(this::replyOnSuccess)
@@ -548,16 +549,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
+    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input,
+                                                            String topic, String replyTopic) {
 
         return Single.just(input)
-                .flatMap(in -> handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic)
-                        .onErrorResumeNext(err -> handleException(in, err, topic)));
+                .flatMap(in ->
+                        handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic, replyTopic)
+                                .onErrorResumeNext(err -> handleException(in, err, topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
-                                                              T request,
-                                                              String topic) {
+    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input, T request,
+                                                              String topic, String replyTopic) {
 
         return Single.just(input)
                 .observeOn(Schedulers.io())
@@ -566,11 +568,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     long startTime = System.currentTimeMillis();
                     return handleEvent(in, request, topic)
                             .doOnSuccess(req -> {
-                                logResponse(input.context().log(), topic, startTime, req.payload());
+                                logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();
                             })
                             .doOnError(ex -> {
-                                logResponse(input.context().log(), topic, startTime, ex);
+                                logResponse(input.context().log(), replyTopic, startTime, ex);
                                 handleEventFailed.increment();
                             });
                 });
@@ -726,13 +728,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private void logRequest(ContextLogger logger, String topic, T request) {
-        setBusinessContextLog(logger, requestClass, request);
+        setBusinessContextLog(logger, topic, request);
         logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
     }
 
-    private void logResponse(ContextLogger logger, String topic, long startTime, V response) {
+    private void logResponse(ContextLogger logger, String topic, String replyTopic, long startTime, V response) {
         long diff = System.currentTimeMillis() - startTime;
-        setBusinessContextLog(logger, responseClass, response);
+        setBusinessContextLog(logger, replyTopic, response);
         logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
         clearBusinessContextLog(logger);
     }
@@ -743,8 +745,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         clearBusinessContextLog(logger);
     }
 
-    private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
-        List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
+    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
@@ -767,16 +769,23 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     /**
-     * Get the class SimpleName without the trailing version marker.
+     * Get the rules against .
      */
-    private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
-        String className = getTypeClassName(type);
-        return businessContextCfg.getOrDefault(className, Lists.newArrayList());
-    }
+    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
+                Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
 
-    private static String getTypeClassName(TypeReferenceWrapper<?> type) {
-        String[] parts = type.getType().getTypeName().split("\\.");
-        return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicName.equals(nonVersionTopicName)) {
+            return rulesForTopicName;
+        }
+
+        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
+                .getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        return rulesForNonVersionTopicName;
     }
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {

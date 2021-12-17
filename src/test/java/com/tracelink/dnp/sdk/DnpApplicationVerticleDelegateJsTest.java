@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -11,71 +10,39 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.Context;
-import io.vertx.core.Vertx;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.commons.lang3.tuple.Pair;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -84,10 +51,8 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.lang.annotation.Annotation;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -107,150 +72,78 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class,
-        ApplicationHealthCheck.class, EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class,
-        Schedulers.class, JsonSchemaManager.class, DnpApplicationVerticleDelegateJs.class})
-public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
-    private static final String appName = "qe";
-    private static final String moduleName = "module-qe";
+@PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class, DnpApplicationVerticleDelegateJs.class})
+public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
+    private static final String APP_NAME = "qe";
+    private static final String MODULE_NAME = "module-qe";
 
-    @Mock
-    private ContextLogger contextLogger;
-
-    @Mock
-    private TLDBDelegator tldbDelegator;
-
-    private io.vertx.core.Vertx vertx;
-    private ModuleContext moduleContext;
-    private TLApplicationVerticle parentVerticle;
-    private DnpApplicationVerticleDelegateJs jsVerticleDelegate;
-    private com.tracelink.dnp.utils.parser.JsonObject defaultConfig;
-    private io.vertx.reactivex.core.Vertx coreVertx;
-    private TLDBClientRxImpl tldbClientRx;
+    public DnpApplicationVerticleDelegateJsTest() {
+        super(APP_NAME, MODULE_NAME);
+    }
 
     @Before
     public void beforeEach() throws Exception {
+        TestUtils.ignoreNextSetupThreading();
         super.beforeEach();
-
-        List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
-        Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
-
-        tldbDelegator = prepareMockTLDBClient();
-        Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
-        tldbClientRx = PowerMockito.mock(TLDBClientRxImpl.class);
-        PowerMockito.whenNew(TLDBClientRxImpl.class).withAnyArguments().thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.setContext(any())).thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.setModuleContext(any())).thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.setRedisClient(any())).thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.setWvFactGenerationConfig(any())).thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
-        PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
-
-        MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
-
-        @SuppressWarnings("unchecked")
-        KafkaProducer<Object, Object> kafkaProducer = mock(KafkaProducer.class);
-        mockStatic(KafkaProducer.class);
-        when(KafkaProducer.create(any(io.vertx.reactivex.core.Vertx.class), anyMap())).thenReturn(kafkaProducer);
-
-        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-
-        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-        defaultConfig.put("moduleHealthcheck",
-                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
-                .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
-
-        moduleContext = createModuleContext();
-
-        parentVerticle = new TLApplicationVerticle();
-        this.vertx = Vertx.vertx();
-        parentVerticle.init(this.vertx, Mockito.mock(Context.class));
-        parentVerticle.moduleContext = moduleContext;
-        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
-        parentVerticle.config = new JsonObject();
-        parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
-        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
-        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
-            String handler = inv.getArgument(0);
-            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
-        });
-        Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
-
-        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
-        Whitebox.setInternalState(parentVerticle, policyVerifier, TLApplicationVerticle.class);
-
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
-        Whitebox.setInternalState(parentVerticle, prefixLookupManager, TLBaseVerticle.class);
-
-        coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
-        TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
-        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
-
-        jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
-        jsVerticleDelegate.initialize(moduleContext)
-                .test()
-                .assertNoErrors();
-        // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
     }
 
-    @After
-    public void afterEach() {
-        jsVerticleDelegate.onStop()
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS);
-        parentVerticle.rxStop()
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS);
-        moduleContext = null;
-        jsVerticleDelegate = null;
+    @Test
+    public void verifyRegisteredEventHandlers() throws Exception {
+        AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
+        PowerMockito.when(loggerSpy.get().createChildLogger()).thenReturn(childLoggerSpy);
+        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
+
+        var goodEventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(goodEventProcessor.getEventTopic()).thenReturn("good");
+        Mockito.when(goodEventProcessor.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(goodEventProcessor);
+
+        var badEventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badEventProcessor.getEventTopic()).thenReturn("bad-event");
+        Mockito.when(badEventProcessor.isRegistered()).thenReturn(false);
+        jsVerticleDelegate.eventProcessors.add(badEventProcessor);
+
+        var badV2EventProcessor = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badV2EventProcessor.getEventTopic()).thenReturn("bad-eventV2");
+        Mockito.when(badV2EventProcessor.isRegistered()).thenReturn(false);
+        jsVerticleDelegate.eventProcessors.add(badV2EventProcessor);
+
+        var badV2EventProcessor2 = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badV2EventProcessor2.getEventTopic()).thenReturn("bad-eventV2");
+        Mockito.when(badV2EventProcessor2.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(badV2EventProcessor2);
+
+        var badEventProcessor2 = Mockito.mock(TLEventProcessor.class);
+        Mockito.when(badEventProcessor2.getEventTopic()).thenReturn("bad-event");
+        Mockito.when(badEventProcessor2.isRegistered()).thenReturn(true);
+        jsVerticleDelegate.eventProcessors.add(badEventProcessor2);
+
+        Completable result = Whitebox.invokeMethod(jsVerticleDelegate, "verifyRegisteredEventHandlers");
+        result.test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
+
+        ArgumentCaptor<String> errorLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(loggerSpy.get(), Mockito.times(2)).error(errorLog.capture());
+        assertThat(errorLog.getAllValues().get(0), is("Event handler [bad-event] is not registered"));
+        assertThat(errorLog.getAllValues().get(1), is("Event handler [bad-eventV2] is not registered"));
+
+        ArgumentCaptor<String> debugLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(loggerSpy.get(), Mockito.times(2)).debug(debugLog.capture());
+        assertThat(debugLog.getAllValues().get(0),
+                is("Event handler [bad-eventV2] was not registered but is now registered"));
+        assertThat(debugLog.getAllValues().get(1),
+                is("Event handler [bad-event] was not registered but is now registered"));
     }
 
     @Test
@@ -290,7 +183,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         assertThat(holder.linkingOff().size(), is(2));
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
-        assertThat(jsVerticleDelegate.eventProcessors.size(), is(3));
+        assertThat(jsVerticleDelegate.eventProcessors.size(), is(5));
         assertThat(jsVerticleDelegate.messageProcessors.size(), is(3));
 
         jsVerticleDelegate.onStartup()
@@ -391,10 +284,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry.isSuccess());
+        GenericTLObject response = TestUtils.assertTry(responseTry);
         String expected = "Handler1 '" + message
                 + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
-        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
+        assertThat(response.get("message").toString(), matchesPattern(expected));
     }
 
     @Test
@@ -411,12 +304,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        SchemaValidationException ex = TestUtils.assertTry(responseTry1, SchemaValidationException.class);
         assertTrue(Stream.of(
                 "validation-failed",
                 "message: is missing but it is required")
-                .allMatch(responseTry1.getCause().getMessage()::contains));
+                .allMatch(ex.getMessage()::contains));
 
         //test malformed request
         Try<String> responseTry2 = eventClient.send(eventInputName,
@@ -441,11 +333,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 Json.decodeValue(request1.encode(), GenericTLObject.class),
                 GenericTLObject.class);
 
-        assertTrue(responseTry.isSuccess());
+        GenericTLObject response = TestUtils.assertTry(responseTry);
 
         String expected = "Handler1 '" + message
                 + "' \\d{1,3} Work Started \\w{3}, \\d{1,2} \\w{3} \\d{4} \\d{1,2}:\\d{2}:\\d{2} GMT";
-        assertThat(responseTry.get().get("message").toString(), matchesPattern(expected));
+        assertThat(response.get("message").toString(), matchesPattern(expected));
     }
 
     @Test
@@ -459,13 +351,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .put("message", "giveMeBadResult");
 
         Try<String> responseTry1 = eventClient.send(eventInputName, request1.encode());
-        assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
+        SchemaValidationException ex = TestUtils.assertTry(responseTry1, SchemaValidationException.class);
         assertTrue(Stream.of(
                 "Bad response",
                 "validation-failed",
                 "message: is missing but it is required")
-                .allMatch(responseTry1.getCause().getMessage()::contains));
+                .allMatch(ex.getMessage()::contains));
     }
 
     @Test
@@ -504,15 +395,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         // Setup default CRUDQB event handlers
         Try<Completable> whiteboxTry = Try.of(() ->
                 Whitebox.invokeMethod(parentVerticle, "registerDefaultEventHandlers"));
-        assertTrue(whiteboxTry.isSuccess());
-        whiteboxTry.get().test().assertNoErrors();
+        Completable completable = TestUtils.assertTry(whiteboxTry);
+        completable.test().assertNoErrors();
 
         JsonObject request = new JsonObject()
                 .put("data", new GenericTLObject().with("message", "Hello from the unit test"));
         Try<String> responseTry = eventClient.send(eventInputName, request.encode());
-        assertTrue(responseTry.isSuccess());
 
-        JsonObject response = new JsonObject(responseTry.get());
+        JsonObject response = new JsonObject(TestUtils.assertTry(responseTry));
         assertThat(response.getString("id"), is(id));
     }
 
@@ -558,15 +448,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                Maybe.just(jsVerticleDelegate.startupContext),
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -611,15 +500,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger,
+                messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                Maybe.just(jsVerticleDelegate.startupContext),
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -665,15 +553,13 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(messagePayload);
+        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(contextLogger, messagePayload);
         messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
 
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermidateMessage(messageInternal,
-                Maybe.just(jsVerticleDelegate.startupContext),
-                mpfContext);
+        return new MPFIntermidateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     private void registerMessageHandlersForTest() {
@@ -691,63 +577,5 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertNoErrors();
-    }
-
-    private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-
-        TLAppScanner appScanner =
-                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
-
-        appScanner.performScan()
-                .flatMapCompletable(results ->
-                        jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
-                                .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
-                .test()
-                .awaitDone(25, TimeUnit.SECONDS);
-
-        PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
-
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
-        PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
-                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
-        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
-                .thenAnswer(inv -> {
-                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
-                    return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
-                });
-
-        DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
-                .withModuleContext(moduleContext)
-                .withHeader(createRequestHeader(eventInputName))
-                .withLogger(contextLogger)
-                .withConfig(defaultConfig)
-                .withVertx(jsVerticleDelegate.getVertex())
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(prefixLookupManager)
-                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
-
-        return EventClientImplTest.createClient(contextBuilder);
-    }
-
-    private ModuleContext createModuleContext() {
-        return ModuleContext.builder()
-                .withModuleType("javascript")
-                .withApplicationId(uuid())
-                .withDeployedAt(JsUtils.getJarResourceFullPath("js/module-qe"))
-                .withDeploymentName("testDep")
-                .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
-                .withModuleName(moduleName)
-                .withBuildName("testBuild")
-                .withAppName(appName)
-                .withConfigMap(defaultConfig.getMap())
-                .withModuleClassLoader(this.getClass().getClassLoader())
-                .build();
-    }
-
-    private String getBasePackage() {
-        return getClass().getPackageName();
     }
 }

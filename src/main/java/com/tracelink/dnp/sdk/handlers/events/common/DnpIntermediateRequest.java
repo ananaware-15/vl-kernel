@@ -14,6 +14,7 @@ public class DnpIntermediateRequest<T> {
     private final TLContext context;
     private final HeadersInternalRequestHeaderV2 headers;
     private final T payload;
+    private final long createTime;
     private Timer.Sample eventHandlerTimerSample;
 
     private DnpIntermediateRequest(Message<String> event,
@@ -24,6 +25,7 @@ public class DnpIntermediateRequest<T> {
         this.context = context;
         this.headers = headers;
         this.payload = payload;
+        this.createTime = System.currentTimeMillis();
     }
 
     public Message<String> event() {
@@ -40,6 +42,10 @@ public class DnpIntermediateRequest<T> {
 
     public T payload() {
         return payload;
+    }
+
+    public long createTime() {
+        return createTime;
     }
 
     public Try<DnpIntermediateRequest<T>> startTimerTry() {

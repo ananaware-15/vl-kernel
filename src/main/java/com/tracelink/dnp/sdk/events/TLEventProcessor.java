@@ -70,6 +70,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -270,8 +271,19 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     @Override
+    public boolean isRegistered() {
+        // legacy is always registered
+        return true;
+    }
+
+    @Override
     public String getPrefix() {
         return prefix;
+    }
+
+    @Override
+    public String getEventTopic() {
+        return className;
     }
 
     @Override
@@ -378,7 +390,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                         request.body()))
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> eventValidation(im, topic))
-                .flatMap(im -> invokeHandler(im, topic))
+                .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMapCompletable(im -> replyOnSuccess(im, replyTopic))
                 .onErrorResumeNext(ex -> replyOnFailure(request, defaultLogger, ex, topic, replyTopic));
     }
@@ -658,7 +670,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
-                                                       T request, String topic) {
+                                                       T request, String topic, String replyTopic) {
 
         return Single.just(input)
                 .observeOn(Schedulers.io())
@@ -667,7 +679,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                ? handleRxEvent(in, request, topic)
                                : handleBlocking(in, request, topic))
                 .doOnSuccess(req -> {
-                    logResponse(input.handlerContext().log(), topic, req.payload());
+                    logResponse(input.handlerContext().log(), topic, replyTopic, req.payload());
                     processEventSuccess.increment();
                 })
                 .doOnError(ex -> {
@@ -676,11 +688,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                 });
     }
 
-    private Single<IntermediateRequest<V>> invokeHandler(
-            IntermediateRequest<String> input, String topic) {
+    private Single<IntermediateRequest<V>> invokeHandler(IntermediateRequest<String> input,
+                                                         String topic, String replyTopic) {
 
         var log = input.handlerContext().log();
-        return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
+        return handleEvent(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic, replyTopic)
                 .onErrorResumeNext(e -> handleException(input, e, topic));
     }
 
@@ -771,12 +783,12 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private void logRequest(ContextLogger logger, String topic, T request) {
-        setBusinessContextLog(logger, requestClass, request);
+        setBusinessContextLog(logger, topic, request);
         logger.info("handleEvent enter [{}] blocking?={}", topic, !useReactive);
     }
 
-    private void logResponse(ContextLogger logger, String topic, V response) {
-        setBusinessContextLog(logger, responseClass, response);
+    private void logResponse(ContextLogger logger, String topic, String replyTopic, V response) {
+        setBusinessContextLog(logger, replyTopic, response);
         logger.info("handleEvent exit [{}] success", topic);
         clearBusinessContextLog(logger);
     }
@@ -786,8 +798,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         clearBusinessContextLog(logger);
     }
 
-    private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
-        List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
+    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
@@ -810,15 +822,22 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     * Get the class SimpleName without the trailing version marker.
+     * Get the rules against versioned topic name or generic topic name
      */
-    private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
-        String className = getTypeClassName(type);
-        return businessContextCfg.getOrDefault(className, Lists.newArrayList());
-    }
+    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
+                Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
 
-    private static String getTypeClassName(TypeReferenceWrapper<?> type) {
-        String[] parts = type.getType().getTypeName().split("\\.");
-        return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicName.equals(nonVersionTopicName)) {
+            return rulesForTopicName;
+        }
+
+        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
+                .getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        return rulesForNonVersionTopicName;
     }
 }

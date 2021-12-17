@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -19,11 +20,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -88,15 +91,27 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
                 .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(this::preProcess)
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermidateMessage))
+                .flatMap(message -> {
+                    Timer.Sample sample = Timer.start();
+                    return preProcess(message)
+                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
+                })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(activityMessageReturn -> postProcess(mpfIntermidateMessage, activityMessageReturn))
+                .flatMap(activityMessageReturn -> {
+                    Timer.Sample sample = Timer.start();
+                    return postProcess(mpfIntermidateMessage, activityMessageReturn)
+                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
+                })
                 .map(List::of);
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+
         String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -106,9 +121,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
         }).flatMap(message ->
-            JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                    topicName, this.defaultLogger).toSingleDefault(message));
+                JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                                topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -119,10 +134,10 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return ActivityMessageUtils.createActivityMessageInternal(
-                mpfIntermidateMessage.getMessageInternal(),
-                activityMessageReturnSuccess
-        );
+        return getTranslateClient(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
+                .createActivityMessageInternal(this.defaultLogger, disableTranslate ? Optional.empty()
+                                : Optional.of(translateClient), mpfIntermidateMessage,
+                        activityMessageReturnSuccess));
     }
 
 }

@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
-
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -12,9 +12,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "WorldviewWriteResult")
 public class WorldviewWriteResultImpl implements WriteResult {
-    private List<WriteResultEntry> documents;
-    private long dbTxId;
+    private final List<WriteResultEntry> documents;
+    private final long dbTxId;
 
     /**
      * Constructor.
@@ -61,13 +62,18 @@ public class WorldviewWriteResultImpl implements WriteResult {
         this.documents = batchWriteResult
                 .getDocuments()
                 .stream()
-                .filter(wre -> excludeScopeUpdates ? (! wre.getMetadata().getSchemaId()
-                        .equalsIgnoreCase(WvUtils.QUERY_SCOPE_SCHEMA_ID)) : true)
+                .filter(wre -> excludeScopeUpdates
+                        ? (! wre.getMetadata().getSchemaId().equalsIgnoreCase(WvUtils.QUERY_SCOPE_SCHEMA_ID))
+                        : true)
                 .map(WorldviewWriteResultEntryImpl::new)
                 .collect(Collectors.toList());
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 
+    @JsProperty(type = WorldviewWriteResultEntryImpl.class,
+            isArray = true,
+            name = "documents",
+            description = "Documents")
     @JsonGetter("documents")
     @HostAccess.Export
     @Override
@@ -75,6 +81,10 @@ public class WorldviewWriteResultImpl implements WriteResult {
         return documents;
     }
 
+    @JsProperty(type = String.class,
+            name = "dbTxId",
+            description = "DB TX ID")
+    @JsonGetter("dbTxId")
     @HostAccess.Export
     @Override
     public long getDbTxId() {

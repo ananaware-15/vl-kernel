@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.consume;
@@ -28,20 +26,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
- * The class for message pipeline manager, it responsible to start and stop message pipelines,
- * and update the message pipeline if there is any configuration change
+ * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
+ * and updating the message pipelines if there are any configuration changes
  */
 public class TLMessagePipelineManager {
-    private Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
-    private String deadletterQueueTopicName = "";
-    private TLMessageHandlerRegistry messageHandlerRegistry;
-    private MPFConfigRetriever mpfConfigRetriever;
-    private ModuleContext moduleContext;
-    private ContextLogger contextLogger;
-    private Vertx vertx;
+    private final Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
+    private final TLMessageHandlerRegistry messageHandlerRegistry;
+    private final MPFConfigRetriever mpfConfigRetriever;
+    private final ModuleContext moduleContext;
+    private final ContextLogger contextLogger;
+    private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
+    private String deadletterQueueTopicName = "";
     private volatile boolean started = false;
     private static final long CONFIG_CHECK_INTERVAL = 5000;
 
@@ -49,11 +48,10 @@ public class TLMessagePipelineManager {
      * The constructor for TLMessagePipelineManager
      *
      * @param moduleContext          module context
-     * @param contextLogger          context logger
      * @param vertx                  vertx
      * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
-    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
+    public TLMessagePipelineManager(ModuleContext moduleContext, Vertx vertx,
                                     TLMessageHandlerRegistry messageHandlerRegistry) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
@@ -91,11 +89,9 @@ public class TLMessagePipelineManager {
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
                     .doOnError(err -> contextLogger.error("Fail to init", err))
                     .doOnComplete(() -> {
-                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> {
-                            checkAndConfigChange()
-                                    .doOnError(err -> contextLogger.error("Fail to check and apply config"))
-                                    .subscribe();
-                        });
+                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange()
+                                .doOnError(err -> contextLogger.error("Fail to check and apply config"))
+                                .subscribe());
                         started = true;
                         contextLogger.info("Successfully started message pipeline manager.");
                     });
@@ -146,6 +142,28 @@ public class TLMessagePipelineManager {
                 .andThen(startAndStoreMessagePipeline(tlMessagePipeline));
     }
 
+    /**
+     * Pauses all message pipelines from consuming messages, due to a deployment
+     *
+     * @return Completable
+     */
+    Completable pausePipelinesForDeployment() {
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Resumes all message pipeline message consumption after a deployment.
+     *
+     * @return Completable
+     */
+    Completable resumePipelinesAfterDeployment() {
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                .collect(Collectors.toList()));
+    }
+
     private Completable checkAndConfigChange() {
         return getMessagePipelineConfigs()
                 .flatMapCompletable(messagePipeConfigs -> {
@@ -160,11 +178,11 @@ public class TLMessagePipelineManager {
                     List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
                     // Check for delete
                     for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
-                        if (!latestConfigs.containsKey(tlMessagePipeline)) {
+                        if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
                             toBeDelete.add(tlMessagePipeline);
                         }
                     }
-                    // Check for craete
+                    // Check for create
                     for (MessagePipeline newConfig : latestConfigs.values()) {
                         String pipelineName = newConfig.getMessagePipelineName();
                         if (!this.messagePipelines.containsKey(pipelineName)) {

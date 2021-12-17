@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.utils.serializers.json.OptionalObjectSerializer;
 import com.tracelink.dnp.sdk.utils.serializers.json.OptionalStringSerializer;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Optional;
 
+@JsClass(displayName = "WorldviewReadResultEntry")
 public class WorldviewReadResultEntryImpl implements ReadResultEntry {
 
     private String primaryKey;
@@ -17,10 +22,12 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
     @JsonDeserialize(as = WorldviewMetadataImpl.class)
     private Metadata metadata;
 
-    public WorldviewReadResultEntryImpl() {}
+    public WorldviewReadResultEntryImpl() {
+    }
 
     /**
      * Construct the read result entry with worldview read result entry
+     *
      * @param entry worldview read result entry
      */
     public WorldviewReadResultEntryImpl(com.tracelink.wv.client.result.ReadResultEntry entry) {
@@ -33,6 +40,9 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         }
     }
 
+    @JsProperty(type = String.class,
+            name = "primaryKey",
+            description = "Entry primary key")
     @HostAccess.Export
     @JsonSerialize(using = OptionalStringSerializer.class)
     @Override
@@ -40,6 +50,9 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         return Optional.ofNullable(primaryKey);
     }
 
+    @JsProperty(type = String.class,
+            name = "payload",
+            description = "Entry payload")
     @HostAccess.Export
     @JsonSerialize(using = OptionalStringSerializer.class)
     @Override
@@ -47,6 +60,9 @@ public class WorldviewReadResultEntryImpl implements ReadResultEntry {
         return Optional.ofNullable(payload);
     }
 
+    @JsProperty(type = WorldviewMetadataImpl.class,
+            name = "metadata",
+            description = "Entry metadata")
     @HostAccess.Export
     @JsonSerialize(using = OptionalObjectSerializer.class)
     @Override

@@ -15,6 +15,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
+import io.reactivex.internal.functions.Functions;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
@@ -26,6 +28,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class JsExecutor {
 
@@ -35,22 +39,24 @@ public class JsExecutor {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode   the javaScript source code to be executed.
+     * @param source       the javaScript source code to be executed.
      * @param contextPool  the pool from where a graal context will be borrowed to initialize the dnpContextJs.
      *                     Once the execution is done the graal context will be returned to the pool.
      * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
      *                     Before executing the DnpContextJs will be initialized with a graal context
      *                     from graalContextPool.
+     * @param timeoutMs    operation timeout.
      * @param funcName     the java script function name to be executed.
      * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(GraalSource sourceCode,
+    public static Single<String> asyncExecute(GraalSource source,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               DnpContextJs dnpContextJs,
+                                              long timeoutMs,
                                               String funcName,
                                               Object... funcArgs) {
-        return asyncExecute(sourceCode, contextPool, false, dnpContextJs, funcName, funcArgs);
+        return asyncExecute(source, contextPool, false, dnpContextJs, timeoutMs, funcName, funcArgs);
     }
 
     /**
@@ -59,7 +65,7 @@ public class JsExecutor {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode          the javaScript source code to be executed.
+     * @param source              the javaScript source code to be executed.
      * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
      *                            Once the execution is done the graal context will be returned to the pool.
      * @param forceReleaseContext forcibly release the graal context once execution completes
@@ -70,61 +76,91 @@ public class JsExecutor {
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(GraalSource sourceCode,
+    public static Single<String> asyncExecute(GraalSource source,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               boolean forceReleaseContext,
                                               DnpContextJs dnpContextJs,
                                               String funcName,
                                               Object... funcArgs) {
+        return asyncExecute(source, contextPool, forceReleaseContext, dnpContextJs, 0L, funcName, funcArgs);
+    }
+
+    /**
+     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
+     * function of the source code of this entity asynchronously.
+     * When the execution is done the graal context is returned to the pool.
+     * Note that the function must be asynchronous and return a Promise.
+     *
+     * @param source              the javaScript source code to be executed.
+     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                            Once the execution is done the graal context will be returned to the pool.
+     * @param forceReleaseContext forcibly release the graal context once execution completes
+     * @param dnpContextJs        the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                            Before executing the DnpContextJs will be initialized with a graal context
+     *                            from graalContextPool.
+     * @param timeoutMs           operation timeout.
+     * @param funcName            the java script function name to be executed.
+     * @param funcArgs            the java script args of the function to be executed.
+     * @return returns a Single with graal Value as a String of the execution result.
+     */
+    public static Single<String> asyncExecute(GraalSource source,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
+                                              boolean forceReleaseContext,
+                                              DnpContextJs dnpContextJs,
+                                              long timeoutMs,
+                                              String funcName,
+                                              Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
-        JsWrapper jsWrapper = new JsWrapper();
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
-                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
-                        .doOnEvent((val, ex) -> {
-                            if (forceReleaseContext) {
-                                // Loop until the object is fully released
-                                boolean released;
-                                do {
-                                    released = ctxRef.release();
-                                } while (!released);
-                            } else {
-                                ctxRef.release();
-                            }
-                        }));
+                .flatMap(ctxRef ->
+                        asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
+                                .doOnEvent((val, ex) -> {
+                                    if (forceReleaseContext || (ex instanceof TimeoutException)) {
+                                        ctxRef.forceRelease(ex instanceof TimeoutException);
+                                    } else {
+                                        ctxRef.release();
+                                    }
+                                }));
     }
 
     /**
      * Executes a java script function of the source code of this entity asynchronously.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode the javaScript source code to be executed.
+     * @param source     the javaScript source code to be executed.
      * @param context    the graal context that will be used to evaluate java script junction and its arguments.
      * @param funcName   the java script function name to be executed.
      * @param funcArgs   the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
     private static Single<String> asyncExecute(ContextLogger logger,
-                                               GraalSource sourceCode,
+                                               GraalSource source,
                                                GraalContext context,
+                                               long timeoutMs,
                                                String funcName,
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var singleRes =
-                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally))
-                        .subscribe();
+        var execute = Single.fromCallable(() ->
+                execute(future, logger, source, context, funcName, funcArgs)
+                        .onFailure(future::completeExceptionally));
+        if (timeoutMs > 0) {
+            execute = execute.timeout(timeoutMs, TimeUnit.MILLISECONDS);
+        }
+        var singleRes = execute
+                .subscribeOn(Schedulers.io())
+                .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
         return SingleInterop.fromFuture(future)
-                .doFinally(singleRes::dispose);
+                .doOnEvent((ign, ex) -> singleRes.dispose());
     }
 
     /**
      * Executes a java script function of the source code of this entity synchronously.
      *
-     * @param sourceCode the javaScript source code to be executed.
+     * @param source     the javaScript source code to be executed.
      * @param context    the graal context that will be used to evaluate java script junction and its arguments.
      * @param funcName   the java script function name to be executed.
      * @param funcArgs   the java script args of the function to be executed.
@@ -132,7 +168,7 @@ public class JsExecutor {
      */
     private static Try<Value> execute(CompletableFuture<String> future,
                                       ContextLogger logger,
-                                      GraalSource sourceCode,
+                                      GraalSource source,
                                       GraalContext context,
                                       String funcName,
                                       Object... funcArgs) {
@@ -155,7 +191,7 @@ public class JsExecutor {
 
         return Try.of(() -> {
             context.enter();
-            Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            Value mainFile = context.eval(source);//this is evaluated the first time then it is used from cache.
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
             if (jsFunction.isPresent()) {
@@ -182,10 +218,17 @@ public class JsExecutor {
         }).andFinally(context::leave);
     }
 
-    private static Object[] wrap(JsWrapper jsWrapper, Object... funcArgs) {
-        return Arrays.stream(funcArgs)
-                .map(obj -> wrapObject(jsWrapper, obj))
-                .toArray();
+    private static Object[] wrap(GraalContext context, Object... funcArgs) {
+        context.enter();
+        try {
+            JsWrapper jsWrapper = new JsWrapper();
+
+            return Arrays.stream(funcArgs)
+                    .map(obj -> wrapObject(jsWrapper, obj))
+                    .toArray();
+        } finally {
+            context.leave();
+        }
     }
 
     private static Object wrapObject(JsWrapper jsWrapper, Object obj) {

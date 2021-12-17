@@ -54,6 +54,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -64,6 +65,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -154,11 +156,12 @@ public class DnpContextImpl implements DnpContext {
             this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                     builder.getMpfContext(), builder.getLogger());
             return this;
-        }).flatMapMaybe(dnpContext -> createSolutionClient(builder))
+        }).flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
-                    this.translateClient = new TranslateClientImpl(builder, solutionClient, transportClient.events());
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            transportClient.events());
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -172,32 +175,6 @@ public class DnpContextImpl implements DnpContext {
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
-    }
-
-    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> {
-            HeadersInternalRequestHeaderV2 header = builder.getHeader();
-            String processNetworkId = header.getProcessNetworkId();
-
-            HeaderContextV2 headerContext = header.getContext();
-            String appName = headerContext.getAppName();
-            String ownerId = headerContext.getOwnerId();
-
-            EventClient eventClient = new EventClientImpl(builder);
-            String disableSolutionIdLookupString =
-                    (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
-            boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
-            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-            String solutionId;
-            if (disableSolutionIdLookup) {
-                solutionId = StringUtils.defaultString(
-                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            } else {
-                solutionId = SolutionIdCache.getSolutionId(
-                        appName, ownerId, processNetworkId, eventClient, this.logger).orElse(StringUtils.EMPTY);
-            }
-            return new SolutionClientImpl(solutionId);
-        });
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(
@@ -218,6 +195,7 @@ public class DnpContextImpl implements DnpContext {
                                                       logger,
                                                       moduleContext,
                                                       tokenClient,
+                                                      redisClient,
                                                       this)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
@@ -366,6 +344,7 @@ public class DnpContextImpl implements DnpContext {
             ContextLogger logger,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
         return new ElasticsearchClientFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -374,7 +353,9 @@ public class DnpContextImpl implements DnpContext {
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContext.log())).createClient();
+                        dnpContext.log()),
+                redisClient,
+                dnpContext.solution()).createClient();
     }
 
     @Override

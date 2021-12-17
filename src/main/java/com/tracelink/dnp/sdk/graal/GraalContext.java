@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -14,7 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class GraalContext implements Closeable {
+public class GraalContext implements Cancelable {
 
     private final Context context;
     private final ESModuleIO moduleIO;
@@ -22,10 +24,17 @@ public class GraalContext implements Closeable {
     private final Map<String, CacheEntry> cachedSource = Maps.newConcurrentMap();
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    GraalContext(Context context, ESModuleIO moduleIO, ContextLogger logger) {
+    @SuppressWarnings("FieldCanBeLocal")
+    private final GraalFunction<Object, Value> loadFunction;
+
+    GraalContext(Context context,
+                 ESModuleIO moduleIO,
+                 ContextLogger logger,
+                 GraalFunction<Object, Value> loadFunction) {
         this.context = context;
         this.moduleIO = moduleIO;
         this.logger = logger;
+        this.loadFunction = loadFunction;
     }
 
     /**
@@ -73,8 +82,8 @@ public class GraalContext implements Closeable {
      * Closes this context and frees up potentially allocated native resources.
      */
     @Override
-    public void close() {
-        context.close(true);
+    public void close(boolean cancelIfExecuting) {
+        context.close(cancelIfExecuting);
         cachedSource.clear();
     }
 
@@ -99,6 +108,7 @@ public class GraalContext implements Closeable {
                 var loader = bindings.getMember("runtime").getMember("_loadScript");
                 result = loader.execute(source.getName(), source.getCharacters());
             } else {
+                logger.trace("Loading source [{}]", source.getSimpleName());
                 var loader = bindings.getMember("runtime").getMember("_loadMain");
                 result = loader.execute("file://" + source.getName(), source.getCharacters());
                 logger.debug("Source [{}] loaded, referencing: {}", source.getSimpleName(), source.getFiles());

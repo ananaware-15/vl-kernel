@@ -183,15 +183,19 @@ public class TimerClientJs {
     }
 
     private void handlerAccept(ContextLogger logger, Consumer<DnpContextJs> handler, long timerId) {
-        var context = graalContextRef.data();
-        context.enter();
-        try {
-            logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
-            DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
-            handler.accept(dnpContextJs);
-        } finally {
-            context.leave();
-            releaseTimer(timerId);
+        if (graalContextRef.isActive()) {
+            var context = graalContextRef.data();
+            context.enter();
+            try {
+                logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
+                DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
+                handler.accept(dnpContextJs);
+            } finally {
+                context.leave();
+                releaseTimer(timerId);
+            }
+        } else {
+            timerIds.remove(timerId);
         }
     }
 

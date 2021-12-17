@@ -6,6 +6,9 @@
 
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+
 import java.util.Objects;
 
 /**
@@ -15,6 +18,26 @@ public class TransitionKey {
     private String fromState;
     private String toState;
     private String objectType;
+
+    /**
+     * Create a TransitionKey from the given event handler info.
+     *
+     * @param info Handler info
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromHandlerInfo(ConditionEventHandlerInfo info) {
+        return new TransitionKey(info.getFromState(), info.getToState(), info.getObjectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given event handler info.
+     *
+     * @param info Handler info
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromHandlerInfo(TransitionEventHandlerInfo info) {
+        return new TransitionKey(info.getFromState(), info.getToState(), info.getObjectType());
+    }
 
     /**
      * Instantiates a new Condition key.

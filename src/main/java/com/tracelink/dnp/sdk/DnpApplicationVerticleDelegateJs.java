@@ -203,11 +203,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
                                                                    List<ScanRecord> conditionHandlers) {
-        return Single.just(conditionHandlers).flatMap(
-                conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
-                        .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
-                                conditionInfo.getHandlerInfo()))
-                        .toMap(Pair::getLeft, Pair::getRight));
+        return Observable.fromIterable(conditionHandlers)
+                .map(JsConditionEventScanRecord.class::cast)
+                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .flatMapSingle(info -> registerJsConditionHandler(moduleContext, info))
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     @Override
@@ -233,18 +233,17 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
-                .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
-                        conditionInfo.getObjectType()), handler));
+                .map(handler -> Pair.of(TransitionKey.fromHandlerInfo(conditionInfo), handler));
     }
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
                                                                     List<ScanRecord> transitionRecords) {
-        return Single.just(transitionRecords).flatMap(
-                transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
-                        .flatMapSingle(transitionInfo -> registerJsTransitionHandler(moduleContext,
-                                transitionInfo.getHandlerInfo()))
-                        .toMap(Pair::getLeft, Pair::getRight));
+        return Observable.fromIterable(transitionRecords)
+                .map(JsTransitionEventScanRecord.class::cast)
+                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .flatMapSingle(info -> registerJsTransitionHandler(moduleContext, info))
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     /**
@@ -262,7 +261,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
-                .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
-                        transitionInfo.getObjectType()), handler));
+                .map(handler -> Pair.of(TransitionKey.fromHandlerInfo(transitionInfo), handler));
     }
 }

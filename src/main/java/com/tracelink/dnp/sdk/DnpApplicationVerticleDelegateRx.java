@@ -1,13 +1,12 @@
 package com.tracelink.dnp.sdk;
 
-import com.tracelink.dnp.api.annotation.TLConditionHandler;
-import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -33,8 +32,8 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.JavaApplicationVerticleDelegateHelper.createTransitionObject;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
@@ -141,21 +140,25 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     @Override
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
                                                                    List<ScanRecord> scanRecords) {
-        return Single.just(scanRecords)
-                .flatMap(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
-                                .createTransitionKey(record, defaultLogger, getConditionKeyFunction()))
-                        .toMap(Pair::getLeft, Pair::getRight));
+        return Observable.fromIterable(scanRecords)
+                .flatMapSingle(record -> Single.just(record)
+                        .map(JsConditionEventScanRecord.class::cast)
+                        .map(JsConditionEventScanRecord::getHandlerInfo)
+                        .map(TransitionKey::fromHandlerInfo)
+                        .map(key -> Pair.of(key, createTransitionObject(record, defaultLogger))))
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
                                                                     List<ScanRecord> scanRecords) {
-        return Single.just(scanRecords)
-                .flatMap(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
-                                .createTransitionKey(record, defaultLogger, getTransitionKeyFunction()))
-                        .toMap(Pair::getLeft, Pair::getRight));
+        return Observable.fromIterable(scanRecords)
+                .flatMapSingle(record -> Single.just(record)
+                        .map(JsTransitionEventScanRecord.class::cast)
+                        .map(JsTransitionEventScanRecord::getHandlerInfo)
+                        .map(TransitionKey::fromHandlerInfo)
+                        .map(key -> Pair.of(key, createTransitionObject(record, defaultLogger))))
+                .toMap(Pair::getLeft, Pair::getRight);
     }
 
     @Override
@@ -183,29 +186,5 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .toMaybe()
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    /**
-     * Gets the function necessary to populate the key for a map of condition handlers.
-     *
-     * @return key function
-     */
-    private Function<Class<?>, TransitionKey> getConditionKeyFunction() {
-        return annotatedClass -> AnnotationProcessor
-                .getAnnotation(annotatedClass, TLConditionHandler.class)
-                .map(handler -> new TransitionKey(handler.fromState(),
-                        handler.toState(), handler.objectType())).get();
-    }
-
-    /**
-     * Gets the function necessary to populate the key for a map of transition handlers.
-     *
-     * @return key function
-     */
-    private Function<Class<?>, TransitionKey> getTransitionKeyFunction() {
-        return annotatedClass -> AnnotationProcessor
-                .getAnnotation(annotatedClass, TLTransitionEventHandler.class)
-                .map(handler -> new TransitionKey(handler.fromState(),
-                        handler.toState(), handler.objectType())).get();
     }
 }

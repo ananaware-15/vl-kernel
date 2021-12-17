@@ -122,23 +122,18 @@ class JavaApplicationVerticleDelegateHelper {
     }
 
     /**
-     * Create a new Transition Key (worlflow condition/transition).
+     * Create a new Transition Object (workflow condition/transition).
      *
      * @param scanRecord - Scan record
      * @param logger     - Context logger
-     * @param keyMapper  - Function to create key
-     * @return Pair of TransitionKey and Object (new instance of scan record class)
+     * @return Transition Object (new instance of scan record class)
      */
-    static Single<Pair<TransitionKey, Object>> createTransitionKey(
-            ScanRecord scanRecord,
-            ContextLogger logger,
-            Function<Class<?>, TransitionKey> keyMapper) {
+    static Single<Object> createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
 
         return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                         .doOnError(ex -> logger.error("Failed to create new instance of class"
-                                + clazz.getSimpleName()))
-                        .map(obj -> Pair.of(keyMapper.apply(clazz), obj)));
+                                + clazz.getSimpleName())));
     }
 
     private static Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {

@@ -76,6 +76,36 @@ function testError(context) {
     }
 }
 
+function testBusinessContext(context, event) {
+    let initialBusinessContext = context.log().getBusinessContext();
+    context.log().addBusinessContext("key1", "value1");
+    let addOneToBusinessContext = context.log().getBusinessContext();
+    const map1 = new Map();
+    map1.set("key2", "value2");
+    map1.set("key3", "value3");
+    map1.set("key4", "value4");
+    map1.set("key5", "value5");
+    context.log().addBusinessContext(map1);
+    context.log().info("ohh Wow, business context in show!!!");
+    let addMultiToBusinessContext = context.log().getBusinessContext();
+    context.log().removeBusinessContext("key2");
+    let removeOneBusinessContext = context.log().getBusinessContext();
+    context.log().removeBusinessContext(["key3","key5"]);
+    let removeMultiToBusinessContext = context.log().getBusinessContext();
+    context.log().clearBusinessContext();
+    let clearedBusinessContext = context.log().getBusinessContext();
+    context.log().info("ohh Nooo, business context gone!!!");
+
+    return {
+        'initialBusinessContext': initialBusinessContext,
+        'addOneToBusinessContext': addOneToBusinessContext,
+        'addMultiToBusinessContext': addMultiToBusinessContext,
+        'removeOneBusinessContext': removeOneBusinessContext,
+        'removeMultiToBusinessContext': removeMultiToBusinessContext,
+        'clearedBusinessContext': clearedBusinessContext
+    };
+}
+
 function doWork(test) {
     doMoreWork(test);
 }

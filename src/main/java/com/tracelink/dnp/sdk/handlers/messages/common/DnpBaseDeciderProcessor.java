@@ -157,7 +157,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),
-                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 })
                                 .toList());
@@ -167,7 +167,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                         .flatMap(tlDeciderMessage -> {
                             MessageInternal messageInternal = mpfIntermidateMessage.getMessageInternal().clone();
                             return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
-                                    messageInternal, tlDeciderMessage, disableTranslate ? Optional.empty()
+                                    messageInternal, tlDeciderMessage, disableTranslation ? Optional.empty()
                                             : Optional.of(translateClient));
                         }));
 

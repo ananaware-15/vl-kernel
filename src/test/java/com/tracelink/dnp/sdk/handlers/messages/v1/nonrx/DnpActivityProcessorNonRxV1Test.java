@@ -9,21 +9,21 @@ package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseNotificationProcessorV1Test;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
+import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseActivityProcessorV1Test;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * The test class for DnpNotificationProcessor
- *
+ * The test class for DnpActivityProcessor
  */
-public class DnpNotificationProcessorV1Test extends DnpBaseNotificationProcessorV1Test {
+public class DnpActivityProcessorNonRxV1Test extends DnpBaseActivityProcessorV1Test {
 
     private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
     private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
@@ -31,14 +31,15 @@ public class DnpNotificationProcessorV1Test extends DnpBaseNotificationProcessor
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpNotificationProcessorV1Test.class));
+        System.out.println(String.format("**** Begin Test %s", DnpActivityProcessorNonRxV1Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpNotificationProcessorV1Test.class));
+        System.out.println(String.format("**** End Test %s", DnpActivityProcessorNonRxV1Test.class));
         System.out.println("*************************************************************");
     }
 
@@ -55,24 +56,26 @@ public class DnpNotificationProcessorV1Test extends DnpBaseNotificationProcessor
             messageType = PROCESSOR_MSG_TYPE,
             messageService = PROCESSOR_MSG_SERVICE
     )
-    public static class Notification1 extends TLNotificationMessageHandler<HelloRequest> {
+    public static class Activity1 extends TLActivityMessageHandler<HelloRequest> {
 
         @Override
-        public TLNotificationMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, HelloRequest payload) {
+        public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext,
+                                                      HelloRequest payload) {
             return null;
         }
     }
 
     @Test
-    public void createDnpNotificationProcessorTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new Notification1())
-                .withLicensePlate(licensePlate);
-        DnpNotificationProcessorNonRxV1 notificationProcessorTest = new DnpNotificationProcessorNonRxV1(messageProcessorBuilder);
+    public void createDnpActivityProcessorTest() {
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new Activity1())
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
+        DnpActivityProcessorNonRxV1 activityProcessor = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
 
-        Assert.assertEquals(notificationProcessorTest.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
+        Assert.assertEquals(activityProcessor.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }
 }

@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 
 import java.util.HashSet;
 import java.util.Optional;
@@ -23,7 +24,7 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Add a notification message processor
+     * Add a v1 notification message processor
      *
      * @param notificationProcessor - notification message processor
      */
@@ -32,11 +33,29 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Remove a notification message processor
+     * Add a v2 notification message processor
+     *
+     * @param notificationProcessor - notification message processor
+     */
+    public void addNotificationHandler(DnpBaseNotificationProcessorV2 notificationProcessor) {
+        super.addMessageHandler(notificationProcessor);
+    }
+
+    /**
+     * Remove a v1 notification message processor
      *
      * @param notificationProcessor - notification message processor
      */
     public void removeNotificationHandler(DnpBaseNotificationProcessorV1 notificationProcessor) {
+        super.removeMessageHandler(notificationProcessor);
+    }
+
+    /**
+     * Remove a v2 notification message processor
+     *
+     * @param notificationProcessor - notification message processor
+     */
+    public void removeNotificationHandler(DnpBaseNotificationProcessorV2 notificationProcessor) {
         super.removeMessageHandler(notificationProcessor);
     }
 

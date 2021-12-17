@@ -35,10 +35,12 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -62,7 +64,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
 @PrepareForTest({
-    JsonSchemaManager.class
+        JsonSchemaManager.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
@@ -117,27 +119,30 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(notificationMessageHandlerRx)
-                .withLicensePlate("lp");
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(notificationMessageHandlerRx)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
         dnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
         disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
-        DnpMessageProcessorV1Builder disableTranslateProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(disableTranslateNotificationMessageHandlerRx)
-                .withLicensePlate("lp");
+        DnpMessageProcessorV1Builder disableTranslateProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(disableTranslateNotificationMessageHandlerRx)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
         disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(messageInternal, context, logger);
     }
@@ -205,9 +210,9 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertNoErrors()                
-                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
-        
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), "hello apt"));
+
     }
 
     @Test
@@ -367,10 +372,11 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
             messageType = "app-name:notification:v1",
             messageService = "app-name:notification-service:v1"
     )
-    public static class Notification extends TLNotificationMessageHandlerRx<TLObject>{
+    public static class Notification extends TLNotificationMessageHandlerRx<TLObject> {
 
         @Override
-        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {
+        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
+                                                                  TLObject payload) {
             return null;
         }
     }
@@ -380,10 +386,11 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
             messageService = "app-name:notification-service:v1",
             disableTranslation = true
     )
-    public static class DisableTranslateNotification extends TLNotificationMessageHandlerRx<TLObject>{
+    public static class DisableTranslateNotification extends TLNotificationMessageHandlerRx<TLObject> {
 
         @Override
-        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, TLObject payload) {
+        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
+                                                                  TLObject payload) {
             return null;
         }
     }

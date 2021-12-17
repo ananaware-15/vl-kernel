@@ -14,7 +14,9 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseNotificationProcessorV1Test;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+
 import io.reactivex.Single;
+
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -59,20 +61,23 @@ public class DnpNotificationProcessorRxV1Test extends DnpBaseNotificationProcess
     public static class NotificationRx1 extends TLNotificationMessageHandlerRx<HelloRequest> {
 
         @Override
-        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext, HelloRequest payload) {
+        public Single<TLNotificationMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
+                                                                  HelloRequest payload) {
             return null;
         }
     }
 
     @Test
     public void createDnpNotificationRxProcessorTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder = new DnpMessageProcessorV1Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withMessageHandler(new NotificationRx1())
-                .withLicensePlate(licensePlate);
-        DnpNotificationProcessorRxV1 notificationProcessorTestRx = new DnpNotificationProcessorRxV1(messageProcessorBuilder);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(new NotificationRx1())
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
+        DnpNotificationProcessorRxV1 notificationProcessorTestRx = new DnpNotificationProcessorRxV1(
+                messageProcessorBuilder);
 
         Assert.assertEquals(notificationProcessorTestRx.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }

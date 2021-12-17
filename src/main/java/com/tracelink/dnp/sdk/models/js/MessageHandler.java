@@ -19,6 +19,7 @@ public class MessageHandler {
     private String messageService;
     private String handler;
     private String handlerType;
+    private String handlerVersion;
     private boolean disableTranslate = false;
     private String[] enforcementPoints = new String[0];
     private List<Transition> transitions = Lists.newArrayList();
@@ -52,6 +53,14 @@ public class MessageHandler {
 
     public String getHandlerType() {
         return handlerType;
+    }
+
+    public void setHandlerVersion(String handlerVersion) {
+        this.handlerVersion = handlerVersion;
+    }
+
+    public String getHandlerVersion() {
+        return handlerVersion;
     }
 
     /**

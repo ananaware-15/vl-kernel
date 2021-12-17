@@ -85,9 +85,25 @@ public class MPFController {
                                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+            controllerInstance.mpfStartupDebugLogs();
             MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
+    }
+
+    /**
+     * Method for logging any debug info that should be logged during startup.
+     */
+    private void mpfStartupDebugLogs() {
+        contextLogger.debug(() -> "Available decider message services: " + messageHandlerRegistry
+                .getDeciderHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
+        contextLogger.debug(() -> "Available activity message services: " + messageHandlerRegistry
+                .getActivityHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
+        contextLogger.debug(() -> "Available fact message services: " + messageHandlerRegistry
+                .getNotificationHandlers().getAllMessageServices().stream()
+                .map(Object::toString).collect(Collectors.joining(", ")));
     }
 
     /**
@@ -416,10 +432,9 @@ public class MPFController {
      * @param messageType         input message type
      * @return map of message processors and ownerId
      */
-    private Single<Map<TLMessageProcessor, String>> getMessageProcessorsFromRepo(MessageAdapter messageAdapter,
-                                                                        Map<String, String> messageHandlerFQNs,
-                                                                        TLMessageHandlersRepo messageHandlersRepo,
-                                                                                        String messageType) {
+    private Single<Map<TLMessageProcessor, String>> getMessageProcessorsFromRepo(
+            MessageAdapter messageAdapter, Map<String, String> messageHandlerFQNs,
+            TLMessageHandlersRepo messageHandlersRepo, String messageType) {
         return Observable.fromIterable(messageHandlerFQNs.entrySet())
                 .map(messageHandlerFQN -> {
                     Optional<TLMessageProcessor> messageProcessorOptional =

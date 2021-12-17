@@ -55,7 +55,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
      */
     @Override
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
-        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().addDecider(this))
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().addDeciderHandler(this))
                 .andThen(Completable.fromRunnable(() ->
                         messageHandlerRegistry.getDeciderHandlers()
                                 .addDeciderMessageService(messageService, messageType)
@@ -71,7 +71,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
      */
     @Override
     public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
-        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDecider(this));
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
     }
 
     /**

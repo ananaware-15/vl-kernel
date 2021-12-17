@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.graal.JsEntitySet;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpMessageProcessorJsV1;
@@ -180,8 +181,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(scanRecord)
                 .map(JsMessageScanRecord.class::cast)
                 .map(JsMessageScanRecord::getMessageHandlerInfo)
-                .flatMap(messageHandlerInfo -> new DnpMessageProcessorV1Builder()
-                        .withJsHandlerInfo(messageHandlerInfo)
+                .flatMap(messageHandlerInfo -> DnpMessageProcessorBuilderBase.createJsMessageProcessorBuilder(
+                                messageHandlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)

@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -46,6 +48,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.lang.annotation.Annotation;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -72,6 +75,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
@@ -104,6 +108,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+
+        setAnnotationInformation(builder.getScanRecord());
     }
 
     protected final void initMessageServiceAndType() {
@@ -285,7 +291,61 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      *
      * @return Try of TLMessageHandler
      */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
+    protected Try<TLMessageHandler> getAnnotationInformation() {
+        return Try.ofNullable(tlMessageHandler)
+                .mapException(ex -> new IllegalArgumentException("No annotation found [TLMessageHandler]"));
+    }
+
+    private void setAnnotationInformation(ScanRecord scanRecord) {
+        Try.ofNullable(scanRecord)
+                .mapTry(JsMessageScanRecord.class::cast)
+                .map(JsMessageScanRecord::getHandlerInfo)
+                .map(this::createTLMessageHandler)
+                .onSuccess(this::setTLMessageHandler);
+    }
+
+    private TLMessageHandler createTLMessageHandler(MessageHandler messageHandler) {
+        return new TLMessageHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLMessageHandler.class;
+            }
+
+            @Override
+            public String messageType() {
+                return messageHandler.getMessageType();
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return messageHandler.isDisableTranslate();
+            }
+
+            @Override
+            public String messageService() {
+                return messageHandler.getMessageService();
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return messageHandler.getEnforcementPoints();
+            }
+        };
+    }
+
+    private void setTLMessageHandler(TLMessageHandler tlMessageHandler) {
+        this.tlMessageHandler = tlMessageHandler;
+    }
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {
         TLContext context = mpfIntermidateMessage.getContext();

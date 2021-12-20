@@ -188,6 +188,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
+                        .withScanRecord(scanRecord)
                         .buildJs())
                 .doOnSuccess(proc -> jsEntities.add(((DnpMesssageProcessorJs) proc).getEntity()));
     }

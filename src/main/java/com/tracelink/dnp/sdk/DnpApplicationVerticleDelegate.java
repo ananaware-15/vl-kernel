@@ -95,6 +95,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
+                                .withScanRecord(scanRecord)
                                 .buildNonRx());
     }
 

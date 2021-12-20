@@ -86,6 +86,13 @@ function testBusinessContext(context, event) {
     map1.set("key4", "value4");
     map1.set("key5", "value5");
     context.log().addBusinessContext(map1);
+    const busCtx = {
+      'key2': 'value2',
+      'key3': 'value3',
+      'key4': 'value4',
+      'key5': 'value5'
+    };
+    context.log().addBusinessContext(busCtx);
     context.log().info("ohh Wow, business context in show!!!");
     let addMultiToBusinessContext = context.log().getBusinessContext();
     context.log().removeBusinessContext("key2");

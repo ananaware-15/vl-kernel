@@ -694,8 +694,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .filter(pair -> Objects.nonNull(pair.getRight()))
                             .collect(Collectors.toMap(pair -> pair.getLeft(), pair -> pair.getRight().toString()));
             logger.addBusinessContext(businessContext);
-        } else {
-            logger.clearBusinessContext();
         }
     }
 

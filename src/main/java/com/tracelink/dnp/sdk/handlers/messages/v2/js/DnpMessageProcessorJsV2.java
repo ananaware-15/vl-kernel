@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2020. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.handlers.messages.v2.js;
 
 import com.tracelink.dnp.api.TLObject;
@@ -12,6 +18,10 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
+/**
+ * Base class for all V2 Javascript message processors
+ * Created by itopping 17Dec2021
+ */
 public interface DnpMessageProcessorJsV2 {
 
     DnpContextBuilder.BuilderType BUILDER_TYPE = DnpContextBuilder.BuilderType.JS;

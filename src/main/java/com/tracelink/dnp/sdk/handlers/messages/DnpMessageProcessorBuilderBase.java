@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2020. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages;
@@ -38,6 +36,7 @@ import static java.util.Objects.isNull;
 
 /**
  * The base builder class for creating different types of message handler processors
+ * Created by itopping 17Dec2021
  */
 public abstract class DnpMessageProcessorBuilderBase {
     protected Vertx vertx;
@@ -219,18 +218,14 @@ public abstract class DnpMessageProcessorBuilderBase {
      *
      * @return Single of TLMessageProcessor
      */
-    public Single<TLMessageProcessor> buildRx() {
-        return null;
-    }
+    public abstract Single<TLMessageProcessor> buildRx();
 
     /**
      * Build java script message handler
      *
      * @return Single of TLMessageProcessor
      */
-    public Single<TLMessageProcessor> buildJs() {
-        return null;
-    }
+    public abstract Single<TLMessageProcessor> buildJs();
 
     /**
      * Create a Java message processor builder for the handler.

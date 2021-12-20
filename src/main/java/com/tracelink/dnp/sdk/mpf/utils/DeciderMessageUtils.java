@@ -37,9 +37,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.translatePayloadAct;
-
 /**
  * Util class for decider message
  */
@@ -66,7 +63,7 @@ public class DeciderMessageUtils {
                         .error("Error occurred during createDecisionMessageInternal encoding"
                                 + " of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new)
-                : translatePayloadAct(Json.encode(deciderMessage.getPayload())
+                : MessageUtils.translatePayloadAct(Json.encode(deciderMessage.getPayload())
                 .onFailure(error -> defaultLogger
                         .error("Error occurred during createDecisionMessageInternal encoding"
                                 + " of translated payload:", error))
@@ -220,8 +217,8 @@ public class DeciderMessageUtils {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(getPayload(logger, payload,"Decider createStartMessageInternal",
-                            translateClient));
+                    messageInternal.setPayload(MessageUtils.getPayload(logger, payload,
+                            "Decider createStartMessageInternal", translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });

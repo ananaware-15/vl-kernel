@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -28,12 +29,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -64,8 +62,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -170,19 +166,42 @@ public class MessageClientBase {
 
     /**
      * The general method to publish Fact, which can be used by both rx and nonRx message client
+     * For message types with no MessageClass (V1) it generates a V1 message
+     * For message types with a FACT MessageClass (V2) it generates a V2 message
      *
      * @param messageType - message type
      * @param payload     - payload
      * @return - Completable
      */
     protected Completable publishFactBase(String messageType, TLObject payload) {
+        return validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
+                        .flatMapCompletable(this::sendKafkaMessage)
+                        : createFactMessage(logger, messageType, payload, Optional.empty())
+                        .flatMapCompletable(this::sendKafkaMessage)
+                );
+    }
+
+    /**
+     * Validate Fact message
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @return Completable
+     */
+    public static Single<MessageType> validateFact(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(logger,
-                        MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
-                .flatMapCompletable(this::sendKafkaMessage);
 
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                        != MPFMessageClass.FACT)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
+                        : Single.just(existingMessageType));
     }
 
     /**
@@ -258,9 +277,9 @@ public class MessageClientBase {
                 ).flatMapCompletable(existingMessageService -> {
                     String messageServiceType = existingMessageService.getMessageServiceType();
                     if (!MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        String errMsg = String.format("Message service '%s' to send request is not valid, "
-                                + "should be decider or activity message service", messageServiceType);
-                        return Completable.error(new MPFBadRequestException(errMsg));
+                        return Completable.error(new MPFBadRequestException(
+                                String.format("Message service '%s' to send request is not valid, "
+                                + "should be decider or activity message service", messageServiceType)));
                     } else {
                         return Completable.complete();
                     }
@@ -309,7 +328,55 @@ public class MessageClientBase {
                                     .withMessageClass(redisMessageType.getMessageClass())
                                     .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                                     //.withPayloadFile(null) //TODO Update for large payload handling
-                                    .withPayload(getPayload(logger, payload, "sendRequest", translateClient));
+                                    .withPayload(
+                                            MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                        }
+                );
+    }
+
+    /**
+     * The method to create a Message instance for publish fact message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param translateClient - translateClient
+     * @return Message object for sending a fact
+     */
+    public Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
+                                             Optional<TranslateClient> translateClient) {
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateMessageProcessingId(messageType, guid);
+                            long timeNow = MessageUtils.getTimeNow();
+
+                            List<MessageStackEntry> stack = new ArrayList<>();
+                            stack.add(new MessageStackEntry()
+                                            .withMessageId(guid)
+                                            .withMessageType(messageType)
+                                            .withMessageService(null)
+                                            .withMessagePublishedTime(timeNow)
+                                            .withOriginatingApplication(header.getContext().getAppName())
+                                    //.withOriginatingTLRegion("region") TODO update for cross-region functionality
+                            );
+
+                            return (Message) createNewMessage(messageProcessingId, stack)
+                                    //All BaseMessageDetail setters below this line
+                                    .withMessageId(guid)
+                                    .withMessageType(messageType)
+                                    .withMessageService(null)
+                                    .withStepName(null)
+                                    .withMessagePublishedTime(timeNow)
+                                    .withPaused(false)
+                                    //.withDestinationTLRegion(null) //TODO update for cross-region functionality
+                                    //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                                    .withContextVariables(new HashMap<>())
+                                    .withMessageClass(redisMessageType.getMessageClass())
+                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                                    //.withPayloadFile(null) //TODO Update for large payload handling
+                                    .withPayload(
+                                            MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
                         }
                 );
     }
@@ -338,12 +405,12 @@ public class MessageClientBase {
     /**
      * Generate the ID for the message
      *
-     * @param messageService Message service of the message
+     * @param messageTypeOrService Message type or service of the message
      * @param guid           Randomly generated GUID for the message
      * @return Full message processing ID
      */
-    private static String generateMessageProcessingId(String messageService, String guid) {
-        return String.format("%s-%s-%s", messageService, "PROCESS", guid);
+    private static String generateMessageProcessingId(String messageTypeOrService, String guid) {
+        return String.format("%s-%s-%s", messageTypeOrService, "PROCESS", guid);
     }
 
     /**

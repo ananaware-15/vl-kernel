@@ -143,13 +143,16 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -595,6 +598,49 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
+    }
+    @Test
+    public void setKafkaOffsetsSuccessTest() throws InterruptedException {
+        baseConsumerResumeAssert();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_assignment() throws InterruptedException {
+        when(kafkaConsumer.assignment(any()))
+                .thenThrow(new RuntimeException(KAFKA_ERROR_THROWN));
+        baseConsumerResumeAssert();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_committed() throws InterruptedException {
+        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).committed(any(), any());
+        baseConsumerResumeAssert();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_seek() throws InterruptedException {
+        when(kafkaConsumer.seek(any(), anyLong(), any()))
+                .thenThrow(new RuntimeException(KAFKA_ERROR_THROWN));
+        baseConsumerResumeAssert();
+    }
+
+    private void baseConsumerResumeAssert() {
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).resume();
+        spiedMpfConsumer.pauseMessageConsumption()
+                .doOnComplete(() -> {
+                    verify(kafkaConsumer, times(1)).pause();
+                    verify(kafkaConsumer, never()).resume();
+                })
+                .doOnError(err -> fail("Failed due to error with message [" + err.getMessage() + "] when pausing "
+                        + "message consumption"))
+                .andThen(spiedMpfConsumer.resumeMessageConsumption()
+                        .doOnComplete(() -> {
+                            verify(kafkaConsumer, times(1)).pause();
+                            verify(kafkaConsumer, times(1)).resume();
+                        })
+                        .doOnError(err -> fail("Failed due to error with message [" + err.getMessage() + "] when "
+                                + "resuming message consumption")));
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

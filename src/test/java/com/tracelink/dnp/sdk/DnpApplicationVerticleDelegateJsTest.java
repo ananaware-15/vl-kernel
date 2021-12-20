@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;

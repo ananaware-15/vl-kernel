@@ -31,6 +31,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({Schedulers.class})
+@Deprecated
 public class AnnotationProcessorTest {
 
     ModuleContext moduleContext;

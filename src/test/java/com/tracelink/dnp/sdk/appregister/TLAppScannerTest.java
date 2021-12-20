@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
@@ -109,10 +108,6 @@ public class TLAppScannerTest {
         }
 
         return ModuleContext.builder().withDeployedAt(dir).build();
-    }
-
-    private AnnotationProcessor createAnnotationProcessor(ModuleContext moduleContext) {
-        return new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
     }
 
     private String getBasePackageName(String subPackage) {

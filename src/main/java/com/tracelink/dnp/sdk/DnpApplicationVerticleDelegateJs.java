@@ -132,6 +132,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
         return Single.just(scanRecord)
                 .map(JsModuleScanRecord.class::cast)
+                .doOnSuccess(record -> {
+                    if (StringUtils.isEmpty(record.getModuleAnnotation().getModuleFileName())) {
+                        record.getModuleAnnotation().setModuleFileName("module.js");
+                    }
+                })
                 .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))

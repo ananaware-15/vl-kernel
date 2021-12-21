@@ -389,9 +389,11 @@ public class MPFConsumer {
                     resumeKafkaConsumer();
                 }
             } else {
-                if (asyncResultPartitions.failed() && Objects.nonNull(asyncResultPartitions.cause()))
-                contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume message "
-                        + "consumption without seeking to the last committed offset.", asyncResultPartitions.cause());
+                if (asyncResultPartitions.failed() && Objects.nonNull(asyncResultPartitions.cause())) {
+                    contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume "
+                            + "message consumption without seeking to the last committed offset.",
+                            asyncResultPartitions.cause());
+                }
                 resumeKafkaConsumer();
             }
         });

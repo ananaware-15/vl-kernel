@@ -362,8 +362,8 @@ public class MPFConsumer {
             try {
                 setKafkaOffsetsAndResume();
             } catch (Exception exception) {
-                contextLogger.warn(() -> "Exception caught when trying to set Kafka offset. Will now resume message "
-                        + "processing without seeking to the last committed offset.", exception);
+                contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
+                        + "consumption without seeking to the last committed offset.", exception);
                 resumeKafkaConsumer();
             }
         }
@@ -390,6 +390,9 @@ public class MPFConsumer {
                     resumeKafkaConsumer();
                 }
             } else {
+                if (asyncResultPartitions.failed() && Objects.nonNull(asyncResultPartitions.cause()))
+                contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume message "
+                        + "consumption without seeking to the last committed offset.", asyncResultPartitions.cause());
                 resumeKafkaConsumer();
             }
         });
@@ -419,6 +422,11 @@ public class MPFConsumer {
                             numPartitionsLeftToSeek);
                 } else if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                     // If there was no seek for any reason, resume the kafka consumer after all seeks are tried
+                    if (asyncResultOffset.failed() && Objects.nonNull(asyncResultOffset.cause())) {
+                        contextLogger.warn(() -> "Failed to get the committed offset for partition " + partition
+                                + ". Will not seek to this partition's last committed offset.",
+                                asyncResultOffset.cause());
+                    }
                     resumeKafkaConsumer();
                 }
             });
@@ -446,9 +454,14 @@ public class MPFConsumer {
     private void seekToOffsetAndResume(io.vertx.kafka.client.common.TopicPartition partition, long offset,
                                        AtomicInteger numPartitionsLeftToSeek) {
         try {
-            kafkaConsumer.seek(partition, offset, (voidAsyncResult) -> {
+            kafkaConsumer.seek(partition, offset, (voidAsyncResponse) -> {
                 if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                     resumeKafkaConsumer();
+                }
+                AsyncResult<Void> voidAsyncResult = (AsyncResult<Void>) voidAsyncResponse;
+                if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
+                    contextLogger.warn(() -> "Failed to seek to offset " + offset + " for partition " + partition
+                            + ". Will not seek to this partition's last committed offset.", voidAsyncResult.cause());
                 }
             });
         } catch (Exception exception) {

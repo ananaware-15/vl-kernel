@@ -49,10 +49,13 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     Context startupContext;
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
+    private final JavaApplicationVerticleDelegateHelper delegateHelper;
 
     LegacyApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         WorldviewClientsCache.getInstance().init(getVertex());
+
+        delegateHelper = new JavaApplicationVerticleDelegateHelper(parent.moduleContext.getModuleClassLoader());
     }
 
     @Override
@@ -62,8 +65,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return JavaApplicationVerticleDelegateHelper
-                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger);
+        return delegateHelper.loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(),
+                getType(), defaultLogger);
     }
 
     /**

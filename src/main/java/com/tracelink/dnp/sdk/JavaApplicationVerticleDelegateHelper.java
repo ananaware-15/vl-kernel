@@ -22,6 +22,12 @@ import java.util.function.Function;
 
 class JavaApplicationVerticleDelegateHelper {
 
+    private final ClassLoader classLoader;
+
+    JavaApplicationVerticleDelegateHelper(ClassLoader classLoader) {
+        this.classLoader = classLoader;
+    }
+
     /**
      * Load schemas from JAR file and install into cache.
      *
@@ -32,11 +38,11 @@ class JavaApplicationVerticleDelegateHelper {
      * @param logger        - Context logger
      * @return Completable
      */
-    static Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
-                                              List<ScanRecord> scanRecords,
-                                              Vertx vertx,
-                                              ApplicationVerticleType type,
-                                              ContextLogger logger) {
+    Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
+                                       List<ScanRecord> scanRecords,
+                                       Vertx vertx,
+                                       ApplicationVerticleType type,
+                                       ContextLogger logger) {
         return Observable.fromIterable(scanRecords)
                 .flatMapSingle(record -> getScanRecordClass(record, logger))
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
@@ -60,7 +66,7 @@ class JavaApplicationVerticleDelegateHelper {
      * @param <T>            - Application Module type
      * @return New Application Module holder
      */
-    static <T> Single<TLApplicationModuleHolder> createModule(
+    <T> Single<TLApplicationModuleHolder> createModule(
             ScanRecord scanRecord,
             ContextLogger logger,
             Class<T> appModuleClass,
@@ -81,7 +87,7 @@ class JavaApplicationVerticleDelegateHelper {
      * @param <T>          - Event handler type
      * @return New TLEventProcessor
      */
-    static <T> Single<TLEventProcessor> createEventProcessor(
+    <T> Single<TLEventProcessor> createEventProcessor(
             ScanRecord scanRecord,
             ContextLogger logger,
             Class<T> handlerClass,
@@ -100,7 +106,7 @@ class JavaApplicationVerticleDelegateHelper {
      * @param procMapper - Function to create processor
      * @return New TLMessageProcessor
      */
-    static Single<TLMessageProcessor> createMessageProcessor(
+    Single<TLMessageProcessor> createMessageProcessor(
             ScanRecord scanRecord,
             ContextLogger logger,
             Function<Object, Single<? extends TLMessageProcessor>> procMapper) {
@@ -117,13 +123,13 @@ class JavaApplicationVerticleDelegateHelper {
      * @param logger     - Context logger
      * @return Transition Object (new instance of scan record class)
      */
-    static Single<Object> createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
+    Single<Object> createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
 
         return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> createObject(clazz, logger));
     }
 
-    private static Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
+    private Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
         if (scanRecord instanceof JsScanRecord) {
             return getScanRecordClass((JsScanRecord<?>) scanRecord, logger);
         } else if (scanRecord instanceof JsModuleScanRecord) {
@@ -134,20 +140,20 @@ class JavaApplicationVerticleDelegateHelper {
         }
     }
 
-    private static Single<? extends Class<?>> getScanRecordClass(JsScanRecord<?> scanRecord, ContextLogger logger) {
+    private Single<? extends Class<?>> getScanRecordClass(JsScanRecord<?> scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
                 .map(JsScanRecord::getHandlerInfo)
                 .map(HandlerInfo::getHandler)
-                .mapTry(Class::forName)
+                .mapTry(classLoader::loadClass)
                 .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))
                 .toSingle();
     }
 
-    private static Single<? extends Class<?>> getScanRecordClass(JsModuleScanRecord scanRecord, ContextLogger logger) {
+    private Single<? extends Class<?>> getScanRecordClass(JsModuleScanRecord scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
                 .map(JsModuleScanRecord::getModuleAnnotation)
                 .map(ModuleInformation::getModuleFileName)
-                .mapTry(Class::forName)
+                .mapTry(classLoader::loadClass)
                 .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))
                 .toSingle();
     }

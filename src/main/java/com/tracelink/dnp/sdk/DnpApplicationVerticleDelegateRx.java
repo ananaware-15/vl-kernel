@@ -33,16 +33,19 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 import java.util.Map;
 
-import static com.tracelink.dnp.sdk.JavaApplicationVerticleDelegateHelper.createTransitionObject;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
+
+    private final JavaApplicationVerticleDelegateHelper delegateHelper;
 
     DnpApplicationVerticleDelegateRx(TLApplicationVerticle parent) {
         super(parent);
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBDelegatorsCache.getInstance().init(getVertex());
+
+        delegateHelper = new JavaApplicationVerticleDelegateHelper(parent.moduleContext.getModuleClassLoader());
     }
 
     @Override
@@ -52,17 +55,14 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return JavaApplicationVerticleDelegateHelper
-                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger);
+        return delegateHelper.loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(),
+                getType(), defaultLogger);
     }
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
-        return JavaApplicationVerticleDelegateHelper
-                .createModule(scanRecord,
-                        defaultLogger,
-                        DnpApplicationModuleRx.class,
-                        DnpApplicationModuleHolderRx::new);
+        return delegateHelper.createModule(scanRecord, defaultLogger, DnpApplicationModuleRx.class,
+                DnpApplicationModuleHolderRx::new);
     }
 
     @Override
@@ -83,27 +83,22 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
-        return JavaApplicationVerticleDelegateHelper
-                .createEventProcessor(scanRecord,
-                        defaultLogger,
-                        DnpEventHandlerRx.class,
-                        handler -> buildEventProcessor(scanRecord, config, handler));
+        return delegateHelper.createEventProcessor(scanRecord, defaultLogger, DnpEventHandlerRx.class,
+                handler -> buildEventProcessor(scanRecord, config, handler));
     }
 
     @Override
     public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return JavaApplicationVerticleDelegateHelper
-                .createMessageProcessor(scanRecord,
-                        defaultLogger,
-                        handler -> new DnpMessageProcessorBuilder()
-                                .withMessageHandler(handler)
-                                .withVertx(getVertex())
-                                .withModuleConfig(config)
-                                .withModuleContext(parent.moduleContext)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                                .withScanRecord(scanRecord)
-                                .buildRx());
+        return delegateHelper.createMessageProcessor(scanRecord, defaultLogger,
+                handler -> new DnpMessageProcessorBuilder()
+                        .withMessageHandler(handler)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                        .withScanRecord(scanRecord)
+                        .buildRx());
     }
 
     @Override
@@ -146,7 +141,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                         .map(JsConditionEventScanRecord.class::cast)
                         .map(JsConditionEventScanRecord::getHandlerInfo)
                         .map(TransitionKey::fromHandlerInfo)
-                        .map(key -> Pair.of(key, createTransitionObject(record, defaultLogger))))
+                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger))))
                 .toMap(Pair::getLeft, Pair::getRight);
     }
 
@@ -158,7 +153,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                         .map(JsTransitionEventScanRecord.class::cast)
                         .map(JsTransitionEventScanRecord::getHandlerInfo)
                         .map(TransitionKey::fromHandlerInfo)
-                        .map(key -> Pair.of(key, createTransitionObject(record, defaultLogger))))
+                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger))))
                 .toMap(Pair::getLeft, Pair::getRight);
     }
 

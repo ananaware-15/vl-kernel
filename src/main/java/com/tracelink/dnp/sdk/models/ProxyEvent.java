@@ -8,7 +8,7 @@ public class ProxyEvent {
     private String input;
     private String output;
     private String targetEvent;
-    private String targetAppName;
+    private String targetApp;
     private boolean disableTranslation = true;
     private String[] policies = new String[0];
     private String[] enforcementPoints = new String[0];
@@ -37,12 +37,26 @@ public class ProxyEvent {
         this.targetEvent = targetEvent;
     }
 
-    public String getTargetAppName() {
-        return targetAppName;
+    public String getTargetApp() {
+        return targetApp;
     }
 
-    public void setTargetAppName(String targetAppName) {
-        this.targetAppName = targetAppName;
+    public void setTargetApp(String targetApp) {
+        this.targetApp = targetApp;
+    }
+
+    /**
+     * Maven Plugin generates JSON file with field named "targetApp" while old proxy-events.yml file uses "targetAppName".
+     * Try to support both.
+     *
+     * @return Target app
+     */
+    public String getTargetAppName() {
+        return targetApp;
+    }
+
+    public void setTargetAppName(String targetApp) {
+        this.targetApp = targetApp;
     }
 
     public boolean isDisableTranslation() {
@@ -90,7 +104,7 @@ public class ProxyEvent {
                 .append(input, that.input)
                 .append(output, that.output)
                 .append(targetEvent, that.targetEvent)
-                .append(targetAppName, that.targetAppName)
+                .append(targetApp, that.targetApp)
                 .append(policies, that.policies)
                 .append(enforcementPoints, that.enforcementPoints)
                 .isEquals();
@@ -102,7 +116,7 @@ public class ProxyEvent {
                 .append(input)
                 .append(output)
                 .append(targetEvent)
-                .append(targetAppName)
+                .append(targetApp)
                 .append(disableTranslation)
                 .append(policies)
                 .append(enforcementPoints)

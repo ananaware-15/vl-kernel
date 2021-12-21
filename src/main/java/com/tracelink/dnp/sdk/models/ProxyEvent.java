@@ -46,8 +46,8 @@ public class ProxyEvent {
     }
 
     /**
-     * Maven Plugin generates JSON file with field named "targetApp" while old proxy-events.yml file uses "targetAppName".
-     * Try to support both.
+     * Maven Plugin generates JSON file with field named "targetApp"
+     * while the old proxy-events.yml file uses "targetAppName".  Try to support both.
      *
      * @return Target app
      */

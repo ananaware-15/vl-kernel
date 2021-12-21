@@ -48,6 +48,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang.exception.ExceptionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
@@ -361,9 +362,8 @@ public class MPFConsumer {
             try {
                 setKafkaOffsetsAndResume();
             } catch (Exception exception) {
-                contextLogger.debug(() ->
-                        "Exception with message [" + exception.getMessage() + "] caught when trying to set Kafka offset"
-                                + ". Will now resume message processing without seeking to the last committed offset.");
+                contextLogger.warn(() -> "Exception caught when trying to set Kafka offset. Will now resume message "
+                        + "processing without seeking to the last committed offset.", exception);
                 resumeKafkaConsumer();
             }
         }
@@ -423,8 +423,8 @@ public class MPFConsumer {
                 }
             });
         } catch (Exception exception) {
-            contextLogger.debug(() -> "Caught exception with message [" + exception.getMessage() + "] when "
-                    + "trying to get the committed offset for partition " + partition);
+            contextLogger.warn(() -> "Caught exception when trying to get the committed offset for partition "
+                    + partition + ". Will not seek to this partition's last committed offset.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                 resumeKafkaConsumer();
             }
@@ -452,8 +452,8 @@ public class MPFConsumer {
                 }
             });
         } catch (Exception exception) {
-            contextLogger.debug(() -> "Caught exception with message [" + exception.getMessage() + "] "
-                    + "when trying to seek to offset " + offset + " for partition " + partition);
+            contextLogger.warn(() -> "Caught exception when trying to seek to offset " + offset + " for partition "
+                    + partition + ". Will not seek to this partition's last committed offset.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                 resumeKafkaConsumer();
             }

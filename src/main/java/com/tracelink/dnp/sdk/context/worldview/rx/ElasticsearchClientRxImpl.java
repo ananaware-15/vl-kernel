@@ -24,6 +24,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.elasticsearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.elasticsearch.action.admin.cluster.settings.ClusterGetSettingsRequest;
 import org.elasticsearch.action.admin.cluster.settings.ClusterGetSettingsResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -90,11 +91,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 solutionClient);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
-        try {
-            contextLogger.info("Ultrawarm Available ==>" + isUltrawarmAvailable());
-        } catch (ExecutionException | InterruptedException e) {
-            e.printStackTrace();
-        }
+
     }
 
     /**
@@ -392,81 +389,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         }
                 ));
     }
-
-/**
- *
- * method to get clusterSettings
- * @return clusterGetSettingsResponse
- * @throws IOException if anything goes wrong
- * */
-    public ClusterGetSettingsResponse getClusterSettings() throws IOException {
-        var clusterGetSettingsRequest = new ClusterGetSettingsRequest();
-        clusterGetSettingsRequest = clusterGetSettingsRequest.includeDefaults(true);
-
-        RequestOptions.Builder optionsBuilder = RequestOptions.DEFAULT.toBuilder();
-        var options = optionsBuilder.build();
-        return restHighLevelClient.cluster().getSettings(clusterGetSettingsRequest,options);
-    }
-
-    /**
-     *
-     * method to get if Ultrawarm is a vailable
-     * @return clusterGetSettingsResponse
-     * @throws ExecutionException if anything goes wrong
-     * @throws  InterruptedException if anything goes wrong
-     * */
-    public boolean isUltrawarmAvailable() throws ExecutionException, InterruptedException {
-        var client = ElasticsearchAsyncClient.builder().build() ;
-        boolean warmEnabled = false;
-        boolean ultrawarmAvailable = false;
-        DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder().build();
-        var response =
-                client.describeElasticsearchDomainConfig(request);
-        ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
-        contextLogger.info("LogOptions ==>" + domainConfig.logPublishingOptions().options());
-        warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        contextLogger.info("WarmEnabled=>" + warmEnabled);
-        if (warmEnabled) {
-            ESWarmPartitionInstanceType warmType = domainConfig.elasticsearchClusterConfig().options().warmType();
-            if (warmType == ESWarmPartitionInstanceType.ULTRAWARM1_LARGE_ELASTICSEARCH
-                    || warmType == ESWarmPartitionInstanceType.ULTRAWARM1_MEDIUM_ELASTICSEARCH) {
-                ultrawarmAvailable = true;
-            }
-
-        }
-        return ultrawarmAvailable;
-    }
-
-    /**
-     *
-     * method to get if Ultrawarm is a vailable
-     * @param domainName of the es cluster
-     * @return clusterGetSettingsResponse
-     * @throws ExecutionException if anything goes wrong
-     * @throws  InterruptedException if anything goes wrong
-     * */
-    public boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
-        var client = ElasticsearchAsyncClient.builder().build() ;
-        boolean warmEnabled = false;
-        boolean ultrawarmAvailable = false;
-        DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder()
-                .domainName(domainName).build();
-        var response =
-                client.describeElasticsearchDomainConfig(request);
-        ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
-        warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        contextLogger.info("WarmEnabled=>" + warmEnabled);
-        if (warmEnabled) {
-            ESWarmPartitionInstanceType warmType = domainConfig.elasticsearchClusterConfig().options().warmType();
-            if (warmType == ESWarmPartitionInstanceType.ULTRAWARM1_LARGE_ELASTICSEARCH
-                    || warmType == ESWarmPartitionInstanceType.ULTRAWARM1_MEDIUM_ELASTICSEARCH) {
-                ultrawarmAvailable = true;
-            }
-
-        }
-        return ultrawarmAvailable;
-    }
-
     /*
      * class that validation lists through the validation phase of indexInternal method.
      */

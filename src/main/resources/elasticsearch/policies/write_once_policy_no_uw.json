@@ -1,0 +1,24 @@
+{
+  "policy": {
+    "description": "No UW workflow",
+    "default_state": "hot",
+    "schema_version": 1,
+    "states": [
+      {
+        "name": "hot",
+        "actions": [
+          {
+            "rollover": {
+              "min_size": "30gb"
+            }
+          }
+        ],
+
+      }
+    ],
+    "ism_template": {
+      "index_patterns": ["write_once*"],
+      "priority": 0
+    }
+  }
+}

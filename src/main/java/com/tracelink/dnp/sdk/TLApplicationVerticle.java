@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
@@ -252,7 +253,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         TitleBanner.logSection(baseLogger, "SCANNING ANNOTATIONS");
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, baseLogger);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, baseLogger,
+                annotationProcessor, getBasePackageForEvents());
 
         // Scan for annotations, JS, and proxy Handlers
         var scanResultAndDelegates =

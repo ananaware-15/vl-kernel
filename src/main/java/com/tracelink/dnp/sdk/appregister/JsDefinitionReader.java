@@ -48,7 +48,7 @@ class JsDefinitionReader extends OpusDefinitionReader {
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {
         return loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition().withModuleInformation(null));
+                .orElse(new OpusModuleDefinition(OpusModuleDefinition.DEFAULT_VERSION).withModuleInformation(null));
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {

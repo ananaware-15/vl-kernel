@@ -227,8 +227,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         } else {
             handlerClass = handler.getClass();
         }
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(
-                this.getClass().getClassLoader(), moduleContext);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
     }
 

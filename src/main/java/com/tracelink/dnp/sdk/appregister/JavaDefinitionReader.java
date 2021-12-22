@@ -1,28 +1,79 @@
 package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.OpusModuleDefinitionUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.FileNotFoundException;
+import java.util.List;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_JSON;
 
 class JavaDefinitionReader extends OpusDefinitionReader {
 
+    private DnpScanner deprecatedScanner = null;
+
     /**
      * Construct JavaDefinitionReader.
      *
-     * @param moduleContext - Module context
-     * @param logger        - Context logger
+     * @param moduleContext       - Module context
+     * @param logger              - Context logger
+     * @param annotationProcessor - Annotation processor
+     * @param basePackageName     - Base package name
      */
-    JavaDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
+    JavaDefinitionReader(ModuleContext moduleContext,
+                         ContextLogger logger,
+                         AnnotationProcessor annotationProcessor,
+                         String basePackageName) {
         super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.RX, HandlerStyle.RX);
+
+        if (moduleDefinition.getModelDefinitionVersion() == 0) {
+            // Old file version, need to use the annotation scanner instead
+            deprecatedScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
+        }
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findApplicationModules() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findApplicationModules)
+                .orElse(super.findApplicationModules());
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findEventHandlers() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findEventHandlers)
+                .orElse(super.findEventHandlers());
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findMessageHandlers() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findMessageHandlers)
+                .orElse(super.findMessageHandlers());
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findConditionHandlers() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findConditionHandlers)
+                .orElse(super.findConditionHandlers());
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findTransitionHandlers() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findTransitionHandlers)
+                .orElse(super.findTransitionHandlers());
     }
 
     @Override
@@ -35,7 +86,7 @@ class JavaDefinitionReader extends OpusDefinitionReader {
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {
         return loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition().withModuleInformation(null));
+                .orElse(new OpusModuleDefinition(OpusModuleDefinition.DEFAULT_VERSION).withModuleInformation(null));
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {

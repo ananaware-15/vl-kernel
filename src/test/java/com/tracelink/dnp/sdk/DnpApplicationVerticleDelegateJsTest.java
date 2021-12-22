@@ -151,7 +151,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
         ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -222,7 +222,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
 
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .map(result -> result.withProxyHandlers(Collections.emptyList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
@@ -556,7 +556,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         mockStatic(PojoSchemaUtils.class);
         when(PojoSchemaUtils.getFullClassName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME)).thenReturn(MPFBaseUtil.MessagePayload.class.getName());
 
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .map(result -> result.withEventHandlers(Lists.newArrayList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))

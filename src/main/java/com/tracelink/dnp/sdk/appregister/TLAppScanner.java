@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.appregister;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -19,11 +20,17 @@ public class TLAppScanner {
     /**
      * Construct a new TLAppScanner.
      *
-     * @param moduleContext - Module context
-     * @param logger        - Context logger
+     * @param moduleContext       - Module context
+     * @param logger              - Context logger
+     * @param annotationProcessor - Annotation rocessor
+     * @param basePackageName     - Base package name
      */
-    public TLAppScanner(ModuleContext moduleContext, ContextLogger logger) {
-        javaReader = new JavaDefinitionReader(moduleContext, logger);
+    public TLAppScanner(ModuleContext moduleContext,
+                        ContextLogger logger,
+                        AnnotationProcessor annotationProcessor,
+                        String basePackageName) {
+
+        javaReader = new JavaDefinitionReader(moduleContext, logger, annotationProcessor, basePackageName);
         jsReader = new JsDefinitionReader(moduleContext, logger);
     }
 

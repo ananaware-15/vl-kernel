@@ -40,7 +40,7 @@ public class TLAppScannerResultsHelperTest {
 
     @Test
     public void testGetSubset() {
-        TLAppScanner scanner = new TLAppScanner(createModuleContext(), logger);
+        TLAppScanner scanner = new TLAppScanner(createModuleContext(), logger, null, "");
         scanner.performScan()
                 .doOnSuccess(results -> {
                     // Make sure all classes have been found

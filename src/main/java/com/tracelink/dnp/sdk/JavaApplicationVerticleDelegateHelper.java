@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -134,6 +135,9 @@ class JavaApplicationVerticleDelegateHelper {
             return getScanRecordClass((JsScanRecord<?>) scanRecord, logger);
         } else if (scanRecord instanceof JsModuleScanRecord) {
             return getScanRecordClass((JsModuleScanRecord) scanRecord, logger);
+        } else if (scanRecord instanceof JavaClassScanRecord) {
+            JavaClassScanRecord javaClassScanRecord = (JavaClassScanRecord) scanRecord;
+            return Single.just(javaClassScanRecord.getAnnotatedClass());
         } else {
             return Single.error(new IllegalArgumentException("Unknown ScanRecord type: "
                     + scanRecord.getClass().getName()));

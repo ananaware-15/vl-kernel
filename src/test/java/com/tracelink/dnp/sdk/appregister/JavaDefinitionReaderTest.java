@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.junit.Before;
@@ -21,16 +22,19 @@ import static org.junit.Assert.assertThat;
 public class JavaDefinitionReaderTest {
 
     private ContextLogger logger;
+    private AnnotationProcessor annotationProcessor;
+    private final String basePackageName = "";
 
     @Before
     public void beforeEach() {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
+        annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
     }
 
     @Test
     public void testModuleInfo() {
         ModuleContext context = createModuleContext("onlyModuleInfo");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         reader.findApplicationModules()
                 .doOnSuccess(infos -> {
                     assertThat(infos.size(), is(1));
@@ -47,7 +51,7 @@ public class JavaDefinitionReaderTest {
     @Test
     public void testNoModuleInfo() {
         ModuleContext context = createModuleContext("noModuleInfo");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         reader.findApplicationModules()
                 .doOnSuccess(infos -> assertThat(infos.isEmpty(), is(true)))
                 .test()
@@ -57,7 +61,7 @@ public class JavaDefinitionReaderTest {
     @Test
     public void testNoHandlers() {
         ModuleContext context = createModuleContext("noHandlers");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         testReader(reader, 0, 0, 0, 0);
 
     }
@@ -65,28 +69,28 @@ public class JavaDefinitionReaderTest {
     @Test
     public void testOnlyEvents() {
         ModuleContext context = createModuleContext("onlyEvents");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         testReader(reader, 2, 0, 0, 0);
     }
 
     @Test
     public void testOnlyMessages() {
         ModuleContext context = createModuleContext("onlyMessages");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         testReader(reader, 0, 2, 0, 0);
     }
 
     @Test
     public void testOnlyConditions() {
         ModuleContext context = createModuleContext("onlyConditions");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         testReader(reader, 0, 0, 1, 0);
     }
 
     @Test
     public void testOnlyTransitions() {
         ModuleContext context = createModuleContext("onlyTransitions");
-        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger);
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
         testReader(reader, 0, 0, 0, 1);
     }
 

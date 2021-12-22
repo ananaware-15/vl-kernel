@@ -204,7 +204,7 @@ public class JsVertxTestBase extends JsTestBase {
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
-        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .flatMapCompletable(results ->
                         jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())

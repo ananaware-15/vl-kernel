@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
@@ -41,7 +42,7 @@ public class TLAppScannerTest {
     public void testDnp() {
         String subPackage = "dnp";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
+        TLAppScanner scanner = createTLAppScanner(moduleContext, subPackage);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
@@ -61,7 +62,29 @@ public class TLAppScannerTest {
     public void testDnpRX() {
         String subPackage = "dnprx";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
+        TLAppScanner scanner = createTLAppScanner(moduleContext, subPackage);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(results.getAppModules().size(), is(1));
+                    assertThat(results.getEventHandlers().size(), is(1));
+                    assertThat(results.getProxyHandlers().size(), is(4));
+                    assertThat(results.getMessageHandlers().size(), is(3));
+                    assertThat(results.getConditionHandlers().size(), is(1));
+                    assertThat(results.getTransitionHandlers().size(), is(1));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testDnpRXScan() {
+        // Uses annotation scanning rather than opus-module-def.json
+        String subPackage = "dnprx_scan";
+        var moduleContext = createModuleContext(subPackage);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        TLAppScanner scanner = createTLAppScanner(moduleContext, annotationProcessor, subPackage);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
@@ -81,7 +104,7 @@ public class TLAppScannerTest {
     public void testJs() {
         String subPackage = "js";
         var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(moduleContext, logger);
+        TLAppScanner scanner = createTLAppScanner(moduleContext, subPackage);
 
         scanner.performScan()
                 .doOnSuccess(results -> {
@@ -108,6 +131,16 @@ public class TLAppScannerTest {
         }
 
         return ModuleContext.builder().withDeployedAt(dir).build();
+    }
+
+    private TLAppScanner createTLAppScanner(ModuleContext moduleContext, String subPackage) {
+        return createTLAppScanner(moduleContext, null, subPackage);
+    }
+
+    private TLAppScanner createTLAppScanner(ModuleContext moduleContext,
+                                            AnnotationProcessor annotationProcessor,
+                                            String subPackage) {
+        return new TLAppScanner(moduleContext, logger, annotationProcessor, getBasePackageName(subPackage));
     }
 
     private String getBasePackageName(String subPackage) {

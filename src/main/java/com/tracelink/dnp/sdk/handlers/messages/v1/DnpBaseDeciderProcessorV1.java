@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -91,11 +92,12 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage);
+    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 intermediateMessage);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) mpfPayload;
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
@@ -109,9 +111,9 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                 })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(deciderMessageReturn -> {
+                .flatMap(messageReturn -> {
                     Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, deciderMessageReturn)
+                    return postProcess(mpfIntermediateMessage, messageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 });
     }

@@ -425,8 +425,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param kafkaMessageInternal - MessageInternal
      * @return Single of kafka topic name
      */
-    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
-                                                           kafkaMessageInternal) {
+    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
         return MessageUtils.getKafkaTopicForMessage(mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT),
                 mpfHeaderInternal.getInputMessageType(),
@@ -442,10 +441,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @return list of mpf payload responses
      */
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(
-            MPFPayloadBase payload, TLMessageProcessor processor) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         MPFContext mpfContext = buildMpfContext((MessageInternal) payload);
-        return processor.processMessage(new MPFIntermediateMessageV1((MessageInternal) payload, mpfContext, contextReqs));
+        return processor.processMessage(
+                new MPFIntermediateMessageV1((MessageInternal) payload, mpfContext, contextReqs));
     }
 
     /**

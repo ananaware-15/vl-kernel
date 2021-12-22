@@ -26,7 +26,7 @@ import io.reactivex.Single;
  * The class for java script decider message processor
  */
 public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implements DnpMessageProcessorJsV1 {
-    private final JsMessageHandlerEntity<TLDeciderMessageReturn> messageHandler;
+    private final JsMessageHandlerEntityV1<TLDeciderMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpDeciderProcessorJs
@@ -36,7 +36,7 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
     public DnpDeciderProcessorJsV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntityV1<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
         initMessageServiceAndType();
     }

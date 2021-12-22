@@ -59,7 +59,8 @@ public class DnpNotificationProcessorNonRxV1 extends DnpBaseNotificationProcesso
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermediateMessage))
                 .subscribeOn(Schedulers.io());
     }

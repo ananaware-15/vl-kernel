@@ -26,7 +26,7 @@ import io.reactivex.Single;
  * The class for java script activity message processor
  */
 public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 implements DnpMessageProcessorJsV1 {
-    private final JsMessageHandlerEntity<TLActivityMessageReturn> messageHandler;
+    private final JsMessageHandlerEntityV1<TLActivityMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpActivityProcessorJs
@@ -35,7 +35,7 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
      */
     public DnpActivityProcessorJsV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntityV1<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
         initMessageServiceAndType();
     }

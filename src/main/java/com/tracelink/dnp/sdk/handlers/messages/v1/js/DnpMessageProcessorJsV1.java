@@ -30,8 +30,8 @@ public interface DnpMessageProcessorJsV1 {
      * @param request       request
      * @return boolean that determines if policy was successfully verified
      */
-    default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
-                                         ContextLogger defaultLogger, MPFIntermediateMessageV1 input, TLObject request) {
+    default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic, ContextLogger defaultLogger,
+                                         MPFIntermediateMessageV1 input, TLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)

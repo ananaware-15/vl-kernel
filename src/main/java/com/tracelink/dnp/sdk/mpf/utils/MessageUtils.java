@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
@@ -43,6 +41,10 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -59,7 +61,9 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -71,6 +75,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
+ * Created by itopping 22Dec2021
  */
 public class MessageUtils {
 
@@ -517,7 +522,6 @@ public class MessageUtils {
                 .onErrorResumeNext(err ->
                         Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
                 );
-
     }
 
     /**
@@ -540,5 +544,81 @@ public class MessageUtils {
     public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
         return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
+    }
+
+
+//**********************************************
+    //V2 methods below here
+//**********************************************
+
+
+    /**
+     * Create a new Message with minimum values
+     *
+     * @param messageProcessingId MessageProcessingId for the new message
+     * @param stack               Stack for the new message
+     * @param header              Headers for the message being created
+     * @return The new Message
+     */
+    public static Message createNewMessage(String messageProcessingId, List<MessageStackEntry> stack,
+                                           HeadersInternalRequestHeaderV2 header) {
+        return new Message()
+                .withSchemaVersion("2")
+                .withMessageProcessingId(messageProcessingId)
+                .withStack(stack)
+                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
+                .withContext(new MessageContext().withHeaders(header))
+                .withS3Details(new MessageS3Detail()
+                        .withSubscribingApps(new ArrayList<>())
+                        .withChildList(new ArrayList<>())
+                        .withHistory(new ArrayList<>())
+                );
+    }
+
+    /**
+     * The method to create a Message instance for sending a v2 message
+     *
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Header for the message being sent
+     * @param redisMessageType    - Message type from Redis
+     * @param guid                - Randomly generated GUID for the message
+     * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param translateClient     - translateClient
+     * @return Message object for sending an MPF request
+     */
+    static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
+                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
+                                 String messageProcessingId, Optional<TranslateClient> translateClient) {
+        long timeNow = MessageUtils.getTimeNow();
+
+        List<MessageStackEntry> stack = new ArrayList<>();
+        stack.add(new MessageStackEntry()
+                        .withMessageId(guid)
+                        .withMessageType(messageType)
+                        .withMessageService(messageService)
+                        .withMessagePublishedTime(timeNow)
+                        .withOriginatingApplication(header.getContext().getAppName())
+                //.withOriginatingTLRegion("region") TODO update for cross-region functionality
+        );
+
+        return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
+                //All BaseMessageDetail setters below this line
+                .withMessageId(guid)
+                .withMessageType(messageType)
+                .withMessageService(messageService)
+                .withStepName(null)
+                .withMessagePublishedTime(timeNow)
+                .withPaused(false)
+                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                .withContextVariables(new HashMap<>())
+                .withMessageClass(redisMessageType.getMessageClass())
+                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                //.withPayloadFile(null) //TODO Update for large payload handling
+                .withPayload(
+                        MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
     }
 }

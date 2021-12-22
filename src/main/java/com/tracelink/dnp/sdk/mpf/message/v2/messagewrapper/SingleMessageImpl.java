@@ -10,6 +10,14 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.Map;
 
@@ -20,35 +28,48 @@ import io.reactivex.Completable;
  * Created by itopping on 13Dec2021
  */
 public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
+    String messageProcessingId;
+    Map<String, String> contextVariables;
+    PayloadWrapper<T> payloadWrapper;
 
+    /**
+     * Constructor
+     *
+     * @param intermediateMessageV2 Intermediate message
+     * @param payload               Decoded payload for the message
+     */
+    public SingleMessageImpl(MPFIntermediateMessageV2 intermediateMessageV2, T payload) {
+        payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload);
+        messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
+    }
 
     @Override
     public String getMessageProcessingId() {
-        return null;
+        return messageProcessingId;
     }
 
     @Override
     public Map<String, String> getContextVariables() {
-        return null;
+        return contextVariables;
     }
 
     @Override
     public T getPayload() {
-        return null;
+        return payloadWrapper.getPayload();
     }
 
     @Override
     public Completable copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
-        return null;
+        return payloadWrapper.copyPayload(bucketType, relativeS3FileLocation);
     }
 
     @Override
     public String getSignedURL() {
-        return null;
+        return payloadWrapper.getSignedURL();
     }
 
     @Override
     public PayloadWrapper<T> getPayloadWrapper() {
-        return null;
+        return payloadWrapper;
     }
 }

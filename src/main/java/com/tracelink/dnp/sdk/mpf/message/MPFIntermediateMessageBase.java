@@ -7,7 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 /**
- * Base MPF payload object to be implemented by any supported version's messages.
- * Created by alyman on 27Oct2021
+ * Base MPF carrier object, for holding the payload and any supplemental objects while in transit to the handler.
+ * Created by itopping on 16Dec2021
  */
-public interface MPFIntermediateMessageBase {}
+public interface MPFIntermediateMessageBase {
+}

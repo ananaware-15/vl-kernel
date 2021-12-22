@@ -1,0 +1,93 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+
+import java.util.Map;
+
+/**
+ * Single Message implementation for passing messages to v2 message handlers.
+ * Created by itopping on 13Dec2021
+ */
+public class SingleMessageImplJs implements MPFMessageJs {
+    String messageProcessingId;
+    Map<String, String> contextVariables;
+    PayloadWrapperImplJs payloadWrapper;
+
+    public SingleMessageImplJs(MPFIntermediateMessageV2 intermediateMessageV2, TLObject payload) {
+        payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload);
+        messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
+    }
+
+    @JsFunction(description = "Get the message processing ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Message processing ID"))
+    @HostAccess.Export
+    public String getMessageProcessingId() {
+        return messageProcessingId;
+    }
+
+    @JsFunction(description = "Get the context variables for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = Map.class, description = "Context variable map"))
+    @HostAccess.Export
+    public Map<String, String> getContextVariables() {
+        return contextVariables;
+    }
+
+    @JsFunction(description = "Get the payload",
+            parameters = {},
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
+    @HostAccess.Export
+    public GenericTLObject getPayload() {
+        return payloadWrapper.getPayload();
+    }
+
+    @JsFunction(description = "Copies a payload from one location in S3 to another",
+            parameters = {
+                    @JsParameter(type = S3TypeEnum.class,
+                            name = "bucketType",
+                            description = "Type of S3 bucket to copy to"),
+                    @JsParameter(type = String.class,
+                            name = "relativeS3FileLocation",
+                            description = "Destination to copy the payload to")
+            },
+            returnType = @JsReturnType(
+                    type = JsPromise.class,
+                    description = "Promise for copying payload"))
+    @HostAccess.Export
+    public Value copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
+        return payloadWrapper.copyPayload(bucketType, relativeS3FileLocation);
+    }
+
+    @JsFunction(description = "Get the presigned URL for the message in S3",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Presigned URL"))
+    @HostAccess.Export
+    public String getSignedURL() {
+        return payloadWrapper.getSignedURL();
+    }
+
+    @JsFunction(description = "Get the payload wrapper for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = PayloadWrapperImplJs.class, description = "Payload wrapper"))
+    @HostAccess.Export
+    public PayloadWrapperImplJs getPayloadWrapper() {
+        return payloadWrapper;
+    }
+}

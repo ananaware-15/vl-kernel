@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -100,14 +101,14 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                                                                         intermediateMessage);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) mpfPayload;
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(im -> buildTlContext(getBuilderType(), im))
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)
@@ -115,9 +116,9 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                 })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(notificationMessageReturn -> {
+                .flatMap(messageReturn -> {
                     Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, notificationMessageReturn)
+                    return postProcess(mpfIntermediateMessage, messageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 });
 

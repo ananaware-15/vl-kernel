@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -179,7 +180,8 @@ public class MessageClientBase {
                         ? NotificationMessageUtils.createFactMessageInternal(logger,
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                         .flatMapCompletable(this::sendKafkaMessage)
-                        : createFactMessage(logger, messageType, payload, Optional.empty())
+                        : NotificationMessageUtils.createFactMessage(logger, messageType, payload, header,
+                                Optional.empty())
                         .flatMapCompletable(this::sendKafkaMessage)
                 );
     }
@@ -249,7 +251,8 @@ public class MessageClientBase {
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
         return validateRequest(messageType, messageService, payload)
-                .andThen(createRequestMessage(logger, messageType, messageService, payload, Optional.empty()))
+                .andThen(RequestMessageUtils.createRequestMessage(logger, messageType, messageService, payload, header,
+                        Optional.empty()))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -284,133 +287,6 @@ public class MessageClientBase {
                         return Completable.complete();
                     }
                 });
-    }
-
-    /**
-     * The method to create a Message instance for send request message
-     *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param translateClient - translateClient
-     * @return Message object for sending an MPF request
-     */
-    public Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                TLObject payload, Optional<TranslateClient> translateClient) {
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
-                            String guid = Guid.type1();
-                            String messageProcessingId = generateMessageProcessingId(messageService, guid);
-                            long timeNow = MessageUtils.getTimeNow();
-
-                            List<MessageStackEntry> stack = new ArrayList<>();
-                            stack.add(new MessageStackEntry()
-                                            .withMessageId(guid)
-                                            .withMessageType(messageType)
-                                            .withMessageService(messageService)
-                                            .withMessagePublishedTime(timeNow)
-                                            .withOriginatingApplication(header.getContext().getAppName())
-                                    //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-                            );
-
-                            return (Message) createNewMessage(messageProcessingId, stack)
-                                    //All BaseMessageDetail setters below this line
-                                    .withMessageId(guid)
-                                    .withMessageType(messageType)
-                                    .withMessageService(messageService)
-                                    .withStepName(null)
-                                    .withMessagePublishedTime(timeNow)
-                                    .withPaused(false)
-                                    //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                                    //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
-                                    .withContextVariables(new HashMap<>())
-                                    .withMessageClass(redisMessageType.getMessageClass())
-                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                                    //.withPayloadFile(null) //TODO Update for large payload handling
-                                    .withPayload(
-                                            MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-                        }
-                );
-    }
-
-    /**
-     * The method to create a Message instance for publish fact message
-     *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param translateClient - translateClient
-     * @return Message object for sending a fact
-     */
-    public Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
-                                             Optional<TranslateClient> translateClient) {
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
-                            String guid = Guid.type1();
-                            String messageProcessingId = generateMessageProcessingId(messageType, guid);
-                            long timeNow = MessageUtils.getTimeNow();
-
-                            List<MessageStackEntry> stack = new ArrayList<>();
-                            stack.add(new MessageStackEntry()
-                                            .withMessageId(guid)
-                                            .withMessageType(messageType)
-                                            .withMessageService(null)
-                                            .withMessagePublishedTime(timeNow)
-                                            .withOriginatingApplication(header.getContext().getAppName())
-                                    //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-                            );
-
-                            return (Message) createNewMessage(messageProcessingId, stack)
-                                    //All BaseMessageDetail setters below this line
-                                    .withMessageId(guid)
-                                    .withMessageType(messageType)
-                                    .withMessageService(null)
-                                    .withStepName(null)
-                                    .withMessagePublishedTime(timeNow)
-                                    .withPaused(false)
-                                    //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                                    //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
-                                    .withContextVariables(new HashMap<>())
-                                    .withMessageClass(redisMessageType.getMessageClass())
-                                    .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                                    //.withPayloadFile(null) //TODO Update for large payload handling
-                                    .withPayload(
-                                            MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-                        }
-                );
-    }
-
-    /**
-     * Create a new Message with minimum values
-     *
-     * @param messageProcessingId MessageProcessingId for the new message
-     * @param stack               Stack for the new message
-     * @return The new Message
-     */
-    private Message createNewMessage(String messageProcessingId, List<MessageStackEntry> stack) {
-        return new Message()
-                .withSchemaVersion("2")
-                .withMessageProcessingId(messageProcessingId)
-                .withStack(stack)
-                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
-                .withContext(new MessageContext().withHeaders(header))
-                .withS3Details(new MessageS3Detail()
-                        .withSubscribingApps(new ArrayList<>())
-                        .withChildList(new ArrayList<>())
-                        .withHistory(new ArrayList<>())
-                );
-    }
-
-    /**
-     * Generate the ID for the message
-     *
-     * @param messageTypeOrService Message type or service of the message
-     * @param guid           Randomly generated GUID for the message
-     * @return Full message processing ID
-     */
-    private static String generateMessageProcessingId(String messageTypeOrService, String guid) {
-        return String.format("%s-%s-%s", messageTypeOrService, "PROCESS", guid);
     }
 
     /**
@@ -533,8 +409,8 @@ public class MessageClientBase {
                         FilenameUtils.removeExtension(message.getPayloadSchemaName()),
                         logger)
                 : Completable.complete())
-                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext, contextReqs,
-                        logger))
+                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(
+                        mpfs3Helper, moduleContext, contextReqs, logger))
                 .flatMap(adapter -> adapter.uploadMessageToS3(message)
                         .map(uploadPair -> Pair.of(adapter, uploadPair)))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(

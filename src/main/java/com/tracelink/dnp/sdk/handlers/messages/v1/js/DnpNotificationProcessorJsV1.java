@@ -26,7 +26,7 @@ import io.reactivex.Single;
  * The class for java script notification message processor
  */
 public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1 implements DnpMessageProcessorJsV1 {
-    private final JsMessageHandlerEntity<TLNotificationMessageReturn> messageHandler;
+    private final JsMessageHandlerEntityV1<TLNotificationMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorJs
@@ -35,7 +35,7 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
      */
     public DnpNotificationProcessorJsV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntityV1<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
         initMessageServiceAndType();
     }
@@ -61,7 +61,8 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))

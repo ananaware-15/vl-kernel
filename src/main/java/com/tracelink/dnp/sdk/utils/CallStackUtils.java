@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
@@ -103,6 +104,38 @@ public class CallStackUtils {
                 headerInternal.getDestinationMessageService());
         int idx = message.getDnpMessageHeaderInternal().getStack().size();
         message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
+    }
+
+    /**
+     * Add current message to the stack.
+     *
+     * @param context - Module context
+     * @param logger  - Context logger
+     * @param message - Internal message
+     */
+    public static void pushMessageToCallStack(ModuleContext context, ContextLogger logger, Message message) {
+        new CallStackUtils(context, logger).pushMessageToCallStack(message);
+    }
+
+    /**
+     * Add current message to the stack.
+     *
+     * @param message - Internal message
+     */
+    public void pushMessageToCallStack(Message message) {
+        if (Objects.isNull(message.getContext().getHeaders().getStack())) {
+            message.getContext().getHeaders().setStack(Maps.newHashMap());
+        }
+
+        // Message entry:  env|appName|moduleName|messageType|messageService
+        String entry = String.join(STACK_DELIMITER,
+                ENVIRONMENT,
+                context.getAppName(),
+                context.getModuleName(),
+                message.getMessageType(),
+                message.getMessageService());
+        int idx = message.getContext().getHeaders().getStack().size();
+        message.getContext().getHeaders().getStack().put(String.valueOf(idx), entry);
     }
 
     /**

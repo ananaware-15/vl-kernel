@@ -37,7 +37,7 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
-class JsMessageHandlerEntity<T> extends JsEntity {
+class JsMessageHandlerEntityV1<T> extends JsEntity {
     private static final String HANDLER_FUNC = "handleMessage";
     private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
@@ -49,9 +49,9 @@ class JsMessageHandlerEntity<T> extends JsEntity {
         registerTlMPFContextSerializer();
     }
 
-    public JsMessageHandlerEntity(ModuleContext moduleContext,
-                                  MessageHandler handlerInfo,
-                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+    public JsMessageHandlerEntityV1(ModuleContext moduleContext,
+                                    MessageHandler handlerInfo,
+                                    Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;

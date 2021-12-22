@@ -203,7 +203,8 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
      * @param mpfIntermediateMessage Incoming intermediate message with payload
      * @return MPFIntermediateMessage with payload in form of GenericTLObject
      */
-    protected Single<MPFIntermediateMessageV1> makePayloadForJsHandler(MPFIntermediateMessageV1 mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> makePayloadForJsHandler(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         GenericTLObject payloadObject = new GenericTLObject()
                 .with(PAYLOAD_KEY, mpfIntermediateMessage.getMessageInternal().getPayload());
         String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
@@ -249,7 +250,8 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
                 });
     }
 
-    protected Single<MPFIntermediateMessageV1> appendChildLicensePlate(MPFIntermediateMessageV1 mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> appendChildLicensePlate(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return Single.fromCallable(() -> {
             DNPMessageHeaderInternal internalHeader = mpfIntermediateMessage
                     .getMessageInternal()

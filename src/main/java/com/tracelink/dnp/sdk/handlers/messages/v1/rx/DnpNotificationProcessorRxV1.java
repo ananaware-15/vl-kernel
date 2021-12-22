@@ -55,7 +55,8 @@ public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
         mpfIntermediateMessage, mpfIntermediateMessage.getPayload())

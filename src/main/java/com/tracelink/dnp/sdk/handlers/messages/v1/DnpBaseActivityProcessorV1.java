@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v1;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -78,7 +79,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage);
+    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 intermediateMessage);
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
@@ -88,8 +90,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) mpfPayload;
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
@@ -103,9 +105,9 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
                 })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(activityMessageReturn -> {
+                .flatMap(messageReturn -> {
                     Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, activityMessageReturn)
+                    return postProcess(mpfIntermediateMessage, messageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 })
                 .map(List::of);

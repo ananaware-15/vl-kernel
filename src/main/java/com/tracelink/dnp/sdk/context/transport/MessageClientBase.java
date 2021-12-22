@@ -15,12 +15,12 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -36,34 +36,34 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
+import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
  */
+@SuppressWarnings("unchecked")
 public class MessageClientBase {
     protected final ContextLogger logger;
     protected final MPFConfigRetriever mpfConfigRetriever;
-    protected final Single<KafkaProducer> kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
-    private final Timer s3MetricTimer;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
+    private MPFContextReqsCarrier contextReqs;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -75,20 +75,20 @@ public class MessageClientBase {
      * @param header        - internal header
      * @param moduleContext - the module context
      * @param vertx         - vertx instance
+     * @param contextReqs   - context reqs
      */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext, Vertx vertx) {
+                             ModuleContext moduleContext, Vertx vertx, MPFContextReqsCarrier contextReqs) {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
-        this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
+        this.contextReqs = contextReqs;
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3MetricTimer = metricRegistry.timer(MessageClientBase.class, "s3.request.latency");
         kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
@@ -98,10 +98,11 @@ public class MessageClientBase {
      * @param registerLogger the logger
      * @param moduleContext  the module context
      * @param vertx          the vertx
+     * @param contextReqs    context reqs
      */
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
-                                                                     Vertx vertx) {
+                                                                     Vertx vertx, MPFContextReqsCarrier contextReqs) {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
@@ -113,7 +114,7 @@ public class MessageClientBase {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
@@ -146,7 +147,7 @@ public class MessageClientBase {
                     .build();
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
     }
@@ -162,9 +163,10 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+        return NotificationMessageUtils.createFactMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
+
     }
 
     /**
@@ -196,9 +198,9 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return NotificationMessageUtils.createFactMessageInternal(
+        return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                factHolder.getMessageType(), factHolder.getPayload())
+                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
@@ -214,8 +216,8 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
-        return DeciderMessageUtils.createStartMessageInternal(
-                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
+        return DeciderMessageUtils.createStartMessageInternal(logger,
+                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -275,21 +277,20 @@ public class MessageClientBase {
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                        .flatMap(producerRecordPair -> {
-                            KafkaProducer producer = producerRecordPair.getLeft();
-                            KafkaProducerRecord record = producerRecordPair.getRight();
+                        .flatMap(record -> {
                             kafkaMetricRecordSize
                                     .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
                             Timer.Sample sample = Timer.start();
-                            return producer.rxSend(record).doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+                            return ProducerRegistry.getInstance().getKafkaProducer()
+                                    .flatMap(producer -> producer.rxSend(record)
+                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
                         }))
+                .observeOn(Schedulers.io())
                 .ignoreElement();
     }
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .doOnEvent((ign, ex) -> sample.stop(s3MetricTimer));
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
     }
 }

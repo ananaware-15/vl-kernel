@@ -12,9 +12,11 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
@@ -34,8 +36,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -122,13 +126,6 @@ public class MemcachedClientRxImplTest {
                 ownerWvAccessControlsMock);
 
         dataLoader = mock(DataLoader.class);
-        Mockito.when(dataLoader.isAccessControlsEnabled()).thenReturn(true);
-        Mockito.when(dataLoader.getAccessControlFields(any(Map.class)))
-                .thenAnswer(inv -> {
-                    Map<String, Object> cachedDoc = inv.getArgument(0);
-                    return getAccessControlFields(cachedDoc);
-                });
-
         TestUtils.setupThreading();
     }
 
@@ -146,11 +143,12 @@ public class MemcachedClientRxImplTest {
                 .entrySet()
                 .stream()
                 .filter(e -> e.getKey().equals("00001"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), dataLoader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), dataLoader, contextLogger,
+                RequestAccessControl.builder(defaultOwnerId, true, new HashSet<>(), false));
         result.test().assertNoErrors().assertResult(testDocs);
     }
 
@@ -167,11 +165,12 @@ public class MemcachedClientRxImplTest {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         //ownerId is owner1, partner2 is listed as partnerNetworkdNodeId in doc 00003
+        TLAuthzTokenClient tlAuthzTokenClientMock = WorldviewClientTestUtil.mockPartnerMemberships("owner1",
+                defaultAppName,
+                "partner2",
+                defaultProcessNetworkId);
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships("owner1",
-                        defaultAppName,
-                        "partner2",
-                        defaultProcessNetworkId),
+                tlAuthzTokenClientMock,
                 true,
                 Sets.newHashSet(),
                 contextLogger);
@@ -182,15 +181,18 @@ public class MemcachedClientRxImplTest {
         var testDocs = mockMemcachedResults()
                 .entrySet()
                 .stream()
-                .filter(e -> e.getKey().equals("00003")|| e.getKey().equals("00002"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .filter(e -> e.getKey().equals("00003") || e.getKey().equals("00002"))
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger,
+                RequestAccessControl.builder(defaultOwnerId, true, new HashSet<>(), false)
+                        .withAppMembershipNetworkNodeIds(tlAuthzTokenClientMock.getMembershipNetworkNodeId(defaultOwnerId, defaultAppName))
+                        .withProcessNetworkInfo(defaultProcessNetworkId, tlAuthzTokenClientMock.getProcessNetworkMembershipNetworkNodeIds(defaultProcessNetworkId)));
         result.test().assertNoErrors().assertValue(v ->
         {
-            return v.size()==1 && v.containsKey("00003");
+            return v.size() == 1 && v.containsKey("00003");
         });
     }
 
@@ -220,11 +222,13 @@ public class MemcachedClientRxImplTest {
                 .entrySet()
                 .stream()
                 .filter(e -> e.getKey().equals("00003"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -255,11 +259,13 @@ public class MemcachedClientRxImplTest {
                 .entrySet()
                 .stream()
                 .filter(e -> e.getKey().equals("00003"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
@@ -289,12 +295,14 @@ public class MemcachedClientRxImplTest {
                 .entrySet()
                 .stream()
                 .filter(e -> e.getKey().equals("00004"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
 
         result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
@@ -323,11 +331,13 @@ public class MemcachedClientRxImplTest {
                 .entrySet()
                 .stream()
                 .filter(e -> e.getKey().equals("00004"))
-                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger);
+        ReadContext readContext = mock(ReadContext.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), dataLoader, contextLogger,
+                prepareRequestAccessControlBuilder(readContext));
 
         result.test().assertNoErrors().awaitTerminalEvent();
     }
@@ -365,16 +375,16 @@ public class MemcachedClientRxImplTest {
         String userDataStr3 = ResourceUtils.loadResource("/data/cache/dnp-user-00003-ac-owner1-partner2.json");
         String userDataStr4 = ResourceUtils.loadResource("/data/cache/dnp-user-00004-ac-owner1-partner2-processnetwork1.json");
 
-        List<String> dataPks = List.of("00001","00002","00003","00004");
+        List<String> dataPks = List.of("00001", "00002", "00003", "00004");
 
         Map userDataMap1 = Map.of("primaryKey", dataPks.get(0), "payload", userDataStr1);
         Map userDataMap2 = Map.of("primaryKey", dataPks.get(1), "payload", userDataStr2);
         Map userDataMap3 = Map.of("primaryKey", dataPks.get(2), "payload", userDataStr3);
         Map userDataMap4 = Map.of("primaryKey", dataPks.get(3), "payload", userDataStr4);
 
-        Map<String,String> mockResults =
+        Map<String, String> mockResults =
                 Map.of(dataPks.get(0), JsonObject.of(userDataMap1).toString(),
-                       dataPks.get(1), JsonObject.of(userDataMap2).toString(),
+                        dataPks.get(1), JsonObject.of(userDataMap2).toString(),
                         dataPks.get(2), JsonObject.of(userDataMap3).toString(),
                         dataPks.get(3), JsonObject.of(userDataMap4).toString());
 
@@ -383,10 +393,10 @@ public class MemcachedClientRxImplTest {
     }
 
     private static MemcachedClientRxImpl createMemcachedClient(String appName,
-                                                                       String dataspace,
-                                                                       String ownerId,
-                                                                       WvAccessControls wvAccessControls,
-                                                                       String processNetworkId) throws Exception {
+                                                               String dataspace,
+                                                               String ownerId,
+                                                               WvAccessControls wvAccessControls,
+                                                               String processNetworkId) throws Exception {
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
@@ -423,5 +433,26 @@ public class MemcachedClientRxImplTest {
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         return schemaValidator;
+    }
+
+    private RequestAccessControl.Builder prepareRequestAccessControlBuilder(ReadContext readContext) {
+        String ownerId = null;
+        String processNetworkId = null;
+        Optional<String> ownerIdOptional = readContext.getOwnerId();
+        if (ownerIdOptional.isPresent()) {
+            ownerId = ownerIdOptional.get();
+        }
+        Optional<String> processNetworkIdOptional = readContext.getProcessNetworkId();
+        if (processNetworkIdOptional.isPresent()) {
+            processNetworkId = processNetworkIdOptional.get();
+        }
+
+        Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
+        boolean isLinking = readContext.isLinking();
+        Set<String> linkingOff = readContext.getLinkingOff();
+        Set<String> requesterMembership = readContext.getRequesterMemberships();
+        return RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
+                .withAppMembershipNetworkNodeIds(requesterMembership)
+                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships());
     }
 }

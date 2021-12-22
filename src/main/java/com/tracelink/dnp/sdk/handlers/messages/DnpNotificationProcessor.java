@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -40,6 +41,11 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
         this.initMessageServiceAndType();
     }
 
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
     /**
      * Get annotation for non-reactive notification handler
      *
@@ -62,14 +68,15 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .flatMap(x -> Try.ofNullable(mpfIntermidateMessage.getContext())
                         .mapException(Throwable::getCause)
                         .map(DnpContext.class::cast)
                         .map(dnpContext -> createMessageHandlerTimer(mpfIntermidateMessage,
                                 MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
                                 MESSAGE_HANDLER_CODE_TYPE_NON_RX_TIMER_TAG_VALUE)
                                 .record(() -> notificationMessageHandler
-                                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())))
+                                        .processMessage(dnpContext, mpfContext,
+                                                mpfIntermidateMessage.getPayload())))
                         .mapException(err -> new MessageProcessException(err.getMessage(), err))
                         .flatMap(notificationMessageReturn -> {
                             if (!notificationMessageReturn.isError()) {

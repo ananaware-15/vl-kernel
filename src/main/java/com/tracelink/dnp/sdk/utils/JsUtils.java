@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
@@ -20,7 +21,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,7 +33,6 @@ public class JsUtils {
     public static final String LANG = "js";
     public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
-    private static final AtomicLong ERROR_COUNT = new AtomicLong(0L);
 
     // Source code template for creating an Error using the Tracelink common library errors
     private static final String SOURCE_TEMPLATE = ""
@@ -42,21 +41,24 @@ public class JsUtils {
             + "function createError() {\n"
             + "    let err;\n"
             + "    try {\n"
-            + "        err = new Errors.#NAME#(`#MESSAGE#`);\n"
+            + "        err = new Errors.#NAME#();\n"
             + "    } catch {\n"
-            + "        err = new Error(`#MESSAGE#`);\n"
+            + "        err = new Error();\n"
             + "    }\n"
+            + "    err.message = `#MESSAGE#`;\n"
             + "    err.stack = `#STACK#`;\n"
             + "    return err;\n"
             + "}";
 
     // Source template for creating a generic JavaScript Error
     private static final String ERROR_TEMPLATE = ""
-            + "let err;\n"
-            + "err = new Error(`#MESSAGE#`);\n"
-            + "err.name = '#NAME#';\n"
-            + "err.stack = `#STACK#`;\n"
-            + "err;";
+            + "function createError() {\n"
+            + "    let err = new Error();\n"
+            + "    err.name = `#NAME#`;\n"
+            + "    err.message = `#MESSAGE#`;\n"
+            + "    err.stack = `#STACK#`;\n"
+            + "    return err;\n"
+            + "}";
 
     /**
      * Load opus-module-def.yml file.
@@ -82,7 +84,10 @@ public class JsUtils {
      * @return a Source object containing the javascript code.
      */
     public static GraalSource toUncachedSource(String sourceCode, String funcName) {
-        var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
+        var code = adaptSource(sourceCode, Collections.singletonList(funcName))
+                .map(ESModuleIO.AdaptSourceResult::getCharacters)
+                .orElse("");
+
         return GraalSource.builder()
                 .withName(CODE_NAME)
                 .withCharacters(code)
@@ -98,8 +103,8 @@ public class JsUtils {
      * @return Throwable
      */
     public static Throwable jsErrorToException(Value value) {
-        String name = value.getMember("name").asString();
-        String message = value.getMember("message").asString();
+        String name = Try.ofNullable(value.getMember("name")).map(Value::asString).orElse("Error");
+        String message = Try.ofNullable(value.getMember("message")).map(Value::asString).orElse("Unknown error");
         Throwable throwable = ErrorHandlingUtils.mapException(name, message)
                 .orElse(new BadRequestException(StringUtils.defaultIfEmpty(message, name)));
 
@@ -146,8 +151,8 @@ public class JsUtils {
 
         try {
             String sourceCode = SOURCE_TEMPLATE
-                    .replaceAll("#NAME#", jsError.getName().replace("Exception", "Error"))
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replace("#MESSAGE#", jsError.getMessage())
                     .replace("#STACK#", jsError.getStack());
 
             GraalSource source = toUncachedSource(sourceCode, "createError");
@@ -156,25 +161,25 @@ public class JsUtils {
         } catch (Exception exception) {
             logger.warn("Failed to create detailed JS Error", exception);
 
-            // Most likely failed because '@tracelink/lib-commons/errors' was not found,
-            // so instead create a generic Error
-            String varname = "err" + ERROR_COUNT.incrementAndGet();
-            String errSource = ERROR_TEMPLATE
-                    .replaceAll("err", varname)
-                    .replace("#NAME#", ex.getClass().getName())
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
-                    .replace("#STACK#", jsError.getStack());
-
             try {
-                value = context.getContext().eval(JsUtils.LANG, errSource);
+                // Most likely failed because '@tracelink/lib-commons/errors' was not found,
+                // so instead create a generic Error
+                String errSource = ERROR_TEMPLATE
+                        .replace("#NAME#", ex.getClass().getName())
+                        .replace("#MESSAGE#", jsError.getMessage())
+                        .replace("#STACK#", jsError.getStack());
+
+                GraalSource source = toUncachedSource(errSource, "createError");
+                Value mainFile = context.eval(source);
+                value = mainFile.getMember("createError").execute();
             } catch (Exception exception2) {
                 logger.warn("Failed to create JS Error", exception2);
 
                 // Creating a JS Error failed too - just create a generic object
                 Map<String, Object> map = Map.of(
                         "name", ex.getClass().getName(),
-                        "message", jsError.getMessage(),
-                        "stack", jsError.getStack());
+                        "message", StringUtils.defaultString(jsError.getMessage()),
+                        "stack", StringUtils.defaultString(jsError.getStack()));
 
                 value = Value.asValue(ProxyObject.fromMap(map));
             }

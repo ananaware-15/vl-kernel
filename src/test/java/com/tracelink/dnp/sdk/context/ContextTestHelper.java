@@ -43,11 +43,10 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -60,9 +59,11 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.Before;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
@@ -76,6 +77,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -90,6 +92,8 @@ public class ContextTestHelper {
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
+    protected DnpContextBuilder dnpContextBuilder;
+
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -114,6 +118,12 @@ public class ContextTestHelper {
 
     @Mock
     protected VaultClient vaultClient;
+
+    @Mock
+    protected RedisClient redisClient;
+
+    @Mock
+    protected TLRedisClient tlRedisClient;
 
     @Before
     public void beforeEach() throws Exception {
@@ -162,6 +172,12 @@ public class ContextTestHelper {
         when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
+        redisClient = PowerMockito.mock(RedisClient.class);
+        tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+
+        metricTestUtils = new MetricTestUtils();
         MPFTestBaseHelper.initMocks();
     }
 
@@ -190,6 +206,7 @@ public class ContextTestHelper {
                     any(ContextLogger.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextImpl.class));
             PowerMockito.doReturn(memcachedClientImpl).when(DnpContextImpl.class,
                     "buildMemcachedClient",
@@ -229,6 +246,7 @@ public class ContextTestHelper {
                     any(ContextLogger.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextRxImpl.class));
             PowerMockito.doReturn(memcachedClientRxImpl).when(DnpContextRxImpl.class,
                     "buildMemcachedClient",
@@ -386,7 +404,7 @@ public class ContextTestHelper {
         config.put("deployedAt", ".");
         config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
 
-        return ModuleContext.fromConfig(config);
+        return ModuleContext.builder(config).build();
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {

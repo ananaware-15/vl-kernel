@@ -21,6 +21,7 @@ public class SolutionIdCache {
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
 
+
     private final Cache<String, String> solutionIdCache;
 
     private SolutionIdCache() {
@@ -29,7 +30,10 @@ public class SolutionIdCache {
                 .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)
                 .recordStats()
                 .build();
+
+
     }
+
 
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
@@ -52,8 +56,7 @@ public class SolutionIdCache {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
-                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                    .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
+                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
         }
     }
 
@@ -79,10 +82,53 @@ public class SolutionIdCache {
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
-                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                    .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
+                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
         }
     }
+
+    /**
+     * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
+     *
+     * @param serviceId   - Service Id
+     * @param eventClient - Non-RX Event Client
+     * @param logger      - Context logger
+     * @return The Solution ID
+     */
+    public static Try<String> getSolutionIdForServiceId(String serviceId,
+                                                        EventClient eventClient,
+                                                        ContextLogger logger
+    ) {
+        if (PropertiesUtils.isLocal()) {
+            return Try.success(PropertiesUtils.getLocalSolutionId());
+        } else {
+            return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(serviceId))
+                    .recoverWith(ex -> NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClient, logger)
+                            .onSuccess(id -> INSTANCE.solutionIdCache.put(serviceId, id)));
+        }
+    }
+
+    /**
+     * Retrieve the Solution ID from the local cache, or NAA (via RX call) if it is not present in the cache.
+     *
+     * @param serviceId     - Service Id
+     * @param eventClientRx - RX Event Client
+     * @param logger        - Context logger
+     * @return The Solution ID
+     */
+    public static Single<String> getSolutionIdForServiceId(String serviceId,
+                                                           EventClientRx eventClientRx,
+                                                           ContextLogger logger
+    ) {
+        if (PropertiesUtils.isLocal()) {
+            return Single.just(PropertiesUtils.getLocalSolutionId());
+        } else {
+            return Maybe.just(serviceId)
+                    .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(serviceId)))
+                    .switchIfEmpty(NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger)
+                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(serviceId, id)));
+        }
+    }
+
 
     static CacheStats getStats() {
         return INSTANCE.solutionIdCache.stats();

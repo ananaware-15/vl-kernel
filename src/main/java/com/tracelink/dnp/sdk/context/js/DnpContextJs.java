@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -45,6 +47,7 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
+    private final TranslateClient translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
@@ -70,6 +73,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
+        this.translateClient = delegate.translate();
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -94,6 +98,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
+        this.translateClient = contextJs.translateClient;
         this.moduleContext = contextJs.moduleContext;
         this.dnpContextRx = contextJs.dnpContextRx;
     }
@@ -267,7 +272,17 @@ public class DnpContextJs implements TLContext {
     public SolutionClient solution() {
         return solutionClient;
     }
-    
+
+    @JsFunction(description = "Returns the Translate client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TranslateClientImpl.class,
+                    description = "The translate client instance."))
+    @HostAccess.Export
+    public TranslateClient translate() {
+        return translateClient;
+    }
+
     public DnpContextRx contextRx() {
         return dnpContextRx;
     }

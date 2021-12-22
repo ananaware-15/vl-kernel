@@ -15,21 +15,22 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
@@ -49,6 +50,7 @@ import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
@@ -56,7 +58,6 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -65,6 +66,7 @@ import software.amazon.awssdk.services.s3.model.Tagging;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -74,7 +76,6 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -84,12 +85,14 @@ import static org.mockito.ArgumentMatchers.anyString;
  * Tests for the S3ClientRxImpl class
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@PrepareForTest({DefaultMetricRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
+    static String userId = "userId";
     static String solutionId = "solutionId";
     static String contextualOwnerId = "contextualOwnerId";
     static String partnerNodeId = "partnerNodeId";
@@ -123,10 +126,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
 
-        // init s3 metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
-
         // load schemas
         List<String> schemas = List.of(
                 ResourceUtils.loadResource("s3/schemas/user-schema.json"),
@@ -148,6 +147,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
         solutionClientMock = Mockito.mock(SolutionClient.class);
@@ -171,7 +171,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                worldviewMetricRegistry,
+                worldviewMetricRegistryMock,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
@@ -215,10 +215,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             return Single.just(customization);
         }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
@@ -237,6 +233,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                                 .put("zip", 12345)
                         )
                 );
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
         final PutObjectResponse[] out1 = {null};
         final Throwable[] err1 = {null};
@@ -253,12 +253,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
         Assert.assertNull(err1[0]);
 
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
 
         // add a test unmodeled object
         String testKey2 = "test-bytes";
         byte[] testByteArray = new String("Hello World!").getBytes();
+
+        // get previous metrics
+        previousCounterValues = getCounterValues(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
+        previousTimerValues = getTimerValues(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
 
         final PutObjectResponse[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -275,6 +279,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
         Assert.assertNull(err2[0]);
 
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
+
         //add an object to the "transfer" bucket
         addToBucket(S3TypeEnum.TRANSFER);
 
@@ -283,9 +290,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -306,38 +310,137 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
         s3ClientRxUnderTest.putModeledObject(s3TypeEnum, testKey1, jsonObject, S3Options.builder().build())
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testHeadObject() throws Exception {
         String testKey = "testHeadObject";
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.HEAD_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.HEAD_OBJECT);
+
         // try calling HEAD on an object that does not exist yet
         s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey)
                 .isEmpty()
-                .flatMap(isEmpty -> {
-                    Assert.assertTrue(isEmpty);
-                    // now call HEAD on an existing object
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, "test-json-object").toSingle();
+                .map(isEmpty -> {
+                    assertTrue(isEmpty);
+                    return isEmpty;
+                }).test().awaitCount(1).assertNoErrors();
+
+        // test on a modeled object
+        String testKey1 = "testHeadObject-modeledObject";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject)
+                .flatMap(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey1).toSingle();
                 })
-                .flatMap(headObjectResponse -> {
+                .map(headObjectResponse -> {
                     // verify the response
-                    Assert.assertNotNull(headObjectResponse);
-                    Assert.assertNotNull(headObjectResponse.eTag());
-                    Assert.assertNotNull(headObjectResponse.lastModified());
-                    Assert.assertNotNull(headObjectResponse.contentLength());
-                    Assert.assertNotNull(headObjectResponse.metadata());
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.eTag());
+                    assertNotNull(headObjectResponse.lastModified());
+                    assertNotNull(headObjectResponse.contentLength());
+                    assertNotNull(headObjectResponse.metadata());
                     for (String key : headObjectResponse.metadata().keySet()) {
-                        Assert.assertTrue(CaseUtils.isCamelCase(key));
+                        assertTrue(CaseUtils.isCamelCase(key));
                     }
-                    return Single.just(headObjectResponse);
+                    // test for createdByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
+                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // update the modeled object to test lastUpdatedUserId
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject)
+                .map(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey1).blockingGet();
                 })
-                .test().awaitCount(1).assertNoErrors();
+                .map(headObjectResponse -> {
+                    // check the response contains metadata
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.metadata());
+                    // test for lastUpdatedByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // test on an unmodeled object
+        String testKey2 = "testHeadObject-unmodeledObject";
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testKey2.getBytes())
+                .flatMap(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey2).toSingle();
+                })
+                .map(headObjectResponse -> {
+                    // verify the response
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.eTag());
+                    assertNotNull(headObjectResponse.lastModified());
+                    assertNotNull(headObjectResponse.contentLength());
+                    assertNotNull(headObjectResponse.metadata());
+                    for (String key : headObjectResponse.metadata().keySet()) {
+                        assertTrue(CaseUtils.isCamelCase(key));
+                    }
+                    // test for createdByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    assertEquals(userId, headObjectResponse.metadata().get("createdByUserId"));
+                    assertTrue(!headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // update the unmodeled object to test lastUpdatedUserId
+        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2)
+                .map(testObject -> {
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testObject).blockingGet();
+                })
+                .map(putObjectResponse -> {
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey2).blockingGet();
+                })
+                .map(headObjectResponse -> {
+                    // check the response contains metadata
+                    assertNotNull(headObjectResponse);
+                    assertNotNull(headObjectResponse.metadata());
+                    // test for lastUpdatedByUserId field in metadata
+                    assertTrue(headObjectResponse.metadata().containsKey("lastUpdatedByUserId"));
+                    Assert.assertEquals(userId, headObjectResponse.metadata().get("lastUpdatedByUserId"));
+                    assertTrue(headObjectResponse.metadata().containsKey("createdByUserId"));
+                    return headObjectResponse;
+                }).test().assertNoErrors().awaitCount(1);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 5, 0);
     }
 
     @Test
@@ -392,15 +495,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                                 .put("zip", 12345)
                         )
                 );
-
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        metadata.put("contextualOwnerId", contextualOwnerId);
-        metadata.put("partnerNodeId", partnerNodeId);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
                 .doOnSuccess(putObjectResponse -> {
@@ -477,14 +571,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        metadata.put("processNetworkId", processNetworkId);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // try to update the test object with the same processNetworkId
         JsonObject jsonObject2 = new JsonObject()
@@ -602,11 +688,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testGeneratePresignedUrlToGetObject_Authorized() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
 
         String testKey = "test-json-object";
-        // generate presigned url to put object
+        // generate presigned url to get object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
@@ -618,7 +705,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertValueCount(1)
                 .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
 
-        // generate presigned url to put object with url parameters
+        // generate presigned url to get object with url parameters
         String contentDisposition = "myTextFile";
         String contentType = "text";
         S3PresignedToGetRequest request2 = Try.of(() -> S3PresignedToGetRequest.builder()
@@ -639,12 +726,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test()
                 .awaitCount(1);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
     public void testGeneratePresignedUrlToGetObject_Unauthorized() throws Exception {
 
         String testKey = "testGeneratePresignedUrlToGetObject_Unauthorized";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
 
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.TRANSFER, testKey, testKey.getBytes())
                 .test().awaitCount(1).assertNoErrors();
@@ -660,12 +754,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .assertError(throwable -> throwable instanceof AccessDeniedException)
                 .assertErrorMessage("User does not have access to the object to create GET presigned URL");
 
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
-    public void testGeneratePresignedUrlToGetObject_ObjectNotFound() {
+    public void testGeneratePresignedUrlToGetObject_ObjectNotFound() throws WvClientException {
 
         String testKey = "test-json-object-that-does-not-exists";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
 
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
@@ -680,11 +780,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertError(throwable -> throwable instanceof NotFoundException)
                 .assertError(throwable -> !throwable.getMessage().contains(fullKey));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
-    public void testGeneratePresignedUrlToPutObject_Authorized() {
+    public void testGeneratePresignedUrlToPutObject_Authorized() throws WvClientException {
         String testKey = "testGeneratePresignedUrlToPutObject_Authorized";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GENERATE_PRESIGNED_URL);
 
         // generate presigned url to put object
         S3PresignedToPutRequest request = Try.of(() -> S3PresignedToPutRequest.builder()
@@ -695,10 +802,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .map(url -> {
                     Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
+                    assertTrue(signedHeaders.length > 1);
+                    assertTrue(!signedHeaders[1].contains("x-amz-server-side-encryption"));
                     return url;
                 })
                 .test()
-                .awaitCount(1);
+                .awaitCount(1)
+                .assertNoErrors();
 
         // generate presigned url to put object with url parameters
         String contentDisposition = "myTextFile";
@@ -721,13 +832,40 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test()
                 .awaitCount(1);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 2, 0);
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToPutObjectV2() {
+        String testKey = "testGeneratePresignedUrlToPutObjectV2";
+
+        // generate presigned url to put object
+        S3PresignedToPutRequest request = Try.of(() -> S3PresignedToPutRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrlV2(request)
+                .map(url -> {
+                    Assert.assertTrue(url.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    String[] signedHeaders = url.split("X-Amz-SignedHeaders=");
+                    assertTrue(signedHeaders.length > 1);
+                    assertTrue(signedHeaders[1].contains("x-amz-server-side-encryption"));
+                    return url;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
     public void testCopyObject_betweenPath() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.COPY_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.COPY_OBJECT);
 
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy-1";
@@ -749,6 +887,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(ServerSideEncryption.AES256, out[0].serverSideEncryption());
         Assert.assertNull(err[0]);
 
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.COPY_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+
         // check if object exists at destination
         final Boolean[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -768,8 +909,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testCopyObject_betweenS3Types() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.COPY_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.COPY_OBJECT);
 
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy-2";
@@ -803,15 +945,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);       // expecting the result to be true
         Assert.assertTrue(out2[0]);
         Assert.assertNull(err2[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.COPY_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
-    public void testCopyObject_srcObjectDoesnotExist() {
+    public void testCopyObject_srcObjectDoesnotExist() throws WvClientException {
         String testSrcKey = "test-json-object-that-doesnot-exist";
         String testDestKey = "test-json-object-that-doesnot-exist-copy";
 
         final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.COPY_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.COPY_OBJECT);
 
         // copy from source to destination
         s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
@@ -823,6 +972,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(err[0]);       // expecting the error
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.COPY_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -842,7 +994,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.eTag());
-                    Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertNotNull(putObjectResponse.serverSideEncryption());
                     Assert.assertEquals(ServerSideEncryption.AES256, putObjectResponse.serverSideEncryption());
                 })
@@ -881,8 +1032,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testDoesObjectExist() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.DOES_OBJECT_EXISTS);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.DOES_OBJECT_EXISTS);
 
         String testKey = "test-json-object";
 
@@ -899,6 +1051,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out[0]);       // expecting the result to be true
         Assert.assertTrue(out[0]);
         Assert.assertNull(err[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.DOES_OBJECT_EXISTS, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -961,8 +1116,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testGetModeledObject() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_MODELED_OBJECT);
 
         String testKey = "test-json-object";
 
@@ -985,6 +1141,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result
         Assert.assertNull(err[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -1016,8 +1175,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testGetUnmodeledObjectAsBytes() throws Exception {
 
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
 
         String testKey = "test-bytes";
 
@@ -1040,13 +1200,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);           // expecting the result
         Assert.assertNull(err[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testGetUnmodeledObjectAsBytes_InvalidKey() throws Exception {
-
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
 
         String testKey = "testGetUnmodeledObjectAsBytes_InvalidKey";
 
@@ -1075,8 +1235,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testGetMetadata() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_METADATA);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_METADATA);
 
         String testKey = "test-json-object";
 
@@ -1099,14 +1260,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);           // expecting the result
         Assert.assertNull(err[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_METADATA, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testGetMetadata_InvalidKey() throws Exception {
         String testKey = "testGetMetadata_InvalidKey";
-
-        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // try to get the metadata -> expected to return null (invalid key)
         final Object[] out = {null};
@@ -1132,9 +1293,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetTags() throws Exception {
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
 
         String testKey = "test-json-object";
 
@@ -1164,6 +1322,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             Assert.fail("Failed to put tags to testObject in testGetTags");
         }
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.GET_TAGS);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.GET_TAGS);
 
         // try to get the tags
         final Object[] out = {null};
@@ -1190,6 +1351,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             Assert.assertEquals(tag.value(), outTags.get(tag.key()));
         });
         Assert.assertNull(err[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.GET_TAGS, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -1222,6 +1386,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testPutAndGetModeledData() throws Exception {
 
         String testKey = "testPutAndGetModeledData";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -1258,9 +1426,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);
         Assert.assertNull(err1[0]);
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // get the object
         final JsonObject[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -1286,11 +1451,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(out2[0].containsKey("schemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
-    public void testPutModeledData_InvalidJsonData() {
+    public void testPutModeledData_InvalidJsonData() throws WvClientException {
         String testKey = "testPutModeledData_InvalidJsonData";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
@@ -1319,11 +1492,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
         Assert.assertNotNull(err[0]);       // expecting to fail
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
-    public void testPutModeledData_InvalidSchemaId() {
+    public void testPutModeledData_InvalidSchemaId() throws WvClientException {
         String testKey = "testPutModeledData_InvalidSchemaId";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
                 .put("schemaVersion", 1)
@@ -1355,11 +1536,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
         Assert.assertNotNull(err[0]);       // expecting to fail
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
-    public void testPutModeledData_InvalidSchemaVersion() {
+    public void testPutModeledData_InvalidSchemaVersion() throws WvClientException {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 10)
@@ -1391,11 +1580,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
         Assert.assertNotNull(err[0]);       // expecting to fail
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
-    public void testPutAndGetModeledData_ExtendedSchema() {
+    public void testPutAndGetModeledData_ExtendedSchema() throws WvClientException {
         String testKey = "testPutAndGetModeledData_ExtendedSchema";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema-ext.json")
@@ -1459,11 +1655,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(out2[0].containsKey("schemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
-    public void testPutModeledData_ExtendedSchema_InvalidData() {
+    public void testPutModeledData_ExtendedSchema_InvalidData() throws WvClientException {
         String testKey = "testPutModeledData_ExtendedSchema_InvalidData";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema-ext.json")
@@ -1498,6 +1701,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out1[0]);
         Assert.assertNotNull(err1[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
@@ -1508,6 +1714,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("myCustomAttribute", "myCustomValue");
         S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
 
         // put the object
         final Object[] out1 = {null};
@@ -1522,9 +1732,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
         Assert.assertNull(err1[0]);
-
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
 
         // get the object
         final Object[] out2 = {null};
@@ -1545,13 +1752,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
     public void testUpdateAndGetModeledData() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
 
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
@@ -1604,18 +1821,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);      // expecting the result
         Assert.assertNull(err2[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testUpdateModeledData_MultiVersionSchema() throws Exception {
         String testKey = "test-json-object";
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
 
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
@@ -1648,13 +1865,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out0[0]);          // expecting the result
         Assert.assertNull(err0[0]);
-
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
@@ -1689,14 +1899,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);          // expecting the result
         Assert.assertNull(err1[0]);
 
-        // lower schema version
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
         // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -1710,14 +1912,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out2[0]);
         Assert.assertNotNull(err2[0]);             // expecting to fail
-
-        // invalid schema version
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "2");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
@@ -1749,12 +1943,17 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out3[0]);
         Assert.assertNotNull(err3[0]);             // expecting to fail
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 2);
     }
 
     @Test
     public void testUpdateModeledData_InvalidJsonObject() throws Exception {
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
 
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
@@ -1784,15 +1983,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out1[0]);
         Assert.assertNotNull(err1[0]);      // expecting to fail
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
     public void testUpdateModeledData_InvalidKey() throws Exception {
         String testKey = "testUpdateModeledData_InvalidKey";
-
-        // update the mock metadata to throw no such key exception
-        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -1811,6 +2009,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+
         // try to update the object -> expected to fail (invalid key)
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
@@ -1825,26 +2027,17 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(out1[0]);
         Assert.assertNotNull(err1[0]);      // expecting to fail
 
-        // put back the mock metadata to use schemaId = "user-schema.json"
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
     public void testPutAndUpdateModeledData_ExtendedSchema() throws Exception {
         String testKey = "testPutAndUpdateModeledData_ExtendedSchema";
 
-        // update the mock metadata to use schemaId = "user-schema-ext.json"
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema-ext.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema-ext.json")
@@ -1916,25 +2109,17 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
 
-        // put back the mock metadata to use schemaId = "user-schema.json"
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testUpdateModeledData_ExtendedSchema_InvalidData() throws Exception {
         String testKey = "testUpdateModeledData_ExtendedSchema_InvalidData";
 
-        // update the mock metadata to use schemaId = "user-schema-ext.json"
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema-ext.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_MODELED_OBJECT);
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema-ext.json")
@@ -2006,18 +2191,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(out2[0]);
         Assert.assertNotNull(err2[0]);
 
-        // put back the mock metadata to use schemaId = "user-schema.json"
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
     }
 
     @Test
     public void testUpdateAndGetUnmodeledData() throws Exception {
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
 
         String testKey = "test-bytes";
         byte[] bytes = new String("updated test data").getBytes();
@@ -2060,15 +2243,25 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES, previousCounterValues, previousTimerValues, 1, 0);
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+                    Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test
     public void testDeleteObject() throws Exception {
 
-        // mock metadata for unmodeled object
-        mockMetadataForAnUnmodeledObject();
-
         String testKey = "testDeleteObject";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.DELETE_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.DELETE_OBJECT);
 
         // put test object
         final Object[] out1 = {null};
@@ -2098,6 +2291,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);          // expecting the result
         Assert.assertNull(err1[0]);
 
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.DELETE_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+
         // try to get the deleted object - expected to fail (key not found)
         final byte[][] out3 = {null};
         final Throwable[] err3 = {null};
@@ -2124,16 +2320,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testDeleteObjects() throws Exception {
 
-        // mock metadata for unmodeled object
-        mockMetadataForAnUnmodeledObject();
-
         List<String> testKeys = new ArrayList<>();
 
         // put 10 test objects
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
         for (int i = 0; i < 10; i++) {
-            String key = "my-test-key-" + i;
+            String key = "testDeleteObjects" + i;
             testKeys.add(key);
             s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build())
                     .doOnSuccess(response -> {
@@ -2146,6 +2339,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             Assert.assertNotNull(out1[0]);
             Assert.assertNull(err1[0]);
         }
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.DELETE_OBJECTS);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.DELETE_OBJECTS);
 
         // delete the test objects
         final Object[] out2 = {null};
@@ -2161,6 +2358,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);              // expecting the result
         Assert.assertEquals(((List) out2[0]).size(), 10);   // no of deleted keys should be 10
         Assert.assertNull(err2[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.DELETE_OBJECTS, previousCounterValues, previousTimerValues, 1, 0);
 
         // try to get a deleted object - expecting to fail (key not found)
         final byte[][] out3 = {null};
@@ -2187,8 +2387,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testListObjects() throws Exception {
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.LIST_OBJECTS);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.LIST_OBJECTS);
 
         List<String> testKeys = new ArrayList<>();
 
@@ -2240,12 +2442,65 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out3[0]);          // expecting list objects result
         Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err3[0]);
+
+        // when maxKeysToList is not set in S3Options
+        S3Options s3Options4 = S3Options.builder().build();
+        final Object[] out4 = {null};
+        final Throwable[] err4 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options4)
+                .doOnSuccess(response -> {
+                    out4[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err4[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out4[0]);          // expecting list objects result
+        Assert.assertEquals(((ListObjectsV2Response) out4[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertNull(err4[0]);
+
+        // when maxKeysToList in S3Options is set an invalid value
+        S3Options s3Options5 = S3Options.builder().withMaxKeysToList(-1).build();
+        final Object[] out5 = {null};
+        final Throwable[] err5 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options5)
+                .doOnSuccess(response -> {
+                    out5[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err5[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out5[0]);
+        Assert.assertNotNull(err5[0]);  // expecting to throw exception
+        Assert.assertTrue(err5[0].getMessage().contains("Invalid maxKeysToList passed in S3Options"));
+
+        // when maxKeysToList in S3Options is set an invalid value
+        S3Options s3Options6 = S3Options.builder().withMaxKeysToList(1001).build();
+        final Object[] out6 = {null};
+        final Throwable[] err6 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options6)
+                .doOnSuccess(response -> {
+                    out6[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err6[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out6[0]);
+        Assert.assertNotNull(err6[0]);  // expecting to throw exception
+        Assert.assertTrue(err6[0].getMessage().contains("Invalid maxKeysToList passed in S3Options"));
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.LIST_OBJECTS, previousCounterValues, previousTimerValues, 3, 2);
     }
 
     @Test
     public void testListObjectsInBatches() throws Exception {
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
 
         List<String> testKeys = new ArrayList<>();
 
@@ -2325,6 +2580,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 2);
         Assert.assertNull(((ListObjectsV2Response) out3[0]).nextContinuationToken());
         Assert.assertNull(err3[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -2357,6 +2615,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         new Random().nextBytes(bytesPart1);
         byte[] bytesPart2 = new byte[4000];
         new Random().nextBytes(bytesPart2);
+
+        // get previous metrics
+        var previousCounterValues_CreateMultiPart = getCounterValues(S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
+        var previousTimerValues_CreateMultiPart = getTimerValues(S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
+        var previousCounterValues_UploadPart = getCounterValues(S3MetricsEnum.UPLOAD_PART);
+        var previousTimerValues_UploadPart = getTimerValues(S3MetricsEnum.UPLOAD_PART);
+        var previousCounterValues_CompletePart = getCounterValues(S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
+        var previousTimerValues_CompletePart = getTimerValues(S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
 
         CreateMultipartUploadResponse[] out = {null};
         Throwable[] err = {null};
@@ -2393,6 +2659,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
 
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.CREATE_MULTIPART_UPLOAD, previousCounterValues_CreateMultiPart, previousTimerValues_CreateMultiPart, 1, 0);
+        verifyMetrics(S3MetricsEnum.UPLOAD_PART, previousCounterValues_UploadPart, previousTimerValues_UploadPart, 2, 0);
+        verifyMetrics(S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD, previousCounterValues_CompletePart, previousTimerValues_CompletePart, 1, 0);
     }
 
     @Test
@@ -2402,6 +2672,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         new Random().nextBytes(bytesPart1);
         byte[] bytesPart2 = new byte[4000];
         new Random().nextBytes(bytesPart2);
+
+        // get previous metrics
+        var previousCounterValues_CreateMultiPart = getCounterValues(S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
+        var previousTimerValues_CreateMultiPart = getTimerValues(S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
+        var previousCounterValues_UploadPart = getCounterValues(S3MetricsEnum.UPLOAD_PART);
+        var previousTimerValues_UploadPart = getTimerValues(S3MetricsEnum.UPLOAD_PART);
+        var previousCounterValues_AbortPart = getCounterValues(S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
+        var previousTimerValues_AbortPart = getTimerValues(S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
 
         CreateMultipartUploadResponse[] out = {null};
         Throwable[] err = {null};
@@ -2430,6 +2708,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnError(t -> err[0] = t)
                 .test().awaitCount(1);
         Assert.assertEquals(204, abortMultipartUploadResponse[0].sdkHttpResponse().statusCode());
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.CREATE_MULTIPART_UPLOAD, previousCounterValues_CreateMultiPart, previousTimerValues_CreateMultiPart, 1, 0);
+        verifyMetrics(S3MetricsEnum.UPLOAD_PART, previousCounterValues_UploadPart, previousTimerValues_UploadPart, 1, 0);
+        verifyMetrics(S3MetricsEnum.ABORT_MULTIPART_UPLOAD, previousCounterValues_AbortPart, previousTimerValues_AbortPart, 1, 0);
     }
 
     // helpers
@@ -2449,19 +2732,35 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         return putObjectForTesting(bytes, s3Options, "");
     }
 
-    public static void mockMetadataForAModeledObject() throws Exception {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-    }
+    @Test
+    public void testPutUpdateAndGetUnmodeledObjectAsBase64Encoded() throws Exception {
+        final String[] out = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        String testKey = "test-image-2";
+        byte[] testByteArray = new String("Hello World!").getBytes();
+        String testBase64Encoded = Base64.getEncoder().encodeToString(testByteArray);
+        S3Options s3Options = S3Options.builder().withCustomFilenameForDownload("hello_world.txt").build();
+        s3ClientRxUnderTest.putUnmodeledObjectAsBase64Encoded(S3TypeEnum.DYNAMIC,testKey,testBase64Encoded,s3Options)
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    byte[] updatedByteArray = new String("Hello Universe!").getBytes();
+                    String updatedBase64Encoded = Base64.getEncoder().encodeToString(updatedByteArray);
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBase64Encoded(
+                            S3TypeEnum.DYNAMIC,testKey,updatedBase64Encoded,s3Options).blockingGet();
+                }).map(putObjectResponseSingle -> {
+                    Assert.assertNotNull(putObjectResponseSingle);
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBase64Encoded(S3TypeEnum.DYNAMIC,testKey,s3Options)
+                            .blockingGet();
 
-    public static void mockMetadataForAnUnmodeledObject() throws Exception {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+                }).map( stringResponse ->{
+                    Assert.assertNotNull(stringResponse);
+                    out[0]=stringResponse;
+                    return 0;
+                    })
+                .test().awaitCount(1).assertNoErrors();
+
+        Assert.assertNotNull(out[0]);           // expecting the result
+        Assert.assertNull(err[0]);
     }
 }

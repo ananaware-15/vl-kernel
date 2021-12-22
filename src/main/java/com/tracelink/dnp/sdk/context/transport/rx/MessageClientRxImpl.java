@@ -16,14 +16,15 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.NotImplementedException;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
@@ -35,9 +36,20 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
 
     private final EventClientRx eventClient;
 
+    /**
+     * Constructor.
+     *
+     * @param logger        - logger
+     * @param header        - internal header
+     * @param moduleContext - the module context
+     * @param vertx         - vertx instance
+     * @param eventClient   - event client
+     * @param contextReqs   - context reqs
+     */
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                               ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
-        super(logger, header, moduleContext, vertx);
+                               ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient,
+                               MPFContextReqsCarrier contextReqs) {
+        super(logger, header, moduleContext, vertx, contextReqs);
         this.eventClient = eventClient;
     }
 
@@ -133,9 +145,10 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
                                                    long msUntilExecute, int interval, TimeUnit intervalType) {
-        if (intervalType != TimeUnit.DAYS) {
+        List<TimeUnit> intervalTypeList = Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS);
+        if (!intervalTypeList.contains(intervalType)) {
             return Completable.error(new IllegalArgumentException(
-                    "Message Timer recur interval type cannot be smaller than days."));
+                    "Message Timer recur interval type only supports days, hours and minutes."));
         } else if (interval < 1) {
             return Completable.error(new IllegalArgumentException(
                     "Message Timer recur interval cannot be less than 1."));

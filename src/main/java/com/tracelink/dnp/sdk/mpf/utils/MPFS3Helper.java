@@ -6,12 +6,11 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 
-import io.reactivex.Maybe;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
@@ -28,16 +27,21 @@ public interface MPFS3Helper {
      *
      * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
      * @param contextReqs             Required objects to create a context
+     * @param sample                  the timer sample
      * @return a Single message internal from s3.
      */
     Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                MPFContextReqsCarrier contextReqs);
+                                                MPFContextReqsCarrier contextReqs,
+                                                Timer.Sample sample);
 
     /**
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
+     * @param sample          the timer sample
+     * @param contextReqs     context reqs
      * @return a Single containing the put object response as a string
      */
-    Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal);
+    Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
+                                                       Timer.Sample sample, MPFContextReqsCarrier contextReqs);
 }

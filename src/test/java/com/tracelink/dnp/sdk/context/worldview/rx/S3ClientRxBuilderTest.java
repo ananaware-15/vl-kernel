@@ -26,7 +26,6 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -81,7 +80,7 @@ public class S3ClientRxBuilderTest {
         moduleContextConfig.put("aws", s3config);
 
         //create the module context
-        moduleContextMock = ModuleContext.fromConfig(moduleContextConfig);
+        moduleContextMock = ModuleContext.builder(moduleContextConfig).build();
         dnpContextRxMock = mock(DnpContextRx.class);
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);

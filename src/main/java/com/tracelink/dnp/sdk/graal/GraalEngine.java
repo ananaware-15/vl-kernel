@@ -60,6 +60,8 @@ public class GraalEngine {
     private final Engine engine;
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
+    private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
+    private final Map<String, Source> builtSources = Maps.newHashMap();
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             GraalSource.builder()
@@ -103,6 +105,19 @@ public class GraalEngine {
                     .build()
                     .getSource()
     );
+    private final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
+            "java.lang.System",
+            "java.net.URI",
+            "java.time.Instant",
+            "java.nio.ByteBuffer",
+            "com.tracelink.dnp.sdk.graal.ESModuleIO",
+            "io.vertx.core.json.Json",
+            "io.vertx.core.json.JsonArray",
+            "io.vertx.core.json.JsonObject",
+            "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
+
+    private Map<String, String> buildOptions = Maps.newHashMap();
+    private String deployedAt = ".";
 
     @FunctionalInterface
     public interface GraalConsumer<T> {
@@ -198,31 +213,10 @@ public class GraalEngine {
      *
      * @param vertx         - Vertx instance
      * @param contextLogger - Logger to use for the engine itself
-     */
-    public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
-        this(vertx, contextLogger, null, null);
-    }
-
-    /**
-     * Construct a new GraalEngine.
-     *
-     * @param vertx         - Vertx instance
-     * @param contextLogger - Logger to use for the engine itself
      * @param allowAccess   - List of annotation classes to mark methods as allowed access to JavaScript
      */
     public GraalEngine(Vertx vertx, ContextLogger contextLogger, List<Class<? extends Annotation>> allowAccess) {
         this(vertx, contextLogger, allowAccess, null);
-    }
-
-    /**
-     * Construct a new GraalEngine.
-     *
-     * @param vertx         - Vertx instance
-     * @param contextLogger - Logger to use for the engine itself
-     * @param debugOptions  - Debug options
-     */
-    public GraalEngine(Vertx vertx, ContextLogger contextLogger, Map<String, String> debugOptions) {
-        this(vertx, contextLogger, null, debugOptions);
     }
 
     /**
@@ -357,12 +351,43 @@ public class GraalEngine {
         hostAccess = hostAccessBuilder.build();
 
         final var logHandler = new TlLogHandler(contextLogger);
-        Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);
+        Engine.Builder builder = Engine.newBuilder()
+                .logHandler(logHandler)
+                .option("engine.WarnInterpreterOnly", "false");
         if (MapUtils.isNotEmpty(debugOptions)) {
             builder.options(debugOptions);
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
         }
         engine = builder.build();
+    }
+
+    /**
+     * Set the build options for new contexts.
+     *
+     * @param buildOptions - Build options
+     * @return This engine, for chaining
+     */
+    public GraalEngine withBuildOptions(Map<String, String> buildOptions) {
+        this.buildOptions = buildOptions;
+        return this;
+    }
+
+    /**
+     * Set the deployedAt location for new contexts.
+     *
+     * @param deployedAt - Location where the module is deployed, to determine the root folder directory
+     * @return This engine, for chaining
+     */
+    public GraalEngine withDeployedAt(String deployedAt) {
+        this.deployedAt = deployedAt;
+        return this;
+    }
+
+    /**
+     * Close the engine.
+     */
+    public void close() {
+        this.engine.close(true);
     }
 
     /**
@@ -381,22 +406,10 @@ public class GraalEngine {
     /**
      * Create a new Context.
      *
-     * @param buildOptions - Additional options for the context builder
-     * @param deployedAt   - Location where the module is deployed, to determine the root folder directory
      * @return New Graal Context
      */
-    public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
+    public GraalContext newContext() {
         loggerJs.trace("Creating new GraalContext...");
-        final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
-                "java.lang.System",
-                "java.net.URI",
-                "java.time.Instant",
-                "java.nio.ByteBuffer",
-                "com.tracelink.dnp.sdk.graal.ESModuleIO",
-                "io.vertx.core.json.Json",
-                "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject",
-                "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
@@ -407,15 +420,10 @@ public class GraalEngine {
                 .allowHostAccess(hostAccess)
                 .allowPolyglotAccess(PolyglotAccess.ALL)
                 .allowHostClassLoading(false)
-                .allowHostClassLookup(test -> allowedFilter(allowedClasses, test))
-                .option("js.intl-402", "true");
-
-        // Set the engine
-        builder.engine(engine);
-
-        // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", "2020");
-        builder.option("js.foreign-object-prototype", "true");
+                .allowHostClassLookup(this::allowedFilter)
+                .option("js.intl-402", "true")
+                .option("js.foreign-object-prototype", "true")
+                .engine(engine);
 
         // Set any custom options
         Optional.ofNullable(buildOptions)
@@ -462,11 +470,10 @@ public class GraalEngine {
         String[] deployedAtParts = deployedAt.split("/");
         final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
         final String deployedAtCacheDir = deployedAtDir + "__cache";
-        final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
         final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
 
         // Override the default load function to allow proper mapping of file for debugging
-        bindings.putMember("load", new GraalFunction<Object, Value>() {
+        GraalFunction<Object, Value> loadFunction = new GraalFunction<>() {
             @Override
             public Value apply(Object value) {
 
@@ -512,28 +519,61 @@ public class GraalEngine {
                             // update the debug window with new code as soon as it is detected
                             Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
                             File tempFile = tempFilePath.toFile();
-                            if (!tempFile.exists() || enableHotReload) {
-                                Files.createDirectories(tempFilePath.getParent());
-                                Files.writeString(tempFilePath,
-                                        script,
-                                        StandardCharsets.UTF_8,
-                                        StandardOpenOption.CREATE,
-                                        StandardOpenOption.WRITE,
-                                        StandardOpenOption.TRUNCATE_EXISTING);
-                            }
 
-                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
+                            String tempFilePathStr = tempFilePath.toString();
+                            String contentType = tempFilePathStr.endsWith(".mjs")
+                                    ? "application/javascript+module"
+                                    : "application/javascript";
+
+                            // If hot reload is enabled we want to disable hot reload for anything in
+                            // node_modules unless it is a TraceLink module
+                            boolean hotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false)
+                                    && (!tempFilePathStr.contains("/node_modules/")
+                                    || tempFilePathStr.contains("/node_modules/@tracelink/"));
+
+                            synchronized (writeFileLock.computeIfAbsent(tempFilePathStr, ign -> new Object())) {
+                                if (!tempFile.exists() || hotReload) {
+                                    Files.createDirectories(tempFilePath.getParent());
+                                    Files.writeString(tempFilePath,
+                                            script,
+                                            StandardCharsets.UTF_8,
+                                            StandardOpenOption.CREATE,
+                                            StandardOpenOption.WRITE,
+                                            StandardOpenOption.TRUNCATE_EXISTING);
+                                }
+
+                                source = builtSources.compute(tempFilePathStr, (fn, graalSource) -> {
+                                    if (Objects.isNull(graalSource) || hotReload) {
+                                        graalSource = Try.of(() -> Source.newBuilder(JsUtils.LANG, tempFile)
+                                                .mimeType(contentType)
+                                                .name(uri.getPath())
+                                                .build())
+                                                .orElseThrow(RuntimeException::new);
+                                    }
+
+                                    return graalSource;
+                                });
+                            }
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
                     }
 
-                    return context.eval(source);
+                    Value result = context.eval(source);
+                    if (result.isException()) {
+                        throw new RuntimeException(JsUtils.jsErrorToException(result));
+                    } else if (result.isNull()) {
+                        throw new RuntimeException("Unexpected null eval result");
+                    }
+
+                    return result;
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
             }
-        });
+        };
+
+        bindings.putMember("load", loadFunction);
 
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
@@ -556,7 +596,7 @@ public class GraalEngine {
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        return new GraalContext(context, io, loggerJs);
+        return new GraalContext(context, io, loggerJs, loadFunction);
     }
 
     /**
@@ -587,8 +627,8 @@ public class GraalEngine {
                         && !value.isMetaObject();
     }
 
-    private boolean allowedFilter(List<Pattern> allowed, String test) {
-        return allowed.stream()
+    private boolean allowedFilter(String test) {
+        return allowedClasses.stream()
                 .anyMatch(pattern -> pattern.matcher(test).matches());
     }
 

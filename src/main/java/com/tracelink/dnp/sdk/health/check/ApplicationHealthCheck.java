@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class ApplicationHealthCheck {
     private static ApplicationHealthCheck INSTANCE;
@@ -25,8 +24,14 @@ public class ApplicationHealthCheck {
     private final Map<Integer, HealthCheck<?>> healthChecksMap = Maps.newHashMap();
     private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
     private final HealthCheck<Boolean> appHealthChecksManager;
-    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode(),
-            OpaHealthCheck.NAME.hashCode());
+    private static final InitializationHealthCheck NOT_INITIALIZED_HEALTH_CHECK = new InitializationHealthCheck();
+    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
+            TldbHealthCheck.NAME.hashCode(),
+            OpaHealthCheck.NAME.hashCode(),
+            RedisHealthCheck.NAME.hashCode(),
+            KafkaHealthCheck.NAME.hashCode(),
+            S3HealthCheck.NAME.hashCode(),
+            ElasticsearchHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,
@@ -74,11 +79,11 @@ public class ApplicationHealthCheck {
             protected Handler<Promise<Boolean>> getCheckCommand() {
                 return event -> {
                     var appHealthChecks = MapUtils.isEmpty(healthChecksMap)
-                                          ? null
-                                          : APP_HEALTH_CHECKS_IDS.stream()
-                                                  .map(healthChecksMap::get)
-                                                  .filter(Objects::nonNull)
-                                                  .collect(Collectors.toList());
+                            ? null
+                            : APP_HEALTH_CHECKS_IDS.stream()
+                            .map(healthChecksMap::get)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toList());
                     if (CollectionUtils.isEmpty(appHealthChecks)
                             || appHealthChecks.stream().allMatch(HealthCheck::isHealthy)) {
                         event.complete();
@@ -187,27 +192,32 @@ public class ApplicationHealthCheck {
         return healthStatus.toString();
     }
 
-    private static Stream<HealthCheck<?>> getFailedHealthChecksStream() {
-        if (Objects.nonNull(INSTANCE)) {
-            return INSTANCE.healthChecksMap.values().stream()
-                    .filter(hc -> !hc.isHealthy());
-        }
-        return Stream.empty();
-    }
-
     /**
-     * @return a list of failed health checks
-     */
-    public static List<HealthCheck<?>> getFailedHealthChecks() {
-        return getFailedHealthChecksStream()
-                .collect(Collectors.toList());
-    }
-
-    /**
+     * Get the list of failed health checks names and reasons.
+     *
+     * @param healthCheckId - The health check ID
      * @return a list of failed health checks names and reasons
      */
-    public static List<Pair<String, String>> getFailedHealthChecksNamesAndReasons() {
-        return getFailedHealthChecks().stream()
+    public static List<Pair<String, String>> getFailedHealthChecksNamesAndReasons(int healthCheckId) {
+        List<HealthCheck<?>> unhealthy = Lists.newArrayList();
+        if (Objects.nonNull(INSTANCE)) {
+            // Include the given health check if it is not healthy
+            HealthCheck<?> customHealthCheck = INSTANCE.healthChecksMap.get(healthCheckId);
+            if (!customHealthCheck.isHealthy()) {
+                unhealthy.add(customHealthCheck);
+            }
+
+            // Include the system health checks if they are not healthy
+            APP_HEALTH_CHECKS_IDS.stream()
+                    .map(INSTANCE.healthChecksMap::get)
+                    .filter(Objects::nonNull)
+                    .filter(hc -> !hc.isHealthy())
+                    .forEach(unhealthy::add);
+        } else {
+            unhealthy.add(NOT_INITIALIZED_HEALTH_CHECK);
+        }
+
+        return unhealthy.stream()
                 .map(hc -> Pair.of(hc.name, hc.getFailureReason()))
                 .collect(Collectors.toList());
     }
@@ -224,10 +234,7 @@ public class ApplicationHealthCheck {
         var newHealthChecks = Lists.newArrayList(healthChecks);
         newHealthChecks.removeIf(INSTANCE.healthChecksMap.values()::contains);
         newHealthChecks.forEach(hCheck -> INSTANCE.healthChecksMap.put(hCheck.id, hCheck));
-        newHealthChecks.forEach(hCheck -> {
-            hCheck.start();
-            INSTANCE.logger.info("Started application health check [{}]", hCheck.name);
-        });
+        newHealthChecks.forEach(HealthCheck::start);
     }
 
     /**

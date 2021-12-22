@@ -1,24 +1,25 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.utils.parser.Json.decodeValue;
 
 public class BaseMemcachedClient extends BaseWorldviewClient {
     protected MemcachedClientDelegate memcachedClientDelegate;
@@ -28,8 +29,11 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                   DnpHeaderData dnpHeaderData,
                                   SchemaValidator schemaValidator,
                                   WvAccessControls wvAccessControls,
-                                  WorldviewMetricRegistry worldviewMetricRegistry) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+                                  WorldviewMetricRegistry worldviewMetricRegistry,
+                                  RedisClient redisClient,
+                                  SolutionClient solutionClient) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
         this.memcachedClientDelegate = delegate;
     }
 
@@ -39,20 +43,19 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @param docs the cached documents, key=id of the doc, value is the doc as a string
      * @return access control validation results
      */
-    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs, DataLoader dataLoader) {
+    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs,
+                                                               RequestAccessControl.Builder requestACBuilder) {
         return docs.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         doc -> Try.of(() -> {
-                            if (dataLoader.isAccessControlsEnabled()) {
-                                final boolean wvAccessControlsIsAcDisabled =
-                                        wvAccessControls.isAccessControlsDisabled();
-                                // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
-                                wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
+                            if (WorldviewDatabaseUtils.isEnableAccessControl()) {
                                 Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                                validateAccessControl(doc.getKey(), dataLoader.getAccessControlFields(docAsMap));
-                                // setting the isAccessControlsDisabled in WvAccessControls to its original value
-                                wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
+                                String payload = (String) docAsMap.get("payload");
+                                var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                                var accessControlFields = getAccessControlFields(payloadAsMap);
+                                requestACBuilder.withDataIdentifier(doc.getKey());
+                                validateAccessControl(doc.getKey(), requestACBuilder.build(), accessControlFields);
                             }
                             return true;
                         })
@@ -67,13 +70,14 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @param accessControlFields access control fields
      * @throws AccessDeniedException AccessDeniedException
      */
-    protected void validateAccessControl(String primaryKey, Map<String, Object> accessControlFields)
+    protected void validateAccessControl(String primaryKey,
+                                         RequestAccessControl requestAccessControl,
+                                         Map<String, Object> accessControlFields)
             throws Exception {
-        if (!wvAccessControls.hasAccess(primaryKey, accessControlFields, dnpHeaderData, false, schemaValidator)) {
+        if (!wvAccessControls.hasAccess(accessControlFields, requestAccessControl, schemaValidator)) {
             throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }
-
 
     private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
         String ownerId = cachedDoc.get(OWNER_ID).toString();

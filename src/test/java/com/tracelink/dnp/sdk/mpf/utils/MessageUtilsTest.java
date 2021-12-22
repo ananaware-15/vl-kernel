@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
@@ -18,6 +19,8 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -25,6 +28,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -48,9 +52,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -73,13 +79,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static org.hamcrest.Matchers.is;
 
 /**
  * Test class for message utils.
@@ -302,13 +311,13 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
                 vertx,
-                eventClient);
+                eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
         MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
                 vertx,
-                eventClient);
+                eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
         MessageServiceManagerTimerMessagePayloadV1 message = new MessageServiceManagerTimerMessagePayloadV1();
 
@@ -326,6 +335,79 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("AuthTokenOVERWRITE" ,headers.getAuthzToken());
         assertEquals("licensePlateOVERWRITE" ,headers.getLicensePlate());
         assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
+    }
+
+    @Test
+    public void testGetPayloadAct() {
+        context = Mockito.mock(DnpContextRx.class);
+        initTranslationMocks(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
+                context, contextLogger);
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+        initResourceKeys(v1, v2);
+
+        String k1 = "i18n.solution.incident.welcomeMessage.i18n";
+        String k2 = "i18n.solution.incident.farewellMessage.i18n";
+        HelloRequest helloRequest = new HelloRequest();
+        helloRequest.setMessage(StringUtils.joinWith(" ", k1, k2));
+        String result = MessageUtils.getPayload(contextLogger, helloRequest,"" ,
+                java.util.Optional.ofNullable(context.translate()));
+        String message = Json.decodeValue(result, HelloRequest.class).getMessage();
+        assertThat(message, is(StringUtils.joinWith(" ", v1, v2)));
+    }
+
+    @Test
+    public void testTranslatePayloadAct() {
+        context = Mockito.mock(DnpContextRx.class);
+        initTranslationMocks(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
+                context, contextLogger);
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+        initResourceKeys(v1, v2);
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+        String result = MessageUtils.translatePayloadAct(payload, context.translate());
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v1) + "\",\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v2) + "\"\n" +
+                "\t\t]\n" +
+                "\t}";
+        assertThat(result, is(expectedResponse));
+    }
+
+    private void initResourceKeys(String v1, String v2) {
+        String detailedKey1 = "incident.welcomeMessage";
+        String detailedKey2 = "incident.farewellMessage";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v1)
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue(v2)
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
     }
 
     @Test

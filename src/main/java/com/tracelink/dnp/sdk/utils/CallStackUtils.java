@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
@@ -38,20 +39,22 @@ public class CallStackUtils {
      *
      * @param context - Module context
      * @param logger  - Context logger
-     * @param headers - Event headers
+     * @param headers - Internal header
+     * @return Internal header with updated stack
      */
-    public static void pushEventToCallStack(ModuleContext context,
-                                            ContextLogger logger,
-                                            HeadersInternalRequestHeaderV2 headers) {
-        new CallStackUtils(context, logger).pushEventToCallStack(headers);
+    public static HeadersInternalRequestHeaderV2 pushEventToCallStack(ModuleContext context,
+                                                                      ContextLogger logger,
+                                                                      HeadersInternalRequestHeaderV2 headers) {
+        return new CallStackUtils(context, logger).pushEventToCallStack(headers);
     }
 
     /**
      * Add current event to the stack.
      *
      * @param headers - Internal header
+     * @return Internal header with updated stack
      */
-    public void pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
+    public HeadersInternalRequestHeaderV2 pushEventToCallStack(HeadersInternalRequestHeaderV2 headers) {
         if (Objects.isNull(headers.getStack())) {
             headers.withStack(Maps.newHashMap());
         }
@@ -62,6 +65,7 @@ public class CallStackUtils {
         headers.getStack().put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
+        return headers;
     }
 
     /**
@@ -132,6 +136,66 @@ public class CallStackUtils {
     }
 
     /**
+     * Create a default stack for startup context
+     *
+     * @param context - Module context
+     * @param logger  - Context logger
+     * @return a map of the call stack
+     */
+    public static Map<String, Object> buildCallStackStartup(ModuleContext context, ContextLogger logger) {
+        return new CallStackUtils(context, logger).buildCallStackStartup();
+    }
+
+    private Map<String, Object> buildCallStackStartup() {
+        Map<String, Object> stack = Maps.newHashMap();
+        // Event entry:  env|appName|moduleName|event
+        String entry = buildStartupEventEntry();
+        int idx = stack.size();
+        stack.put(String.valueOf(idx), entry);
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+                idx, entry, Json.encode(stack)));
+        return stack;
+    }
+
+    /**
+     * Extract the app name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entry
+     * @return The app name
+     */
+    public static String getAppName(String callStackEntry) {
+        if (StringUtils.isEmpty(callStackEntry)) {
+            return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            return parts.get(1);
+        }
+    }
+
+    /**
+     * Extract the event/message topic name from a call stack entry string.
+     *
+     * @param callStackEntry - Call stack entryr
+     * @return The event/message topic name
+     */
+    public static String getEventOrMessageTopicName(String callStackEntry) {
+        if (StringUtils.isEmpty(callStackEntry)) {
+            return null;
+        } else {
+            List<String> parts = Lists.newArrayList(callStackEntry.split(STACK_DELIMITER_REGEX));
+            if (parts.size() == 4) {
+                // Event entry:  env|appName|moduleName|event
+                return parts.get(3);
+            } else if (parts.size() == 5) {
+                // Message entry:  env|appName|moduleName|messageType|messageService
+                return parts.get(3) + ":" + parts.get(4);
+            } else {
+                return null;
+            }
+        }
+    }
+
+    /**
      * Build the call stack from the headers.
      *
      * @param headers - Internal request header
@@ -160,6 +224,14 @@ public class CallStackUtils {
                 context.getAppName(),
                 context.getModuleName(),
                 headers.getEventName());
+    }
+
+    private String buildStartupEventEntry() {
+        return String.join(STACK_DELIMITER,
+                ENVIRONMENT,
+                context.getAppName(),
+                context.getModuleName(),
+                String.join(":", context.getAppName(), "onStart", "v1"));
     }
 
     private CallStackEntry toCSElement(String element) {

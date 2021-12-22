@@ -3,11 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
@@ -25,14 +28,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -54,8 +52,6 @@ public class S3ClientRxCacheAdapterTest {
     static String dataspace = "default";
     static S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
     static String testKey = "test-json-object";
-
-    static Boolean isAccessControlEnabled = true;
 
     private final String s3Key = s3TypeEnum.toString().toLowerCase() + "/" + dataspace + "/" + appName + "/" + testKey;
     private final JsonObject s3Object = new JsonObject()
@@ -101,7 +97,7 @@ public class S3ClientRxCacheAdapterTest {
         Map<String, String> memcachedResult = new HashMap<>();
         memcachedResult.put(s3Key, s3Object.toString());
 
-        when(memcachedClientRx.getWithLoader(anySet(), any(S3ObjectLoader.class), any(ContextLogger.class)))
+        when(memcachedClientRx.getWithLoader(anySet(), any(S3ObjectLoader.class), any(ContextLogger.class), any(RequestAccessControl.Builder.class)))
                 .thenReturn(Single.just(Map.of(s3Key, s3Object.toString())));
 
         moduleContext.getConfigMap().put("enableS3DataCache", true);
@@ -110,39 +106,15 @@ public class S3ClientRxCacheAdapterTest {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         WvCacheConfig cacheConfig = WvCacheConfig.builder().from(config).build();
 
-        S3ObjectLoader mockS3ObjectLoader = new S3ObjectLoader(cacheConfig, isAccessControlEnabled) {
+        S3ObjectLoader mockS3ObjectLoader = new S3ObjectLoader(cacheConfig) {
             @Override
             public Single<LoadedData> load(Set<String> keys) {
                 return Single.just(new LoadedData(Map.of(s3Key, s3Object.toString()),
                         Map.of(s3Key, s3Object.getString(JsonAttributes.SCHEMA_ID))));
             }
-
-            @Override
-            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
-                String ownerId = cachedDoc.get(OWNER_ID).toString();
-                String schemaId = cachedDoc.containsKey(SCHEMA_ID)
-                        ? cachedDoc.get(SCHEMA_ID).toString()
-                        : cachedDoc.get("schema-" + SCHEMA_ID).toString();
-                String schemaVersion = cachedDoc.containsKey(SCHEMA_VERSION)
-                        ? cachedDoc.get(SCHEMA_VERSION).toString()
-                        : cachedDoc.get("schema-" + SCHEMA_VERSION).toString();
-
-                Map<String, Object> accessControlFields =
-                        new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
-
-                var dataMap = (HashMap<String, String>) (cachedDoc.get("data"));
-                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
-                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
-                }
-                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
-                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
-                }
-
-                return accessControlFields;
-            }
         };
 
-        s3ClientRxCacheAdapter.getWithLoader(s3Key, mockS3ObjectLoader, logger)
+        s3ClientRxCacheAdapter.getWithLoader(s3Key, mockS3ObjectLoader, logger, mock(DnpHeaderData.class), false, new HashSet<>(), false, mock(TLAuthzTokenClient.class))
                 .doOnSuccess(response -> {
                     Assert.assertEquals(s3Object.toString(), response.toString());
                 })

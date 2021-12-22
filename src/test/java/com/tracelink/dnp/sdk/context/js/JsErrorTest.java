@@ -57,6 +57,18 @@ public class JsErrorTest {
         }
     }
 
+    @Test
+    public void testNPE() {
+        try {
+            doWorkNPE();
+            fail("doWorkNPE should throw an exception");
+        } catch (Exception ex) {
+            JsError error = new JsError(ex);
+            assertJsErrorNPE(error);
+            assertThrowableNPE(error.toThrowable(), ex);
+        }
+    }
+
     private void assertJsError(JsError error) {
         assertThat(error.getName(), is("NotFoundException"));
         assertThat(error.getMessage(), is("Thing not found"));
@@ -87,6 +99,36 @@ public class JsErrorTest {
         assertThat(stack[2].getMethodName(), is("doWork"));
     }
 
+    private void assertJsErrorNPE(JsError error) {
+        assertThat(error.getName(), is(NullPointerException.class.getName()));
+        assertThat(error.getMessage(), is(""));
+
+        String[] stackParts = error.getStack().split("\n");
+        assertThat(stackParts.length, greaterThan(3));
+        assertThat(stackParts[0], is(error.getName() + ": " + error.getMessage()));
+        assertThat(stackParts[1], startsWith("    at "));
+        assertThat(stackParts[1], containsString(" doWorkFinalNPE "));
+        assertThat(stackParts[2], startsWith("    at "));
+        assertThat(stackParts[2], containsString(" doMoreWorkNPE "));
+        assertThat(stackParts[3], startsWith("    at "));
+        assertThat(stackParts[3], containsString(" doWorkNPE "));
+    }
+
+    private void assertThrowableNPE(Throwable th, Exception ex) {
+        assertThat(th, is(notNullValue()));
+        assertThat(th, is(instanceOf(ex.getClass())));
+        assertThat(th.getMessage(), is(""));
+
+        StackTraceElement[] stack = th.getStackTrace();
+        assertThat(stack.length, greaterThan(3));
+        assertThat(stack[0].getClassName(), is(this.getClass().getName()));
+        assertThat(stack[0].getMethodName(), is("doWorkFinalNPE"));
+        assertThat(stack[1].getClassName(), is(this.getClass().getName()));
+        assertThat(stack[1].getMethodName(), is("doMoreWorkNPE"));
+        assertThat(stack[2].getClassName(), is(this.getClass().getName()));
+        assertThat(stack[2].getMethodName(), is("doWorkNPE"));
+    }
+
     private void doWork() throws DnpException {
         doMoreWork();
     }
@@ -98,5 +140,17 @@ public class JsErrorTest {
     @SuppressWarnings("deprecation")
     private void doWorkFinal() throws DnpException {
         throw new NotFoundException("Thing not found");
+    }
+
+    private void doWorkNPE() {
+        doMoreWorkNPE();
+    }
+
+    private void doMoreWorkNPE() {
+        doWorkFinalNPE();
+    }
+
+    private void doWorkFinalNPE() {
+        throw new NullPointerException();
     }
 }

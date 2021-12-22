@@ -1,11 +1,21 @@
 package com.tracelink.dnp.sdk.featureflags;
 
 import com.launchdarkly.sdk.LDUser;
+import com.launchdarkly.sdk.server.Components;
 import com.launchdarkly.sdk.server.LDClient;
+import com.launchdarkly.sdk.server.LDConfig;
+import com.launchdarkly.sdk.server.integrations.Redis;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import org.graalvm.polyglot.HostAccess;
+
+import java.net.URI;
+
+import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.CLIENT_PREFIX;
+import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.DELIMITER;
+import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.REDIS_PREFIX;
 
 public class FeatureFlagClientImpl implements FeatureFlagClient {
 
@@ -15,10 +25,20 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
      * Constructor for FeatureFlagClientImpl
      *
      * @param sdkKey launchDarkly sdk key
+     * @param clientKey relay proxy client key
      */
     @HostAccess.Export
-    public FeatureFlagClientImpl(String sdkKey) {
-        this.ldClient = new LDClient(sdkKey);
+    public FeatureFlagClientImpl(String sdkKey, String clientKey) {
+        String prefix = CLIENT_PREFIX + clientKey;
+        // relay Proxy is using Redis for cache/store
+        String redisUri = REDIS_PREFIX + RedisEnvironment.getRedisAddr() + DELIMITER + RedisEnvironment.getRedisPort();
+        LDConfig config = new LDConfig.Builder()
+                .dataSource(Components.externalUpdatesOnly())
+                .dataStore(Components.persistentDataStore(Redis.dataStore()
+                        .uri(URI.create(redisUri))
+                        .prefix(prefix)))
+                .build();
+        this.ldClient = new LDClient(sdkKey, config);
     }
 
     /**

@@ -13,6 +13,8 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -113,7 +115,8 @@ public class TLDBClientRxCacheAdapterTest {
         Map<String,String> memcachedResult = new HashMap<>();
         memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
 
-        when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+        when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class),
+                any(RequestAccessControl.Builder.class)))
                .thenReturn(Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1)));
         //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
         // .get();
@@ -123,46 +126,18 @@ public class TLDBClientRxCacheAdapterTest {
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 
         TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
+        ReadContext readContext = mock(ReadContext.class);
         TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
             @Override
             public Single<LoadedData> load(Set<String> keys) {
                 return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
             }
-
-            @Override
-            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
-                String payload = (String) cachedDoc.get("payload");
-                var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
-
-                String ownerId = payloadMap.get(BaseWorldviewClient.OWNER_ID).toString();
-                String schemaId = payloadMap.containsKey(BaseWorldviewClient.SCHEMA_ID)
-                        ? payloadMap.get(BaseWorldviewClient.SCHEMA_ID).toString()
-                        : payloadMap.get("schema-" + SCHEMA_ID).toString();
-                String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
-                        ? payloadMap.get(SCHEMA_VERSION).toString()
-                        : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
-
-                Map<String, Object> accessControlFields =
-                        new HashMap<>(Map.of(BaseWorldviewClient.OWNER_ID, ownerId, BaseWorldviewClient.SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
-
-                var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
-                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
-                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
-                }
-                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
-                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
-                }
-
-                return accessControlFields;
-            }
-
-
         };
 
         Object out1[] = {null};
         Object err1[] = {null};
 
-        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger)
+        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger, readContext)
                                 .doOnSuccess(response -> {
                                     WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
                                     Assert.assertEquals(READ_RESULT_ENTRY1_PK,
@@ -176,7 +151,7 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertNull(err1[0]);
 
         //now run again with a single key - instead of a set
-        tldbClientRxCacheAdapter.getWithLoader(READ_RESULT_ENTRY1_PK, mockDataLoader, logger)
+        tldbClientRxCacheAdapter.getWithLoader(READ_RESULT_ENTRY1_PK, mockDataLoader, logger, readContext)
                                 .doOnSuccess(response -> {
                                     WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
                                     Assert.assertEquals(READ_RESULT_ENTRY1_PK,
@@ -189,7 +164,7 @@ public class TLDBClientRxCacheAdapterTest {
 
         Assert.assertNull(err1[0]);
     }
-    
+
     private WvCacheConfig getCacheConfig(boolean dataCacheEnabled, boolean queryCacheEnabled) {
         JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
         configMap.put("enableTLDBDataCache",dataCacheEnabled);
@@ -422,7 +397,7 @@ public class TLDBClientRxCacheAdapterTest {
         }
         return impl;
     }
-    
+
     class TestRecord {
         TestRecord(String k, String v) {
             key = k;
@@ -444,24 +419,24 @@ public class TLDBClientRxCacheAdapterTest {
 
 
     Double getNumHits(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT).count();
     }
     Double getNumMisses(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS).count();
     }
     Double getNumPuts(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT).count();
     }
     Double getNumPutErrors(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT_ERROR).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT_ERROR).count();
     }
     Double getNumDeleteHits(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT).count();
     }
     Double getNumDeleteMisses(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_MISS).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_MISS).count();
     }
     Double getNumDeleteErrors(TLDBCacheMetricRegistry metricRegistry) {
-        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR).get().count();
+        return metricRegistry.getCounter(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR).count();
     }
 }

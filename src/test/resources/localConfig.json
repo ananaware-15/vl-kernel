@@ -15,6 +15,15 @@
     "provider": "tracelink",
     "buildName": "build1",
     "applicationName": "app1",
+    "eventCircuitBreakerConfig": {
+      "failureRateThreshold": 1,
+      "slowCallRateThreshold": 1,
+      "minimumNumberOfCalls": 5,
+      "slowCallDurationThresholdMs": 1000,
+      "permittedNumberOfCallsInHalfOpenState": 1,
+      "slidingWindowSize": 5,
+      "waitDurationInOpenStateMs": 1000
+    },
     "logging": {
       "logging": {
         "loggingLevel": [

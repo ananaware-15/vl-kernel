@@ -32,15 +32,16 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
+import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -50,6 +51,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -63,22 +70,26 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.jackson.JacksonCodec;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -115,8 +126,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
     protected PolicyVerifier policyVerifier;
+    protected CircuitBreaker circuitBreaker;
 
     private final String className;
+    private String eventTopic;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private BusinessContextConfiguration businessContextCfg;
@@ -152,11 +165,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable onConfigChange(Map<String, Object> configMap) {
         return Completable.fromAction(() -> {
-            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
-
             this.moduleConfig = JsonObject.of(configMap);
-            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
             this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
             this.handlerEnforcement = isEnableHandlerEnforcement();
         });
@@ -180,6 +189,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return MapUtils.getBoolean(moduleConfig.getMap(), key, defaultValue);
     }
 
+    public boolean isRegistered() {
+        return messageConsumer.isRegistered();
+    }
+
     /**
      * Get event prefix.
      *
@@ -188,6 +201,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     @Override
     public String getPrefix() {
         return prefix;
+    }
+
+    public String getEventTopic() {
+        return eventTopic;
     }
 
     @Override
@@ -235,46 +252,54 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Try<MessageConsumer<String>> registerTry() {
         return getAnnotationInformation()
                 .map(annotationInfo -> {
-                    String topic = annotationInfo.input();
+                    eventTopic = annotationInfo.input();
                     String replyTopic = annotationInfo.output();
 
-                    String addressFQN = prefix + topic;
+                    String addressFQN = prefix + eventTopic;
                     final String address;
                     if (!PropertiesUtils.disableRouting()) {
-                        defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
+                        defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, eventTopic, addressFQN);
                         address = addressFQN;
                     } else {
-                        defaultLogger.info("Disabled routing, the FQN is {}", topic);
-                        address = topic;
+                        defaultLogger.info("Disabled routing, the FQN is {}", eventTopic);
+                        address = eventTopic;
                     }
+
+                    String circuitBreakerName = String.format("cb-%s", eventTopic);
+                    CircuitBreakerConfig circuitBreakerConfig =
+                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"))
+                            .toResilience4jConfigBuilder()
+                            .recordExceptions(TLDBServerBusyException.class,
+                                    InternalServerErrorException.class,
+                                    TimeoutException.class)
+                            .build();
+
+                    circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
+                    circuitBreaker.getEventPublisher()
+                            .onError(event -> defaultLogger.error("Circuit Breaker Error", event.getThrowable()))
+                            .onStateTransition(event -> {
+                                if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
+                                    defaultLogger.info("Circuit Breaker Event for [{}]: {}, transition {} -> {}",
+                                            eventTopic,
+                                            event.getEventType().name(),
+                                            event.getStateTransition().getFromState().name(),
+                                            event.getStateTransition().getToState().name());
+                                }
+                            });
 
                     messageConsumer = eventBus.consumer(address);
                     consumerDisposable = messageConsumer
                             .toFlowable()
-                            .onBackpressureDrop(msg -> {
-                                ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
-                                defaultLogger.info("Backpressure detected dropping");
-                                var err = errorHandlingUtils.createDnpError(
-                                        new ServiceTemporaryUnavailableException(moduleContext.getAppName()),
-                                        msg,
-                                        topic
-                                );
-                                replyOnFailure(msg, defaultLogger, err, topic, replyTopic).subscribe();
+                            .observeOn(Schedulers.io())
+                            .flatMap(request -> {
+                                var timerStart = Timer.start();
+                                return processEvent(request, eventTopic, replyTopic)
+                                        .doOnComplete(() -> timerStart.stop(processEventTimer))
+                                        .toFlowable();
                             })
-                            .observeOn(RxHelper.scheduler(vertx.getDelegate()),
-                                    false, EnvironmentUtils.getEventProcessorBufferSize())
-                            .doOnNext(s -> messageConsumer.pause())
-                            .flatMapCompletable(request -> {
-                                messageConsumer.resume();
-                                return Completable.defer(() -> {
-                                    var timerStart = Timer.start();
-                                    return processEvent(request, topic, replyTopic)
-                                            .doOnComplete(() -> timerStart.stop(processEventTimer));
-                                }).subscribeOn(Schedulers.io());
-                            })
-                            .subscribe(() -> handleOnComplete(messageConsumer),
+                            .subscribe(result -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.trace("Registered event handler [{}] @ [{}]", topic, address);
+                    defaultLogger.trace("Registered event handler [{}] @ [{}]", eventTopic, address);
 
                     return messageConsumer;
                 })
@@ -298,8 +323,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                    Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
-                          ? exception.getCause()
-                          : exception;
+                ? exception.getCause()
+                : exception;
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
@@ -316,8 +341,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .onErrorResumeNext(
                         (Function<? super Throwable,
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
-                                failedExtraction(request, topic, e)
-                )
+                                failedExtraction(request, topic, e))
                 .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
@@ -325,16 +349,32 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))
-                .flatMap(im -> invokeHandler(im, topic))
+                .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
+                .compose(CircuitBreakerOperator.of(circuitBreaker))
                 .flatMapCompletable(this::replyOnSuccess)
-                .onErrorResumeNext(ex -> replyOnFailure(request, defaultLogger, ex, topic, replyTopic));
+                .onErrorResumeNext(ex -> {
+                    Throwable replyEx;
+                    if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
+                        ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+                        String msg = ex instanceof CallNotPermittedException
+                                ? "CircuitBreaker Tripped"
+                                : "RateLimiter Tripped";
+                        replyEx = errorHandlingUtils.createDnpError(
+                                new ServiceTemporaryUnavailableException(msg, ex),
+                                request,
+                                eventTopic);
+                    } else {
+                        replyEx = ex;
+                    }
+                    return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
+                });
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
                 .flatMap(this::appendChildLicensePlate)
-                .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
+                .map(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -446,28 +486,32 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .createDnpError(new BadRequestException(ex.getMessage()), input.event(), topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
+    private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input,
+                                                            String topic, String replyTopic) {
 
         return Single.just(input)
-                .flatMap(in -> handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic)
-                        .onErrorResumeNext(err -> handleException(in, err, topic)));
+                .flatMap(in ->
+                        handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic, replyTopic)
+                                .onErrorResumeNext(err -> handleException(in, err, topic)));
     }
 
-    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
-                                                              T request,
-                                                              String topic) {
+    private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input, T request,
+                                                              String topic, String replyTopic) {
 
         return Single.just(input)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
-                .flatMap(in -> handleEvent(in, request, topic))
-                .doOnSuccess(req -> {
-                    logResponse(input.context().log(), topic, req.payload());
-                    handleEventSuccess.increment();
-                })
-                .doOnError(ex -> {
-                    logResponse(input.context().log(), topic, ex);
-                    handleEventFailed.increment();
+                .flatMap(in -> {
+                    long startTime = System.currentTimeMillis();
+                    return handleEvent(in, request, topic)
+                            .doOnSuccess(req -> {
+                                logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
+                                handleEventSuccess.increment();
+                            })
+                            .doOnError(ex -> {
+                                logResponse(input.context().log(), replyTopic, startTime, ex);
+                                handleEventFailed.increment();
+                            });
                 });
     }
 
@@ -475,15 +519,20 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      T request,
                                                                      String topic);
 
-    protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
+    protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input,
+                                                                Throwable err,
                                                                 String topic) {
-        // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
+        long diff = System.currentTimeMillis() - input.createTime();
+        circuitBreaker.onError(diff, TimeUnit.MILLISECONDS, err);
+
+        // TODO Backward Compatibility remove for https://tracelink.jira.com/browse/TLNK-17466
         if (err instanceof HttpCodedException) {
-            return Single.error(exceptionUtils.createError((HttpCodedException) err,
-                    input.event(), topic));
+            return Single.error(exceptionUtils.createError((HttpCodedException) err, input.event(), topic));
+        } else if (err instanceof TLDBServerBusyException) {
+            DnpException dnpEx = new ServiceTemporaryUnavailableException("TLDB Server unavailable", err.getCause());
+            return Single.error(exceptionUtils.createDnpError(dnpEx, input.event(), topic));
         } else if (err instanceof DnpException) {
-            return Single.error(exceptionUtils.createDnpError((DnpException) err,
-                    input.event(), topic));
+            return Single.error(exceptionUtils.createDnpError((DnpException) err, input.event(), topic));
         } else if (err instanceof ReplyException) {
             var replyException = (ReplyException) err;
             switch (replyException.failureType()) {
@@ -503,7 +552,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return Single.error(exceptionUtils.createDnpError(new BadRequestException(err.getMessage(),
                             err), input.event(), topic));
             }
-        } else if (err instanceof TooManyRetriesException) {
+        } else if (err instanceof TooManyRetriesException || err instanceof TimeoutException) {
             return Single.error(exceptionUtils.createDnpError(new ServiceTemporaryUnavailableException(err.getMessage(),
                     err), input.event(), topic));
         } else {
@@ -533,12 +582,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             DnpIntermediateRequest<V> originalResponse,
             String replyTopic,
             Pair<DeliveryOptions, String> responsePair) {
+        String translatedPayload = getAnnotationInformation()
+                .map(TLHandler::disableTranslation).orElse(false) ? responsePair.getRight()
+                : eventUtils.translatePayload(responsePair.getRight(), originalResponse.context());
         return Single.just(
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
                         .withHeaders(originalResponse.headers())
-                        .withPayload(responsePair.getRight())
+                        .withPayload(translatedPayload)
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))
                 .onErrorResumeNext(ex ->
@@ -613,23 +665,25 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private void logRequest(ContextLogger logger, String topic, T request) {
-        setBusinessContextLog(logger, requestClass, request);
+        setBusinessContextLog(logger, topic, request);
         logger.info("handleEvent enter [{}] blocking?={}", topic, (this instanceof DnpEventProcessor));
     }
 
-    private void logResponse(ContextLogger logger, String topic, V response) {
-        setBusinessContextLog(logger, responseClass, response);
-        logger.info("handleEvent exit [{}] success", topic);
+    private void logResponse(ContextLogger logger, String topic, String replyTopic, long startTime, V response) {
+        long diff = System.currentTimeMillis() - startTime;
+        setBusinessContextLog(logger, replyTopic, response);
+        logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
         clearBusinessContextLog(logger);
     }
 
-    private void logResponse(ContextLogger logger, String topic, Throwable ex) {
-        logger.error("handleEvent exit [" + topic + "] error", ex);
+    private void logResponse(ContextLogger logger, String topic, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
         clearBusinessContextLog(logger);
     }
 
-    private void setBusinessContextLog(ContextLogger logger, TypeReferenceWrapper<?> type, Object payload) {
-        List<BusinessContextConfiguration.Rule> rules = getLogConfig(type);
+    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
             List<String> businessContext =
@@ -652,16 +706,23 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     /**
-     * Get the class SimpleName without the trailing version marker.
+     * Get the rules against .
      */
-    private List<BusinessContextConfiguration.Rule> getLogConfig(TypeReferenceWrapper<?> type) {
-        String className = getTypeClassName(type);
-        return businessContextCfg.getOrDefault(className, Lists.newArrayList());
-    }
+    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
+                Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
 
-    private static String getTypeClassName(TypeReferenceWrapper<?> type) {
-        String[] parts = type.getType().getTypeName().split("\\.");
-        return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicName.equals(nonVersionTopicName)) {
+            return rulesForTopicName;
+        }
+
+        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
+                .getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        return rulesForNonVersionTopicName;
     }
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {

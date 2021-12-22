@@ -1,12 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.tracelink.dnp.api.context.AuthzClient;
-import com.tracelink.dnp.api.context.PolicyClient;
-import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
@@ -27,10 +22,8 @@ import java.security.PublicKey;
 
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
-public class TLAuthzClient implements AuthzClient {
+public class TLAuthzClient {
     private final ContextLogger defaultLogger;
-    private PolicyClient policyClient;
-    private RxPolicyClient rxPolicyClient;
     private VaultKeyLoader vaultKeyLoader;
     private String jwtAuthzToken;
 
@@ -49,8 +42,6 @@ public class TLAuthzClient implements AuthzClient {
         this.defaultLogger = logger;
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.jwtAuthzToken = defaultIfEmpty(builder.getHeader().getContext().getAuthzToken(), "Authz");
-        policyClient = new TLPolicyClientImpl(builder, tokenClient, solutionClient);
-        rxPolicyClient = new TLRxPolicyClientImpl(builder, tokenClient, solutionClient);
     }
 
     /**
@@ -60,26 +51,6 @@ public class TLAuthzClient implements AuthzClient {
      */
     public Maybe<TLAuthzClient> initialize() {
         return validateAndDecodeToken(this.jwtAuthzToken).map(token -> this);
-    }
-
-    /**
-     * Get Non-Reactive policy client.
-     *
-     * @return non reactive policy Client
-     */
-    @Override
-    public PolicyClient policyClient() {
-        return policyClient;
-    }
-
-    /**
-     * Get Reactive policy client.
-     *
-     * @return Rx policy Client
-     */
-    @Override
-    public RxPolicyClient rxPolicyClient() {
-        return rxPolicyClient;
     }
 
     private Maybe<String> validateAndDecodeToken(String jwtAuthzToken) {

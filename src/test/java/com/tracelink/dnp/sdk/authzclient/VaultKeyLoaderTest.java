@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sm.VaultClient;
@@ -48,17 +48,18 @@ public class VaultKeyLoaderTest {
     @Mock
     private VaultClient vaultClient;
 
-    private static Context context;
+    private static DnpContext context;
+    private static ConfigurationClient configurationClient;
 
     @BeforeClass
     public static void beforeAll() {
-        context = mock(Context.class);
+        context = mock(DnpContext.class);
+        configurationClient = mock(ConfigurationClient.class);
 
         ContextLogger logger = mock(ContextLogger.class);
         when(context.log()).thenReturn(logger);
-        Map<String, Object> config = Maps.newHashMap();
-        config.put("appName", "test");
-        when(context.configuration()).thenReturn(config);
+
+        when(context.configuration()).thenReturn(configurationClient);
     }
 
     @Before

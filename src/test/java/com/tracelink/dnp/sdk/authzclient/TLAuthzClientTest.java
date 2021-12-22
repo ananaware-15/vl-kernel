@@ -5,8 +5,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -55,7 +53,6 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({TLAuthzClient.class,
-        TLPolicyClientImpl.class, TLRxPolicyClientImpl.class,
         VaultKeyLoader.class, Jwts.class})
 public class TLAuthzClientTest {
 
@@ -74,12 +71,6 @@ public class TLAuthzClientTest {
     @Before
     public void beforeEach() throws Exception {
         logger = PowerMockito.mock(ContextLogger.class);
-
-        TLPolicyClientImpl policyClient = PowerMockito.mock(TLPolicyClientImpl.class);
-        PowerMockito.whenNew(TLPolicyClientImpl.class).withAnyArguments().thenReturn(policyClient);
-
-        TLRxPolicyClientImpl rxPolicyClient = PowerMockito.mock(TLRxPolicyClientImpl.class);
-        PowerMockito.whenNew(TLRxPolicyClientImpl.class).withAnyArguments().thenReturn(rxPolicyClient);
 
         vaultKeyLoader = PowerMockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
@@ -115,10 +106,6 @@ public class TLAuthzClientTest {
                         .initialize();
 
         authzClientTry
-                .doOnSuccess(authzClient -> {
-                    assertThat(authzClient.policyClient(), is(not(nullValue())));
-                    assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
-                })
                 .test()
                 .assertNoErrors()
                 .awaitDone(10, TimeUnit.SECONDS);
@@ -151,10 +138,6 @@ public class TLAuthzClientTest {
                         .initialize();
 
         authzClientTry
-                .doOnSuccess(authzClient -> {
-                    assertThat(authzClient.policyClient(), is(not(nullValue())));
-                    assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
-                })
                 .test()
                 .assertNoErrors()
                 .awaitDone(10, TimeUnit.SECONDS);

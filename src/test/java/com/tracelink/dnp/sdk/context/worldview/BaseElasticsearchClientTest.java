@@ -42,6 +42,7 @@ import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.client.RestClient;
 import org.junit.Assert;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
@@ -186,6 +187,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateWithValidDocuments() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -207,6 +209,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateWithValidCity() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -228,6 +231,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateWithBothGoodAndBad() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -251,6 +255,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateWithInvalidDocuments() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -269,6 +274,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateDocumentWithMissingSchemaVersion() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -294,6 +300,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateDocumentWithInvalidSchemaId() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -312,6 +319,7 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    @Ignore
     public void testValidateContentWithOlderSchemaVersion() {
 
         String schemaVersion2Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");

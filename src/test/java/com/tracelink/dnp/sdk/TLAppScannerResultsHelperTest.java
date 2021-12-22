@@ -52,22 +52,14 @@ public class TLAppScannerResultsHelperTest {
         scanner.performScan()
                 .doOnSuccess(results -> {
                     // Make sure all classes have been found
-                    assertThat(results.getAppModules().size(), is(4));
-                    assertThat(results.getEventHandlers().size(), is(6));
+                    assertThat(results.getAppModules().size(), is(3));
+                    assertThat(results.getEventHandlers().size(), is(4));
                     assertThat(results.getProxyHandlers().size(), is(5));
                     assertThat(results.getMessageHandlers().size(), is(7));
                     assertThat(results.getConditionHandlers().size(), is(2));
                     assertThat(results.getTransitionHandlers().size(), is(2));
 
                     // Now get each subset
-                    TLAppScannerResults legacy = TLAppScannerResultsHelper.getSubset(results, LegacyApplicationVerticleDelegate.class);
-                    assertThat(legacy.getAppModules().size(), is(1));
-                    assertThat(legacy.getEventHandlers().size(), is(2));
-                    assertThat(legacy.getProxyHandlers().size(), is(0));
-                    assertThat(legacy.getMessageHandlers().size(), is(0));
-                    assertThat(legacy.getConditionHandlers().size(), is(0));
-                    assertThat(legacy.getTransitionHandlers().size(), is(0));
-
                     TLAppScannerResults dnp = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegate.class);
                     assertThat(dnp.getAppModules().size(), is(1));
                     assertThat(dnp.getEventHandlers().size(), is(1));

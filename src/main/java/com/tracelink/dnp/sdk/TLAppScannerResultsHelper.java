@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.tracelink.dnp.api.ApplicationModule;
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -40,10 +37,6 @@ public class TLAppScannerResultsHelper {
     private static final Map<Class<?>, Map<String, List<Class<?>>>> SCAN_FILTER_MAP;
 
     static {
-        Map<String, List<Class<?>>> legacyMap = Map.of(
-                FILTER_APP_MODULES, Collections.singletonList(ApplicationModule.class),
-                FILTER_EVENT_HANDLERS, Arrays.asList(TLEventHandlerReactive.class, TLEventHandler.class)
-        );
 
         Map<String, List<Class<?>>> dnpMap = Map.of(
                 FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModule.class),
@@ -63,7 +56,6 @@ public class TLAppScannerResultsHelper {
         );
 
         SCAN_FILTER_MAP = Map.of(
-                LegacyApplicationVerticleDelegate.class, legacyMap,
                 DnpApplicationVerticleDelegate.class, dnpMap,
                 DnpApplicationVerticleDelegateRx.class, dnpRxMap
         );

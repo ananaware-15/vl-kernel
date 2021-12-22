@@ -1,14 +1,10 @@
 package com.tracelink.dnp.sdk.events.client;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -40,9 +36,10 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Map;
 import java.util.Optional;
 
-public class TLEventClient implements Events {
+public class TLEventClient {
 
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
     private static final String EVENT_HEADER_FIELD = "headerJson";
@@ -78,114 +75,6 @@ public class TLEventClient implements Events {
         this.contextLogger = logger;
         this.utils = new EventUtils(builder, logger);
         this.moduleContext = builder.getModuleContext();
-    }
-
-    @Override
-    public <T extends TLObject> T send(String topic, Context context,
-                                       TLObject data, Class<T> clazz) throws HttpCodedException {
-        var sendSingle = getAppName(topic)
-                .toSingle()
-                .flatMap(appName -> sendRx(topic, appName, context, data, clazz))
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, getAppName(topic).orElse("unknown"))));
-
-        return Try.of(sendSingle::blockingGet)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public <T extends TLObject> T send(String topic, String appName, Context context, TLObject data, Class<T> clazz)
-            throws HttpCodedException {
-
-        var sendSingle = sendRx(topic, appName, context, data, clazz)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, appName)));
-
-        return Try.of(sendSingle::blockingGet)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public Optional<String> send(String topic, Context context,
-                                 String serializedRequest) throws HttpCodedException {
-        var sendSingle = getAppName(topic)
-                .toSingle()
-                .flatMap(appName -> sendRx(topic, appName, context, serializedRequest))
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, getAppName(topic).orElse("unknown"))));
-
-        return Try.of(sendSingle::blockingGet)
-                .map(Optional::ofNullable)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public Optional<String> send(String topic, String appName, Context context, String serializedRequest)
-            throws HttpCodedException {
-
-        var sendSingle = sendRx(topic, appName, context, serializedRequest)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, appName)));
-
-        return Try.of(sendSingle::blockingGet)
-                .map(Optional::ofNullable)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public Optional<String> send(String topic, Context context,
-                                 TLObject data) throws HttpCodedException {
-        var sendSingle = getAppName(topic)
-                .toSingle()
-                .flatMap(appName -> sendRx(topic, appName, context, data))
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, getAppName(topic).orElse("unknown"))));
-
-        return Try.of(sendSingle::blockingGet)
-                .map(Optional::ofNullable)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public Optional<String> send(String topic, String appName, Context context, TLObject data)
-            throws HttpCodedException {
-
-        return Try.of(() -> sendRx(topic, appName, context, data).blockingGet())
-                .map(Optional::ofNullable)
-                .orElseThrow(e -> new HttpCodedException(HandlerErrorCode._500_INTERNAL_SERVER_ERROR, e));
-    }
-
-    @Override
-    public <T extends TLObject> Single<T> sendRx(String topic,Context context, TLObject data, Class<T> clazz) {
-        return getAppName(topic)
-                .toSingle()
-                .flatMap(appName -> sendRx(topic, appName, context, data, clazz))
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, getAppName(topic).orElse("unknown"))));
-    }
-
-    @Override
-    public Single<String> sendRx(String topic, Context context, TLObject data) {
-        return getAppName(topic)
-                .toSingle()
-                .flatMap(appName -> sendRx(topic, appName, context, data))
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, getAppName(topic).orElse("unknown"))));
-    }
-
-    @Override
-    public Single<String> sendRx(String topic, String appName, Context context, TLObject data) {
-        return createEvent(topic, appName, data)
-                .flatMap(this::sendMsg)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, appName)));
-    }
-
-    @Override
-    public Single<String> sendRx(String topic, String appName, Context context, String data) {
-        return createEvent(topic, appName, data)
-                .flatMap(this::sendMsg)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, topic, appName)));
-    }
-
-    @Override
-    public <T extends TLObject> Single<T> sendRx(String topic, String appName, Context context, TLObject data,
-                                                 Class<T> clazz) {
-        return createEvent(topic, appName, data)
-                .flatMap(this::sendMsg)
-                .flatMap(resp -> Json.decodeValue(resp, clazz).toSingle());
     }
 
     private Single<String> sendMsg(VertxEvent event) {
@@ -274,8 +163,8 @@ public class TLEventClient implements Events {
                 .filter(StringUtils::isNotEmpty)
                 .recover(e -> StringUtils.substringBefore(topic, ":"))
                 .filter(StringUtils::isNotEmpty)
-                .mapException(e -> new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
-                        "Invalid topic, doesn't include appName"));
+                .mapException(e -> new  BadRequestException(Map.of(e.getCause().toString(),
+                        "Invalid topic, doesn't include appName")));
     }
 
     private Try<HeadersInternalResponseHeaderV2> transformExceptionOnError(HeadersInternalResponseHeaderV2 headers) {

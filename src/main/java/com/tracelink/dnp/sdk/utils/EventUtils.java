@@ -6,15 +6,12 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.database.Database;
-import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -23,16 +20,13 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
@@ -104,35 +98,6 @@ public class EventUtils {
         this.defaultLogger = logger;
         this.builder = builder;
         this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
-    }
-
-    /**
-     * Function for creating the headers
-     *
-     * @param topic          - existing topic
-     * @param existingHeader - existing header to build new header from
-     * @return Internal header
-     */
-    @Deprecated
-    public HeadersInternalRequestHeaderV2 createHeaderV2(EventHeaders existingHeader, String topic) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV2 = new HeaderContextV2();
-        // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken("Authz")
-                .withEventId(uuid())
-                .withOwnerId(existingHeader.ownerId())
-                .withPublisher(existingHeader.publisher())
-                .withTimestamp(new Date().getTime());
-
-        header.withEventName(topic)
-                .withDataspace(existingHeader.dataspace())
-                .withContext(contextV2)
-                .withLicensePlate(existingHeader.licensePlate())
-                .withLocalizationCode(existingHeader.localizationCode())
-                .withFromMethod(createFromMethod(existingHeader.appName(), existingHeader.eventTopic()))
-                .withIsMock(false);
-
-        return header;
     }
 
     /**
@@ -296,14 +261,14 @@ public class EventUtils {
             HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
         String genericMessage = "Internal Server Error";
-        if (StringUtils.equals(internalHeader.getErrCode(), HandlerErrorCode._500_INTERNAL_SERVER_ERROR
-                .toString()) || StringUtils.equals(internalHeader.getExceptionName(),
+        if (StringUtils.equals(internalHeader.getErrCode(), "500_INTERNAL_SERVER_ERROR")
+                || StringUtils.equals(internalHeader.getExceptionName(),
                 InternalServerErrorException.class.getSimpleName())) {
             internalHeader.setErrMsg(genericMessage);
         }
 
         String erCode = StringUtils.defaultIfEmpty(internalHeader.getErrCode(),
-                StringUtils.defaultIfEmpty(errorCode, HandlerErrorCode._200_OK.toString()));
+                StringUtils.defaultIfEmpty(errorCode, "200_OK"));
 
         header.withEventName(internalHeader.getEventName())
                 .withCorrelationId(internalHeader.getCorrelationId())
@@ -362,8 +327,8 @@ public class EventUtils {
         return Single.just(internalHeader.getContext())
                 .map(HeaderContextV2::getAppName)
                 .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
-                .onErrorResumeNext(err -> Single.error(new HttpCodedException(HandlerErrorCode._404_NOT_FOUND,
-                        "Invalid topic, doesn't include appName")));
+                .onErrorResumeNext(err -> Single.error(new NotFoundException(
+                        Map.of("NotFound","Invalid topic, doesn't include appName"))));
     }
 
     public JsonSchemaManager getSchemaManager() {
@@ -389,114 +354,6 @@ public class EventUtils {
                         "headers:internal-request-header:v2", defaultLogger)
                         .andThen(Maybe.just(json.toString())))
                 .flatMap(x -> Json.decodeValue(x, HeadersInternalRequestHeaderV2.class).toMaybe());
-    }
-
-    /**
-     * Create clients from internal headers
-     *
-     * @param headers       - internal headers
-     * @param wvClients     - wv client pool cache
-     * @param contextLogger - logger
-     * @return Clients for context
-     */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
-                                               WorldviewClientsCache wvClients, ContextLogger contextLogger) {
-        var builder = DefaultClients.builder();
-        Try.of(() ->
-                new TLEventClient(this.builder, headers, contextLogger))
-                .onSuccess(builder::withEvents);
-
-        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
-                .onSuccess(builder::withAWSClient);
-
-        String appName = headers.getContext().getAppName();
-        if (Strings.isNullOrEmpty(appName)) {
-            appName = StringUtils.substringBefore(headers.getEventName(), ":");
-        }
-        var dataspace = headers.getDataspace();
-        String dbName = String.format("%s-%s-db", appName, dataspace);
-        String finalAppName = appName;
-        DbConfig dbConfig = DbConfig.builder()
-                .setDbName(dbName)
-                .setAppName(finalAppName)
-                .setDataspace(dataspace)
-                .build();
-
-        Maybe<DefaultClients.DefaultClientsBuilder> wvBuilder;
-        if (EnvironmentUtils.isWvEnabled()) {
-            wvBuilder = wvClients.getClient(vertx, dbConfig)
-                    .map(builder::withDatabase);
-        } else {
-            wvBuilder = Maybe.just(builder);
-        }
-
-        Maybe<DefaultClients.DefaultClientsBuilder> secretBuilder = wvBuilder
-                .map(bld -> builder.withSecretClientRx(SMClientRxFactory.getSecretClientRx()));
-
-        Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
-                createTLAuthzClient(contextLogger)
-                        .map(builder::withAuthzClient)
-                        .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
-                        .onErrorResumeNext((Function<? super Throwable,
-                                ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
-                                ex -> Maybe.error(
-                                        new DnpContextInitializationException(
-                                                DnpContextBuilder.BuilderType.NON_RX, ex)
-                                )
-                        );
-
-
-        return authzBuilder
-                .flatMap(bld -> secretBuilder)
-                .map(bld -> builder.build());
-    }
-
-    /**
-     * Create clients from internal headers
-     *
-     * @param headers       - internal headers
-     * @param wvDatabase    - wv existing database
-     * @param contextLogger - logger
-     * @return Clients for context
-     */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
-                                               ContextLogger contextLogger) {
-        var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(this.builder, headers, contextLogger))
-                .onSuccess(builder::withEvents);
-
-        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
-                .onSuccess(builder::withAWSClient);
-
-        if (EnvironmentUtils.isWvEnabled()) {
-            builder.withDatabase(wvDatabase);
-        }
-
-        return createTLAuthzClient(contextLogger)
-                .map(builder::withAuthzClient)
-                .map(b -> builder.build());
-
-    }
-
-    /**
-     * Create clients from internal headers
-     *
-     * @param headers       - internal headers
-     * @param contextLogger - logger
-     * @return Clients for context
-     */
-    public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
-        var builder = DefaultClients.builder();
-        Try.of(() ->
-                new TLEventClient(this.builder, headers, contextLogger))
-                .onSuccess(builder::withEvents);
-
-        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
-                .onSuccess(builder::withAWSClient);
-
-        return createTLAuthzClient(contextLogger)
-                .map(builder::withAuthzClient)
-                .map(b -> builder.build());
     }
 
     /**

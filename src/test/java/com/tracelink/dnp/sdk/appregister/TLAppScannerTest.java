@@ -40,31 +40,6 @@ public class TLAppScannerTest {
     }
 
     @Test
-    public void testLegacy() {
-        String subPackage = "legacy";
-        var moduleContext = createModuleContext(subPackage);
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                moduleContext,
-                createAnnotationProcessor(moduleContext),
-                getBasePackageName(subPackage),
-                logger);
-
-        scanner.performScan()
-                .doOnSuccess(results -> {
-                    assertThat(results.getAppModules().size(), is(1));
-                    assertThat(results.getEventHandlers().size(), is(2));
-                    assertThat(results.getMessageHandlers().size(), is(0));
-                    assertThat(results.getConditionHandlers().size(), is(0));
-                    assertThat(results.getTransitionHandlers().size(), is(0));
-                    // Should read proxy-events.yml from resources
-                    assertThat(results.getProxyHandlers().size(), is(3));
-                })
-                .test()
-                .awaitDone(10, TimeUnit.SECONDS)
-                .assertNoErrors();
-    }
-
-    @Test
     public void testDnp() {
         String subPackage = "dnp";
         var moduleContext = createModuleContext(subPackage);

@@ -26,8 +26,7 @@ import static java.lang.String.format;
 /***
  * Support processing for annotations.
  */
-@Deprecated
-public class  AnnotationProcessor {
+public class AnnotationProcessor {
 
     private String deployedAt;
     private String basePackageName = "";

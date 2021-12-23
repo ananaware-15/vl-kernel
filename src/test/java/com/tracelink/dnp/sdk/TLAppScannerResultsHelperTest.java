@@ -71,7 +71,7 @@ public class TLAppScannerResultsHelperTest {
         TLAppScanner scanner = new TLAppScanner(createModuleContextJs(), logger, null, "");
         scanner.performScan()
                 .doOnSuccess(results -> {
-                    TLAppScannerResults js = TLAppScannerResultsHelper.getSubset(results, \DnpApplicationVerticleDelegateJs.class);
+                    TLAppScannerResults js = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class);
                     assertThat(js.getAppModules().size(), is(1));
                     assertThat(js.getEventHandlers().size(), is(2));
                     assertThat(js.getProxyHandlers().size(), is(0));

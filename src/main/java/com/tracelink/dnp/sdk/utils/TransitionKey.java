@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 
@@ -37,6 +39,26 @@ public class TransitionKey {
      */
     public static TransitionKey fromHandlerInfo(TransitionEventHandlerInfo info) {
         return new TransitionKey(info.getFromState(), info.getToState(), info.getObjectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given handler annotation.
+     *
+     * @param handler Handler annotation
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromAnnotation(TLConditionHandler handler) {
+        return new TransitionKey(handler.fromState(), handler.toState(), handler.objectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given handler annotation.
+     *
+     * @param handler Handler annotation
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromAnnotation(TLTransitionEventHandler handler) {
+        return new TransitionKey(handler.fromState(), handler.toState(), handler.objectType());
     }
 
     /**

@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -250,7 +251,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .mapTry(JsEventScanRecord.class::cast)
                 .map(JsEventScanRecord::getHandlerInfo)
                 .map(this::createTLHandler)
-                .onSuccess(this::setTLHandler);
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(record -> record.getClass().getAnnotation(TLHandler.class))
+                        .filter(Objects::nonNull))
+                .onSuccess(this::setTLHandler)
+                .onFailure(ex -> defaultLogger.error("Failed to set annotation information [TLHandler]", ex));
     }
 
     private TLHandler createTLHandler(EventHandler eventHandler) {

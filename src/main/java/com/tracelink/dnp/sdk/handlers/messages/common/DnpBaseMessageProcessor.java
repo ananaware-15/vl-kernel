@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -50,6 +51,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -287,7 +289,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     public abstract DnpContextBuilder.BuilderType getBuilderType();
 
     /**
-     * Abstract method to get annotations for reactive or nonreactive activity handlers
+     * Method to get annotations for reactive or nonreactive activity handlers
      *
      * @return Try of TLMessageHandler
      */
@@ -301,7 +303,12 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .mapTry(JsMessageScanRecord.class::cast)
                 .map(JsMessageScanRecord::getHandlerInfo)
                 .map(this::createTLMessageHandler)
-                .onSuccess(this::setTLMessageHandler);
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(record -> record.getClass().getAnnotation(TLMessageHandler.class))
+                        .filter(Objects::nonNull))
+                .onSuccess(this::setTLMessageHandler)
+                .onFailure(ex -> defaultLogger.error("Failed to set annotation information [TLMessageHandler]", ex));
     }
 
     private TLMessageHandler createTLMessageHandler(MessageHandler messageHandler) {

@@ -1,10 +1,13 @@
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -32,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
@@ -137,24 +141,44 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
                                                                    List<ScanRecord> scanRecords) {
         return Observable.fromIterable(scanRecords)
-                .flatMapSingle(record -> Single.just(record)
-                        .map(JsConditionEventScanRecord.class::cast)
-                        .map(JsConditionEventScanRecord::getHandlerInfo)
-                        .map(TransitionKey::fromHandlerInfo)
-                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger))))
+                .flatMapSingle(record -> buildConditionKey(record)
+                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger)))
+                        .toSingle())
                 .toMap(Pair::getLeft, Pair::getRight);
+    }
+
+    private Try<TransitionKey> buildConditionKey(ScanRecord scanRecord) {
+        return Try.ofNullable(scanRecord)
+                .mapTry(JsConditionEventScanRecord.class::cast)
+                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .map(TransitionKey::fromHandlerInfo)
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(record -> record.getClass().getAnnotation(TLConditionHandler.class))
+                        .filter(Objects::nonNull)
+                        .map(TransitionKey::fromAnnotation));
     }
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
                                                                     List<ScanRecord> scanRecords) {
         return Observable.fromIterable(scanRecords)
-                .flatMapSingle(record -> Single.just(record)
-                        .map(JsTransitionEventScanRecord.class::cast)
-                        .map(JsTransitionEventScanRecord::getHandlerInfo)
-                        .map(TransitionKey::fromHandlerInfo)
-                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger))))
+                .flatMapSingle(record -> buildTransitionKey(record)
+                        .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger)))
+                        .toSingle())
                 .toMap(Pair::getLeft, Pair::getRight);
+    }
+
+    private Try<TransitionKey> buildTransitionKey(ScanRecord scanRecord) {
+        return Try.ofNullable(scanRecord)
+                .mapTry(JsTransitionEventScanRecord.class::cast)
+                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .map(TransitionKey::fromHandlerInfo)
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(record -> record.getClass().getAnnotation(TLTransitionEventHandler.class))
+                        .filter(Objects::nonNull)
+                        .map(TransitionKey::fromAnnotation));
     }
 
     @Override

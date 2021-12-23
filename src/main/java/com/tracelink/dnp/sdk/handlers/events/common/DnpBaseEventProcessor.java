@@ -253,10 +253,23 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(this::createTLHandler)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)
-                        .map(record -> record.getClass().getAnnotation(TLHandler.class))
-                        .filter(Objects::nonNull))
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLHandler.class))
+                        .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid event ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        }))
                 .onSuccess(this::setTLHandler)
-                .onFailure(ex -> defaultLogger.error("Failed to set annotation information [TLHandler]", ex));
+                .onFailure(ex -> {
+                    if (!(ex instanceof NullPointerException)) {
+                        // scanRecord is null in Proxy and Generic event handlers
+                        defaultLogger.error("Failed to set annotation information [TLHandler]", ex);
+                    }
+                });
     }
 
     private TLHandler createTLHandler(EventHandler eventHandler) {

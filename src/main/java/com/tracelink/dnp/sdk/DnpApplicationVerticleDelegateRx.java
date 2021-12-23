@@ -35,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
@@ -154,8 +155,16 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .map(TransitionKey::fromHandlerInfo)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)
-                        .map(record -> record.getClass().getAnnotation(TLConditionHandler.class))
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLConditionHandler.class))
                         .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid condition ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        })
                         .map(TransitionKey::fromAnnotation));
     }
 
@@ -176,8 +185,16 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .map(TransitionKey::fromHandlerInfo)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)
-                        .map(record -> record.getClass().getAnnotation(TLTransitionEventHandler.class))
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLTransitionEventHandler.class))
                         .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid transition ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        })
                         .map(TransitionKey::fromAnnotation));
     }
 

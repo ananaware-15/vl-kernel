@@ -51,6 +51,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -305,8 +306,16 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .map(this::createTLMessageHandler)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)
-                        .map(record -> record.getClass().getAnnotation(TLMessageHandler.class))
-                        .filter(Objects::nonNull))
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLMessageHandler.class))
+                        .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid message ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        }))
                 .onSuccess(this::setTLMessageHandler)
                 .onFailure(ex -> defaultLogger.error("Failed to set annotation information [TLMessageHandler]", ex));
     }

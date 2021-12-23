@@ -99,8 +99,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
      * @param message     - messageInternal
      * @param contextReqs - contextReqs
      */
-    public MPFIntermediateMessageV2(Message message,
-                                    MPFContextReqsCarrier contextReqs) {
+    public MPFIntermediateMessageV2(Message message, MPFContextReqsCarrier contextReqs) {
         this.message = message;
         this.contextReqs = contextReqs;
     }

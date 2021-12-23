@@ -1,81 +1,341 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
- *  All rights reserved.
- *  www.tracelink.com
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.v1.common.DnpBaseActivityProcessorV1Test;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.JsonObject;
 
+import io.reactivex.Completable;
+import io.vertx.reactivex.core.Vertx;
+
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
-/**
- * The test class for DnpActivityProcessor
- */
-public class DnpActivityProcessorNonRxV1Test extends DnpBaseActivityProcessorV1Test {
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 
-    private static final String PROCESSOR_MSG_TYPE = "app1:processor-type:v1";
-    private static final String PROCESSOR_MSG_SERVICE = "app1:processor-service";
+@PrepareForTest({
+        JsonSchemaManager.class
+})
+@RunWith(PowerMockRunner.class)
+public class DnpActivityProcessorNonRxV1Test extends MPFTestBaseHelper {
+    private volatile TLActivityMessageHandler<TLObject> activityMessageHandler;
+    private volatile TLActivityMessageHandler<TLObject> disableTranslateActivityMessageHandler;
+    private volatile DnpActivityProcessorNonRxV1 disableTranslateDnpActivityProcessorRx;
+    private volatile DnpActivityProcessorNonRxV1 dnpActivityProcessorRx;
+    private MessageInternal messageInternal;
+    private MPFIntermediateMessageV1 mpfIntermediateMessage;
+    private DnpContext context = mock(DnpContext.class);
+    private MPFContext mpfContext = mock(MPFContext.class);
+    private static ClassLoader classLoader;
+    private static ModuleContext moduleContext;
+    private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpActivityProcessorNonRxV1Test.class));
+        System.out.println("**** Begin Test " + DnpActivityProcessorNonRxV1Test.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
     }
 
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpActivityProcessorNonRxV1Test.class));
+        System.out.println("**** End Test " + DnpActivityProcessorNonRxV1Test.class);
         System.out.println("*************************************************************");
     }
 
-    @Override
-    public void registerUnregisterTest() {
+    @Before
+    public void beforeEach() throws Exception {
+        classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        init();
     }
 
-    @Override
-    public void prefixFQNTest() {
+    public void init() {
+        super.init();
+        activityMessageHandler = mock(Activity.class);
+        context = mock(DnpContext.class);
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
+        mpfContext = mock(MPFContext.class);
+        mpfIntermediateMessage = new MPFIntermediateMessageV1(messageInternal, mpfContext, contextReqs);
+        Vertx vertx = mock(Vertx.class);
+        JsonObject moduleConfig = mock(JsonObject.class);
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(activityMessageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
+        dnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
+        dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
+        disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
+        DnpMessageProcessorV1Builder disableMessageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(disableTranslateActivityMessageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp");
+        disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorNonRxV1(disableMessageProcessorBuilder);
+        disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
+        redisClient = RedisClientHolder.getInstance(vertx);
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        initTLBuilderMock(context, mpfIntermediateMessage);
+        initTranslationMocks(messageInternal, context, logger);
+    }
+
+    @After
+    public void clean() {
 
     }
 
-    @TLMessageHandler(
-            messageType = PROCESSOR_MSG_TYPE,
-            messageService = PROCESSOR_MSG_SERVICE
-    )
-    public static class Activity1 extends TLActivityMessageHandler<HelloRequest> {
+    @Test
+    public void activityPositiveTest() {
 
-        @Override
-        public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext,
-                                                      HelloRequest payload) {
-            return null;
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        returnSuccess.setResponsePayload(new MessagePayload());
+
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void activityTranslatePositiveTest() throws InterruptedException {
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),
+                        "hello apt"));
+
+    }
+
+    @Test
+    public void disableTranslateFlagTest() throws InterruptedException {
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
+    }
+
+    @Test
+    public void emptyMessageFailureTest() {
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        try {
+            dnpActivityProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
+            Assert.assertEquals(e.getCause().getMessage(),
+                    "Invalid TLActivityMessageReturnSuccess, message type or payload is empty");
+        }
+    }
+
+
+    @Test
+    public void transientExceptionFailureTest() {
+        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.TRANSIENT_ERROR);
+        errorResponse.setErrorInfo("TRANSIENT_ERROR_MESSAGE");
+        errorResponse.setErrorCode(503);
+        errorReturn.setErrorResponse(errorResponse);
+
+        try {
+            Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                    .thenReturn(errorReturn);
+
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandler, times(5))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "TRANSIENT_ERROR_MESSAGE");
         }
     }
 
     @Test
-    public void createDnpActivityProcessorTest() {
-        DnpMessageProcessorV1Builder messageProcessorBuilder =
-                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new Activity1())
-                        .withVertx(vertx)
-                        .withModuleConfig(moduleConfig)
-                        .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
-        DnpActivityProcessorNonRxV1 activityProcessor = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
+    public void permanentExceptionFailureTest() {
+        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
+        errorResponse.setErrorInfo("PERMANENT_ERROR_MESSAGE");
+        errorResponse.setErrorCode(400);
+        errorReturn.setErrorResponse(errorResponse);
 
-        Assert.assertEquals(activityProcessor.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(errorReturn);
+
+        try {
+            dnpActivityProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_ERROR_MESSAGE");
+        }
+    }
+
+    @Test
+    public void permanentInfrastructureExceptionFailureTest() {
+        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
+        errorResponse.setErrorInfo("PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
+        errorResponse.setErrorCode(500);
+        errorReturn.setErrorResponse(errorResponse);
+
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(errorReturn);
+
+        try {
+            dnpActivityProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
+        }
+    }
+
+    @Test
+    public void handlerThrowExceptionFailureTest() {
+
+
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenThrow(new IllegalStateException("Illegal State"));
+
+        try {
+            dnpActivityProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "Illegal State");
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:activity:v1",
+            messageService = "app-name:activity-service:v1"
+    )
+    public static class Activity extends TLActivityMessageHandler<TLObject> {
+
+        @Override
+        public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:activity:v1",
+            messageService = "app-name:activity-service:v1",
+            disableTranslation = true
+    )
+    public static class DisableTranslateActivity extends TLActivityMessageHandler<TLObject> {
+
+        @Override
+        public TLActivityMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
     }
 }

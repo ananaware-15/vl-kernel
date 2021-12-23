@@ -198,9 +198,8 @@ public class MPFController {
      */
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord) {
-        // Clone the input message for processing,
-        // if any error happens later, the original message will be put to
-        // the configured dead letter queue
+        // Clone the input message for processing.
+        // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))

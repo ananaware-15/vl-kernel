@@ -17,7 +17,7 @@ import java.util.List;
  * Message for storage in S3/kafka.
  * Created by alyman on 18Nov2021
  */
-public class Message extends BaseMessageDetail implements MPFPayloadBase  {
+public class Message extends BaseMessageDetail implements MPFPayloadBase {
     private String messageProcessingId;
     private String s3MessageFile;
     private MessageS3Detail s3Details;

@@ -30,6 +30,8 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 
@@ -91,6 +93,17 @@ public class MPFTestBaseHelper {
     }
 
     protected void initTranslationMocks(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
+        initTranslationMocks(context, logger, MessageUtils.getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(),
+                moduleContext, MSG_SERVICE_AND_TYPE));
+    }
+
+    protected void initTranslationMocks(Message message, TLContext context, ContextLogger logger) {
+        initTranslationMocks(context, logger, message.getContext().getHeaders());
+    }
+
+    protected void initTranslationMocks(TLContext context, ContextLogger logger, HeadersInternalRequestHeaderV2 headers) {
         redisClient = PowerMockito.mock(RedisClient.class);
         TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
         Mockito.doReturn(Single.just(tlRedisClient))
@@ -138,10 +151,6 @@ public class MPFTestBaseHelper {
 
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal().getInputMessageType(),
-                moduleContext, MSG_SERVICE_AND_TYPE);
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
@@ -251,13 +260,24 @@ public class MPFTestBaseHelper {
     }
 
     public void initTLBuilderMock(TLContext context, MPFIntermediateMessageV1 mpfIntermediateMessage) {
-
         mpfIntermediateMessage.setContext(context);
         mpfIntermediateMessage.setContextReqs(contextReqs);
 
+        setContextBuilderMocks(context);
+    }
+
+    public void initTLBuilderMock(TLContext context, MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        mpfIntermediateMessage.setContext(context);
+        mpfIntermediateMessage.setContextReqs(contextReqs);
+
+        setContextBuilderMocks(context);
+    }
+
+    private void setContextBuilderMocks(TLContext context) {
         DnpContextBuilder dnpContextBuilder = PowerMockito.mock(DnpContextBuilder.class);
         PowerMockito.mockStatic(DnpContextBuilder.class);
-        PowerMockito.when(DnpContextBuilder.ofType(any(DnpContextBuilder.BuilderType.class))).thenReturn(dnpContextBuilder);
+        PowerMockito.when(DnpContextBuilder.ofType(any(DnpContextBuilder.BuilderType.class)))
+                .thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withConfig(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withHeader(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withLogger(any())).thenReturn(dnpContextBuilder);

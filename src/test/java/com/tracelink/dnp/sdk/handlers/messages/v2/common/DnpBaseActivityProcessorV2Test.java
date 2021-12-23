@@ -6,24 +6,22 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.common;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import org.junit.After;
 import org.junit.AfterClass;
@@ -36,6 +34,9 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 /**
  * The test class for DnpBaseActivityProcessor
@@ -89,7 +90,8 @@ public class DnpBaseActivityProcessorV2Test {
         }
 
         @Override
-        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
+        protected <T extends TLObject> Single<TLActivityReturnV2> handleMessage(
+                MPFIntermediateMessageV2 intermediateMessage, T payload) {
             return null;
         }
 

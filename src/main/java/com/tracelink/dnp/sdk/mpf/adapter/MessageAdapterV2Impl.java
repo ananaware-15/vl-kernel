@@ -6,56 +6,46 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpMessageProcessorJsV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpMessageProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpMessageProcessorRxV1;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import io.micrometer.core.instrument.DistributionSummary;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * Message adapter for version 2 of MPF.
  * Created by itopping on 23Nov2021
  */
 public class MessageAdapterV2Impl implements MessageAdapter {
-
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
 
@@ -63,7 +53,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private DistributionSummary kafkaMetricThrottle;
     private ContextLogger messageLogger;
     private Vertx vertx;
-    private MPFContextReqsCarrier contextReqs;
+    private final MPFContextReqsCarrier contextReqs;
+    private boolean skipMessage = false;
 
     /**
      * Constructor for V2 message adapter.
@@ -91,7 +82,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param mpfS3Helper   Existing S3 helper
      * @param moduleContext module context
-     * @param contextReqs contextReqs
+     * @param contextReqs   contextReqs
      * @param messageLogger logger
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
@@ -303,9 +294,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
-                        incomingMessage.getContext().getHeaders(),
+                        incomingMessage.getContext().getHeaders(), contextReqs,
                         //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-                        contextReqs, MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()))
+                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()))
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
                         .map(decodedValue -> incomingMessage = decodedValue))
                 .map(ign -> this);
@@ -325,15 +316,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public boolean shouldMessageBeSkipped() {
-//        return inputMessageInternal.getMpfHeaderInternal().getNeedSkip();
-        return false;
-        //TODO implement me
+        return skipMessage;
     }
 
     @Override
     public void setSkipMessage(boolean skipMessage) {
-//        inputMessageInternal.getMpfHeaderInternal().setNeedSkip(skipMessage);
-        //TODO implement me
+        this.skipMessage = skipMessage;
     }
 
     @Override
@@ -363,8 +351,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public void setConsumedTime() {
-//        inputMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-        //TODO implement me
+        incomingMessage.getS3Details().getSubscribingApps()
+                .add(new MessageSubscribingAppEntry()
+                        .withAppName(moduleContext.getAppName())
+                        .withConsumedTime(getTimeNow()));
     }
 
     @Override
@@ -397,69 +387,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-//        MPFContext mpfContext = MessageUtils.buildMpfContext((Message) payload);
-//        Maybe<TLContext> context = buildContext(processor, mpfContext);
-//        return processor.processMessage(new MPFIntermediateMessage((Message) payload, context, mpfContext));
-        return Single.just(new ArrayList<>());
-        //TODO Overhaul this for V2
-    }
-
-    /**
-     * Builds the TLContext.
-     *
-     * @param messageProcessor message processor
-     * @param mpfContext       mpf context
-     * @return tl context
-     */
-    private Maybe<TLContext> buildContext(TLMessageProcessor messageProcessor,
-                                          MPFContext mpfContext) {
-        DnpContextBuilder.BuilderType builderType;
-        if (messageProcessor instanceof DnpMessageProcessorNonRxV1) {
-            builderType = DnpContextBuilder.BuilderType.NON_RX;
-            //TODO Remove NonRx handlers for V2
-        } else if (messageProcessor instanceof DnpMessageProcessorRxV1) {
-            builderType = DnpContextBuilder.BuilderType.RX;
-
-        } else if (messageProcessor instanceof DnpMessageProcessorJsV1) {
-            builderType = DnpContextBuilder.BuilderType.JS;
-
-        } else {
-            throw new IllegalArgumentException("Invalid message processor");
-        }
-
-        return buildTlContextMaybe(builderType, messageProcessor, mpfContext);
-    }
-
-    /**
-     * Build the DnpContext for the message processor, using the type of processor passed in.
-     *
-     * @param type             Type of message processor. Values are NON_RX, RX, and JS
-     * @param messageProcessor message processor
-     * @param mpfContext       mpf context
-     * @return Built DNPContext stored in a Maybe
-     */
-    private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type,
-                                                 TLMessageProcessor messageProcessor,
-                                                 MPFContext mpfContext) {
-        ContextLogger logger = createLoggerForHandler(incomingMessage.getContext().getHeaders(),
-                messageProcessor.getClass().getSimpleName(), moduleContext);
-
-        logger.debug(() -> "Message Service and Type: " + incomingMessage.getContext().getHeaders().getEventName());
-
-        return DnpContextBuilder.ofType(type)
-                .withConfig(JsonObject.of(moduleContext.getConfigMap()))
-                .withHeader(incomingMessage.getContext().getHeaders())
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
-                // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
-                //  to support memcache client
-                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                .withMpfContext(mpfContext)
-                .withPolicyVerifier(contextReqs.getPolicyVerifier())
-                .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
-                .withJsContextPoolSupplier(contextReqs.getPoolSupplier())
-                .build();
+        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs));
     }
 }

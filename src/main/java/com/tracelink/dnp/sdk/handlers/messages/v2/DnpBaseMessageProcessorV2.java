@@ -141,7 +141,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                 .withVaultKeyLoader(mpfIntermediateMessage.getContextReqs().getVaultKeyLoader())
                 //TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                .withMessage(mpfIntermediateMessage.getMessage())
+                .withMessage(mpfIntermediateMessage.getMessage()) //TODO WHY IS THIS MAKING IT BREAK ---------------------------------------------------------------------????
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                 .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())

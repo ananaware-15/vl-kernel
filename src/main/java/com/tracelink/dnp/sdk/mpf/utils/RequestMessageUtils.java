@@ -52,7 +52,8 @@ public class RequestMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                    redisMessageType, guid, messageProcessingId, translateClient);
+                                    redisMessageType, guid, messageProcessingId, translateClient)
+                                    .withS3MessageFile("s3-file-url");
                         }
                 );
     }

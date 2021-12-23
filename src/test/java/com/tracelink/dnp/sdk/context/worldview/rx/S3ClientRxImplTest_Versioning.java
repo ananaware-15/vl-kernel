@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
@@ -57,7 +58,6 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Ignore;
@@ -132,18 +132,18 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
-//    public static final DockerImageName MEMCACHED_IMAGE = DockerImageName.parse("memcached:1.6.6");
-//    public static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:5.0.12");
+    public static final DockerImageName MEMCACHED_IMAGE = DockerImageName.parse("memcached:1.6.6");
+    public static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:5.0.12");
 
-//    @ClassRule
-//    public static GenericContainer<?> memcached =
-//            new GenericContainer<>(MEMCACHED_IMAGE)
-//                    .withExposedPorts(11211);
-//
-//    @ClassRule
-//    public static GenericContainer<?> redis =
-//            new GenericContainer<>(REDIS_IMAGE)
-//                    .withExposedPorts(6379);
+    @ClassRule
+    public static GenericContainer<?> memcached =
+            new GenericContainer<>(MEMCACHED_IMAGE)
+                    .withExposedPorts(11211);
+
+    @ClassRule
+    public static GenericContainer<?> redis =
+            new GenericContainer<>(REDIS_IMAGE)
+                    .withExposedPorts(6379);
 
     @Mock
     private S3Options s3OptionsMock = Mockito.mock(S3Options.class);
@@ -154,10 +154,10 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @BeforeClass
     public static void createS3ClientUnderTest() throws Exception {
 
-//        injectEnvironmentVariable("REDIS_ADDR", redis.getHost());
-//        injectEnvironmentVariable("REDIS_PORT", redis.getFirstMappedPort().toString());
-//        injectEnvironmentVariable("CACHE_ADDR", memcached.getHost());
-//        injectEnvironmentVariable("CACHE_PORT", memcached.getFirstMappedPort().toString());
+        injectEnvironmentVariable("REDIS_ADDR", redis.getHost());
+        injectEnvironmentVariable("REDIS_PORT", redis.getFirstMappedPort().toString());
+        injectEnvironmentVariable("CACHE_ADDR", memcached.getHost());
+        injectEnvironmentVariable("CACHE_PORT", memcached.getFirstMappedPort().toString());
 
         registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
@@ -233,10 +233,32 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .withMetricClient(metricClient)
                 .build();
 
+        WorldviewDatabaseUtils.setEnableAccessControl(true);
+
+        S3ClientRxImpl s3Client = getS3Client(false, false, false, wvCacheConfigMock);
+        MemcachedClientDelegate memcachedClientDelegateMock = PowerMockito.spy(memcachedClientDelegate);
+        Map<String, String> res = new HashMap<>();
+
+        PowerMockito.doAnswer(inv -> {
+            Set<String> keys = inv.getArgument(0);
+            for (String key : keys) {
+                var s3PathComponents = getS3ObjectPathComponents(key);
+                var s3TypeEnum = s3PathComponents.getLeft();
+                var keyRelative = s3PathComponents.getMiddle();
+                var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
+                JsonObject object = s3Client.getModeledObject(s3TypeEnum, keyRelative, S3Options.builder().withVersionId(versionId).build())
+                        .switchIfEmpty(Maybe.just(new JsonObject()))
+                        .blockingGet();
+                Map data = Map.of("primaryKey", key, "payload", object.toString());
+                res.put(key, JsonObject.of(data).toString());
+            }
+            return Single.just(res);
+        }).when(memcachedClientDelegateMock).getWithLoad(anySet(), any(DataLoader.class), any(ContextLogger.class));
+
         memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 contextLogger,
                 ModuleContext.builder().build(),
-                memcachedClientDelegate,
+                memcachedClientDelegateMock,
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 schemaValidator,
                 wvAccessControls);
@@ -1075,6 +1097,9 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(getObjectFromCache);
                     Assert.assertNotNull(getObjectFromCache.getMap());
                     return getObjectFromCache;
+                })
+                .doOnSuccess(entries -> {
+                    System.out.println(entries);
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");

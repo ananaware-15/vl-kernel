@@ -70,14 +70,15 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                     if (resultMap.get(fullKey) != null) {
                         return Maybe.fromCallable(() -> {
                             JsonObject fromCache = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                            if (fromCache.containsKey("payload")) {
+                                fromCache = JsonObject.fromJson(fromCache.getString("payload")).get();
+                            }
                             JsonObject jsonObject = new JsonObject();
-
-                            // add only schema-defined attributes
-                            // schema-defined attributes will have "schema" prefix
+                            JsonObject finalFromCache = fromCache;
                             fromCache.getMap().keySet().forEach(_key -> {
-                                if (_key.startsWith("schema-")) {
-                                    jsonObject.put(_key.substring("schema-".length()), fromCache.getValue(_key));
-                                }
+                                jsonObject.put(
+                                        _key.startsWith("schema-") ? _key.substring("schema-".length()) : _key,
+                                        finalFromCache.getValue(_key));
                             });
 
                             // add data

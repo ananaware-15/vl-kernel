@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
@@ -21,6 +22,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -384,6 +386,16 @@ public class S3ClientTestBase {
             });
         }
         return expected.equals(actual);
+    }
+
+    public static Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
+        var keyRelative = fullKeyWithVersion.substring(
+                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 3) + 1,
+                fullKeyWithVersion.lastIndexOf("#"));
+        var s3TypeEnum = S3TypeEnum.valueOf(
+                fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/")).toUpperCase());
+        var version = fullKeyWithVersion.substring(fullKeyWithVersion.lastIndexOf("#") + 1);
+        return Triple.of(s3TypeEnum, keyRelative, version);
     }
 
     public static void createAllBuckets(S3Client awsS3Client) {

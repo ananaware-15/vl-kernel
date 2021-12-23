@@ -246,7 +246,7 @@ public class TLAuthzTokenClient {
                         // NOTE: Locale claim is optional
                         locale = StringUtils.defaultString(user.getString(LOCALE));
 
-                        // NOTE: Locale claim is optional
+                        // NOTE: Language claim is optional
                         language = StringUtils.defaultString(user.getString(LANGUAGE));
 
                         // NOTE: USER_EMAIL claim is optional

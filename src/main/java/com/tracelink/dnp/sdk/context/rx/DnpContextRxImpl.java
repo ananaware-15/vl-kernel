@@ -172,7 +172,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         .map(solutionClient -> {
             this.solutionClient = solutionClient;
             this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
-            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(), transportClient.events());
+            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(), transportClient.events(),
+                    tokenClient.getLocale(), tokenClient.getLanguage());
             return this;
         })
         .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))

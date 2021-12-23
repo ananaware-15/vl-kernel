@@ -61,7 +61,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events());
+        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
+                "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }

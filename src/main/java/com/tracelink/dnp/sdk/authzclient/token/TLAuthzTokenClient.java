@@ -46,6 +46,8 @@ public class TLAuthzTokenClient {
     static final String COMPANY_ACTIVE = "active";
     static final String USER = "User";
     static final String USER_ID = "id";
+    static final String LOCALE = "locale";
+    static final String LANGUAGE = "language";
     static final String USER_EMAIL = "email";
     static final String MEMBERSHIPS = "Memberships";
     static final String MEMBERSHIP_NETWORK_NODE_ID = "networkNodeId";
@@ -63,6 +65,8 @@ public class TLAuthzTokenClient {
     private final PublicKeyFactory cachedKeyFactory;
     private final PublicKeyFactory refreshKeyFactory;
     private String userId = StringUtils.EMPTY;
+    private String locale = "default";
+    private String language = "default";
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
@@ -239,6 +243,12 @@ public class TLAuthzTokenClient {
                         // NOTE: USER_ID claim is optional
                         userId = StringUtils.defaultString(user.getString(USER_ID));
 
+                        // NOTE: Locale claim is optional
+                        locale = StringUtils.defaultString(user.getString(LOCALE));
+
+                        // NOTE: Locale claim is optional
+                        language = StringUtils.defaultString(user.getString(LANGUAGE));
+
                         // NOTE: USER_EMAIL claim is optional
                         userEmail = StringUtils.defaultString(user.getString(USER_EMAIL));
 
@@ -401,5 +411,21 @@ public class TLAuthzTokenClient {
         } else {
             return throwable;
         }
+    }
+
+    public String getLocale() {
+        return locale;
+    }
+
+    public void setLocale(String locale) {
+        this.locale = locale;
+    }
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
     }
 }

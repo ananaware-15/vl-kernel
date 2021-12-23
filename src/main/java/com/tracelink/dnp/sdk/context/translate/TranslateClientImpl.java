@@ -47,21 +47,25 @@ public class TranslateClientImpl implements TranslateClient {
     private static final String APP_KEY_FORMAT_START = "i18n.app.";
     private final RedisClient redisClient;
     private final ContextLogger logger;
-    private final HeadersInternalRequestHeaderV2 headerV2;
     private final String solutionId;
     private EventClientRx eventClientRx;
     private EventClient eventClient;
+    private final String locale;
+    private final String language;
 
     /**
      * TranslateClientImpl
      * @param dnpContextBuilder dnpContextBuilder
      * @param solutionId solutionId
      * @param events rxEventClient
+     * @param locale locale decoded from the auth token
+     * @param language language decoded from the auth token
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
-                               EventClientRx events) {
+                               EventClientRx events, String locale, String language) {
+        this.locale = StringUtils.defaultIfBlank(locale, "default");
+        this.language = StringUtils.defaultIfBlank(language, "en");
         this.redisClient = dnpContextBuilder.getRedisClient();
-        this.headerV2 = dnpContextBuilder.getHeader();
         this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
         this.eventClientRx = events;
@@ -75,11 +79,15 @@ public class TranslateClientImpl implements TranslateClient {
      * @param contextLogger                  logger
      * @param solutionId                     solutionId
      * @param events                         rxEventClient
+     * @param locale                         locale decoded from the auth token
+     * @param language                       language decoded from the auth token
      */
     public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
-                               String solutionId, ContextLogger contextLogger, EventClientRx events) {
+                               String solutionId, ContextLogger contextLogger, EventClientRx events,
+                               String locale, String language) {
+        this.locale = StringUtils.defaultIfBlank(locale, "default");
+        this.language = StringUtils.defaultIfBlank(language, "en");
         this.redisClient = redisClient;
-        this.headerV2 = headersInternalRequestHeaderV2;
         this.solutionId = solutionId;
         this.logger = contextLogger;
         this.eventClientRx = events;
@@ -93,11 +101,15 @@ public class TranslateClientImpl implements TranslateClient {
      * @param contextLogger                  logger
      * @param solutionId                     solutionId
      * @param events                         nonRxEventClient
+     * @param locale                         locale decoded from the auth token
+     * @param language                       language decoded from the auth token
      */
     public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
-                               String solutionId, ContextLogger contextLogger, EventClient events) {
+                               String solutionId, ContextLogger contextLogger, EventClient events,
+                               String locale, String language) {
+        this.locale = StringUtils.defaultIfBlank(locale, "default");
+        this.language = StringUtils.defaultIfBlank(language, "en");
         this.redisClient = redisClient;
-        this.headerV2 = headersInternalRequestHeaderV2;
         this.solutionId = solutionId;
         this.logger = contextLogger;
         this.eventClient = events;
@@ -105,13 +117,17 @@ public class TranslateClientImpl implements TranslateClient {
 
     /**
      * TranslateClientImpl
-     *  @param dnpContextBuilder dnpContextBuilder
+     * @param dnpContextBuilder dnpContextBuilder
      * @param solutionId    solutionClient
      * @param events nonRxEventClient
+     * @param locale locale decoded from the auth token
+     * @param language language decoded from the auth token
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId, EventClient events) {
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId, EventClient events,
+                               String locale, String language) {
+        this.locale = StringUtils.defaultIfBlank(locale, "default");
+        this.language = StringUtils.defaultIfBlank(language, "en");
         this.redisClient = dnpContextBuilder.getRedisClient();
-        this.headerV2 = dnpContextBuilder.getHeader();
         this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
         eventClient = events;
@@ -273,8 +289,8 @@ public class TranslateClientImpl implements TranslateClient {
     private Map<String, String> applyTranslation(String[] keys, String lang,
                                                  String solId, String local,
                                                  Map<String, Object> payload) {
-        String language = StringUtils.defaultIfEmpty(lang, headerV2.getLocalizationCode());
-        String locale = StringUtils.defaultIfEmpty(local, "default");
+        String language = StringUtils.defaultIfEmpty(lang, this.language);
+        String locale = StringUtils.defaultIfEmpty(local, this.locale);
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         Map<String, String> rootSolutionId;
         List<String> appNames = Arrays.stream(keys)

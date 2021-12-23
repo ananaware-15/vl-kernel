@@ -80,7 +80,7 @@ public class ProcessorTestHelper {
             EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
             PowerMockito.when(eventHandler.getInput()).thenReturn(tlHandler.input());
             PowerMockito.when(eventHandler.getOutput()).thenReturn(tlHandler.output());
-            PowerMockito.when(eventHandler.isDisableTranslate()).thenReturn(tlHandler.disableTranslation());
+            PowerMockito.when(eventHandler.isDisableTranslation()).thenReturn(tlHandler.disableTranslation());
             PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
 
             record = PowerMockito.mock(JsEventScanRecord.class);
@@ -128,7 +128,7 @@ public class ProcessorTestHelper {
             EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
             PowerMockito.when(eventHandler.getInput()).thenReturn(tlHandler.input());
             PowerMockito.when(eventHandler.getOutput()).thenReturn(tlHandler.output());
-            PowerMockito.when(eventHandler.isDisableTranslate()).thenReturn(tlHandler.disableTranslation());
+            PowerMockito.when(eventHandler.isDisableTranslation()).thenReturn(tlHandler.disableTranslation());
             PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
 
             record = PowerMockito.mock(JsEventScanRecord.class);

@@ -43,7 +43,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private String messageService;
     private String handlerType;
     private int handlerVersion = 1;
-    private boolean disableTranslate = false;
+    private boolean disableTranslation = false;
     private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
@@ -94,12 +94,12 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
         this.handlerVersion = handlerVersion;
     }
 
-    public boolean isDisableTranslate() {
-        return disableTranslate;
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 
     public List<String> getExtendedTypeNames() {
@@ -116,48 +116,6 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
 
     public void setTransitions(List<Transition> transitions) {
         this.transitions = transitions;
-    }
-
-    /**
-     * @return a TLMessageHandler containing the info of this object.
-     */
-    public TLMessageHandler toTlMessageHandler() {
-        return new TLMessageHandler() {
-            @Override
-            public Class<? extends Annotation> annotationType() {
-                return TLMessageHandler.class;
-            }
-
-            @Override
-            public String messageType() {
-                return messageType;
-            }
-
-            @Override
-            public boolean disableTranslation() {
-                return disableTranslate;
-            }
-
-            @Override
-            public String messageService() {
-                return messageService;
-            }
-
-            @Override
-            public String[] uses() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] policies() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] enforcementPoints() {
-                return enforcementPoints;
-            }
-        };
     }
 
     @Override
@@ -177,7 +135,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
                 .append(messageService, that.messageService)
                 .append(handlerType, that.handlerType)
                 .append(handlerVersion, that.handlerVersion)
-                .append(disableTranslate, that.disableTranslate)
+                .append(disableTranslation, that.disableTranslation)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .append(transitions, that.transitions)
                 .isEquals();
@@ -191,7 +149,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
                 .append(messageService)
                 .append(handlerType)
                 .append(handlerVersion)
-                .append(disableTranslate)
+                .append(disableTranslation)
                 .append(extendedTypeNames)
                 .append(transitions)
                 .toHashCode();

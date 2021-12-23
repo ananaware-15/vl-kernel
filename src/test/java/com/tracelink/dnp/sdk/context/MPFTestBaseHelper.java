@@ -319,7 +319,7 @@ public class MPFTestBaseHelper {
             MessageHandler messageHandler = PowerMockito.mock(MessageHandler.class);
             PowerMockito.when(messageHandler.getMessageType()).thenReturn(tlMessageHandler.messageType());
             PowerMockito.when(messageHandler.getMessageService()).thenReturn(tlMessageHandler.messageService());
-            PowerMockito.when(messageHandler.isDisableTranslate()).thenReturn(tlMessageHandler.disableTranslation());
+            PowerMockito.when(messageHandler.isDisableTranslation()).thenReturn(tlMessageHandler.disableTranslation());
             PowerMockito.when(messageHandler.getEnforcementPoints()).thenReturn(tlMessageHandler.enforcementPoints());
 
             record = PowerMockito.mock(JsMessageScanRecord.class);

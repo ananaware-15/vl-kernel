@@ -286,7 +286,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
             @Override
             public boolean disableTranslation() {
-                return eventHandler.isDisableTranslate();
+                return eventHandler.isDisableTranslation();
             }
 
             @Override
@@ -755,36 +755,28 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         long diff = System.currentTimeMillis() - startTime;
         setBusinessContextLog(logger, replyTopic, response);
         logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
-        clearBusinessContextLog(logger);
+        logger.clearBusinessContext();
     }
 
     private void logResponse(ContextLogger logger, String topic, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
         logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
-        clearBusinessContextLog(logger);
+        logger.clearBusinessContext();
     }
 
     private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
         List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
-            List<String> businessContext =
+            Map<String, String> businessContext =
                     rules.stream()
                             .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
                             .map(rule -> Pair.of(rule.getName(),
                                     Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
                             .filter(pair -> Objects.nonNull(pair.getRight()))
-                            .map(pair -> pair.getLeft() + ":" + pair.getRight())
-                            .collect(Collectors.toList());
-
-            logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
-        } else {
-            clearBusinessContextLog(logger);
+                            .collect(Collectors.toMap(pair -> pair.getLeft(), pair -> pair.getRight().toString()));
+            logger.addBusinessContext(businessContext);
         }
-    }
-
-    private void clearBusinessContextLog(ContextLogger logger) {
-        logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
     }
 
     /**

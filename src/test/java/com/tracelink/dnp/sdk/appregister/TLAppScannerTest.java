@@ -122,6 +122,26 @@ public class TLAppScannerTest {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testJsTranslateAnnotation() {
+        String subPackage = "js";
+        var moduleContext = createModuleContext(subPackage);
+        TLAppScanner scanner = createTLAppScanner(moduleContext, subPackage);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(((JsEventScanRecord)results.getEventHandlers().get(0))
+                            .getHandlerInfo().isDisableTranslation(), is(true));
+                    assertThat(((JsMessageScanRecord)results.getMessageHandlers().get(0))
+                            .getHandlerInfo().isDisableTranslation(), is(true));
+                    assertThat(((ProxyEventScanRecord)results.getProxyHandlers().get(3))
+                            .getProxyEvent().isDisableTranslation(), is(false));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
     private ModuleContext createModuleContext(String subPackage) {
         String dir;
         ModuleType moduleType;

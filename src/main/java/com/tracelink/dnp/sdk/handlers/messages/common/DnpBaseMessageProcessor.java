@@ -63,7 +63,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
-    protected boolean disableTranslate = false;
+    protected boolean disableTranslation = false;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -120,7 +120,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .onSuccess(annotations -> {
                     this.messageService = annotations.messageService();
                     this.messageType = annotations.messageType();
-                    this.disableTranslate = annotations.disableTranslation();
+                    this.disableTranslation = annotations.disableTranslation();
                 })
                 .orElseThrow(err -> {
                     String errMsg = String.format("Fail to get message handler annotation for %s",
@@ -334,7 +334,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
             @Override
             public boolean disableTranslation() {
-                return messageHandler.isDisableTranslate();
+                return messageHandler.isDisableTranslation();
             }
 
             @Override

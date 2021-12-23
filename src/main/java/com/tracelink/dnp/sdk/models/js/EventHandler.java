@@ -12,7 +12,7 @@ import java.util.List;
 public class EventHandler extends HandlerInfo<EventHandler> {
     private String input;
     private String output;
-    private boolean disableTranslate = false;
+    private boolean disableTranslation = false;
     private List<String> extendedTypeNames = Lists.newArrayList();
 
     EventHandler() {
@@ -34,12 +34,12 @@ public class EventHandler extends HandlerInfo<EventHandler> {
         this.output = output;
     }
 
-    public boolean isDisableTranslate() {
-        return disableTranslate;
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 
     public List<String> getExtendedTypeNames() {
@@ -67,7 +67,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
 
             @Override
             public boolean disableTranslation() {
-                return disableTranslate;
+                return disableTranslation;
             }
 
             @Override
@@ -112,7 +112,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
                 .appendSuper(super.equals(obj))
                 .append(input, that.input)
                 .append(output, that.output)
-                .append(disableTranslate, that.disableTranslate)
+                .append(disableTranslation, that.disableTranslation)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .isEquals();
     }
@@ -123,7 +123,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
                 .appendSuper(super.hashCode())
                 .append(input)
                 .append(output)
-                .append(disableTranslate)
+                .append(disableTranslation)
                 .append(extendedTypeNames)
                 .toHashCode();
     }

@@ -15,7 +15,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.List;
@@ -37,6 +36,7 @@ class JsDefinitionReader extends OpusDefinitionReader {
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
         super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.JS, HandlerStyle.JS);
         this.deployedAt = moduleContext.getDeployedAt();
+        this.moduleDefinition.setModelDefinitionVersion(OpusModuleDefinition.DEFAULT_VERSION);
     }
 
     @Override
@@ -48,17 +48,13 @@ class JsDefinitionReader extends OpusDefinitionReader {
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {
         return loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition(OpusModuleDefinition.DEFAULT_VERSION).withModuleInformation(null));
+                .orElseThrow(IllegalStateException::new);
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
         return JsUtils.loadModuleDefinition(deployedAt)
                 .onSuccess(def -> logger.trace("JavaScript module definition: {}", Json.encode(def).orElse("")))
-                .onFailure(ex -> {
-                    if (!(ex instanceof FileNotFoundException)) {
-                        logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);
-                    }
-                });
+                .onFailure(ex -> logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex));
     }
 
     private Single<List<ScanRecord>> findProxyEventHandlersFromFile() {

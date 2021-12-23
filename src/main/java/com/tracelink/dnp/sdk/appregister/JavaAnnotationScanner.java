@@ -43,6 +43,11 @@ class JavaAnnotationScanner implements DnpScanner {
     }
 
     @Override
+    public int getModelDefinitionVersion() {
+        return 0;
+    }
+
+    @Override
     public Single<List<ScanRecord>> findApplicationModules() {
         return findAnnotatedClasses(TLApplicationModule.class).map(this::toScanRecords);
     }

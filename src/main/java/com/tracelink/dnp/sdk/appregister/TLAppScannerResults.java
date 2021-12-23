@@ -5,12 +5,22 @@ import com.google.common.collect.Lists;
 import java.util.List;
 
 public class TLAppScannerResults {
+    private int modelDefinitionVersion = 0;
     private List<ScanRecord> appModules = Lists.newArrayList();
     private List<ScanRecord> eventHandlers = Lists.newArrayList();
     private List<ScanRecord> proxyHandlers = Lists.newArrayList();
     private List<ScanRecord> messageHandlers = Lists.newArrayList();
     private List<ScanRecord> conditionHandlers = Lists.newArrayList();
     private List<ScanRecord> transitionHandlers = Lists.newArrayList();
+
+    public int getModelDefinitionVersion() {
+        return modelDefinitionVersion;
+    }
+
+    public TLAppScannerResults withModelDefinitionVersion(int modelDefinitionVersion) {
+        this.modelDefinitionVersion = modelDefinitionVersion;
+        return this;
+    }
 
     public List<ScanRecord> getAppModules() {
         return appModules;

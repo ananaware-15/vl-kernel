@@ -42,6 +42,11 @@ abstract class OpusDefinitionReader implements DnpScanner {
     }
 
     @Override
+    public int getModelDefinitionVersion() {
+        return moduleDefinition.getModelDefinitionVersion();
+    }
+
+    @Override
     public Single<List<ScanRecord>> findApplicationModules() {
         return Try.ofNullable(moduleDefinition)
                 .mapNullable(OpusModuleDefinition::getModuleInformation)

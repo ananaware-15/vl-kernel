@@ -1,21 +1,17 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
-import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 
 public class TLAppScanner {
 
-    private final DnpScanner javaReader;
-    private final DnpScanner jsReader;
+    private final DnpScanner dnpScanner;
 
     /**
      * Construct a new TLAppScanner.
@@ -30,8 +26,11 @@ public class TLAppScanner {
                         AnnotationProcessor annotationProcessor,
                         String basePackageName) {
 
-        javaReader = new JavaDefinitionReader(moduleContext, logger, annotationProcessor, basePackageName);
-        jsReader = new JsDefinitionReader(moduleContext, logger);
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
+            dnpScanner = new JsDefinitionReader(moduleContext, logger);
+        } else {
+            dnpScanner = new JavaDefinitionReader(moduleContext, logger, annotationProcessor, basePackageName);
+        }
     }
 
     /**
@@ -40,39 +39,17 @@ public class TLAppScanner {
      * @return Scan results
      */
     public Single<TLAppScannerResults> performScan() {
-        Single<List<ScanRecord>> appModules = Single.zip(
-                javaReader.findApplicationModules(),
-                jsReader.findApplicationModules(),
-                TLAppScanner::union);
-
-        Single<List<ScanRecord>> eventHandlers = Single.zip(
-                javaReader.findEventHandlers(),
-                jsReader.findEventHandlers(),
-                TLAppScanner::union);
-
-        Single<List<ScanRecord>> proxyHandlers = Single.zip(
-                javaReader.findProxyHandlers(),
-                jsReader.findProxyHandlers(),
-                TLAppScanner::union);
-
-        Single<List<ScanRecord>> messageHandlers = Single.zip(
-                javaReader.findMessageHandlers(),
-                jsReader.findMessageHandlers(),
-                TLAppScanner::union);
-
-        Single<List<ScanRecord>> conditionHandlers = Single.zip(
-                javaReader.findConditionHandlers(),
-                jsReader.findConditionHandlers(),
-                TLAppScanner::union);
-
-        Single<List<ScanRecord>> transitionHandlers = Single.zip(
-                javaReader.findTransitionHandlers(),
-                jsReader.findTransitionHandlers(),
-                TLAppScanner::union);
+        Single<List<ScanRecord>> appModules = dnpScanner.findApplicationModules();
+        Single<List<ScanRecord>> eventHandlers = dnpScanner.findEventHandlers();
+        Single<List<ScanRecord>> proxyHandlers = dnpScanner.findProxyHandlers();
+        Single<List<ScanRecord>> messageHandlers = dnpScanner.findMessageHandlers();
+        Single<List<ScanRecord>> conditionHandlers = dnpScanner.findConditionHandlers();
+        Single<List<ScanRecord>> transitionHandlers = dnpScanner.findTransitionHandlers();
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
                 conditionHandlers, transitionHandlers,
                 (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
+                        .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)
                         .withProxyHandlers(proxies)
@@ -80,12 +57,5 @@ public class TLAppScanner {
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions))
                 .subscribeOn(Schedulers.io());
-    }
-
-    @SafeVarargs
-    private static List<ScanRecord> union(List<ScanRecord>... lists) {
-        Set<ScanRecord> combined = Sets.newHashSet();
-        Arrays.stream(lists).forEach(combined::addAll);
-        return Lists.newArrayList(combined);
     }
 }

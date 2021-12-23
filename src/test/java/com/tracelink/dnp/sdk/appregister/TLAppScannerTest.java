@@ -139,6 +139,30 @@ public class TLAppScannerTest {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testJsTranslateAnnotation() {
+        String subPackage = "js";
+        var moduleContext = createModuleContext(subPackage);
+        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
+                moduleContext,
+                createAnnotationProcessor(moduleContext),
+                getBasePackageName(subPackage),
+                logger);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(((JsEventScanRecord)results.getEventHandlers().get(0))
+                            .getEventHandlerInfo().isDisableTranslation(), is(true));
+                    assertThat(((JsMessageScanRecord)results.getMessageHandlers().get(0))
+                            .getMessageHandlerInfo().isDisableTranslation(), is(true));
+                    assertThat(((ProxyEventScanRecord)results.getProxyHandlers().get(4))
+                            .getProxyEvent().isDisableTranslation(), is(false));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
     private ModuleContext createModuleContext(String subPackage) {
         String dir;
         if (subPackage.equals("js")) {

@@ -163,7 +163,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 }).toList());
 
@@ -177,7 +177,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                    disableTranslation ? Optional.empty() : Optional.of(translateClient)
                             );
                         }).toList());
 

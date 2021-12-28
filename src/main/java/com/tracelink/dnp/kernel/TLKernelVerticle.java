@@ -603,6 +603,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         kernelLogger.info("44c9a548-aa8f-4462-aee9-26c84f653022 _ buildRuntimeDeploymentMessage");
         kernelLogger.info(deploymentConfig.toString());
 
+        kernelLogger.info("runtimeDeploymentDefinition: " + runtimeDeploymentDefinition.toString());
+
         var applications = runtimeDeploymentDefinition.getData()
                 .withDeploymentName(deploymentConfig.getDeploymentName())
                 .withDeploymentTag(deploymentConfig.getDeploymentTag())

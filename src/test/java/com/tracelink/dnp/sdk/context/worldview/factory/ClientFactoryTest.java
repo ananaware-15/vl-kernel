@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
@@ -25,22 +26,26 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.http.HttpHost;
+import org.apache.http.*;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.DefaultHttpResponseFactory;
 import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.apache.http.message.BasicStatusLine;
 import org.apache.http.util.EntityUtils;
+import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.elasticsearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.elasticsearch.client.Request;
-import org.elasticsearch.client.Response;
-import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.client.*;
+import org.elasticsearch.cluster.ClusterState;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.junit.rules.ExpectedException;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.BDDMockito;
@@ -51,14 +56,25 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
+import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
+import software.amazon.awssdk.services.elasticsearch.model.*;
 
+import javax.net.ssl.SSLSession;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.spy;
@@ -68,7 +84,7 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class})
+ElasticsearchUtils.class, RestHighLevelClient.class})
 public class ClientFactoryTest {
 
     private static RestHighLevelClient restHighLevelClient;
@@ -80,7 +96,10 @@ public class ClientFactoryTest {
     private static EventHeaders eventHeaders;
     private static SchemaValidator schemaValidator;
     private static SolutionClient solutionClient;
-
+    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory ;
+    private static ElasticsearchClientRxFactory mockElasticsearchClientRxFactory ;
+    private static  io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient mockRestHighLevelClientRx =
+            PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);;
 
     @BeforeClass
     public static void startContainers() throws Exception {
@@ -115,6 +134,39 @@ public class ClientFactoryTest {
         solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())
                 .thenReturn("defaultSolutionId");
+        String clusterName = "858085561676:devkubvir-plattest03-wv-es";
+        String[] concreteIndices = new String[1];
+        PowerMockito.when(mockRestHighLevelClientRx.cluster()).
+                thenReturn(PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.ClusterClient.class));
+        PowerMockito.when(mockRestHighLevelClientRx.cluster().
+                        rxHealthAsync(any(ClusterHealthRequest.class),any(RequestOptions.class)))
+                .thenReturn(Single.just(
+                        new ClusterHealthResponse(clusterName,concreteIndices,ClusterState.EMPTY_STATE)
+                ));
+        PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
+        PowerMockito.when(moduleContext.getAppName()).thenReturn("mockAppName");
+        elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders), moduleContext,vertx,wvAccessControlsMock,
+                 Mockito.mock(RedisClient.class),solutionClient );
+
+//        mockElasticsearchClientRxFactory =PowerMockito.mock(ElasticsearchClientRxFactory.class);
+        ElasticsearchAsyncClient elasticsearchAsyncClient = PowerMockito.mock(ElasticsearchAsyncClient.class);
+        ElasticsearchClusterConfig options = ElasticsearchClusterConfig.builder().warmEnabled(false).build();
+        ElasticsearchClusterConfigStatus elasticsearchClusterConfig =
+                ElasticsearchClusterConfigStatus.builder().options(options).build();
+        ElasticsearchDomainConfig domainConfig =
+                ElasticsearchDomainConfig.builder().elasticsearchClusterConfig(elasticsearchClusterConfig).build();
+        DescribeElasticsearchDomainConfigResponse describeElasticsearchDomainConfigResponse =
+                DescribeElasticsearchDomainConfigResponse.builder().domainConfig(domainConfig).build();
+        PowerMockito.when(elasticsearchAsyncClient.describeElasticsearchDomainConfig(any(DescribeElasticsearchDomainConfigRequest.class)))
+                .thenReturn(CompletableFuture.supplyAsync(()-> describeElasticsearchDomainConfigResponse));
+
+        HttpResponseFactory factory = new DefaultHttpResponseFactory();
+//        HttpResponse httpResponse = factory.newHttpResponse(new BasicStatusLine(HttpVersion.HTTP_1_1, HttpStatus.SC_OK,
+//                null), null);
+        mockElasticsearchClientRxFactory = PowerMockito.spy(elasticsearchClientRxFactory);
+        PowerMockito.when(mockElasticsearchClientRxFactory.sendHttpRequest(any(HttpRequest.class),anyString()))
+                .thenReturn(200);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -186,6 +238,36 @@ public class ClientFactoryTest {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
+    }
+
+    @Test
+    public void testGetDomainName() {
+
+        try {
+            String domainName = elasticsearchClientRxFactory.getDomainName( mockRestHighLevelClientRx ).blockingGet();
+            contextLogger.info("Domain name = " + domainName);
+            assertEquals(domainName,"devkubvir-plattest03-wv-es");
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    @Test
+    public  void testUltrawarmAvailable(){
+        try {
+           boolean isUltrawarmAvailable = elasticsearchClientRxFactory.isUltrawarmAvailable("devkubvir-plattest03-wv-es");
+            assertFalse(isUltrawarmAvailable);
+        } catch (ExecutionException | InterruptedException e) {
+            e.printStackTrace();
+        }
+    }
+
+    @Test
+    public void testValidateUltrawarm(){
+        boolean ultrawarmValidated;
+        ultrawarmValidated = mockElasticsearchClientRxFactory.validateUltrawarm(mockRestHighLevelClientRx,"https://mock-endpoint");
+        contextLogger.info("Ultrawarm validation==>" + ultrawarmValidated);
+        //assertTrue(ultrawarmValidated);
     }
 
 }

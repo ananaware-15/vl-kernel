@@ -17,10 +17,10 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
-import org.elasticsearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.elasticsearch.client.RequestOptions;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
 import software.amazon.awssdk.services.elasticsearch.model.DescribeElasticsearchDomainConfigRequest;
@@ -82,7 +82,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
 
         bootstrapElasticsearchIndex(restHighLevelClient);
-        validateUltrawarm(restHighLevelClient, esEndpoint);
+        validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, moduleContext);
@@ -109,7 +109,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     public boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
         var client = ElasticsearchAsyncClient.builder().build();
         boolean warmEnabled;
-        boolean ultrawarmAvailable = true;
+        boolean ultrawarmAvailable = false;
         DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder()
                 .domainName(domainName).build();
         var response =
@@ -123,8 +123,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                     || warmType == ESWarmPartitionInstanceType.ULTRAWARM1_MEDIUM_ELASTICSEARCH) {
                 ultrawarmAvailable = true;
             }
-        } else {
-            ultrawarmAvailable = false;
         }
         contextLogger.info("Ultrawarm Available:" + ultrawarmAvailable);
         return ultrawarmAvailable;
@@ -135,21 +133,25 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      *
      * @return String domain name
      */
-    public String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) throws IOException {
-        ClusterHealthResponse healthCheckResponse = restHighLevelClient.cluster()
-                .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
-        var domainName = healthCheckResponse.getClusterName().split(":")[1];
-        contextLogger.info("Domain name:" + domainName);
-        return domainName;
+    public Single<String> getDomainName(RestHighLevelClient restHighLevelClient) throws IOException {
+        return restHighLevelClient.cluster()
+                .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT).map( clusterHealthResponse -> {
+                    var clusterName = clusterHealthResponse.getClusterName();
+                    contextLogger.info("Cluster name:" + clusterName);
+                    var domainName = clusterName.contains(":") ?  clusterName.split(":")[1] : clusterName;
+                    contextLogger.info("Domain name:" + domainName);
+                    return domainName;
+                });
     }
 
 
-    private void validateUltrawarm(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+    public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
                                    String elasticsearchEndpoint) {
         boolean ultrawarmAvailable = true;
+        boolean ultrawarmValidated = true;
         try {
-            String domainName = getDomainName(restHighLevelClient);
-            ultrawarmAvailable = isUltrawarmAvailable(domainName);
+            String domainName = this.getDomainName(restHighLevelClient).blockingGet();
+            ultrawarmAvailable = this.isUltrawarmAvailable(domainName);
         } catch (ExecutionException | InterruptedException | IOException e) {
             e.printStackTrace();
         }
@@ -184,26 +186,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                         throw new ElasticsearchInitializationException(
                                 "Cannot delete Elasticsearch policy ", ex);
                     });
-            var createPolicyesponse = Try.of(() -> HttpClient.newBuilder()
-                            .build()
-                            .send(createPolicyRequest, HttpResponse.BodyHandlers.ofString()))
-                    .map(httpResponse -> {
-                        if (httpResponse.statusCode() / 100 == 2) {
-                            return httpResponse;
-                        } else {
-                            throw new ElasticsearchInitializationException(String.format(
-                                    "Cannot remove Elasticsearch uw policy: Http Code %s: %s",
-                                    httpResponse.statusCode(),
-                                    httpResponse.body()));
-                        }
-                    })
-                    .orElseThrow(ex -> {
-                        throw new ElasticsearchInitializationException(
-                                "Cannot remove Elasticsearch uw policy", ex);
-                    });
+            var createPolicyesponse = sendHttpRequest(createPolicyRequest, "Create Policy");
 
             //Change policy to non uw policy
-            if (createPolicyesponse.statusCode() == 200) {
+            if (createPolicyesponse == 200) {
                 JsonObject jsonObject = new JsonObject();
                 jsonObject.addProperty("policy_id", policyId);
                 var changePolicyRequest = Try.of(() -> HttpRequest.newBuilder()
@@ -215,25 +201,38 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                             throw new ElasticsearchInitializationException(
                                     "Cannot delete Elasticsearch policy ", ex);
                         });
-                Try.of(() -> HttpClient.newBuilder()
-                                .build()
-                                .send(changePolicyRequest, HttpResponse.BodyHandlers.ofString()))
-                        .map(httpResponse -> {
-                            if (httpResponse.statusCode() / 100 == 2) {
-                                return httpResponse;
-                            } else {
-                                throw new ElasticsearchInitializationException(String.format(
-                                        "Cannot remove Elasticsearch uw policy: Http Code %s: %s",
-                                        httpResponse.statusCode(),
-                                        httpResponse.body()));
-                            }
-                        })
-                        .orElseThrow(ex -> {
-                            throw new ElasticsearchInitializationException(
-                                    "Cannot remove Elasticsearch uw policy", ex);
-                        });
+                var changePolicyResponse = this.sendHttpRequest(changePolicyRequest,"Change Policy");
+                if(changePolicyResponse != 200){
+                    ultrawarmValidated = false;
+                }
+            }
+            else {
+                ultrawarmValidated =false;
             }
         }
+        return  ultrawarmValidated;
+    }
+
+    public Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
+        contextLogger.info("Sending http request: " + requestDesc);
+        return Try.of(() -> HttpClient.newBuilder()
+                        .build()
+                        .send(httpRequest, HttpResponse.BodyHandlers.ofString()))
+                .map(httpResponse -> {
+//                    if (httpResponse.statusCode() == 200) {
+//                        return httpResponse;
+//                    } else {
+//                        throw new ElasticsearchInitializationException(String.format(
+//                                "Http request failed:" + requestDesc,
+//                                httpResponse.statusCode(),
+//                                httpResponse.body()));
+//                    }
+                    return httpResponse.statusCode();
+                })
+                .orElseThrow(ex -> {
+                    throw new ElasticsearchInitializationException(
+                            "Http request failed:" + requestDesc , ex);
+                });
     }
 
 }

@@ -379,6 +379,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         }
                 ));
     }
+
     /*
      * class that validation lists through the validation phase of indexInternal method.
      */

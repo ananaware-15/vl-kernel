@@ -86,22 +86,23 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, RestHighLevelClient.class})
+        ElasticsearchUtils.class, RestHighLevelClient.class})
 public class ClientFactoryTest {
 
+    private static final Vertx vertx = Vertx.vertx();
     private static RestHighLevelClient restHighLevelClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static ClientFactory clientFactoryMock;
     private static WvAccessControls wvAccessControlsMock;
-    private static final Vertx vertx = Vertx.vertx();
     private static EventHeaders eventHeaders;
     private static SchemaValidator schemaValidator;
     private static SolutionClient solutionClient;
-    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory ;
-    private static ElasticsearchClientRxFactory mockElasticsearchClientRxFactory ;
-    private static  io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient mockRestHighLevelClientRx =
-            PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);;
+    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory;
+    private static ElasticsearchClientRxFactory mockElasticsearchClientRxFactory;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient mockRestHighLevelClientRx =
+            PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);
+    ;
 
     @BeforeClass
     public static void startContainers() throws Exception {
@@ -141,17 +142,17 @@ public class ClientFactoryTest {
         PowerMockito.when(mockRestHighLevelClientRx.cluster()).
                 thenReturn(PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.ClusterClient.class));
         PowerMockito.when(mockRestHighLevelClientRx.cluster().
-                        rxHealthAsync(any(ClusterHealthRequest.class),any(RequestOptions.class)))
+                        rxHealthAsync(any(ClusterHealthRequest.class), any(RequestOptions.class)))
                 .thenReturn(Single.just(
-                        new ClusterHealthResponse(clusterName,concreteIndices,ClusterState.EMPTY_STATE)
+                        new ClusterHealthResponse(clusterName, concreteIndices, ClusterState.EMPTY_STATE)
                 ));
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
         PowerMockito.when(moduleContext.getAppName()).thenReturn("mockAppName");
         elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeaders), moduleContext,vertx,wvAccessControlsMock,
-                 Mockito.mock(RedisClient.class),solutionClient );
+                DnpHeaderDataAdapter.from(eventHeaders), moduleContext, vertx, wvAccessControlsMock,
+                Mockito.mock(RedisClient.class), solutionClient);
 
-        mockElasticsearchClientRxFactory =PowerMockito.mock(ElasticsearchClientRxFactory.class);
+        mockElasticsearchClientRxFactory = PowerMockito.mock(ElasticsearchClientRxFactory.class);
         ElasticsearchAsyncClient elasticsearchAsyncClient = PowerMockito.mock(ElasticsearchAsyncClient.class);
         ElasticsearchClusterConfig options = ElasticsearchClusterConfig.builder().warmEnabled(false).build();
         ElasticsearchClusterConfigStatus elasticsearchClusterConfig =
@@ -161,7 +162,7 @@ public class ClientFactoryTest {
         DescribeElasticsearchDomainConfigResponse describeElasticsearchDomainConfigResponse =
                 DescribeElasticsearchDomainConfigResponse.builder().domainConfig(domainConfig).build();
         PowerMockito.when(elasticsearchAsyncClient.describeElasticsearchDomainConfig(any(DescribeElasticsearchDomainConfigRequest.class)))
-                .thenReturn(CompletableFuture.supplyAsync(()-> describeElasticsearchDomainConfigResponse));
+                .thenReturn(CompletableFuture.supplyAsync(() -> describeElasticsearchDomainConfigResponse));
 
         HttpResponseFactory factory = new DefaultHttpResponseFactory();
 //        HttpResponse httpResponse = factory.newHttpResponse(new BasicStatusLine(HttpVersion.HTTP_1_1, HttpStatus.SC_OK,
@@ -169,7 +170,7 @@ public class ClientFactoryTest {
         //mockElasticsearchClientRxFactory = PowerMockito.spy(elasticsearchClientRxFactory);
         //doReturn(200).when(mockElasticsearchClientRxFactory).sendHttpRequest(any(HttpRequest.class), anyString());
         //doReturn(200).when(mockElasticsearchClientRxFactory,"sendHttpRequest", ArgumentMatchers.any(HttpRequest.class),ArgumentMatchers.anyString());
-        PowerMockito.when(mockElasticsearchClientRxFactory.validateUltrawarm(any(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class),anyString()))
+        PowerMockito.when(mockElasticsearchClientRxFactory.validateUltrawarm(any(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class), anyString()))
                 .thenCallRealMethod();
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -188,7 +189,7 @@ public class ClientFactoryTest {
     @Before
     public void buildClientFactorySpy() {
         PowerMockito.mockStatic(AwsHub.class);
-        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
@@ -238,7 +239,7 @@ public class ClientFactoryTest {
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
                     vertx, "appName", contextLogger);
         } catch (ElasticsearchInitializationException exception) {
-            assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
+            assert (exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
     }
@@ -247,18 +248,18 @@ public class ClientFactoryTest {
     public void testGetDomainName() {
 
         try {
-            String domainName = elasticsearchClientRxFactory.getDomainName( mockRestHighLevelClientRx ).blockingGet();
+            String domainName = elasticsearchClientRxFactory.getDomainName(mockRestHighLevelClientRx).blockingGet();
             contextLogger.info("Domain name = " + domainName);
-            assertEquals(domainName,"devkubvir-plattest03-wv-es");
+            assertEquals(domainName, "devkubvir-plattest03-wv-es");
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
     @Test
-    public  void testUltrawarmAvailable(){
+    public void testUltrawarmAvailable() {
         try {
-           boolean isUltrawarmAvailable = elasticsearchClientRxFactory.isUltrawarmAvailable("devkubvir-plattest03-wv-es");
+            boolean isUltrawarmAvailable = elasticsearchClientRxFactory.isUltrawarmAvailable("devkubvir-plattest03-wv-es");
             assertFalse(isUltrawarmAvailable);
         } catch (ExecutionException | InterruptedException e) {
             e.printStackTrace();
@@ -266,9 +267,9 @@ public class ClientFactoryTest {
     }
 
     @Test
-    public void testValidateUltrawarm(){
+    public void testValidateUltrawarm() {
         boolean ultrawarmValidated;
-        ultrawarmValidated = mockElasticsearchClientRxFactory.validateUltrawarm(mockRestHighLevelClientRx,"https://mock-endpoint");
+        ultrawarmValidated = mockElasticsearchClientRxFactory.validateUltrawarm(mockRestHighLevelClientRx, "https://mock-endpoint");
         contextLogger.info("Ultrawarm validation==>" + ultrawarmValidated);
         assertTrue(ultrawarmValidated);
     }

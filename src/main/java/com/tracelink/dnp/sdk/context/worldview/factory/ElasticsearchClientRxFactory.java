@@ -130,23 +130,30 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
     /**
      * method to get domain name from health api
+     * @param restHighLevelClient RestHighLevelClient
+     * @return String domain name@return String domain name
+     * @throws IOException if anything goes wrong
      *
-     * @return String domain name
      */
     public Single<String> getDomainName(RestHighLevelClient restHighLevelClient) throws IOException {
         return restHighLevelClient.cluster()
-                .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT).map( clusterHealthResponse -> {
+                .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT).map(clusterHealthResponse -> {
                     var clusterName = clusterHealthResponse.getClusterName();
                     contextLogger.info("Cluster name:" + clusterName);
-                    var domainName = clusterName.contains(":") ?  clusterName.split(":")[1] : clusterName;
+                    var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
                     contextLogger.info("Domain name:" + domainName);
                     return domainName;
                 });
     }
 
-
+/***
+ * @param restHighLevelClient RestHighLevelClient
+ * @param elasticsearchEndpoint String
+ * @return true after validation is completed
+ *
+ */
     public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
-                                   String elasticsearchEndpoint) {
+                                     String elasticsearchEndpoint) {
         boolean ultrawarmAvailable = true;
         boolean ultrawarmValidated = true;
         try {
@@ -201,16 +208,15 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                             throw new ElasticsearchInitializationException(
                                     "Cannot delete Elasticsearch policy ", ex);
                         });
-                var changePolicyResponse = this.sendHttpRequest(changePolicyRequest,"Change Policy");
-                if(changePolicyResponse != 200){
+                var changePolicyResponse = this.sendHttpRequest(changePolicyRequest, "Change Policy");
+                if (changePolicyResponse != 200) {
                     ultrawarmValidated = false;
                 }
-            }
-            else {
-                ultrawarmValidated =false;
+            } else {
+                ultrawarmValidated = false;
             }
         }
-        return  ultrawarmValidated;
+        return ultrawarmValidated;
     }
 
     private Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
@@ -231,7 +237,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 })
                 .orElseThrow(ex -> {
                     throw new ElasticsearchInitializationException(
-                            "Http request failed:" + requestDesc , ex);
+                            "Http request failed:" + requestDesc, ex);
                 });
     }
 

@@ -599,11 +599,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
                 new EnvironmentManagerRuntimeDeploymentDefinitionV1()
-                .withData(new Data());
+                .withData(new Data()
+                        .withDeploymentName(deploymentConfig.getDeploymentName())
+                        .withDeploymentTag(deploymentConfig.getDeploymentTag()));
 
         var applications = runtimeDeploymentDefinition.getData()
-                .withDeploymentName(deploymentConfig.getDeploymentName())
-                .withDeploymentTag(deploymentConfig.getDeploymentTag())
                 .getApplications();
 
         deploymentDataList.forEach(dd -> {

@@ -455,6 +455,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .filter(DeployConfigUtil::deploymentConfigCheckNull)
                         .map(deployConfig -> {
                             deploymentConfig = deployConfig;
+                            kernelLogger.info("44c9a548-aa8f-4462-aee9-26c84f653022 _ getModuleContextList");
+                            kernelLogger.info(deploymentConfig.toString());
                             return deploymentConfig.getAppsConfig().getApps();
                         })
                         .stream()
@@ -598,6 +600,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
                 new EnvironmentManagerRuntimeDeploymentDefinitionV1();
+        kernelLogger.info("44c9a548-aa8f-4462-aee9-26c84f653022 _ buildRuntimeDeploymentMessage");
+        kernelLogger.info(deploymentConfig.toString());
 
         var applications = runtimeDeploymentDefinition.getData()
                 .withDeploymentName(deploymentConfig.getDeploymentName())

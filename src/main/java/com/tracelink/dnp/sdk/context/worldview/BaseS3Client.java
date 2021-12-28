@@ -1365,10 +1365,29 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             // schema-defined attributes will have "schema" prefix, need to strip it off
             String valueAsString = metadata.get(key);
             key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
-            // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID as they are not part of standard metadata
-            if (!key.equals(PARTNER_NETWORK_NODE_ID) && !key.equals(PROCESS_NETWORK_ID)) {
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
-                jsonObject.put(key, value);
+            switch (key) {
+                case PARTNER_NETWORK_NODE_ID:
+                case PROCESS_NETWORK_ID: {
+                    // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID
+                    // they are not part of standard metadata
+                    break;
+                }
+                case SCHEMA_VERSION:
+                case DATA_VERSION: {
+                    // try converting to int
+                    jsonObject.put(key, Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString));
+                    break;
+                }
+                case CREATION_DATE_TIME:
+                case LAST_UPDATED_DATE_TIME: {
+                    // try converting to long
+                    jsonObject.put(key, Try.of(() -> (Object) Long.parseLong(valueAsString)).orElse(valueAsString));
+                    break;
+                }
+                default: {
+                    jsonObject.put(key, valueAsString);
+                    break;
+                }
             }
         });
 

@@ -19,7 +19,7 @@ public class MessageHandler {
     private String messageService;
     private String handler;
     private String handlerType;
-    private boolean disableTranslate = false;
+    private boolean disableTranslation = false;
     private String[] enforcementPoints = new String[0];
     private List<Transition> transitions = Lists.newArrayList();
 
@@ -102,7 +102,7 @@ public class MessageHandler {
 
             @Override
             public boolean disableTranslation() {
-                return disableTranslate;
+                return disableTranslation;
             }
 
             @Override
@@ -160,11 +160,11 @@ public class MessageHandler {
                 .toHashCode();
     }
 
-    public boolean isDisableTranslate() {
-        return disableTranslate;
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 }

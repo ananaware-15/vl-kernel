@@ -8,6 +8,8 @@ import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -16,6 +18,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.SingleSubject;
 import io.vertx.core.DeploymentOptions;
@@ -51,6 +54,7 @@ public class VerticleDeployer {
     private final DeploymentConfig deploymentConfig;
     private final TLLoaderManager loaderManager;
     private final ContextLogger logger;
+    private final int maxDownloadAttempts = 3;
 
     /**
      * Construct verticle deployer.
@@ -119,10 +123,31 @@ public class VerticleDeployer {
                                  ContextLogger logger) {
         String bucket = getS3Bucket(moduleContext);
         logger.info("Attempting download [{}:{}] to [{}]", bucket, jarName, outputFile.getAbsolutePath());
+
         var getFuture =
                 s3.getObject(builder -> builder.bucket(bucket).key(jarName),
                         AsyncResponseTransformer.toFile(outputFile));
+        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
+            String msg = String.format("Failed attempting download [%s:%s] to [%s], retry %d/%d",
+                    bucket, jarName, outputFile.getAbsolutePath(), retryCount, maxDownloadAttempts);
+            logger.error(msg, ex);
+            if (retryCount >= maxDownloadAttempts) {
+                DefaultMetricRegistry.instance(moduleContext).counter(
+                        VerticleDeployer.class,
+                        "max_download_failures"
+                ).increment();
+                String maxRetriesMsg = String.format("Max retries attempting download [%s:%s] to [%s]",
+                        bucket, jarName, outputFile.getAbsolutePath());
+                logger.error(maxRetriesMsg, ex);
+                throw new TooManyRetriesException(ex);
+            }
+            return Pair.of(ex, retryCount);
+        };
+
         return RxUtils.fromFuture(getFuture)
+                .retryWhen(e -> e.zipWith(Flowable.range(1, maxDownloadAttempts), onRetry)
+                        .delay(5, TimeUnit.SECONDS)
+                        .flatMap(pair -> Flowable.just(pair.getRight())))
                 .observeOn(Schedulers.io())
                 .map(resp -> outputFile);
     }

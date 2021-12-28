@@ -6,6 +6,7 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -21,19 +22,22 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -106,10 +110,13 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static String dnpUserPayloadKey;
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
+    private static SchemaValidator schemaValidator;
+    private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
     private static final String dataspace = "default";
     private static final String ownerId = "prometheus";
     private static final String compartmentPrefix = ownerId + "_" + appName + "_" + dataspace + "_";
+    private static final String defaultSolutionId = "defaultSolutionId";
 
     private JsTestEntity jsEntity;
 
@@ -119,7 +126,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     @BeforeClass
     public static void before() throws Exception {
-        System.out.println("*************************************************************");
+        System.out.println("****************************************git di*********************");
         System.out.printf("**** Begin Test %s%n", ElasticsearchClientJsTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
@@ -150,8 +157,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 HttpHost.create(container.getHttpHostAddress())));
 
         // Create elasticsearch indices
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -195,7 +202,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        SchemaValidator schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -219,16 +226,24 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Counter counter = registry.counter("dummyCounter", "key1", "value1");
 
         worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
-        Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(Try.ofNullable(timer));
-        Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(Try.ofNullable(counter));
+        Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(timer);
+        Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(counter);
 
-        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+        solutionClient = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClient.id())
+                .thenReturn(defaultSolutionId);
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                worldviewMetricRegistry);
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                solutionClient));
+
+        ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
 
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
@@ -240,7 +255,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
         PowerMockito.mockStatic(ClientFactory.class);
-        BDDMockito.given(ClientFactory.getElasticsearchEndpoint())
+        BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }
 

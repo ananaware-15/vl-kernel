@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -120,8 +121,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param builder builder of TLDBDelegator
      */
     public TLDBDelegator(Builder builder) {
-        appName = BaseWorldviewClient.OWNER_ID;
-//        appName = builder.appName;
+        appName = builder.appName;
         dbName = builder.dbName;
         dataspace = builder.dataspace;
         moduleContext = builder.moduleContext;
@@ -187,7 +187,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
-                    .subscribeOn(Schedulers.io())
+                    .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
@@ -243,6 +243,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
         com.tracelink.wv.common.model.context.ReadContext rc = genInternalReadContext(context);
         return getManyWithDbOnly(db, toEffectiveKeys(pks), rc)
+                .observeOn(Schedulers.io())
                 .flatMap(rr -> Single.just(rr.documents().stream()
                                      .map(rre -> rre.payload().get()).collect(Collectors.toList())));
     }
@@ -258,6 +259,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
         return Observable.fromIterable(payloads)
                 .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, WvUtils.QUERY_SCOPE_SCHEMA_ID))
+                .observeOn(Schedulers.io())
                 .flatMapIterable(l -> l)
                 .toList();
     }
@@ -388,42 +390,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return db.getMany(toEffectiveKeys(List.copyOf(keys)),
                                   ContextUtils.getChildReadContext(readContext))
-                         .map(WorldviewReadResultImpl::new)
-                         .map(rr -> readResult = rr)
-                         .map(rr -> {
-                             defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size());
-                             return rr;
-                         })
-                         .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
+                        .observeOn(Schedulers.io())
+                        .map(WorldviewReadResultImpl::new)
+                        .doOnSuccess(rr -> readResult = rr)
+                        .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))
+                        .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
                                  toKeysToSchemaIds(rr.documents()))))
-                         .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
-            }
-
-            @Override
-            public Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
-                String payload = (String) cachedDoc.get("payload");
-                var payloadMap = com.tracelink.dnp.utils.parser.Json.decodeValue(payload, Map.class).get();
-
-                String ownerId = payloadMap.get(OWNER_ID).toString();
-                String schemaId = payloadMap.containsKey(SCHEMA_ID)
-                        ? payloadMap.get(SCHEMA_ID).toString()
-                        : payloadMap.get("schema-" + SCHEMA_ID).toString();
-                String schemaVersion = payloadMap.containsKey(SCHEMA_VERSION)
-                        ? payloadMap.get(SCHEMA_VERSION).toString()
-                        : payloadMap.get("schema-" + SCHEMA_VERSION).toString();
-
-                Map<String, Object> accessControlFields =
-                        new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
-
-                var dataMap = (HashMap<String, String>) (payloadMap.get("data"));
-                if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
-                    accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
-                }
-                if (dataMap.get(PROCESS_NETWORK_ID) != null) {
-                    accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
-                }
-
-                return accessControlFields;
+                        .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
             }
         };
     }
@@ -435,9 +408,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
 
-        return cacheAdapter.getWithLoader(toEffectiveKey(key),
-                                          loader,
-                                          defaultLogger)
+        return cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
@@ -513,9 +484,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         TLDBDataLoader loader = createDataLoader(db, readContext);
 
-        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(keys)),
-                                          loader,
-                                          defaultLogger)
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(keys)),loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
@@ -541,9 +510,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()
                 || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
-            return this.getManyWithDbOnly(db, params.getLeft(), params.getRight());
+            return getManyWithDbOnly(db, params.getLeft(), params.getRight());
         }
-        return this.getManyWithCacheAndDb(db, params);
+        return getManyWithCacheAndDb(db, params);
     }
 
     private Single<WriteResult> insertManyWithDb(
@@ -716,12 +685,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<ReadResult> queryWithDbOnly(TLDatabaseRx db,
-                                           com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
+                                               com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                com.tracelink.wv.common.model.context.ReadContext readContext) {
         return db.query(queryWithScope, ContextUtils.getChildReadContext(readContext))
-                 .map(WorldviewReadResultImpl::new)
-                 .map(res -> (ReadResult) res)
-                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                .observeOn(Schedulers.io())
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     /*
@@ -785,7 +755,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(blender.getRequestedPks(),
                                                                     loader,
-                                                                    defaultLogger)
+                                                                    defaultLogger, readContext)
                              .doOnError(t -> defaultLogger.error("getWithLoader err", t))
                              .flatMap(rr -> {
                                  // use the "keyOnly" readResult so the pagingInfo and facets are retained
@@ -842,7 +812,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new NotFoundException(code.name(), ex);
                 break;
             case SERVER_BUSY:
-                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                dnpException = new TLDBServerBusyException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
             default:
@@ -878,7 +848,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new OptimisticLockingException(code.name(), ex);
                 break;
             case SERVER_BUSY:
-                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                dnpException = new TLDBServerBusyException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
             case UNKNOWN:
@@ -901,9 +871,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 break;
             case SERVER_BUSY:
             case SERVER_UNREACHABLE:
-            case SERVER_OTHERS:
-                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                dnpException = new TLDBServerBusyException(code.name(), ex);
                 break;
+            case SERVER_OTHERS:
             case LOADER_CLIENT:
             case UNKNOWN:
             default:
@@ -927,7 +897,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new NotFoundException(code.name(), ex);
                 break;
             case SERVER_BUSY:
-                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                dnpException = new TLDBServerBusyException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
             case UNKNOWN:

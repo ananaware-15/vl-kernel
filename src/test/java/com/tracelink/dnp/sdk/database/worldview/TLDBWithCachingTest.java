@@ -1024,10 +1024,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
 
     Double getNumHits() {
-        return metricRegistry.getCounter(CACHE_GET_HIT).get().count();
+        return metricRegistry.getCounter(CACHE_GET_HIT).count();
     }
     Double getNumMisses() {
-        return metricRegistry.getCounter(CACHE_GET_MISS).get().count();
+        return metricRegistry.getCounter(CACHE_GET_MISS).count();
     }
 
     /**

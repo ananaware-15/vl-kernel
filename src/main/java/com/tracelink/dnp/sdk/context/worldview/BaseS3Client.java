@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
@@ -21,8 +21,10 @@ import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPi
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -38,7 +40,6 @@ import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -112,11 +113,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.join;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -138,13 +137,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
-    protected final TLCustomizationCache tlCustomizationCache;
 
-    boolean isLinkingOn;
-    Set<String> linkingOffObjectTypes;
+    protected boolean isLinkingOn;
+    protected Set<String> linkingOffObjectTypes;
     boolean isAccessControlsDisabled;
     protected WvFactGenerationConfig wvFactGenerationConfig;
-    TLAuthzTokenClient tokenClient;
+    protected TLAuthzTokenClient tokenClient;
     RedisClient redisClient;
 
     // type of buckets supported
@@ -158,6 +156,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     // type of buckets that supports versioning
     protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
+    protected static final String HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION = "x-amz-server-side-encryption";
+    protected static final String SCHEMA_PREFIX = "schema-";
+    protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
+    protected static final String HTTP_HEADER_CONTENT_DISPOSITION = "Content-Disposition";
+
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -170,10 +173,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
                            RedisClient redisClient,
+                           SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
@@ -190,8 +195,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-        this.tlCustomizationCache = TLCustomizationCache.getInstance();
-        this.tlCustomizationCache.init(schemaValidator);
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -206,22 +209,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClient messageClient, RedisClient redisClient,
+                           MessageClient messageClient, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, null, redisClient, wvFactGenerationConfig,
+                worldviewMetricRegistry, messageClient, null, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClientRx messageClientRx, RedisClient redisClient,
+                           MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, null, messageClientRx, redisClient, wvFactGenerationConfig,
+                worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
     }
 
@@ -235,11 +238,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .orElseThrow(throwable -> new WvConfigException("Could not parse buckets for S3 client.", throwable));
 
         if (contextLogger.isTraceEnabled()) {
-            bucketMap.forEach((key, value) -> contextLogger.trace("Bucket: {} => {}", key, value));
-
-            s3TypeToBucketMap.forEach((key, value) ->
-                    contextLogger.trace("Category: {} , Bucket: {}",
-                            key.getSimpleName(), join(value, ",")));
+            s3TypeToBucketMap.forEach((cat, buckets) ->
+                    buckets.forEach(bucket ->
+                            contextLogger.trace("Category: {} , Bucket: {} => {}",
+                                    cat.getSimpleName(), bucket, bucketMap.get(bucket))));
         }
 
         String archiveBucket = bucketMap.values().stream()
@@ -582,12 +584,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Internal method to genarate a presigned url to put an object
+     * Internal method to generate a presigned url to put an object
      *
-     * @param request S3PresignedToPutRequest
+     * @param request   S3PresignedToPutRequest
+     * @param enableSSE boolean flag to indicate if Server Side Encryption should be enabled or not
      * @return presigned url
      */
-    protected Single<String> presignedUrlToPutInternal(S3PresignedToPutRequest request) {
+    protected Single<String> presignedUrlToPutInternal(S3PresignedToPutRequest request, boolean enableSSE) {
         S3TypeEnum s3TypeEnum = request.getS3Type();
         String keyRelative = request.getKeyRelative();
         int signatureDurationInMinutes = request.getSignatureValidityInMins();
@@ -602,10 +605,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Single.fromCallable(() -> {
                             PutObjectRequest.Builder putObjectRequestBuilder =
                                     PutObjectRequest.builder()
-                                            // todo: SSE will be temporarily rolled back. Need to put it back for 2021.4
-//                                            .serverSideEncryption(ServerSideEncryption.AES256)
                                             .bucket(bucket)
                                             .key(fullKey);
+
+                            // enable server side encryption
+                            if (enableSSE) {
+                                putObjectRequestBuilder.serverSideEncryption(ServerSideEncryption.AES256);
+                            }
 
                             // add url parameters if any
                             if (Objects.nonNull(urlParams)) {
@@ -1369,34 +1375,25 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param dataJsonStr data as json string
      * @return a json object
      */
-    protected JsonObject constructJsonObjectInternal(
-            Map<String, String> metadata, String dataJsonStr, boolean stripOffNonSchemaMetadata) {
+    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
 
         // add metadata
         metadata.keySet().forEach(key -> {
-            // add only schema-defined attributes if stripOffNonSchemaMetdata == true
-            // schema-defined attributes will have "schema" prefix
-            String key1 = key;
+            // schema-defined attributes will have "schema" prefix, need to strip it off
             String valueAsString = metadata.get(key);
-            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
-                    .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
-                    .orElse(valueAsString);
-
-            if (stripOffNonSchemaMetadata) {
-                if (key.startsWith("schema-")) {
-                    key1 = key.substring("schema-".length());
-                    jsonObject.put(key1, value);
-                }
-            } else {
-                jsonObject.put(key1, value);
+            key = key.startsWith(SCHEMA_PREFIX) ? key.substring(SCHEMA_PREFIX.length()) : key;
+            // do not add PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID as they are not part of standard metadata
+            if (!key.equals(PARTNER_NETWORK_NODE_ID) && !key.equals(PROCESS_NETWORK_ID)) {
+                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+                jsonObject.put(key, value);
             }
         });
 
         // add data
         JsonObject data = JsonObject.fromJson(dataJsonStr).get();
-        jsonObject.put("data", data);
+        jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;
     }
 
@@ -1411,12 +1408,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Map<String, String> metadata = new HashMap<>();
         for (String key : metadataWithPrefix.keySet()) {
             // schema-defined attributes will have "schema" prefix, need to remove them
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
+            if (key.startsWith(SCHEMA_PREFIX)) {
+                String keyWithoutPrefix = key.substring(SCHEMA_PREFIX.length());
                 metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
             } else {
                 metadata.put(key, metadataWithPrefix.get(key));
             }
+        }
+        return metadata;
+    }
+
+    protected Map<String, String> removeAccessControlsFieldsFromMetadata(Map<String, String> metadata) {
+        // remove PARTNER_NETWORK_NODE_ID and PROCESS_NETWORK_ID fields from metadata
+        // do not remove OWNER_ID as it is part of standard metadata fields
+        if (metadata.containsKey(PARTNER_NETWORK_NODE_ID)) {
+            metadata.remove(PARTNER_NETWORK_NODE_ID);
+        }
+        if (metadata.containsKey(PROCESS_NETWORK_ID)) {
+            metadata.remove(PROCESS_NETWORK_ID);
         }
         return metadata;
     }
@@ -1469,11 +1478,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                     }
                 }
-            } else {
-                // add to metadata
+            } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
+                // add to metadata if it is not supposed to be populated internally
                 // prefix with "schema-" to differentiate from system-defined metadata
-                metadata.put("schema-" + key,
-                        String.valueOf(jsonObject.getMap().get(key)));
+                metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
             }
         });
         return metadata;
@@ -1590,13 +1598,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-        return writeRequestProcessorChain.handle(pack)
+        Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
                     contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
                     contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
                 });
+
+        return wrapInMetricsSingle(contextPackSingle, S3MetricsEnum.HANDLE_PROCESSOR_CHAIN);
     }
 
     /**
@@ -1614,64 +1624,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
                 .map(() -> true);
-    }
-
-    /**
-     * Get latest customizations from cache
-     *
-     * @param solutionId    solutionId
-     * @param schemaId      schemaId
-     * @param eventClientRx eventClientRx
-     * @return Customization
-     * @throws WvClientException in case of event or solution client is null
-     */
-    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromCache(
-            String solutionId, String schemaId, EventClientRx eventClientRx)
-            throws WvClientException {
-        if (eventClientRx == null) {
-            throw new WvClientException("EventClientRx passed to S3ClientRx is null");
-        }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
-        return this.tlCustomizationCache
-                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
-                .map(resPair -> {
-                    if (resPair.getLeft().size() == 0) {
-                        throw new InternalServerErrorException(
-                                String.format("Cache did not return any customization for solutionId: %s "
-                                        + "and schemaIds: %s", solutionId, schemaIds));
-                    }
-                    return resPair.getLeft().get(Pair.of(solutionId, schemaId));
-                });
-    }
-
-    /**
-     * Get latest customizations from redis
-     *
-     * @param solutionId solutionId
-     * @param schemaId   schemaId
-     * @return Customization
-     * @throws WvClientException in case of redis client is null
-     */
-    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId)
-            throws WvClientException {
-        if (redisClient == null) {
-            throw new WvClientException("RedisClient passed to S3ClientRx is null");
-        }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
-        return redisClient.init().flatMap(tlRedisClient ->
-                this.tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
-                        .map(resPair -> {
-                            if (resPair.getLeft().size() == 0) {
-                                throw new InternalServerErrorException(
-                                        String.format("Redis did not return any customization for solutionId: %s "
-                                                + "and schemaIds: %s", solutionId, schemaIds));
-                            }
-                            return resPair.getLeft().get(Pair.of(solutionId, schemaId));
-                        })
-                        .doOnError(ex -> contextLogger.error(
-                                "Unable to fetch customization from Redis for solutionId: " + solutionId
-                                        + " and schemaIds: " + schemaIds, ex)));
     }
 
     /*
@@ -1737,6 +1689,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
     }
 
+    protected String getUserId() throws WvClientException {
+        if (tokenClient == null) {
+            String message = "Unable to get userId. TokenClient passed to S3Client is null";
+            throw new WvClientException(message);
+        }
+        return tokenClient.getUserId();
+    }
+
     /**
      * Publish fact message using MessageClientRx
      *
@@ -1752,14 +1712,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new WvClientException(message);
         }
 
-        return this.messageClientRx.publishFact(
+        String factId = factMessage.getId();
+        Completable publishFactCompletable = this.messageClientRx.publishFact(
                 ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
                 .doOnComplete(() -> {
-                    contextLogger.info("Successfully published fact message");
+                    contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
+                            + "factId: " + factId);
                 })
                 .doOnError(e -> {
-                    contextLogger.error("Failed to publish fact message", e);
+                    contextLogger.error("DATA_MESH_PUBLISH: BaseS3Client: Failed to publish fact message, "
+                            + "factId: " + factId, e);
                 });
+
+        return wrapInMetricsCompletable(publishFactCompletable, S3MetricsEnum.PUBLISH_FACT_MESSAGE);
     }
 
     /**

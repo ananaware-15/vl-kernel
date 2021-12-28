@@ -49,6 +49,7 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -179,7 +180,7 @@ public class EventUtils {
                 .getOrElseGet(ex -> {
                     defaultLogger.warn(String.format(
                             "Failed to make deep copy of internal header %s, making shallow copy instead",
-                            existingHeader.toString()), ex);
+                            existingHeader), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
                             .withAuthzToken(authz)
@@ -567,12 +568,19 @@ public class EventUtils {
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> createSolutionClient(contextLogger).flatMap(solutionClient ->
+                .flatMapMaybe(tokenClient -> createSolutionClient(builder, contextLogger).flatMap(solutionClient ->
                         new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
     }
 
-    private Maybe<SolutionClientImpl> createSolutionClient(ContextLogger contextLogger) {
+    /**
+     * Create a Solution Client.
+     *
+     * @param builder - DNP context builder
+     * @param logger  - Context logger
+     * @return New SolutionClientImpl
+     */
+    public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder, ContextLogger logger) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -581,19 +589,18 @@ public class EventUtils {
         String ownerId = headerContext.getOwnerId();
 
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        String disableSolutionIdLookupString =
-                (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
-        boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
-        contextLogger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+        boolean disableSolutionIdLookup =
+                MapUtils.getBoolean(builder.getModuleContext().getConfigMap(), DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
+        logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId));
+            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
         } else {
-            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
                     .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
-                    .map(SolutionClientImpl::new);
+                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
         }
     }
     

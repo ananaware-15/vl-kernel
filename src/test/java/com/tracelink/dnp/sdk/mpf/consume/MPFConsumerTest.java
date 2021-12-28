@@ -93,6 +93,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -383,7 +384,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class)))
@@ -461,7 +463,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
@@ -485,7 +488,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, never()).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
@@ -530,7 +534,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
@@ -541,7 +546,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     @Test
     public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class))).thenReturn(
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMpfConsumer.startPoll(true)
@@ -560,7 +566,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
@@ -589,12 +596,78 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
+    }
+
+    @Test
+    public void kafkaPidMappingFailureTest_rxSend() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class)))
+                .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
+                .thenReturn(Single.just(getMockRecordMetadata()));
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, times(1)).toObservable();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
+        
+        verify(kafkaProducer, times(2)).rxInitTransactions();
+        verify(kafkaProducer, times(2)).rxBeginTransaction();
+        verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxAbortTransaction();
+        verify(kafkaProducer, times(1)).rxCommitTransaction();
+    }
+
+    @Test
+    public void kafkaPidMappingFailureTest_rxBeginTransaction() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+        when(kafkaProducer.rxBeginTransaction())
+                .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
+                .thenReturn(Completable.complete());
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, times(1)).toObservable();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class));
+
+
+        verify(kafkaProducer, times(2)).rxInitTransactions();
+        verify(kafkaProducer, times(2)).rxBeginTransaction();
+        verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, never()).rxAbortTransaction();
+        verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {
@@ -668,8 +741,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
             @Override
             public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-                return mpfIntermidateMessage.getContext()
-                        .flatMapSingle(context -> {
+                return Single.just(mpfIntermidateMessage)
+                        .flatMap(this::populateHeader)
+                        .flatMap(this::populateLogger)
+                        .flatMap(im -> buildTlContext(getBuilderType(), im))
+                        .map(MPFIntermidateMessage::getContext)
+                        .flatMap(context -> {
                             if (context.headers().message().processNetworkId().equals(processNetworkId)
                                     && context.headers().message().contextualOwner().equals(contextualOwner)
                                     && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
@@ -687,26 +764,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .doOnSuccess(controller -> {
                     MPFIntermidateMessage intermediateMessage =
                             Whitebox.getInternalState(controller, "inputIntermidateMessage");
-                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
-                    assertThat(tlContext, is(not(nullValue())));
-                    assertThat(tlContext.log(), is(not(nullValue())));
-                    Headers headers = tlContext.headers();
-                    assertThat(headers, is(not(nullValue())));
-                    assertThat(headers.event(), is(not(nullValue())));
-                    assertThat(headers.message(), is(not(nullValue())));
 
-                    DnpContextRx dnpContext = (DnpContextRx) tlContext;
-                    assertThat(dnpContext.configuration(), is(not(nullValue())));
-                    assertThat(dnpContext.policy(), is(not(nullValue())));
-                    assertThat(dnpContext.timer(), is(not(nullValue())));
-                    TransportClientRx transportClient = dnpContext.transport();
-                    assertThat(transportClient, is(not(nullValue())));
-                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
-                    assertThat(dnpContext.worldview(), is(not(nullValue())));
-                    assertThat(dnpContext.metric(), is(not(nullValue())));
-                    SolutionClient solutionClient = dnpContext.solution();
-                    assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(solutionId));
+                    TLContext tlContext = intermediateMessage.getContext();
+                    // Test that the context was not built when the controller was created
+                    assertThat(tlContext, is(nullValue()));
+
                 })
                 .flatMap(MPFMessageController::processMessage)
                 .test()

@@ -12,6 +12,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.Set;
@@ -98,6 +99,35 @@ public class WvAccessControls {
     }
 
     /**
+     *
+     * @param accessControlFields   record or document accessControlFields
+     * @param requestAccessControl  access control fields from requester
+     * @param schemaValidator       schemaValidator
+     * @return true if has access, else false
+     * @throws Exception Exception
+     */
+    public boolean hasAccess(Map<String, Object> accessControlFields,
+                             RequestAccessControl requestAccessControl,
+                             SchemaValidator schemaValidator) throws Exception {
+
+        if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
+            contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
+                    + "WvAccessControls is set to true or the app is running locally.");
+            return true;
+        }
+
+        var dataAccessControlAndSchema = prepareDataAccessControl(accessControlFields, schemaValidator);
+        var dataAccessControl = dataAccessControlAndSchema.getLeft();
+        var schema = dataAccessControlAndSchema.getRight();
+
+        var ow = Json.IMPL.getPrettyMapper().writer().withDefaultPrettyPrinter();
+        contextLogger.debug(() -> logObjectContent(ow, requestAccessControl));
+        contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
+
+        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+    }
+
+    /**
      * Check if user has access to read, update and delete
      *
      * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
@@ -147,6 +177,13 @@ public class WvAccessControls {
             }
         }
 
+        var requestAccessControl = requestAccessControlBuilder.build();
+        return hasAccess(accessControlFields, requestAccessControl, schemaValidator);
+
+    }
+
+    private Pair<DataAccessControl, Schema> prepareDataAccessControl(Map<String, Object> accessControlFields,
+                                                                     SchemaValidator schemaValidator) throws Exception {
         DataAccessControl.Builder dataAccessControlBuilder;
         Schema schema = null;
         // case for unmodeled object/record
@@ -169,14 +206,7 @@ public class WvAccessControls {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }
 
-        var requestAccessControl = requestAccessControlBuilder.build();
-        var dataAccessControl = dataAccessControlBuilder.build();
-
-        var ow = Json.IMPL.getPrettyMapper().writer().withDefaultPrettyPrinter();
-        contextLogger.debug(() -> logObjectContent(ow, requestAccessControl));
-        contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
-
-        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+        return Pair.of(dataAccessControlBuilder.build(), schema);
     }
 
     private String logObjectContent(ObjectWriter ow, Object object) {

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -14,12 +15,15 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -74,6 +78,8 @@ public class ClientFactoryTest {
     private static WvAccessControls wvAccessControlsMock;
     private static final Vertx vertx = Vertx.vertx();
     private static EventHeaders eventHeaders;
+    private static SchemaValidator schemaValidator;
+    private static SolutionClient solutionClient;
 
 
     @BeforeClass
@@ -88,10 +94,10 @@ public class ClientFactoryTest {
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
 
-        SchemaValidator schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
@@ -106,14 +112,19 @@ public class ClientFactoryTest {
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
 
+        solutionClient = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClient.id())
+                .thenReturn("defaultSolutionId");
+
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                worldviewMetricRegistry);
-
+                worldviewMetricRegistry,
+                Mockito.mock(RedisClient.class),
+                solutionClient);
     }
 
     /**
@@ -129,7 +140,7 @@ public class ClientFactoryTest {
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
         clientFactoryMock = spy(new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx, wvAccessControlsMock));
+                moduleContext, vertx, wvAccessControlsMock, Mockito.mock(RedisClient.class), solutionClient));
     }
 
     @Test

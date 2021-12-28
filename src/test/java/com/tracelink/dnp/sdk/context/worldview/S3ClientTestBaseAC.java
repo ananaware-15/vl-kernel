@@ -109,6 +109,7 @@ public class S3ClientTestBaseAC {
     protected static S3AsyncClient awsAsyncS3Client;
 
     protected static final String ownerId = "tracelink";
+    protected static String userId = "userId";
 
     @Before
     public void beforeEach() {

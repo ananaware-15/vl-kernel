@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.pool;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.pool.impl.GenericReferencedObjectPoolBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 
-import java.io.Closeable;
 import java.util.Map;
 
-public interface GenericReferencedObjectPool<T extends Closeable> {
+public interface GenericReferencedObjectPool<T extends Cancelable> {
 
     /**
      * Get the pool name.
@@ -65,7 +65,7 @@ public interface GenericReferencedObjectPool<T extends Closeable> {
      * @param <T> Pool object type
      * @return New pool builder
      */
-    static <T extends Closeable> GenericReferencedObjectPoolBuilder<T> builder() {
+    static <T extends Cancelable> GenericReferencedObjectPoolBuilder<T> builder() {
         return new GenericReferencedObjectPoolBuilder<>();
     }
 }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -38,12 +39,12 @@ import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
@@ -59,7 +60,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     /**
      * Create the s3Client to be tested
      */
-    public S3ClientRx createS3ClientsUnderTest(boolean isAccessControlsDisabled) throws Exception {
+    public S3ClientRx createS3ClientsUnderTest(boolean isAccessControlsDisabled, boolean hasAccess) throws Exception {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
 
@@ -83,7 +84,9 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
         boolean isLinkingOn = true;
 
-        TLAuthzTokenClient tokenClientMock = null;
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 new HashSet<>(), contextLogger, isAccessControlsDisabled);
 
@@ -119,7 +122,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 moduleContext,
                 cacheAdapterMock);
 
-        S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
+        S3ClientRxImpl clientUnderTest = PowerMockito.spy(s3ClientRx);
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
@@ -141,14 +144,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
             return Single.just(customization);
         }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "dog-schema.json");
-        metadata.put("schemaVersion", "1");
-        metadata.put("objectType", "dog-schema");
-        metadata.put("ownerId", ownerId);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when((BaseS3Client) clientUnderTest, "getObjectMetadata", any(S3TypeEnum.class),
-                        Mockito.anyString(), Mockito.nullable(String.class));
+        PowerMockito.doAnswer(invocation -> hasAccess)
+                .when((BaseS3Client) clientUnderTest, "hasAccess", anyString(), anyMap());
 
         return clientUnderTest;
     }
@@ -156,33 +153,22 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     @Test
     public void testPutAndGetModeledObject_enabledAC_hasNoAccess() throws Exception {
         String key = "testPutAndGetModeledObject_enabledAC_hasNoAccess";
-        S3ClientRx clientUnderTest = createS3ClientsUnderTest(false);
-
-        // mock metadata with wrong owner id
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "dog-schema.json");
-        metadata.put("schemaVersion", "1");
-        metadata.put("objectType", "dog-schema");
-        metadata.put("ownerId", "wrong-owner-id");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when((BaseS3Client) clientUnderTest, "getObjectMetadata", Mockito.anyString(),
-                        Mockito.anyString(), Mockito.nullable(String.class));
+        S3ClientRx clientUnderTest = createS3ClientsUnderTest(false, false);
 
         TestResult testResult = testPutAndGetModeledObject_alsoGetMetadata(clientUnderTest, key);
         Assert.assertTrue(testResult.getEmpty());
         Assert.assertNull(testResult.getException());
-
-        S3ClientRx cleanUpClient = createS3ClientsUnderTest(true);
+        S3ClientRx cleanUpClient = createS3ClientsUnderTest(true, true);
         cleanUpClient.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertValueCount(1);
+                .assertValue(true);
     }
 
     @Test
     public void testPutAndGetModeledObject_disabledAC_hasAccess() throws Exception {
         String key = "testPutAndGetModeledObject_disabledAC_hasAccess";
-        S3ClientRx clientUnderTest = createS3ClientsUnderTest(true);
+        S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, true);
         TestResult testResult = testPutAndGetModeledObject_alsoGetMetadata(clientUnderTest, key);
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
@@ -190,15 +176,14 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         // make sure that the ownerId in the metadata exists even if AC is disabled
         Assert.assertTrue(((Map<String, String>) testResult.getResult()).containsKey("ownerId"));
         Assert.assertEquals(ownerId, ((Map<String, String>) testResult.getResult()).get("ownerId"));
-
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertValueCount(1);
+                .assertValue(true);
 
     }
 
-    public TestResult testPutAndGetModeledObject_alsoGetMetadata(S3ClientRx clientUnderTest, String key) {
+    public TestResult testPutAndGetModeledObject_alsoGetMetadata(S3ClientRx clientUnderTest, String key) throws Exception {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
@@ -241,7 +226,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     empty2[0] = isEmpty;
                     return isEmpty;
                 })
-                .test().awaitCount(1).assertValueCount(1);
+                .test().awaitCount(1);
 
         // try to get the object metadata -> should contain "ownerId" irrespective of AC is enabled or disabled
         final Object[] out3 = {null};
@@ -259,7 +244,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     empty3[0] = isEmpty;
                     return isEmpty;
                 })
-                .test().awaitCount(1).assertValueCount(1);
+                .test().awaitCount(1);
 
         return new TestResult(out3[0], err3[0], empty3[0]);
     }

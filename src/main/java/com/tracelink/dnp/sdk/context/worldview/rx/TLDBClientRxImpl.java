@@ -37,6 +37,8 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -99,7 +101,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        tlCustomizationCache = TLCustomizationCache.getInstance();
+        tlCustomizationCache = new TLCustomizationCache(new SchemaValidator(SchemaType.TLDB));
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;
@@ -457,6 +459,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                     .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                    String factId = context.getDataMeshFactMessage().getId();
                                     var result = dnpContext.transport().messages()
                                             .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                     context.getDataMeshFactMessage())
@@ -464,14 +467,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_FAILED_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().error(
-                                                        "TLDBClientRxImpl: Failed to publish fact message, "
-                                                                + "error: {}", e);
+                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
+                                                                + "fact message, factId: " + factId, e);
                                             })
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
                                                 contextPack.getContextLogger().info(
-                                                        "TLDBClientRxImpl: Successfully published fact message");
+                                                        "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
+                                                                + "published fact message, factId: " + factId);
                                             });
 
                                     if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {

@@ -2,17 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 
 import java.util.Set;
-
-import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
 
 public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     private MemcachedClientRx memcachedClient;
@@ -51,21 +49,36 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     }
 
     @Override
-    public Maybe<JsonObject> getWithLoader(String fullKey, S3ObjectLoader loader, ContextLogger logger) {
+    public Maybe<JsonObject> getWithLoader(String fullKey, S3ObjectLoader loader, ContextLogger logger,
+                                           DnpHeaderData headers, Boolean isLinkingOn,
+                                           Set<String> linkingOffObjectTypes, Boolean isUpdate,
+                                           TLAuthzTokenClient authzTokenClient) {
+
+        var ownerId = headers.getOwnerId();
+        var appName = headers.getAppName();
+        var processNetworkId = headers.getProcessNetworkId();
+        var appMembershipIds = authzTokenClient.getMembershipNetworkNodeId(ownerId, appName);
+        var processNetworkMembershipIds = authzTokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+        RequestAccessControl.Builder requestAccessControlBuilder = RequestAccessControl.builder(
+                fullKey, headers.getOwnerId(), isLinkingOn, linkingOffObjectTypes, isUpdate)
+                .withAppMembershipNetworkNodeIds(appMembershipIds)
+                .withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+
         return ((MemcachedClientRxImpl) memcachedClient)
-                .getWithLoader(Set.of(fullKey), loader, logger)
+                .getWithLoader(Set.of(fullKey), loader, logger, requestAccessControlBuilder)
                 .flatMapMaybe(resultMap -> {
                     if (resultMap.get(fullKey) != null) {
                         return Maybe.fromCallable(() -> {
                             JsonObject fromCache = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                            if (fromCache.containsKey("payload")) {
+                                fromCache = JsonObject.fromJson(fromCache.getString("payload")).get();
+                            }
                             JsonObject jsonObject = new JsonObject();
-
-                            // add only schema-defined attributes
-                            // schema-defined attributes will have "schema" prefix
+                            JsonObject finalFromCache = fromCache;
                             fromCache.getMap().keySet().forEach(_key -> {
-                                if (_key.startsWith("schema-")) {
-                                    jsonObject.put(_key.substring("schema-".length()), fromCache.getValue(_key));
-                                }
+                                jsonObject.put(
+                                        _key.startsWith("schema-") ? _key.substring("schema-".length()) : _key,
+                                        finalFromCache.getValue(_key));
                             });
 
                             // add data

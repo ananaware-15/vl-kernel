@@ -106,6 +106,18 @@ public class Utils {
      */
     public static ContextLogger createStartUpLogger(Class<?> className,
                                                     ModuleContext moduleContext) {
+        return createStartUpLogger(className.getName(), moduleContext);
+    }
+
+    /**
+     * Create context logger for applicationVerticle On Startup.
+     *
+     * @param className     - Class logger is for
+     * @param moduleContext - Module context
+     * @return Logger
+     */
+    public static ContextLogger createStartUpLogger(String className,
+                                                    ModuleContext moduleContext) {
         String dataspace = STARTUP_DATASPACE;
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;

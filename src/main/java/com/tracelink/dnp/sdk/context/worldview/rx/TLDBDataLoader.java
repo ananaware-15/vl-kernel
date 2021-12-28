@@ -79,12 +79,6 @@ public abstract class TLDBDataLoader implements DataLoader {
         return Json.decodeValue(json, WorldviewReadResultEntryImpl.class);
     }
 
-
-    @Override
-    public Boolean isAccessControlsEnabled() {
-        return isEnableAccessControl();
-    }
-
     public ReadResult getReadResult() {
         return this.readResult;
     }

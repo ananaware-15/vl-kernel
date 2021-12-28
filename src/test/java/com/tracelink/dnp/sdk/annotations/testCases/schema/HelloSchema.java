@@ -13,4 +13,9 @@ public class HelloSchema implements TLObject {
     public void setMessage(String message) {
         this.message = message;
     }
+
+    public HelloSchema withMessage(String message) {
+        this.message = message;
+        return this;
+    }
 }

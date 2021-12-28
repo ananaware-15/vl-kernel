@@ -13,6 +13,7 @@ import com.tracelink.dnp.kernel.configs.DeploymentConfig;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
@@ -455,8 +456,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .filter(DeployConfigUtil::deploymentConfigCheckNull)
                         .map(deployConfig -> {
                             deploymentConfig = deployConfig;
-                            kernelLogger.info("44c9a548-aa8f-4462-aee9-26c84f653022 _ getModuleContextList");
-                            kernelLogger.info(deploymentConfig.toString());
                             return deploymentConfig.getAppsConfig().getApps();
                         })
                         .stream()
@@ -599,11 +598,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
             List<DeploymentData> deploymentDataList) {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1();
-        kernelLogger.info("44c9a548-aa8f-4462-aee9-26c84f653022 _ buildRuntimeDeploymentMessage");
-        kernelLogger.info(deploymentConfig.toString());
-
-        kernelLogger.info("runtimeDeploymentDefinition: " + runtimeDeploymentDefinition.toString());
+                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+                .withData(new Data());
 
         var applications = runtimeDeploymentDefinition.getData()
                 .withDeploymentName(deploymentConfig.getDeploymentName())

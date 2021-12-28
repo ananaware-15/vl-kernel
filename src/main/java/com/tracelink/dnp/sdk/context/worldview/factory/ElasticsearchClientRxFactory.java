@@ -213,7 +213,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         return  ultrawarmValidated;
     }
 
-    public Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
+    private Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
         contextLogger.info("Sending http request: " + requestDesc);
         return Try.of(() -> HttpClient.newBuilder()
                         .build()

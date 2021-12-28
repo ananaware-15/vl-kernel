@@ -48,6 +48,7 @@ import org.junit.Test;
 import org.junit.rules.ExpectedException;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -77,6 +78,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @Ignore
@@ -149,7 +151,7 @@ public class ClientFactoryTest {
                 DnpHeaderDataAdapter.from(eventHeaders), moduleContext,vertx,wvAccessControlsMock,
                  Mockito.mock(RedisClient.class),solutionClient );
 
-//        mockElasticsearchClientRxFactory =PowerMockito.mock(ElasticsearchClientRxFactory.class);
+        mockElasticsearchClientRxFactory =PowerMockito.mock(ElasticsearchClientRxFactory.class);
         ElasticsearchAsyncClient elasticsearchAsyncClient = PowerMockito.mock(ElasticsearchAsyncClient.class);
         ElasticsearchClusterConfig options = ElasticsearchClusterConfig.builder().warmEnabled(false).build();
         ElasticsearchClusterConfigStatus elasticsearchClusterConfig =
@@ -164,10 +166,11 @@ public class ClientFactoryTest {
         HttpResponseFactory factory = new DefaultHttpResponseFactory();
 //        HttpResponse httpResponse = factory.newHttpResponse(new BasicStatusLine(HttpVersion.HTTP_1_1, HttpStatus.SC_OK,
 //                null), null);
-        mockElasticsearchClientRxFactory = PowerMockito.spy(elasticsearchClientRxFactory);
-        PowerMockito.when(mockElasticsearchClientRxFactory.sendHttpRequest(any(HttpRequest.class),anyString()))
-                .thenReturn(200);
-
+        //mockElasticsearchClientRxFactory = PowerMockito.spy(elasticsearchClientRxFactory);
+        //doReturn(200).when(mockElasticsearchClientRxFactory).sendHttpRequest(any(HttpRequest.class), anyString());
+        //doReturn(200).when(mockElasticsearchClientRxFactory,"sendHttpRequest", ArgumentMatchers.any(HttpRequest.class),ArgumentMatchers.anyString());
+        PowerMockito.when(mockElasticsearchClientRxFactory.validateUltrawarm(any(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class),anyString()))
+                .thenCallRealMethod();
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
@@ -267,7 +270,7 @@ public class ClientFactoryTest {
         boolean ultrawarmValidated;
         ultrawarmValidated = mockElasticsearchClientRxFactory.validateUltrawarm(mockRestHighLevelClientRx,"https://mock-endpoint");
         contextLogger.info("Ultrawarm validation==>" + ultrawarmValidated);
-        //assertTrue(ultrawarmValidated);
+        assertTrue(ultrawarmValidated);
     }
 
 }

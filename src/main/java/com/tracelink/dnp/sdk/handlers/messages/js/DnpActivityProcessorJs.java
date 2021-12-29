@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
@@ -18,7 +17,6 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
@@ -48,11 +46,6 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
     @Override
     public JsEntity getEntity() {
         return messageHandler;
-    }
-
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return this.messageHandler.getAnnotationInformation();
     }
 
     @Override

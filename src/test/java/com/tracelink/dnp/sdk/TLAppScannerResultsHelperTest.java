@@ -1,19 +1,18 @@
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -36,32 +35,17 @@ public class TLAppScannerResultsHelperTest {
 
     @Before
     public void beforeEach() {
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
         setupThreading();
     }
 
     @Test
-    public void testGetSubset() {
-
-        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(),
-                createAnnotationProcessor(),
-                getBasePackageName(),
-                logger);
-
+    public void testGetSubsetJava() {
+        TLAppScanner scanner = new TLAppScanner(createModuleContextJava(), logger, null, "");
         scanner.performScan()
                 .doOnSuccess(results -> {
-                    // Make sure all classes have been found
-                    assertThat(results.getAppModules().size(), is(3));
-                    assertThat(results.getEventHandlers().size(), is(4));
-                    assertThat(results.getProxyHandlers().size(), is(5));
-                    assertThat(results.getMessageHandlers().size(), is(7));
-                    assertThat(results.getConditionHandlers().size(), is(2));
-                    assertThat(results.getTransitionHandlers().size(), is(2));
-
-                    // Now get each subset
                     TLAppScannerResults dnp = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegate.class);
-                    assertThat(dnp.getAppModules().size(), is(1));
+                    assertThat(dnp.getAppModules().size(), is(0));
                     assertThat(dnp.getEventHandlers().size(), is(1));
                     assertThat(dnp.getProxyHandlers().size(), is(0));
                     assertThat(dnp.getMessageHandlers().size(), is(3));
@@ -71,11 +55,22 @@ public class TLAppScannerResultsHelperTest {
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
                     assertThat(dnpRx.getAppModules().size(), is(1));
                     assertThat(dnpRx.getEventHandlers().size(), is(1));
-                    assertThat(dnpRx.getProxyHandlers().size(), is(5));
+                    assertThat(dnpRx.getProxyHandlers().size(), is(1));
                     assertThat(dnpRx.getMessageHandlers().size(), is(3));
                     assertThat(dnpRx.getConditionHandlers().size(), is(1));
                     assertThat(dnpRx.getTransitionHandlers().size(), is(1));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
 
+    }
+
+    @Test
+    public void testGetSubsetJs() {
+        TLAppScanner scanner = new TLAppScanner(createModuleContextJs(), logger, null, "");
+        scanner.performScan()
+                .doOnSuccess(results -> {
                     TLAppScannerResults js = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class);
                     assertThat(js.getAppModules().size(), is(1));
                     assertThat(js.getEventHandlers().size(), is(2));
@@ -83,22 +78,28 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(js.getMessageHandlers().size(), is(1));
                     assertThat(js.getConditionHandlers().size(), is(1));
                     assertThat(js.getTransitionHandlers().size(), is(1));
+
+                    // Should be only the proxy handlers (they are always RX handlers)
+                    TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
+                    assertThat(dnpRx.getAppModules().size(), is(0));
+                    assertThat(dnpRx.getEventHandlers().size(), is(0));
+                    assertThat(dnpRx.getProxyHandlers().size(), is(4));
+                    assertThat(dnpRx.getMessageHandlers().size(), is(0));
+                    assertThat(dnpRx.getConditionHandlers().size(), is(0));
+                    assertThat(dnpRx.getTransitionHandlers().size(), is(0));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors();
     }
 
-    private ModuleContext createModuleContext() {
-        String dir = JsUtils.getJarResourceFullPath("js/module1");
-        return ModuleContext.builder().withDeployedAt(dir).build();
+    private ModuleContext createModuleContextJava() {
+        String javaDir = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases";
+        return ModuleContext.builder().withModuleType(ModuleType.JAVA.name()).withDeployedAt(javaDir).build();
     }
 
-    private AnnotationProcessor createAnnotationProcessor() {
-        return new AnnotationProcessor(this.getClass().getClassLoader(), createModuleContext());
-    }
-
-    private String getBasePackageName() {
-        return "com.tracelink.dnp.sdk.appregister.testCases";
+    private ModuleContext createModuleContextJs() {
+        String jsDir = JsUtils.getJarResourceFullPath("js/module1");
+        return ModuleContext.builder().withModuleType(ModuleType.JAVASCRIPT.name()).withDeployedAt(jsDir).build();
     }
 }

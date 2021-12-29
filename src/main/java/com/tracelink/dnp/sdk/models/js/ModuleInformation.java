@@ -1,27 +1,39 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.sdk.appregister.ModuleStyle;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
+import java.util.Set;
 
 public class ModuleInformation {
-    private String moduleFileName;
+    private ModuleStyle moduleStyle;
+    private String moduleFileName = StringUtils.EMPTY;
     private DataObject dataObjects = new DataObject();
     private List<String> customActions = Lists.newArrayList();
     private ModuleUses uses = new ModuleUses();
     private List<String> enforcementPoints = Lists.newArrayList();
     private List<String> permissions = Lists.newArrayList();
+    private List<String> esSchemas = Lists.newArrayList();
+    private List<String> esMappings = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
 
     public ModuleInformation() {
     }
 
+    public ModuleStyle getModuleStyle() {
+        return moduleStyle;
+    }
+
+    public void setModuleStyle(ModuleStyle moduleStyle) {
+        this.moduleStyle = moduleStyle;
+    }
+
     public String getModuleFileName() {
-        return StringUtils.defaultIfEmpty(moduleFileName, DEFAULT_JS_APP_MODULE);
+        return moduleFileName;
     }
 
     public void setModuleFileName(String moduleFileName) {
@@ -82,5 +94,21 @@ public class ModuleInformation {
 
     public void setPermissions(List<String> permissions) {
         this.permissions = permissions;
+    }
+
+    public List<String> getEsSchemas() {
+        return esSchemas;
+    }
+
+    public void setEsSchemas(List<String> esSchemas) {
+        this.esSchemas = esSchemas;
+    }
+
+    public List<String> getEsMappings() {
+        return esMappings;
+    }
+
+    public void setEsMappings(List<String> esMappings) {
+        this.esMappings = esMappings;
     }
 }

@@ -1,14 +1,19 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.annotation.TLHandler;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
-public class EventHandler {
+import java.lang.annotation.Annotation;
+import java.util.List;
+
+@SuppressWarnings("unused")
+public class EventHandler extends HandlerInfo<EventHandler> {
     private String input;
     private String output;
-    private String handler;
-    private boolean disableTranslate = false;
-    private String[] enforcementPoints = new String[0];
+    private boolean disableTranslation = false;
+    private List<String> extendedTypeNames = Lists.newArrayList();
 
     EventHandler() {
     }
@@ -29,20 +34,67 @@ public class EventHandler {
         this.output = output;
     }
 
-    public String getHandler() {
-        return handler;
+    public boolean isDisableTranslation() {
+        return disableTranslation;
     }
 
-    public void setHandler(String handler) {
-        this.handler = handler;
+    public void setDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
     }
 
-    public String[] getEnforcementPoints() {
-        return enforcementPoints;
+    public List<String> getExtendedTypeNames() {
+        return extendedTypeNames;
     }
 
-    public void setEnforcementPoints(String[] enforcementPoints) {
-        this.enforcementPoints = enforcementPoints;
+    public void setExtendedTypeNames(List<String> extendedTypeNames) {
+        this.extendedTypeNames = extendedTypeNames;
+    }
+
+    /**
+     * @return a TLHandler containing the info of this object.
+     */
+    public TLHandler toTLHandler() {
+        return new TLHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLHandler.class;
+            }
+
+            @Override
+            public String input() {
+                return input;
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return disableTranslation;
+            }
+
+            @Override
+            public String output() {
+                return output;
+            }
+
+            @Override
+            public String[] publish() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return enforcementPoints;
+            }
+        };
     }
 
     @Override
@@ -57,30 +109,22 @@ public class EventHandler {
 
         EventHandler that = (EventHandler) obj;
         return new EqualsBuilder()
+                .appendSuper(super.equals(obj))
                 .append(input, that.input)
                 .append(output, that.output)
-                .append(handler, that.handler)
-                .append(disableTranslate, that.disableTranslate)
-                .append(enforcementPoints, that.enforcementPoints)
+                .append(disableTranslation, that.disableTranslation)
+                .append(extendedTypeNames, that.extendedTypeNames)
                 .isEquals();
     }
 
     @Override
     public int hashCode() {
         return new HashCodeBuilder(17, 37)
+                .appendSuper(super.hashCode())
                 .append(input)
                 .append(output)
-                .append(handler)
-                .append(disableTranslate)
-                .append(enforcementPoints)
+                .append(disableTranslation)
+                .append(extendedTypeNames)
                 .toHashCode();
-    }
-
-    public boolean isDisableTranslate() {
-        return disableTranslate;
-    }
-
-    public void setDisableTranslate(boolean disableTranslate) {
-        this.disableTranslate = disableTranslate;
     }
 }

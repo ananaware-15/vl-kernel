@@ -1,25 +1,31 @@
 package com.tracelink.dnp.sdk.appregister;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.models.js.HandlersInformation;
+import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.Yaml;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.io.IOUtils;
 
-import java.io.FileNotFoundException;
-import java.util.Collections;
+import java.io.File;
+import java.nio.charset.Charset;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
-class JsDefinitionReader implements DnpScanner {
+class JsDefinitionReader extends OpusDefinitionReader {
 
-    private final OpusModuleDefinition moduleDefinition;
+    private static final String FILENAME = "proxy-events.yml";
+    private final String deployedAt;
 
     /**
      * Construct JsDefinitionReader.
@@ -28,83 +34,49 @@ class JsDefinitionReader implements DnpScanner {
      * @param logger        - Context logger
      */
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
-        this.moduleDefinition = loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition().withModuleInformation(null));
+        super(loadModuleDefinition(moduleContext, logger), logger, ModuleStyle.JS, HandlerStyle.JS);
+        this.deployedAt = moduleContext.getDeployedAt();
+        this.moduleDefinition.setModelDefinitionVersion(OpusModuleDefinition.DEFAULT_VERSION);
     }
 
     @Override
-    public Single<List<ScanRecord>> findApplicationModules() {
-        return Try.ofNullable(moduleDefinition)
-                .mapNullable(OpusModuleDefinition::getModuleInformation)
-                .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
-                .map(Collections::singletonList)
-                .recover(ex -> Collections.emptyList())
-                .toSingle();
-    }
-
-    @Override
-    public Single<List<ScanRecord>> findEventHandlers() {
-        return Try.ofNullable(moduleDefinition)
-                .mapNullable(OpusModuleDefinition::getHandlersInformation)
-                .mapNullable(HandlersInformation::getEventHandlers)
+    public Single<List<ScanRecord>> findProxyHandlers() {
+        return super.findProxyHandlers()
                 .filter(CollectionUtils::isNotEmpty)
-                .map(infos -> infos.stream()
-                        .distinct()
-                        .map(info -> (ScanRecord) new JsEventScanRecord(info))
-                        .collect(Collectors.toList()))
-                .recover(ex -> Collections.emptyList())
-                .toSingle();
+                .switchIfEmpty(Single.defer(this::findProxyEventHandlersFromFile));
     }
 
-    @Override
-    public Single<List<ScanRecord>> findMessageHandlers() {
-        return Try.ofNullable(moduleDefinition)
-                .mapNullable(OpusModuleDefinition::getHandlersInformation)
-                .mapNullable(HandlersInformation::getMessageHandlers)
-                .filter(CollectionUtils::isNotEmpty)
-                .map(infos -> infos.stream()
-                        .distinct()
-                        .map(info -> (ScanRecord) new JsMessageScanRecord(info))
-                        .collect(Collectors.toList()))
-                .recover(ex -> Collections.emptyList())
-                .toSingle();
+    private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {
+        return loadModuleDefinition(moduleContext.getDeployedAt(), logger)
+                .orElseThrow(IllegalStateException::new);
     }
 
-    @Override
-    public Single<List<ScanRecord>> findConditionHandlers() {
-        return Try.ofNullable(moduleDefinition)
-                .mapNullable(OpusModuleDefinition::getHandlersInformation)
-                .mapNullable(HandlersInformation::getConditionEventHandlers)
-                .filter(CollectionUtils::isNotEmpty)
-                .map(infos -> infos.stream()
-                        .distinct()
-                        .map(info -> (ScanRecord) new JsConditionEventScanRecord(info))
-                        .collect(Collectors.toList()))
-                .recover(ex -> Collections.emptyList())
-                .toSingle();
-    }
-
-    @Override
-    public Single<List<ScanRecord>> findTransitionHandlers() {
-        return Try.ofNullable(moduleDefinition)
-                .mapNullable(OpusModuleDefinition::getHandlersInformation)
-                .mapNullable(HandlersInformation::getTransitionEventHandlers)
-                .filter(CollectionUtils::isNotEmpty)
-                .map(infos -> infos.stream()
-                        .distinct()
-                        .map(info -> (ScanRecord) new JsTransitionEventScanRecord(info))
-                        .collect(Collectors.toList()))
-                .recover(ex -> Collections.emptyList())
-                .toSingle();
-    }
-
-    private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
+    private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
         return JsUtils.loadModuleDefinition(deployedAt)
                 .onSuccess(def -> logger.trace("JavaScript module definition: {}", Json.encode(def).orElse("")))
-                .onFailure(ex -> {
-                    if (!(ex instanceof FileNotFoundException)) {
-                        logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);
-                    }
-                });
+                .onFailure(ex -> logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex));
+    }
+
+    private Single<List<ScanRecord>> findProxyEventHandlersFromFile() {
+        return loadYamlFromFile()
+                .flatMap(yaml -> Yaml.decodeValue(yaml, new ProxyListTypeReference())
+                        .onFailure(ex -> logger.error("Failed to decode " + FILENAME, ex)))
+                .map(events -> events.stream()
+                        .map(ProxyEventScanRecord::new)
+                        .map(ScanRecord.class::cast)
+                        .collect(Collectors.toList()))
+                .toSingle()
+                .onErrorResumeNext(ex -> Single.just(Lists.newArrayList()));
+    }
+
+    private Try<String> loadYamlFromFile() {
+        return Try.success(Path.of(deployedAt, FILENAME))
+                .map(Path::toFile)
+                .filter(File::exists)
+                .map(File::toURI)
+                .mapTry(uri -> IOUtils.toString(uri, Charset.defaultCharset()));
+    }
+
+    private static class ProxyListTypeReference extends TypeReference<List<ProxyEvent>> {
     }
 }

@@ -8,10 +8,8 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -19,7 +17,6 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -80,13 +77,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive activity handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
@@ -135,7 +125,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getTranslateClient(mpfIntermidateMessage).flatMap(translateClient -> ActivityMessageUtils
-                .createActivityMessageInternal(this.defaultLogger, disableTranslate ? Optional.empty()
+                .createActivityMessageInternal(this.defaultLogger, disableTranslation ? Optional.empty()
                                 : Optional.of(translateClient), mpfIntermidateMessage,
                         activityMessageReturnSuccess));
     }

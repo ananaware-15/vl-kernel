@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
+
 public class Transition {
     private String fromState;
     private String toState;
@@ -39,5 +42,34 @@ public class Transition {
 
     public void setDefaultSubscription(Boolean defaultSubscription) {
         this.defaultSubscription = defaultSubscription;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+
+        if (!(obj instanceof Transition)) {
+            return false;
+        }
+
+        Transition that = (Transition) obj;
+        return new EqualsBuilder()
+                .append(fromState, that.fromState)
+                .append(toState, that.toState)
+                .append(objectType, that.objectType)
+                .append(defaultSubscription, that.defaultSubscription)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(fromState)
+                .append(toState)
+                .append(objectType)
+                .append(defaultSubscription)
+                .toHashCode();
     }
 }

@@ -430,15 +430,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         var appStarters = appModuleHolders.stream()
                 .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .map(moduleHolder -> startModule(moduleHolder)
-                        .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
-                                + " " + moduleHolder, ex))
-                        .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
-                                .doOnError(ex ->
-                                        defaultLogger.error("Failed to create or start health check on "
-                                                + getType() + " " + moduleHolder, ex))
-                                .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
-                                        + getType() + " " + moduleHolder)))))
+                .map(moduleHolder -> createAndRegisterModuleHealthCheck(moduleHolder)
+                        .doOnError(ex -> defaultLogger.error("Failed to create or start health check on "
+                                + getType() + " " + moduleHolder, ex))
+                        .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
+                                + getType() + " " + moduleHolder))
+                        .andThen(Completable.defer(() -> startModule(moduleHolder)
+                                .doOnError(ex -> defaultLogger.error("Failed to start "
+                                        + getType() + " " + moduleHolder, ex)))))
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)

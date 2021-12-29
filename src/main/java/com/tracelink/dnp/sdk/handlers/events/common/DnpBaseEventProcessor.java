@@ -25,7 +25,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -248,8 +248,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private void setAnnotationInformation(ScanRecord scanRecord) {
         Try.ofNullable(scanRecord)
-                .mapTry(JsEventScanRecord.class::cast)
-                .map(JsEventScanRecord::getHandlerInfo)
+                .mapTry(EventScanRecord.class::cast)
+                .map(EventScanRecord::getHandlerInfo)
                 .map(this::createTLHandler)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)

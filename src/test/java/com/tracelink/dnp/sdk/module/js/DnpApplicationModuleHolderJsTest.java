@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.module.js;
 
-import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -45,7 +45,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         ModuleInformation moduleAnnotation = new ModuleInformation();
         moduleAnnotation.setModuleFileName("mod.js");
 
-        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);
 
         jsModule = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
@@ -84,7 +84,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         moduleInformation.setModuleFileName("mod.js");
         moduleInformation.setDataObjects(dataObject);
 
-        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
         var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
@@ -101,7 +101,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         moduleInformation.setModuleFileName("mod.js");
         moduleInformation.setDataObjects(dataObject);
 
-        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
         var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
@@ -114,7 +114,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         moduleInformation.setModuleFileName("mod.js");
         moduleInformation.setLinkingOff(null);
 
-        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
         var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);

@@ -8,8 +8,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -150,8 +150,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     private Try<TransitionKey> buildConditionKey(ScanRecord scanRecord) {
         return Try.ofNullable(scanRecord)
-                .mapTry(JsConditionEventScanRecord.class::cast)
-                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .mapTry(ConditionEventScanRecord.class::cast)
+                .map(ConditionEventScanRecord::getHandlerInfo)
                 .map(TransitionKey::fromHandlerInfo)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)
@@ -180,8 +180,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     private Try<TransitionKey> buildTransitionKey(ScanRecord scanRecord) {
         return Try.ofNullable(scanRecord)
-                .mapTry(JsTransitionEventScanRecord.class::cast)
-                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .mapTry(TransitionEventScanRecord.class::cast)
+                .map(TransitionEventScanRecord::getHandlerInfo)
                 .map(TransitionKey::fromHandlerInfo)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)

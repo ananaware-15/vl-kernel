@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.HandlerScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -131,10 +131,10 @@ class JavaApplicationVerticleDelegateHelper {
     }
 
     private Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
-        if (scanRecord instanceof JsScanRecord) {
-            return getScanRecordClass((JsScanRecord<?>) scanRecord, logger);
-        } else if (scanRecord instanceof JsModuleScanRecord) {
-            return getScanRecordClass((JsModuleScanRecord) scanRecord, logger);
+        if (scanRecord instanceof HandlerScanRecord) {
+            return getScanRecordClass((HandlerScanRecord<?>) scanRecord, logger);
+        } else if (scanRecord instanceof ModuleScanRecord) {
+            return getScanRecordClass((ModuleScanRecord) scanRecord, logger);
         } else if (scanRecord instanceof JavaClassScanRecord) {
             JavaClassScanRecord javaClassScanRecord = (JavaClassScanRecord) scanRecord;
             return Single.just(javaClassScanRecord.getAnnotatedClass());
@@ -144,18 +144,18 @@ class JavaApplicationVerticleDelegateHelper {
         }
     }
 
-    private Single<? extends Class<?>> getScanRecordClass(JsScanRecord<?> scanRecord, ContextLogger logger) {
+    private Single<? extends Class<?>> getScanRecordClass(HandlerScanRecord<?> scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
-                .map(JsScanRecord::getHandlerInfo)
+                .map(HandlerScanRecord::getHandlerInfo)
                 .map(HandlerInfo::getHandler)
                 .mapTry(classLoader::loadClass)
                 .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))
                 .toSingle();
     }
 
-    private Single<? extends Class<?>> getScanRecordClass(JsModuleScanRecord scanRecord, ContextLogger logger) {
+    private Single<? extends Class<?>> getScanRecordClass(ModuleScanRecord scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
-                .map(JsModuleScanRecord::getModuleAnnotation)
+                .map(ModuleScanRecord::getModuleAnnotation)
                 .map(ModuleInformation::getModuleFileName)
                 .mapTry(classLoader::loadClass)
                 .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))

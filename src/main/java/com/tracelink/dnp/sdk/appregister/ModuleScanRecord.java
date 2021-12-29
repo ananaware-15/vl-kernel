@@ -3,10 +3,10 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.utils.parser.Json;
 
-public class JsModuleScanRecord implements ScanRecord {
+public class ModuleScanRecord implements ScanRecord {
     private final ModuleInformation moduleAnnotation;
 
-    JsModuleScanRecord(ModuleInformation moduleAnnotation) {
+    ModuleScanRecord(ModuleInformation moduleAnnotation) {
         this.moduleAnnotation = moduleAnnotation;
     }
 

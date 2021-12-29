@@ -2,11 +2,11 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -131,7 +131,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
         return Single.just(scanRecord)
-                .map(JsModuleScanRecord.class::cast)
+                .map(ModuleScanRecord.class::cast)
                 .doOnSuccess(record -> {
                     if (StringUtils.isEmpty(record.getModuleAnnotation().getModuleFileName())) {
                         record.getModuleAnnotation().setModuleFileName("module.js");
@@ -162,8 +162,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
         return Single.just(scanRecord)
-                .map(JsEventScanRecord.class::cast)
-                .map(JsEventScanRecord::getHandlerInfo)
+                .map(EventScanRecord.class::cast)
+                .map(EventScanRecord::getHandlerInfo)
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
@@ -184,8 +184,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
         return Single.just(scanRecord)
-                .map(JsMessageScanRecord.class::cast)
-                .map(JsMessageScanRecord::getHandlerInfo)
+                .map(MessageScanRecord.class::cast)
+                .map(MessageScanRecord::getHandlerInfo)
                 .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
                         .withJsHandlerInfo(messageHandlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
@@ -210,8 +210,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
                                                                    List<ScanRecord> conditionHandlers) {
         return Observable.fromIterable(conditionHandlers)
-                .map(JsConditionEventScanRecord.class::cast)
-                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .map(ConditionEventScanRecord.class::cast)
+                .map(ConditionEventScanRecord::getHandlerInfo)
                 .flatMapSingle(info -> registerJsConditionHandler(moduleContext, info))
                 .toMap(Pair::getLeft, Pair::getRight);
     }
@@ -246,8 +246,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
                                                                     List<ScanRecord> transitionRecords) {
         return Observable.fromIterable(transitionRecords)
-                .map(JsTransitionEventScanRecord.class::cast)
-                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .map(TransitionEventScanRecord.class::cast)
+                .map(TransitionEventScanRecord::getHandlerInfo)
                 .flatMapSingle(info -> registerJsTransitionHandler(moduleContext, info))
                 .toMap(Pair::getLeft, Pair::getRight);
     }

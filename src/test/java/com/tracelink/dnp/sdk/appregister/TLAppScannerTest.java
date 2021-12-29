@@ -130,9 +130,9 @@ public class TLAppScannerTest {
 
         scanner.performScan()
                 .doOnSuccess(results -> {
-                    assertThat(((JsEventScanRecord)results.getEventHandlers().get(0))
+                    assertThat(((EventScanRecord)results.getEventHandlers().get(0))
                             .getHandlerInfo().isDisableTranslation(), is(true));
-                    assertThat(((JsMessageScanRecord)results.getMessageHandlers().get(0))
+                    assertThat(((MessageScanRecord)results.getMessageHandlers().get(0))
                             .getHandlerInfo().isDisableTranslation(), is(true));
                     assertThat(((ProxyEventScanRecord)results.getProxyHandlers().get(3))
                             .getProxyEvent().isDisableTranslation(), is(false));

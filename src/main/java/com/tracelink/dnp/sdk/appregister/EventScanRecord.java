@@ -3,10 +3,10 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.utils.parser.Json;
 
-public class JsEventScanRecord implements JsScanRecord<EventHandler> {
+public class EventScanRecord implements HandlerScanRecord<EventHandler> {
     private final EventHandler eventHandlerInfo;
 
-    JsEventScanRecord(EventHandler eventHandlerInfo) {
+    EventScanRecord(EventHandler eventHandlerInfo) {
         this.eventHandlerInfo = eventHandlerInfo;
     }
 

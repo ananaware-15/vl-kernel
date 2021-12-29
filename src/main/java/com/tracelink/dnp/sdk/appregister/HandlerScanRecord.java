@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.sdk.models.js.HandlerInfo;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
-public interface JsScanRecord<T extends HandlerInfo<T>> extends ScanRecord {
+public interface HandlerScanRecord<T extends HandlerInfo<T>> extends ScanRecord {
     T getHandlerInfo();
 
     /**
@@ -17,11 +17,11 @@ public interface JsScanRecord<T extends HandlerInfo<T>> extends ScanRecord {
             return true;
         }
 
-        if (!(other instanceof JsScanRecord)) {
+        if (!(other instanceof HandlerScanRecord)) {
             return false;
         }
 
-        JsScanRecord<?> that = (JsScanRecord<?>) other;
+        HandlerScanRecord<?> that = (HandlerScanRecord<?>) other;
         return getHandlerInfo().equals(that.getHandlerInfo());
     }
 

@@ -1674,6 +1674,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return new AccessDeniedException(message);
     }
 
+    protected InternalServerErrorException cacheInvalidationMarkDirtyException(String cacheKey, Throwable ex) {
+        return new InternalServerErrorException("Failed to mark as dirty cacheKey: " + cacheKey, ex);
+    }
+
     protected InternalServerErrorException cacheInvalidationException(String cacheKey, Throwable ex) {
         return new InternalServerErrorException("Failed to invalidate cacheKey: " + cacheKey, ex);
     }

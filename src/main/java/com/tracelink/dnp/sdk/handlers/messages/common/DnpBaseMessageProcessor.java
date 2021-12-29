@@ -18,7 +18,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -301,8 +301,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     private void setAnnotationInformation(ScanRecord scanRecord) {
         Try.ofNullable(scanRecord)
-                .mapTry(JsMessageScanRecord.class::cast)
-                .map(JsMessageScanRecord::getHandlerInfo)
+                .mapTry(MessageScanRecord.class::cast)
+                .map(MessageScanRecord::getHandlerInfo)
                 .map(this::createTLMessageHandler)
                 .recoverWith(ex -> Try.ofNullable(scanRecord)
                         .mapTry(JavaClassScanRecord.class::cast)

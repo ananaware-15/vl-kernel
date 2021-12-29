@@ -6,7 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
-import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -74,7 +74,7 @@ public class ProcessorTestHelper {
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler,
                                                    Vertx vertx,
                                                    JsonObject config) {
-        JsEventScanRecord record;
+        EventScanRecord record;
         TLHandler tlHandler = handler.getClass().getAnnotation(TLHandler.class);
         if (Objects.nonNull(tlHandler)) {
             EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
@@ -83,7 +83,7 @@ public class ProcessorTestHelper {
             PowerMockito.when(eventHandler.isDisableTranslation()).thenReturn(tlHandler.disableTranslation());
             PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
 
-            record = PowerMockito.mock(JsEventScanRecord.class);
+            record = PowerMockito.mock(EventScanRecord.class);
             PowerMockito.when(record.getHandlerInfo()).thenReturn(eventHandler);
         } else {
             record = null;
@@ -122,7 +122,7 @@ public class ProcessorTestHelper {
     public static DnpEventProcessorRx buildProcessor(DnpEventHandlerRx<HelloRequest, HelloResponse> handler,
                                                      Vertx vertx,
                                                      JsonObject config) {
-        JsEventScanRecord record;
+        EventScanRecord record;
         TLHandler tlHandler = handler.getClass().getAnnotation(TLHandler.class);
         if (Objects.nonNull(tlHandler)) {
             EventHandler eventHandler = PowerMockito.mock(EventHandler.class);
@@ -131,7 +131,7 @@ public class ProcessorTestHelper {
             PowerMockito.when(eventHandler.isDisableTranslation()).thenReturn(tlHandler.disableTranslation());
             PowerMockito.when(eventHandler.getEnforcementPoints()).thenReturn(tlHandler.enforcementPoints());
 
-            record = PowerMockito.mock(JsEventScanRecord.class);
+            record = PowerMockito.mock(EventScanRecord.class);
             PowerMockito.when(record.getHandlerInfo()).thenReturn(eventHandler);
         } else {
             record = null;

@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
-import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.lang3.StringUtils;

@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.models.js;
+package com.tracelink.dnp.sdk.models.moduledef;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.models.ProxyEvent;

@@ -8,13 +8,11 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
@@ -43,16 +41,6 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
     @Override
     public DnpContextBuilder.BuilderType getBuilderType() {
         return BUILDER_TYPE;
-    }
-
-    /**
-     * Get annotations for reactive active handler
-     *
-     * @return Try of TLMessageHandler
-     */
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(activityMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override

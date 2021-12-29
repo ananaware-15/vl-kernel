@@ -15,7 +15,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -115,7 +114,6 @@ public class JsUtilsTest extends JsTestBase {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module2"))
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is(DEFAULT_JS_APP_MODULE));
                     assertThat(moduleDefinition.getModuleInformation().getUses(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getUses().getTypes().size(), is(0));
                     assertThat(moduleDefinition.getModuleInformation().getUses().getRelationships().size(), is(0));

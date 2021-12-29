@@ -1,11 +1,25 @@
 package com.tracelink.dnp.sdk.models.js;
 
 public class OpusModuleDefinition {
+    public static int DEFAULT_VERSION = 1;
 
+    private int modelDefinitionVersion = 0;
     private HandlersInformation handlersInformation = new HandlersInformation();
     private ModuleInformation moduleInformation = new ModuleInformation();
 
     public OpusModuleDefinition() {
+    }
+
+    public OpusModuleDefinition(int modelDefinitionVersion) {
+        this.modelDefinitionVersion = modelDefinitionVersion;
+    }
+
+    public int getModelDefinitionVersion() {
+        return modelDefinitionVersion;
+    }
+
+    public void setModelDefinitionVersion(int modelDefinitionVersion) {
+        this.modelDefinitionVersion = modelDefinitionVersion;
     }
 
     public HandlersInformation getHandlersInformation() {

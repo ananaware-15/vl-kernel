@@ -42,7 +42,6 @@ class JsMessageHandlerEntity<T> extends JsEntity {
     private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
-    private final TLMessageHandler annotationInformation;
 
     static {
         registerTLObjectDeserializer();
@@ -56,16 +55,11 @@ class JsMessageHandlerEntity<T> extends JsEntity {
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
-        this.annotationInformation = handlerInfo.toTlMessageHandler();
     }
 
     private static String createName(MessageHandler handlerInfo) {
         String[] parts = handlerInfo.getHandler().split("/");
         return parts[parts.length - 1].replace(".js", "");
-    }
-
-    public Try<TLMessageHandler> getAnnotationInformation() {
-        return Try.success(this.annotationInformation);
     }
 
     public Single<T> processMessage(DnpContextJs dnpContextJs,

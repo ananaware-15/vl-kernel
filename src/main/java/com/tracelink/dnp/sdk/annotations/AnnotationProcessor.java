@@ -26,22 +26,19 @@ import static java.lang.String.format;
 /***
  * Support processing for annotations.
  */
-public class  AnnotationProcessor {
+public class AnnotationProcessor {
 
     private String deployedAt;
     private String basePackageName = "";
     private final ClassLoader classLoader;
-    private final ModuleContext moduleContext;
 
     /**
      * The classloader must be correct for processing in Vert.x
      * for the isolation group.
      * @param classLoader Vert.x class loader
-     * @param moduleContext module context
      */
-    public AnnotationProcessor(ClassLoader classLoader, ModuleContext moduleContext) {
+    public AnnotationProcessor(ClassLoader classLoader) {
         this.classLoader = classLoader;
-        this.moduleContext = moduleContext;
     }
 
     public ClassLoader getClassLoader() {

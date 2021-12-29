@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -15,10 +16,17 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -27,6 +35,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -34,7 +43,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -50,7 +58,6 @@ import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -62,16 +69,18 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
+@SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
@@ -272,6 +281,53 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.build()).thenReturn(Maybe.just(context));
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLDeciderMessageHandler handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLDeciderMessageHandlerRx handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLActivityMessageHandler handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLActivityMessageHandlerRx handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLNotificationMessageHandler handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLNotificationMessageHandlerRx handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static JsMessageScanRecord createScanRecord(TLMessageHandler tlMessageHandler) {
+        JsMessageScanRecord record;
+        if (Objects.nonNull(tlMessageHandler)) {
+            MessageHandler messageHandler = PowerMockito.mock(MessageHandler.class);
+            PowerMockito.when(messageHandler.getMessageType()).thenReturn(tlMessageHandler.messageType());
+            PowerMockito.when(messageHandler.getMessageService()).thenReturn(tlMessageHandler.messageService());
+            PowerMockito.when(messageHandler.isDisableTranslation()).thenReturn(tlMessageHandler.disableTranslation());
+            PowerMockito.when(messageHandler.getEnforcementPoints()).thenReturn(tlMessageHandler.enforcementPoints());
+
+            record = PowerMockito.mock(JsMessageScanRecord.class);
+            PowerMockito.when(record.getHandlerInfo()).thenReturn(messageHandler);
+        } else {
+            record = null;
+        }
+        return record;
     }
 
     @After

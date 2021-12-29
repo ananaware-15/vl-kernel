@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.HandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.HandlerInfo;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 public interface HandlerScanRecord<T extends HandlerInfo<T>> extends ScanRecord {

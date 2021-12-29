@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.models.js;
+package com.tracelink.dnp.sdk.models.moduledef;
 
 public class OpusModuleDefinition {
     public static int DEFAULT_VERSION = 1;

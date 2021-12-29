@@ -43,7 +43,7 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;

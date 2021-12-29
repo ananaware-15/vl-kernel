@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.utils.parser.Json;
 
 public class MessageScanRecord implements HandlerScanRecord<MessageHandler> {

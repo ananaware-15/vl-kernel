@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.utils.parser.Json;
 
 public class TransitionEventScanRecord implements HandlerScanRecord<TransitionEventHandlerInfo> {

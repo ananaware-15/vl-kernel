@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.io.FileUtils;
 

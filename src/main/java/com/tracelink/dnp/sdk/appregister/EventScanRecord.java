@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.utils.parser.Json;
 
 public class EventScanRecord implements HandlerScanRecord<EventHandler> {

@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.ModuleInformation;
+import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
 import com.tracelink.dnp.utils.parser.Json;
 
 public class ModuleScanRecord implements ScanRecord {

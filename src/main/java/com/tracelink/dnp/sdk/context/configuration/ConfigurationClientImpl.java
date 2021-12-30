@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 public class ConfigurationClientImpl implements ConfigurationClient {
@@ -28,10 +29,13 @@ public class ConfigurationClientImpl implements ConfigurationClient {
     }
 
     @Override
-    public <T> T mapTo(Class<T> configClass) {
+    public <T> Try<T> tryMapTo(Class<T> configClass) {
         return Try.ofNullable(configClass)
+                .mapException(ex -> new IllegalArgumentException("configClass required"))
                 .filter(clazz -> clazz.isAnnotationPresent(TLConfiguration.class))
-                .flatMap(clazz -> Json.IMPL.convertValueRelaxed(config.getMap(), clazz))
-                .getOrElseGet(ex -> null);
+                .mapException(ex -> ex instanceof NoSuchElementException
+                        ? new IllegalArgumentException("configClass must be annotated with @TLConfiguration")
+                        : ex)
+                .flatMap(clazz -> Json.IMPL.convertValueRelaxed(config.getMap(), clazz));
     }
 }

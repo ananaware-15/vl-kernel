@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -110,6 +111,19 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     /**
+     * Creates a mpf context reqs carrier to transport clients down to mpf level to use them.
+     *
+     * @return mpf context reqs carrier
+     */
+    protected MPFContextReqsCarrier createContextReqsCarrier() {
+        return new MPFContextReqsCarrier(
+                vaultKeyLoader,
+                getPrefixLookupManager(),
+                policyVerifier,
+                contextPoolConductor::getPoolForHandler);
+    }
+
+    /**
      * Getter for pipelineManagerRegistry.
      *
      * @return Value of pipelineManagerRegistry
@@ -180,6 +194,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         baseLogger.info("Creating ContextPoolConductor");
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
 
+        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
+                createContextReqsCarrier());
+
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
@@ -236,13 +253,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         TitleBanner.logSection(baseLogger, "SCANNING ANNOTATIONS");
-        AnnotationProcessor annotationProcessor =
-                new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
-        baseLogger.debug("Creating scanners for JS, Annotations, and proxy");
-        TLAppScanner appScanner =
-                new TLAppScanner(vertx, moduleContext, annotationProcessor, getBasePackageForEvents(), baseLogger);
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, baseLogger,
+                annotationProcessor, getBasePackageForEvents());
 
         // Scan for annotations, JS, and proxy Handlers
         var scanResultAndDelegates =

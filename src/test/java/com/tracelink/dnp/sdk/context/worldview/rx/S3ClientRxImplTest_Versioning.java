@@ -69,6 +69,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
+    static String userId = "userId";
     static String ownerId = "tracelink";
     static String solutionId = "solutionId";
     static String contextualOwnerId = "contextualOwnerId";
@@ -128,6 +129,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
         solutionClientMock = Mockito.mock(SolutionClient.class);
@@ -351,9 +353,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutModeledObjectAndListObjectVersions() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey = "testPutModeledObjectAndListObjectVersions";
         JsonObject jsonObject = getTestModeledObject();
@@ -384,9 +383,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutUnmodeledObjectAndListObjectVersions() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey = "testPutUnmodeledObjectAndListObjectVersions";
         byte[] bytes = getTestUnmodeledObject();
@@ -416,9 +412,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateModeledObjectAndListObjectVersions() throws Exception {
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateModeledObjectAndListObjectVersions";
@@ -454,9 +447,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker() throws Exception {
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
 
         // add a test modeled json object
         String testKeyPrefix = "testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker";
@@ -519,9 +509,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateModeledObjectAndGetMetadata() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey = "testPutAndUpdateModeledObjectAndGetMetadata";
         JsonObject jsonObject = getTestModeledObject();
@@ -568,9 +555,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateUnmodeledObjectAndGetMetadata() throws Exception {
-
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateUnmodeledObjectAndGetMetadata";
@@ -625,9 +609,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateAndGetModeledObject() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndGetModeledObject";
         JsonObject jsonObject = getTestModeledObject();
@@ -653,16 +634,16 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertNotNull(getObjectResponse1.getMap());
-                    Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
-                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
+                    Assert.assertTrue(compareModeledObjects(jsonObject, getObjectResponse1, true));
+                    Assert.assertFalse(compareModeledObjects(jsonObjectV2, getObjectResponse1, true));
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectResponse2 -> {
                     Assert.assertNotNull(getObjectResponse2);
                     Assert.assertNotNull(getObjectResponse2.getMap());
-                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectResponse2.getMap());
-                    Assert.assertNotEquals(jsonObject.getMap(), getObjectResponse2.getMap());
+                    Assert.assertTrue(compareModeledObjects(jsonObjectV2, getObjectResponse2, true));
+                    Assert.assertFalse(compareModeledObjects(jsonObject, getObjectResponse2, true));
                     return getObjectResponse2;
                 })
                 .doOnError(throwable -> {
@@ -673,9 +654,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateAndGetUnmodeledObject() throws Exception {
-
-        // mock metadata for an unmodeled object
-        mockMetadataForAnUnmodeledObject();
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndGetUnmodeledObject";
@@ -720,9 +698,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateAndDeleteModeledObject() throws Exception {
-
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndDeleteModeledObject";
@@ -780,9 +755,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateAndDeleteUnmodeledObject() throws Exception {
-
-        // mock metadata for ummodeled object
-        mockMetadataForAnUnmodeledObject();
 
         String testKey = "testPutAndUpdateAndDeleteUnmodeledObject";
         byte[] object1 = getTestUnmodeledObject();
@@ -847,14 +819,11 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateAndDeleteUnmodeledObject_2() throws Exception {
 
-        // mock metadata for ummodeled object
-        mockMetadataForAnUnmodeledObject();
-
         String testKey = "testPutAndUpdateAndDeleteUnmodeledObject_2";
         byte[] object1 = getTestUnmodeledObject();
         byte[] object2 = getTestUnmodeledObject2();
 
-        addRandomTestObjects(S3TypeEnum.VERSIONED, testKey, 1000);
+        addRandomTestObjects(S3TypeEnum.VERSIONED, testKey, 100);
 
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
@@ -898,9 +867,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateAndDeleteUnmodeledObjects() throws Exception {
-
-        // mock metadata for ummodeled object
-        mockMetadataForAnUnmodeledObject();
 
         String testKey1 = "testPutAndUpdateAndDeleteUnmodeledObjects_1";
         String testKey2 = "testPutAndUpdateAndDeleteUnmodeledObjects_2";
@@ -1194,22 +1160,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     public static byte[] getTestUnmodeledObject2() {
         return "HELLO WORLD!".getBytes();
-    }
-
-    public static void mockMetadataForAModeledObject() throws Exception {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("schemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-    }
-
-    public static void mockMetadataForAnUnmodeledObject() throws Exception {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     public static void addRandomTestObjects(S3TypeEnum s3TypeEnum, String prefix, int count) {

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.events.common;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -13,7 +14,7 @@ import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
@@ -46,6 +47,7 @@ public class DnpEventProcessorBuilder {
     private String prefix;
     private PolicyVerifier policyVerifier;
     private PrefixLookupManagerVertex prefixLookupManagerVertex;
+    private ScanRecord scanRecord;
 
     /**
      * Construct a new builder for the given event handler.
@@ -140,9 +142,13 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withPrefixLookupManagerVertex(
-            PrefixLookupManagerVertex prefixLookupManagerVertex) {
+    public DnpEventProcessorBuilder withPrefixLookupManagerVertex(PrefixLookupManagerVertex prefixLookupManagerVertex) {
         this.prefixLookupManagerVertex = prefixLookupManagerVertex;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withScanRecord(ScanRecord scanRecord) {
+        this.scanRecord = scanRecord;
         return this;
     }
 
@@ -196,6 +202,10 @@ public class DnpEventProcessorBuilder {
 
     public PrefixLookupManagerVertex getPrefixLookupManager() {
         return prefixLookupManagerVertex;
+    }
+
+    public ScanRecord getScanRecord() {
+        return scanRecord;
     }
 
     /**

@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.module.js;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterables;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -35,7 +35,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
      * @param poolSupplier  - Graal context pool supplier
      */
     public DnpApplicationModuleHolderJs(ModuleContext moduleContext,
-                                        JsModuleScanRecord record,
+                                        ModuleScanRecord record,
                                         Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         var mod = record.getModuleAnnotation();
 

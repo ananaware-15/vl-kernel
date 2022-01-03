@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -62,6 +63,7 @@ public class MessageClientBase {
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
+    private MPFContextReqsCarrier contextReqs;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -73,15 +75,17 @@ public class MessageClientBase {
      * @param header        - internal header
      * @param moduleContext - the module context
      * @param vertx         - vertx instance
+     * @param contextReqs   - context reqs
      */
     public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext, Vertx vertx) {
+                             ModuleContext moduleContext, Vertx vertx, MPFContextReqsCarrier contextReqs) {
         this.logger = logger;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.header = header;
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
+        this.contextReqs = contextReqs;
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -94,10 +98,11 @@ public class MessageClientBase {
      * @param registerLogger the logger
      * @param moduleContext  the module context
      * @param vertx          the vertx
+     * @param contextReqs    context reqs
      */
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
-                                                                     Vertx vertx) {
+                                                                     Vertx vertx, MPFContextReqsCarrier contextReqs) {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
@@ -109,7 +114,7 @@ public class MessageClientBase {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
@@ -142,7 +147,7 @@ public class MessageClientBase {
                     .build();
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
     }
@@ -286,6 +291,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
     }
 }

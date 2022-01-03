@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -64,5 +65,18 @@ public class ConfigUtilsForTest {
                 .withAppName("app1")
                 .withConfigMap(cofigMap)
                 .build();
+    }
+
+    public static String getConfigJsonWithBusinessContext(String eventName) {
+        return "{"
+                + "\"s3bucket\":\"my-bucket\","
+                + "\"logging\":{"
+                + "  \"businessContext\":{\""
+                + eventName + "\":["
+                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
+                + "    ]"
+                + "  }"
+                + "}," +
+                "\"initialOwner\":\"me\"}";
     }
 }

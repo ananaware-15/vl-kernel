@@ -40,7 +40,7 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     abstract Value convertResponseToValue(T resp);
 
     private void tryResolve(T resp, Value onResolve, Value onReject) {
-        logger.debug("JsPromiseBase: tryResolve resp={}", resp);
+        logger.trace("JsPromiseBase: tryResolve resp={}", resp);
         try {
             Value data = convertResponseToValue(resp);
             onResolve.execute(data);

@@ -31,6 +31,7 @@ public class DnpBaseApplicationVerticleDelegateTest {
         parentVerticle.init(Vertx.vertx(), Mockito.mock(Context.class));
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, mc);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+        parentVerticle.moduleContext = ModuleContext.builder().withModuleClassLoader(this.getClass().getClassLoader()).build();
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(mc, config);
         assertEquals("testApp", headers.getContext().getAppName());

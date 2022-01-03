@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -27,7 +28,7 @@ import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -59,6 +60,7 @@ public class DnpMessageProcessorBuilder {
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
     private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    private ScanRecord scanRecord;
 
     /**
      * Pass Vertx to message processor
@@ -231,6 +233,11 @@ public class DnpMessageProcessorBuilder {
         return this;
     }
 
+    public DnpMessageProcessorBuilder withScanRecord(ScanRecord scanRecord) {
+        this.scanRecord = scanRecord;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -281,6 +288,10 @@ public class DnpMessageProcessorBuilder {
 
     public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
+    }
+
+    public ScanRecord getScanRecord() {
+        return scanRecord;
     }
 
     /**

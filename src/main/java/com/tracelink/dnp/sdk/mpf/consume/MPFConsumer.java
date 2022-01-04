@@ -362,7 +362,8 @@ public class MPFConsumer {
                 setKafkaOffsetsAndResume();
             } catch (Exception exception) {
                 contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
-                        + "consumption without seeking to the last committed offset.", exception);
+                        + "consumption without seeking to the last committed offset. Messages sent while message "
+                        + "consumption was paused might not be consumed after resuming message consumption", exception);
                 resumeKafkaConsumer();
             }
         }
@@ -391,7 +392,8 @@ public class MPFConsumer {
             } else {
                 if (asyncResultPartitions.failed() && Objects.nonNull(asyncResultPartitions.cause())) {
                     contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume "
-                            + "message consumption without seeking to the last committed offset.",
+                            + "message consumption without seeking to the last committed offset. Messages sent while "
+                            + "message consumption was paused might not be consumed after resuming message consumption",
                             asyncResultPartitions.cause());
                 }
                 resumeKafkaConsumer();
@@ -405,7 +407,8 @@ public class MPFConsumer {
      * Message consumption will only resume once there are no more partitions left to try processing by seeking back to
      * their respective last committed offset. This is to prevent any messages from being skipped if the consumer is
      * resumed before some of its partitions are set to the correct offsets so that all messages on the partition
-     * are consumed.
+     * are consumed. If the committed offset is unavailable for a given partition, then the kafka offset will be set to
+     * the beginning of that partition instead of the committed offset os that no messages are skipped.
      *
      * @param partition The TopicPartition to set the Kafka offset for.
      * @param numPartitionsLeftToSeek Number of partitions that need to try seeking to their respective offsets before
@@ -419,24 +422,23 @@ public class MPFConsumer {
                         (AsyncResult<io.vertx.kafka.client.consumer.OffsetAndMetadata>) responseOffset;
                 if (asyncResultOffset.succeeded() && Objects.nonNull(asyncResultOffset.result())) {
                     // Seek back to the last committed offset and resume the kafka consumer after all seeks are tried.
-                    seekToOffsetAndResume(partition, asyncResultOffset.result().getOffset(),
-                            numPartitionsLeftToSeek);
-                } else if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
-                    // If there was no seek for any reason, resume the kafka consumer after all seeks are tried
+                    seekToOffsetAndResume(partition, asyncResultOffset.result().getOffset(), numPartitionsLeftToSeek);
+                } else {
+                    /* If the committed offset could not be retrieved for any reason, try seeking to the beginning of
+                     * the partition instead of the committed offset before resuming. */
                     if (asyncResultOffset.failed() && Objects.nonNull(asyncResultOffset.cause())) {
-                        contextLogger.warn(() -> "Failed to get the committed offset for partition " + partition
-                                + ". Will not seek to this partition's last committed offset.",
+                        contextLogger.warn(() -> "Failed to get the committed offset for partition " + partition + ". "
+                                + "Will try seeking to the partition's beginning instead of its last committed offset.",
                                 asyncResultOffset.cause());
                     }
-                    resumeKafkaConsumer();
+                    seekToBeginningAndResume(partition, numPartitionsLeftToSeek);
                 }
             });
         } catch (Exception exception) {
             contextLogger.warn(() -> "Caught exception when trying to get the committed offset for partition "
-                    + partition + ". Will not seek to this partition's last committed offset.", exception);
-            if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
-                resumeKafkaConsumer();
-            }
+                    + partition + ". Will try seeking to this partition's beginning instead of its last committed "
+                    + "offset.", exception);
+            seekToBeginningAndResume(partition, numPartitionsLeftToSeek);
         }
     }
 
@@ -462,12 +464,50 @@ public class MPFConsumer {
                 AsyncResult<Void> voidAsyncResult = (AsyncResult<Void>) voidAsyncResponse;
                 if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
                     contextLogger.warn(() -> "Failed to seek to offset " + offset + " for partition " + partition
-                            + ". Will not seek to this partition's last committed offset.", voidAsyncResult.cause());
+                            + ". Messages sent while message consumption was paused might not be consumed after "
+                            + "resuming message consumption.", voidAsyncResult.cause());
                 }
             });
         } catch (Exception exception) {
             contextLogger.warn(() -> "Caught exception when trying to seek to offset " + offset + " for partition "
-                    + partition + ". Will not seek to this partition's last committed offset.", exception);
+                    + partition + ". Messages sent while message consumption was paused might not be consumed after "
+                    + "resuming message consumption.", exception);
+            if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
+                resumeKafkaConsumer();
+            }
+        }
+    }
+
+    /**
+     * Set the Kafka offset to the beginning offset of a given partition and resume message consumption.
+     * <p>
+     * Message consumption will only resume once there are no more partitions left to try seeking to an offset for.
+     * This is to prevent any messages from being skipped if the consumer is resumed before some of its partitions are
+     * set to the correct offsets. Seeking to the beginning of the partition will cause all messages in the partition's
+     * logs to be consumed even if they have already been processed.
+     *
+     * @param partition The TopicPartition to set the Kafka offset for.
+     * @param numPartitionsLeftToSeek Number of partitions that need to try seeking to their respective offsets before
+     *                                resuming message consumption for the Kafka consumer.
+     */
+    private void seekToBeginningAndResume(io.vertx.kafka.client.common.TopicPartition partition,
+                                          AtomicInteger numPartitionsLeftToSeek) {
+        try {
+            kafkaConsumer.seekToBeginning(partition, (voidAsyncResponse) -> {
+                if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
+                    resumeKafkaConsumer();
+                }
+                AsyncResult<Void> voidAsyncResult = (AsyncResult<Void>) voidAsyncResponse;
+                if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
+                    contextLogger.warn(() -> "Failed to seek to beginning for partition " + partition
+                            + ". Messages sent while message consumption was paused might not be consumed after "
+                            + "resuming message consumption.", voidAsyncResult.cause());
+                }
+            });
+        } catch (Exception exception) {
+            contextLogger.warn(() -> "Caught exception when trying to seek to beginning for partition "
+                    + partition + ". Messages sent while message consumption was paused might not be consumed after "
+                    + "resuming message consumption.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                 resumeKafkaConsumer();
             }
@@ -477,7 +517,7 @@ public class MPFConsumer {
     private void resumeKafkaConsumer() {
         isConsumerPaused.set(false);
         kafkaConsumer.resume();
-        contextLogger.debug(() -> "Kafka consumer resumed");
+        contextLogger.debug("Kafka consumer resumed.");
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {

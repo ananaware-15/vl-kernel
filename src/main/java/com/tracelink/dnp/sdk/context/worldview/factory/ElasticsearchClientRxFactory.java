@@ -164,7 +164,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             String domainName = this.getDomainName(restHighLevelClient).blockingGet();
             contextLogger.info("Domain name for Elasticsearch is : " + domainName);
             ultrawarmAvailable = this.isUltrawarmAvailable(domainName);
-            contextLogger.info("Ultrawarm available? :" +ultrawarmAvailable);
+            contextLogger.info("Ultrawarm available? :" + ultrawarmAvailable);
         } catch (ExecutionException | InterruptedException | IOException e) {
             e.printStackTrace();
         }
@@ -173,7 +173,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             String filePath = "/elasticsearch/policies";
             String policyFile = BaseElasticsearchClient
                     .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_policy_no_uw" + ".json";
-            contextLogger.info("Policyfile: "+policyFile);
+            contextLogger.info("Policyfile: " + policyFile);
             var policyNoUwFile = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
                     .map(pairList -> pairList
                             .stream()

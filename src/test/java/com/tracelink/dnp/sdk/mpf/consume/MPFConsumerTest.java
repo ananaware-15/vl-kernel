@@ -675,15 +675,19 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedException() throws InterruptedException {
+    public void setKafkaOffsetsFailureTest_committedExceptionSeekSuccess() throws InterruptedException {
         doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).committed(any(), any());
         resumeKafkaConsumer();
         callAssignmentSuccessfully();
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedAllNull() throws InterruptedException {
+    public void setKafkaOffsetsFailureTest_committedAllNullSeekException() throws InterruptedException {
+        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer)
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
         resumeKafkaConsumer();
         callAssignmentSuccessfully();
         verify(kafkaConsumer, times(assignmentSuccessResult.size()))
@@ -691,12 +695,16 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Handler committedHandler = committedCallbackCaptor.getValue();
         committedHandler.handle(new SucceededFuture(null));
         verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, times(1))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
         committedHandler.handle(new SucceededFuture(null));
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedAllFailed() throws InterruptedException {
+    public void setKafkaOffsetsFailureTest_committedAllFailedSeekFailed() throws InterruptedException {
         resumeKafkaConsumer();
         callAssignmentSuccessfully();
         verify(kafkaConsumer, times(assignmentSuccessResult.size()))
@@ -705,6 +713,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         committedHandler.handle(new FailedFuture<>("Committed failed"));
         verify(kafkaConsumer, never()).resume();
         committedHandler.handle(new FailedFuture<>("Committed failed"));
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        Handler<AsyncResult<Void>> seekHandler = seekCallbackCaptor.getValue();
+        seekHandler.handle(new FailedFuture<>("Failed seek"));
+        verify(kafkaConsumer, never()).resume();
+        seekHandler.handle(new FailedFuture<>("Failed seek"));
         verify(kafkaConsumer, times(1)).resume();
     }
 
@@ -722,6 +736,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1))
                 .seek(any(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
         seekCallbackCaptor.getValue().handle(seekSuccessResponse);
+        verify(kafkaConsumer, times(1))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
         verify(kafkaConsumer, times(1)).resume();
     }
 

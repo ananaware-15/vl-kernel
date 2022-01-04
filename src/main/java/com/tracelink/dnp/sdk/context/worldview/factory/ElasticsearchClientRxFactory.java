@@ -155,13 +155,16 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
                                      String elasticsearchEndpoint) {
         if (elasticsearchEndpoint.equals("disabled")) {
+            contextLogger.info("Disabled endpoint, returning false");
             return false;
         }
         boolean ultrawarmAvailable = true;
         boolean ultrawarmValidated = true;
         try {
             String domainName = this.getDomainName(restHighLevelClient).blockingGet();
+            contextLogger.info("Domain name for Elasticsearch is : " + domainName);
             ultrawarmAvailable = this.isUltrawarmAvailable(domainName);
+            contextLogger.info("Ultrawarm available? :" +ultrawarmAvailable);
         } catch (ExecutionException | InterruptedException | IOException e) {
             e.printStackTrace();
         }
@@ -170,6 +173,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             String filePath = "/elasticsearch/policies";
             String policyFile = BaseElasticsearchClient
                     .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_policy_no_uw" + ".json";
+            contextLogger.info("Policyfile: "+policyFile);
             var policyNoUwFile = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
                     .map(pairList -> pairList
                             .stream()
@@ -219,6 +223,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 ultrawarmValidated = false;
             }
         }
+        contextLogger.info("ultrawarm validated:" + ultrawarmValidated);
         return ultrawarmValidated;
     }
 

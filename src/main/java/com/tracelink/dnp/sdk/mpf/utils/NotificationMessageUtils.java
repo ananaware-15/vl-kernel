@@ -15,7 +15,9 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
@@ -24,6 +26,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.wv.common.util.Guid;
+
+import org.apache.commons.lang3.StringUtils;
 
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -136,6 +140,26 @@ public class NotificationMessageUtils {
                 return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess) notificationMessageReturn);
             }
         };
+    }
+
+    /**
+     * Validate Fact message
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @return Completable
+     */
+    public static Single<MessageType> validateFact(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                        != MPFMessageClass.FACT)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
+                        : Single.just(existingMessageType));
     }
 
     /**

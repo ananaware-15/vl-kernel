@@ -128,31 +128,38 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLNotificationReturnV2 notificationReturn) {
-        List<TLRequestMessageV2> startProcessingMessages = notificationReturn.getRequestList();
+        List<TLRequestMessageV2> requestMessages = notificationReturn.getRequestList();
         List<TLFactMessageV2> factMessages = notificationReturn.getFactList();
 
         Single<List<Message>> startsInternal = getTranslateClient(mpfIntermediateMessage)
-                .flatMap(translateClient -> Single.just(startProcessingMessages)
+                .flatMap(translateClient -> Single.just(requestMessages)
                         .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(tlRequestMessage -> RequestMessageUtils.createRequestMessage(
-                                this.defaultLogger,
-                                tlRequestMessage.getMessageType(),
-                                tlRequestMessage.getMessageService(),
-                                tlRequestMessage.getPayload(),
-                                mpfIntermediateMessage.getUpdatedHeader(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                        )).toList());
+                        .flatMapSingle(tlRequestMessage -> RequestMessageUtils.validateRequest(
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload())
+                                .andThen(RequestMessageUtils.createRequestMessage(
+                                        this.defaultLogger,
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
 
         Single<List<Message>> factsInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(factMessages)
                         .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.createFactMessage(
-                                this.defaultLogger,
-                                tlFactMessage.getMessageType(),
-                                tlFactMessage.getPayload(),
-                                mpfIntermediateMessage.getUpdatedHeader(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                        )).toList());
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
 
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
             List<MPFPayloadBase> messageInternals = new ArrayList<>();

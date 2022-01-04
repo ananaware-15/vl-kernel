@@ -14,9 +14,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -40,7 +37,6 @@ import io.vertx.reactivex.core.Vertx;
 
 import org.junit.After;
 import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -245,31 +241,31 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailure(MPFBadRequestException.class);
+                .assertFailure(IllegalArgumentException.class);
     }
 
     @Test
-    public void invalidStartMessageProcessingFailureTest() {
+    public void invalidRequestFailureTest() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
-        TLRequestMessageV2 startProcessingMessage = new TLRequestMessageV2();
-        returnSuccess.setRequestList(List.of(startProcessingMessage));
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        returnSuccess.setRequestList(List.of(requestMessage));
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailure(MPFBadRequestException.class);
+                .assertFailure(IllegalArgumentException.class);
     }
 
     @Test
-    public void invalidStartMessageProcessingFailureTest2() {
+    public void invalidRequestFailureTest2() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
-        TLRequestMessageV2 startProcessingMessage = new TLRequestMessageV2();
-        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
-        startProcessingMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        startProcessingMessage.setPayload(new MessagePayload());
-        returnSuccess.setRequestList(List.of(startProcessingMessage));
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setRequestList(List.of(requestMessage));
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 

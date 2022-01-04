@@ -618,7 +618,6 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(
-                        MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
     }
 }

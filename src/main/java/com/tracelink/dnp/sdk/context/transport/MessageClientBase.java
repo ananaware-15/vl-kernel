@@ -175,7 +175,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable publishFactBase(String messageType, TLObject payload) {
-        return validateFact(messageType, payload)
+        return NotificationMessageUtils.validateFact(messageType, payload)
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? NotificationMessageUtils.createFactMessageInternal(logger,
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
@@ -184,26 +184,6 @@ public class MessageClientBase {
                                 Optional.empty())
                         .flatMapCompletable(this::sendKafkaMessage)
                 );
-    }
-
-    /**
-     * Validate Fact message
-     *
-     * @param messageType    - message type
-     * @param payload        - payload
-     * @return Completable
-     */
-    public static Single<MessageType> validateFact(String messageType, TLObject payload) {
-        if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
-        }
-
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
-                        != MPFMessageClass.FACT)
-                        ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
-                        : Single.just(existingMessageType));
     }
 
     /**
@@ -250,43 +230,10 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
-        return validateRequest(messageType, messageService, payload)
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(RequestMessageUtils.createRequestMessage(logger, messageType, messageService, payload, header,
                         Optional.empty()))
                 .flatMapCompletable(this::sendKafkaMessage);
-    }
-
-    /**
-     * Validate Request message
-     *
-     * @param messageType    - message type
-     * @param messageService - destination message service
-     * @param payload        - payload
-     * @return Completable
-     */
-    public static Completable validateRequest(String messageType, String messageService, TLObject payload) {
-        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
-            throw new IllegalArgumentException("messageType, messageService, or payload is empty");
-        }
-
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType ->
-                        (null != existingMessageType.getMessageClass() && !MPFMessageClass.valueOf(
-                                existingMessageType.getMessageClass().name()).isRequest)
-                                    ? Single.error(
-                                    new MPFBadRequestException("Invalid messageType for sendRequest endpoint."))
-                                    : mpfConfigRetriever.getConfigForMessageService(messageService)
-                ).flatMapCompletable(existingMessageService -> {
-                    String messageServiceType = existingMessageService.getMessageServiceType();
-                    if (!MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        return Completable.error(new MPFBadRequestException(
-                                String.format("Message service '%s' to send request is not valid, "
-                                + "should be decider or activity message service", messageServiceType)));
-                    } else {
-                        return Completable.complete();
-                    }
-                });
     }
 
     /**

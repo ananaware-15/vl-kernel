@@ -130,25 +130,33 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.createFactMessage(
-                                this.defaultLogger,
-                                tlFactMessage.getMessageType(),
-                                tlFactMessage.getPayload(),
-                                mpfIntermediateMessage.getUpdatedHeader(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                        )).toList());
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
 
         Single<Message> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> getTranslateClient(mpfIntermediateMessage))
                 .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                        .flatMap(request -> RequestMessageUtils.createRequestMessage(
-                                this.defaultLogger,
-                                request.getMessageType(),
-                                request.getMessageService(),
-                                request.getPayload(),
-                                mpfIntermediateMessage.getUpdatedHeader(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                        )));
+                        //TODO Update for Scatter/Gather
+                        .flatMap(tlRequestMessage -> RequestMessageUtils.validateRequest(
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload())
+                                .andThen(RequestMessageUtils.createRequestMessage(
+                                        this.defaultLogger,
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))));
 
         return requestMessage.zipWith(factList, (request, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);

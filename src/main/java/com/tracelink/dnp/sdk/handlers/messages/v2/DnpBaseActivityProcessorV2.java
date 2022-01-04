@@ -121,16 +121,21 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         return getTranslateClient(mpfIntermediateMessage)
-                .flatMap(translateClient ->
-                        RequestMessageUtils.createRequestMessage(
+                .flatMap(translateClient -> RequestMessageUtils.validateRequest(
+                                activityReturn.getMessageType(),
+                                "Place Holder", //TODO Retrieve previous step's service. look in ActivityMessageUtils
+                                                //TODO Also remove placeholder from MPFTestBaseHelper
+//                                activityReturn.getMessageService(),
+                                activityReturn.getResponsePayload())
+                        .andThen(RequestMessageUtils.createRequestMessage(
                                 this.defaultLogger,
                                 activityReturn.getMessageType(),
-                                null, //TODO Retrieve previous step's service. look in ActivityMessageUtils
+                                "Place Holder", //TODO Retrieve previous step's service. look in ActivityMessageUtils
 //                                activityReturn.getMessageService(),
                                 activityReturn.getResponsePayload(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                        ));
+                        )));
     }
 
 }

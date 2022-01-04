@@ -681,6 +681,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         callAssignmentSuccessfully();
         verify(kafkaConsumer, times(2))
                 .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        seekCallbackCaptor.getAllValues().forEach(handler -> handler.handle(seekSuccessResponse));
         verify(kafkaConsumer, times(1)).resume();
     }
 
@@ -737,7 +738,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .seek(any(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
         seekCallbackCaptor.getValue().handle(seekSuccessResponse);
         verify(kafkaConsumer, times(1))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        seekCallbackCaptor.getValue().handle(seekSuccessResponse);
         verify(kafkaConsumer, times(1)).resume();
     }
 

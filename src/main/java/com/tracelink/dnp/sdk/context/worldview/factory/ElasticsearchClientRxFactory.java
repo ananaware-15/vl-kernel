@@ -154,6 +154,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
  */
     public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
                                      String elasticsearchEndpoint) {
+        if (elasticsearchEndpoint.equals("disabled")) {
+            return false;
+        }
         boolean ultrawarmAvailable = true;
         boolean ultrawarmValidated = true;
         try {

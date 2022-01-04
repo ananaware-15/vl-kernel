@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.graalvm.polyglot.Value;
@@ -15,6 +16,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -26,7 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, JsUtils.class})
+@PrepareForTest({BackendRegistries.class, JsUtils.class, Value.class})
 public class JsUtilsTest extends JsTestBase {
 
     @Test
@@ -158,5 +160,34 @@ public class JsUtilsTest extends JsTestBase {
         } finally {
             contextRef.release();
         }
+    }
+
+    @Test
+    public void testJsErrorToExceptionJs() {
+        String name = "NotFoundException";
+        String message = "Expected not found";
+
+        Value value = PowerMockito.mock(Value.class);
+        PowerMockito.when(value.getMember("name")).thenReturn(Value.asValue(name));
+        PowerMockito.when(value.getMember("message")).thenReturn(Value.asValue(message));
+
+        Throwable th = JsUtils.jsErrorToException(value);
+        assertThat(th, is(notNullValue()));
+        assertThat(th, is(instanceOf(NotFoundException.class)));
+        assertThat(th.getMessage(), is(message));
+    }
+
+    @Test
+    public void testJsErrorToExceptionJava() {
+        String message = "Expected not found";
+        RuntimeException exception = new RuntimeException(new NotFoundException(message));
+
+        Value value = PowerMockito.mock(Value.class);
+        PowerMockito.when(value.throwException()).thenThrow(exception);
+
+        Throwable th = JsUtils.jsErrorToException(value);
+        assertThat(th, is(notNullValue()));
+        assertThat(th, is(instanceOf(NotFoundException.class)));
+        assertThat(th.getMessage(), is(message));
     }
 }

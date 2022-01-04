@@ -11,7 +11,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;

@@ -39,8 +39,8 @@ public class JavaDefinitionReaderTest {
                 .doOnSuccess(infos -> {
                     assertThat(infos.size(), is(1));
                     ScanRecord scanRecord = infos.get(0);
-                    assertThat(scanRecord, is(instanceOf(JsModuleScanRecord.class)));
-                    JsModuleScanRecord moduleScanRecord = (JsModuleScanRecord) scanRecord;
+                    assertThat(scanRecord, is(instanceOf(ModuleScanRecord.class)));
+                    ModuleScanRecord moduleScanRecord = (ModuleScanRecord) scanRecord;
                     assertThat(moduleScanRecord.getModuleAnnotation(), is(notNullValue()));
                     assertThat(moduleScanRecord.getModuleAnnotation().getModuleFileName(), is("com.tracelink.dnp.sdk.appregister.testCases.dnprx.AppModule"));
                 })

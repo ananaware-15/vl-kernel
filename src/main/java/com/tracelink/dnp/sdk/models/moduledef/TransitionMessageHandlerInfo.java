@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.models.js;
+package com.tracelink.dnp.sdk.models.moduledef;
 
 public class TransitionMessageHandlerInfo extends HandlerInfo<TransitionMessageHandlerInfo> {
     private String fromState;

@@ -8,8 +8,8 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
-import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 
 import java.util.Objects;
 

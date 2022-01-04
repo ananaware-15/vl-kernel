@@ -5,7 +5,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
-import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;

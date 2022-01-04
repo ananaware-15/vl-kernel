@@ -2,14 +2,14 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
-import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
-import com.tracelink.dnp.sdk.models.js.HandlerInfo;
-import com.tracelink.dnp.sdk.models.js.HandlersInformation;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
-import com.tracelink.dnp.sdk.models.js.ModuleInformation;
-import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.HandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.HandlersInformation;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
+import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
@@ -137,23 +137,23 @@ abstract class OpusDefinitionReader implements DnpScanner {
     }
 
     protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
-        return new JsModuleScanRecord(moduleInformation);
+        return new ModuleScanRecord(moduleInformation);
     }
 
     protected ScanRecord createScanRecord(EventHandler eventHandler) {
-        return new JsEventScanRecord(eventHandler);
+        return new EventScanRecord(eventHandler);
     }
 
     protected ScanRecord createScanRecord(MessageHandler messageHandler) {
-        return new JsMessageScanRecord(messageHandler);
+        return new MessageScanRecord(messageHandler);
     }
 
     protected ScanRecord createScanRecord(ConditionEventHandlerInfo conditionEventHandler) {
-        return new JsConditionEventScanRecord(conditionEventHandler);
+        return new ConditionEventScanRecord(conditionEventHandler);
     }
 
     protected ScanRecord createScanRecord(TransitionEventHandlerInfo transitionEventHandler) {
-        return new JsTransitionEventScanRecord(transitionEventHandler);
+        return new TransitionEventScanRecord(transitionEventHandler);
     }
 
     protected ScanRecord createScanRecord(ProxyEvent proxyEvent) {

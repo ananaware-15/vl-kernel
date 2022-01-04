@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.utils.parser.Json;
 
-public class JsMessageScanRecord implements JsScanRecord<MessageHandler> {
+public class MessageScanRecord implements HandlerScanRecord<MessageHandler> {
     private final MessageHandler messageHandlerInfo;
 
-    public JsMessageScanRecord(MessageHandler messageHandlerInfo) {
+    public MessageScanRecord(MessageHandler messageHandlerInfo) {
         this.messageHandlerInfo = messageHandlerInfo;
     }
 

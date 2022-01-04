@@ -1,12 +1,10 @@
-package com.tracelink.dnp.sdk.models.js;
+package com.tracelink.dnp.sdk.models.moduledef;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.sdk.appregister.ModuleStyle;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Set;
 
 public class ModuleInformation {
     private ModuleStyle moduleStyle;

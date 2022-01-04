@@ -14,11 +14,11 @@ import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
-import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ModuleStyle;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
@@ -147,8 +147,8 @@ public class TLAppScannerResultsHelper {
 
     private static Boolean filterAppModule(ScanRecord record, ModuleStyle style) {
         return Try.ofNullable(record)
-                .mapTry(JsModuleScanRecord.class::cast)
-                .map(JsModuleScanRecord::getModuleAnnotation)
+                .mapTry(ModuleScanRecord.class::cast)
+                .map(ModuleScanRecord::getModuleAnnotation)
                 .filter(Objects::nonNull)
                 .map(info -> info.getModuleStyle() == style)
                 .orElse(false);
@@ -162,8 +162,8 @@ public class TLAppScannerResultsHelper {
 
     private static Boolean filterEventHandler(ScanRecord record, HandlerStyle style) {
         return Try.ofNullable(record)
-                .mapTry(JsEventScanRecord.class::cast)
-                .map(JsEventScanRecord::getHandlerInfo)
+                .mapTry(EventScanRecord.class::cast)
+                .map(EventScanRecord::getHandlerInfo)
                 .filter(Objects::nonNull)
                 .map(info -> info.getHandlerStyle() == style)
                 .orElse(false);
@@ -177,8 +177,8 @@ public class TLAppScannerResultsHelper {
 
     private static Boolean filterMessageHandler(ScanRecord record, HandlerStyle style) {
         return Try.ofNullable(record)
-                .mapTry(JsMessageScanRecord.class::cast)
-                .map(JsMessageScanRecord::getHandlerInfo)
+                .mapTry(MessageScanRecord.class::cast)
+                .map(MessageScanRecord::getHandlerInfo)
                 .filter(Objects::nonNull)
                 .map(info -> info.getHandlerStyle() == style)
                 .orElse(false);
@@ -192,8 +192,8 @@ public class TLAppScannerResultsHelper {
 
     private static Boolean filterConditionHandler(ScanRecord record, HandlerStyle style) {
         return Try.ofNullable(record)
-                .mapTry(JsConditionEventScanRecord.class::cast)
-                .map(JsConditionEventScanRecord::getHandlerInfo)
+                .mapTry(ConditionEventScanRecord.class::cast)
+                .map(ConditionEventScanRecord::getHandlerInfo)
                 .filter(Objects::nonNull)
                 .map(info -> info.getHandlerStyle() == style)
                 .orElse(false);
@@ -207,8 +207,8 @@ public class TLAppScannerResultsHelper {
 
     private static Boolean filterTransitionHandler(ScanRecord record, HandlerStyle style) {
         return Try.ofNullable(record)
-                .mapTry(JsTransitionEventScanRecord.class::cast)
-                .map(JsTransitionEventScanRecord::getHandlerInfo)
+                .mapTry(TransitionEventScanRecord.class::cast)
+                .map(TransitionEventScanRecord::getHandlerInfo)
                 .filter(Objects::nonNull)
                 .map(info -> info.getHandlerStyle() == style)
                 .orElse(false);

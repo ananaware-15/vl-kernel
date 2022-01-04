@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.models.js;
+package com.tracelink.dnp.sdk.models.moduledef;
 
 
 import org.apache.commons.lang3.builder.EqualsBuilder;

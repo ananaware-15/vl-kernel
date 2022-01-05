@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -210,7 +211,8 @@ public class MPFConsumer {
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
                         .andThen(Completable.defer(() -> {
-                            consumerRecordObservable = kafkaConsumer.toObservable();
+                            consumerRecordObservable = kafkaConsumer.toObservable()
+                                    .observeOn(MPFExecutorUtils.getConsumerThreadPool());
                             return Completable.complete();
                         }))
                         .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
@@ -455,7 +457,6 @@ public class MPFConsumer {
                                     .getPublishTime());
                     return message;
                 })
-                .observeOn(Schedulers.io())
                 .flatMap(this::retrievePayload)
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
@@ -483,8 +484,7 @@ public class MPFConsumer {
                             + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
                     return commitToKafka();
-                })
-                .observeOn(Schedulers.io());
+                });
     }
 
     /**
@@ -495,14 +495,14 @@ public class MPFConsumer {
      */
     private Completable commitToKafka() {
         return kafkaConsumer.rxCommit()
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(e -> {
-                            if (e instanceof CommitFailedException) {
-                                stop();
-                                return startPoll(true).andThen(Completable.error(e));
-                            }
-                            return Completable.error(e);
-                        }
-                );
+                    if (e instanceof CommitFailedException) {
+                        stop();
+                        return startPoll(true).andThen(Completable.error(e));
+                    }
+                    return Completable.error(e);
+                });
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
@@ -612,12 +612,15 @@ public class MPFConsumer {
 
         return Single.just(consumerRecord)
                 .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .andThen(Observable.fromIterable(outputMessages).flatMapSingle(this::getKafkaProducerRecord))
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
                     Timer.Sample sample = Timer.start();
-                    return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
+                    return kafkaProducer.rxSend(producerRecord)
+                            .observeOn(MPFExecutorUtils.getConsumerThreadPool())
+                            .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException)
@@ -665,7 +668,7 @@ public class MPFConsumer {
                         .getKafkaBootstrapServerAddress()
                         .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                         .flatMapCompletable(this::createKafkaProducer)
-                        .subscribeOn(Schedulers.io())
+                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
                         .andThen(Flowable.just(""));
             }
             return Flowable.error(throwable);
@@ -685,6 +688,7 @@ public class MPFConsumer {
     private Completable abortKafkaTransaction(Throwable error) {
         messageLogger.info("Aborting the transaction due to sdk error: " + error);
         return kafkaProducer.rxAbortTransaction()
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 // No retries here since the error of invalidPidMapping is at this rxAbortTransaction is very slim.
                 .doOnComplete(() -> contextLogger.debug("rxAbortTransaction completed."))
                 .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th));
@@ -732,6 +736,7 @@ public class MPFConsumer {
      */
     private Completable kafkaProducerCommit() {
         return kafkaProducer.rxCommitTransaction()
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(this::abortKafkaTransaction)
                 .andThen(commitToKafka())
                 .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."));

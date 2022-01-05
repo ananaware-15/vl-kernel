@@ -1,9 +1,18 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
+import com.tracelink.dnp.api.configuration.LoggingConfiguration;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Single;
+import org.hamcrest.CoreMatchers;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -15,10 +24,14 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
@@ -342,4 +355,54 @@ public class ContextLoggerJsTest extends JsTestBase {
             assertThat(exCaptor.getAllValues().get(1).getMessage(), is("Console error exception"));
         }
     }
+
+    @Test
+    public void testAddBusinessContext() {
+        final String funcName = "testBusinessContext";
+        JsTestEntity jsEntity = createEntity(funcName);
+        jsEntity.asyncExecute()
+                .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
+                        .onSuccess(map -> {
+                            Map initialBusinessContext = (LinkedHashMap) map.get("initialBusinessContext");
+                            assertThat(initialBusinessContext, notNullValue());
+                            assertEquals(0, initialBusinessContext.size());
+
+                            Map addOneToBusinessContext = (LinkedHashMap) map.get("addOneToBusinessContext");
+                            assertThat(addOneToBusinessContext, notNullValue());
+                            assertEquals(1, addOneToBusinessContext.size());
+
+                            Map addMultiToBusinessContext = (LinkedHashMap) map.get("addMultiToBusinessContext");
+                            assertThat(addMultiToBusinessContext, notNullValue());
+                            assertEquals(5, addMultiToBusinessContext.size());
+
+                            Map removeOneBusinessContext = (LinkedHashMap) map.get("removeOneBusinessContext");
+                            assertThat(removeOneBusinessContext, notNullValue());
+                            assertEquals(4, removeOneBusinessContext.size());
+
+                            Map removeMultiToBusinessContext = (LinkedHashMap) map.get("removeMultiToBusinessContext");
+                            assertThat(removeMultiToBusinessContext, notNullValue());
+                            assertEquals(2, removeMultiToBusinessContext.size());
+
+                            Map clearedBusinessContext = (LinkedHashMap) map.get("clearedBusinessContext");
+                            assertThat(clearedBusinessContext, notNullValue());
+                            assertEquals(0, clearedBusinessContext.size());
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+        ArgumentCaptor<String> msgCaptor;
+        ArgumentCaptor<String> argCaptor1;
+        ArgumentCaptor<String> argCaptor2;
+        ArgumentCaptor<Object[]> varCaptor;
+        ArgumentCaptor<Throwable> exCaptor;
+
+        {
+            msgCaptor = ArgumentCaptor.forClass(String.class);
+            Mockito.verify(contextLogger, Mockito.times(11)).getBusinessContext();
+            Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+            assertThat(msgCaptor.getAllValues().get(0), is("ohh Wow, business context in show!!!"));
+            assertThat(msgCaptor.getAllValues().get(1), is("ohh Nooo, business context gone!!!"));
+        }
+    }
+
 }

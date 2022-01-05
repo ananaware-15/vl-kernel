@@ -120,6 +120,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(deciderMessageHandler)
+                .withScanRecord(createScanRecord(deciderMessageHandler))
                 .withLicensePlate("lp");
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpDeciderProcessor = new DnpDeciderProcessor(messageProcessorBuilder);
@@ -130,6 +131,7 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateDeciderMessageHandler)
+                .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandler))
                 .withLicensePlate("lp");
         disableTranslateDnpDeciderProcessor = new DnpDeciderProcessor(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);

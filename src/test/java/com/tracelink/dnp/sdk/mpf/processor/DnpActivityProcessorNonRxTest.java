@@ -120,6 +120,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
             .withModuleConfig(moduleConfig)
             .withModuleContext(moduleContext)
             .withMessageHandler(activityMessageHandler)
+            .withScanRecord(createScanRecord(activityMessageHandler))
             .withLicensePlate("lp");
         dnpActivityProcessorRx = new DnpActivityProcessor(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
@@ -129,6 +130,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(disableTranslateActivityMessageHandler)
+                .withScanRecord(createScanRecord(disableTranslateActivityMessageHandler))
                 .withLicensePlate("lp");
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessor(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);

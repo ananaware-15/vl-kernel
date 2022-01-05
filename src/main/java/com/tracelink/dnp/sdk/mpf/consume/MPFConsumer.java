@@ -427,7 +427,7 @@ public class MPFConsumer {
                     /* If the committed offset could not be retrieved for any reason, try seeking to the beginning of
                      * the partition instead of the committed offset before resuming. */
                     if (asyncResultOffset.failed() && Objects.nonNull(asyncResultOffset.cause())) {
-                        contextLogger.warn(() -> "Failed to get the committed offset for partition " + partition + ". "
+                        contextLogger.warn("Failed to get the committed offset for partition " + partition + ". "
                                 + "Will try seeking to the partition's beginning instead of its last committed offset.",
                                 asyncResultOffset.cause());
                     }
@@ -435,9 +435,9 @@ public class MPFConsumer {
                 }
             });
         } catch (Exception exception) {
-            contextLogger.warn(() -> "Caught exception when trying to get the committed offset for partition "
-                    + partition + ". Will try seeking to this partition's beginning instead of its last committed "
-                    + "offset.", exception);
+            contextLogger.warn("Caught exception when trying to get the committed offset for partition " + partition
+                    + ". Will try seeking to this partition's beginning instead of its last committed offset.",
+                    exception);
             seekToBeginningAndResume(partition, numPartitionsLeftToSeek);
         }
     }
@@ -463,13 +463,13 @@ public class MPFConsumer {
                 }
                 AsyncResult<Void> voidAsyncResult = (AsyncResult<Void>) voidAsyncResponse;
                 if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
-                    contextLogger.warn(() -> "Failed to seek to offset " + offset + " for partition " + partition
+                    contextLogger.warn("Failed to seek to offset " + offset + " for partition " + partition
                             + ". Messages sent while message consumption was paused might not be consumed after "
                             + "resuming message consumption.", voidAsyncResult.cause());
                 }
             });
         } catch (Exception exception) {
-            contextLogger.warn(() -> "Caught exception when trying to seek to offset " + offset + " for partition "
+            contextLogger.warn("Caught exception when trying to seek to offset " + offset + " for partition "
                     + partition + ". Messages sent while message consumption was paused might not be consumed after "
                     + "resuming message consumption.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {

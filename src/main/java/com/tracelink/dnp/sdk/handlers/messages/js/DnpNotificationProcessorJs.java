@@ -49,11 +49,6 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
     }
 
     @Override
-    public DnpContextBuilder.BuilderType getBuilderType() {
-        return BUILDER_TYPE;
-    }
-
-    @Override
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return makePayloadForJsHandler(mpfIntermidateMessage);
     }

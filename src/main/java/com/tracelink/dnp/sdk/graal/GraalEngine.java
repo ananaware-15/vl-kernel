@@ -119,9 +119,6 @@ public class GraalEngine {
     private Map<String, String> buildOptions = Maps.newHashMap();
     private String deployedAt = ".";
 
-    private Map<String, String> buildOptions = Maps.newHashMap();
-    private String deployedAt = ".";
-
     @FunctionalInterface
     public interface GraalConsumer<T> {
 

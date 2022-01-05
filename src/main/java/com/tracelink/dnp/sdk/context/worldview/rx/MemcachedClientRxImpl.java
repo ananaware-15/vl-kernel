@@ -91,8 +91,10 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet,
                                                            RequestAccessControl.Builder requestAccessControlBuilder) {
         var acResult = validateAccessControls(resultSet, requestAccessControlBuilder);
+        acResult.entrySet().stream().forEach(entry -> contextLogger.debug("cache:applyAccessControl acResult key :{}, "
+                + "value :{}", entry.getKey(), entry.getValue()));
         var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
-            if (! hasAccess(es.getKey(), acResult)) {
+            if (!hasAccess(es.getKey(), acResult)) {
                 contextLogger.debug(() -> "doc filtered due to access control: " + es.getKey());
                 return false;
             }

@@ -70,6 +70,9 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                     if (resultMap.get(fullKey) != null) {
                         return Maybe.fromCallable(() -> {
                             JsonObject fromCache = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                            if (fromCache.containsKey("payload")) {
+                                fromCache = JsonObject.fromJson(fromCache.getString("payload")).get();
+                            }
                             JsonObject jsonObject = new JsonObject();
                             JsonObject finalFromCache = fromCache;
                             fromCache.getMap().keySet().forEach(_key -> {

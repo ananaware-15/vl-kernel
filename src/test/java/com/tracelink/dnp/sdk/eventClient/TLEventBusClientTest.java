@@ -141,6 +141,7 @@ public class TLEventBusClientTest {
         JsonObject deployConfig = Try.of(() ->
                 IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
                 .map((java.util.function.Function<String, JsonObject>) JsonObject::new).get();
+        deployConfig.put("deployedAt", "src/test/java/com/tracelink/dnp/sdk/eventClient/testClasses");
 
         moduleContext = ModuleContext.builder()
                 .withDeploymentName(deployConfig.getString("deploymentName"))
@@ -150,6 +151,7 @@ public class TLEventBusClientTest {
                 .withAppName(deployConfig.getString("appName"))
                 .withApplicationId(deployConfig.getString("applicationId"))
                 .withConfigMap(deployConfig.getJsonObject(("moduleConfigMap")).getMap())
+                .withDeployedAt(deployConfig.getString("deployedAt"))
                 .build();
 
         com.tracelink.dnp.utils.parser.JsonObject jo =
@@ -217,12 +219,12 @@ public class TLEventBusClientTest {
                     return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith("events/demo:") || entry.getKey().startsWith(
-                                "events/foo:"))
+                        .filter(entry -> entry.getKey().startsWith("events/demo:")
+                                || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
-                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo",
-                        map))
+                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
+                        .appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }
 

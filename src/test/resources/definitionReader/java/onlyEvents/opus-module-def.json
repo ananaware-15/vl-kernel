@@ -1,0 +1,23 @@
+{
+  "modelDefinitionVersion": 1,
+  "handlersInformation": {
+    "eventHandlers": [
+      {
+        "input": "demo:hello-world:v1",
+        "output": "demo:hello-world-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnp.EventHandler"
+      },
+      {
+        "input": "demo:hello-world:v1",
+        "output": "demo:hello-world-response:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.EventHandler"
+      }
+    ],
+    "messageHandlers": [],
+    "conditionEventHandlers": [],
+    "transitionEventHandlers": []
+  },
+  "moduleInformation": {
+    "moduleFileName": ""
+  }
+}

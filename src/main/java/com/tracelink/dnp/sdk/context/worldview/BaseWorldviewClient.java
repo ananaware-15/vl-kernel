@@ -38,6 +38,7 @@ public abstract class BaseWorldviewClient {
     public static final String APP_NAME = "appName";
     public static final String DATASPACE = "dataspace";
     public static final String DATA_NODE = "data";
+    public static final String DATA_VERSION = "dataVersion";
     public static final String PROPERTIES_NODE = "properties";
     public static final String CREATED_BY_USER_ID = "createdByUserId";
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";

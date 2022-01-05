@@ -322,8 +322,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     for (String key : metadataWithPrefix.keySet()) {
                         // schema-defined attributes will have "schema" prefix
                         // need to remove the prefix before returning
-                        if (key.startsWith("schema-")) {
-                            String keyWithoutPrefix = key.substring("schema-".length());
+                        if (key.startsWith(SCHEMA_PREFIX)) {
+                            String keyWithoutPrefix = key.substring(SCHEMA_PREFIX.length());
                             metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
                         } else {
                             metadata.put(key, metadataWithPrefix.get(key));
@@ -404,7 +404,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 } else {
                                     // add to metadata
                                     // prefix with "schema-" to differentiate from system-defined metadata
-                                    metadata.put("schema-" + key, String.valueOf(jsonObject.getMap().get(key)));
+                                    metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
                                 }
                             });
 
@@ -536,7 +536,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                                 } else {
                                     // add to metadata
                                     // prefix with "schema-" to differentiate from system-defined metadata
-                                    metadata.put("schema-" + key, String.valueOf(jsonObject.getMap().get(key)));
+                                    metadata.put(SCHEMA_PREFIX + key, String.valueOf(jsonObject.getMap().get(key)));
                                 }
                             });
 

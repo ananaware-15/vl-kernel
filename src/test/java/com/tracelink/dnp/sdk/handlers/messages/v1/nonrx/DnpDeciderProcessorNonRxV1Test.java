@@ -20,6 +20,8 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.createScanRecord;
+
 /**
  * The test class for DnpDeciderProcessor
  */
@@ -66,12 +68,14 @@ public class DnpDeciderProcessorNonRxV1Test extends DnpBaseDeciderProcessorV1Tes
 
     @Test
     public void createDnpDeciderProcessorTest() {
+        var handler = new Decider1();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
                         .withMessageHandler(new Decider1())
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(handler))
                         .withLicensePlate(licensePlate);
         DnpDeciderProcessorNonRxV1 deciderProcessorTest = new DnpDeciderProcessorNonRxV1(messageProcessorBuilder);
 

@@ -60,7 +60,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
 @PrepareForTest({
-        JsonSchemaManager.class
+    JsonSchemaManager.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
@@ -117,6 +117,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
                         .withMessageHandler(activityMessageHandler)
+                        .withScanRecord(createScanRecord(activityMessageHandler))
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
@@ -127,6 +128,7 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         DnpMessageProcessorV1Builder disableMessageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
                         .withMessageHandler(disableTranslateActivityMessageHandler)
+                        .withScanRecord(createScanRecord(disableTranslateActivityMessageHandler))
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)

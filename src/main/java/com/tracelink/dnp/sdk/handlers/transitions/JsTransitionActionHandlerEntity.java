@@ -12,7 +12,7 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;

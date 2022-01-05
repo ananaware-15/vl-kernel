@@ -126,7 +126,8 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withScanRecord(createScanRecord(notificationMessageHandlerRx))
+                .withLicensePlate("lp");
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(messageProcessorBuilder);
         dnpNotificationProcessor = spy(dnpNotificationProcessor);
@@ -137,7 +138,8 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withScanRecord(createScanRecord(disableTranslateNotificationMessageHandlerRx))
+                .withLicensePlate("lp");
         disableTranslateDnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(
                 disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessor = spy(disableTranslateDnpNotificationProcessor);

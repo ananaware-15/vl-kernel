@@ -62,8 +62,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
 @PrepareForTest({
-        ClassLoader.class, RedisClientHolder.class,
-        JsonSchemaManager.class
+    ClassLoader.class, RedisClientHolder.class,
+    JsonSchemaManager.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
@@ -124,6 +124,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(activityMessageHandlerRx))
                         .withLicensePlate("lp");
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRxV1(messageProcessorBuilder);
@@ -132,6 +133,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         DnpMessageProcessorV1Builder disableMessageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
                         .withMessageHandler(disableTranslateActivityMessageHandler)
+                        .withScanRecord(createScanRecord(disableTranslateActivityMessageHandler))
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)

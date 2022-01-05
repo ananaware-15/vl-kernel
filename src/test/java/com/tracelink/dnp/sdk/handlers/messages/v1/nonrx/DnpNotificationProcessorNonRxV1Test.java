@@ -20,6 +20,8 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.createScanRecord;
+
 /**
  * The test class for DnpNotificationProcessor
  */
@@ -73,6 +75,7 @@ public class DnpNotificationProcessorNonRxV1Test extends DnpBaseNotificationProc
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(handler))
                         .withLicensePlate(licensePlate);
         DnpNotificationProcessorNonRxV1 notificationProcessorTest = new DnpNotificationProcessorNonRxV1(
                 messageProcessorBuilder);

@@ -125,6 +125,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(notificationMessageHandlerRx))
                         .withLicensePlate("lp");
         dnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
@@ -135,6 +136,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(disableTranslateNotificationMessageHandlerRx))
                         .withLicensePlate("lp");
         disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);

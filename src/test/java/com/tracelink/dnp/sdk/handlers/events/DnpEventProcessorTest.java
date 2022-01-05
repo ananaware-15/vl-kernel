@@ -83,6 +83,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -274,9 +275,12 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("success"));
         MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(eventName));
         // Business context for HelloRequest (configured at top of test method)
-        Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
-        MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
-        MatcherAssert.assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+        ArgumentCaptor<Map> mapArgCaptor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(contextLogger, Mockito.times(1))
+                .addBusinessContext(mapArgCaptor.capture());
+        Map expectedParamMapValue = mapArgCaptor.getValue();
+        assertEquals(1, expectedParamMapValue.size());
+        assertEquals("DEMO PAYLOAD", expectedParamMapValue.get("msg"));
     }
 
     @Test(timeout = TIMEOUT)

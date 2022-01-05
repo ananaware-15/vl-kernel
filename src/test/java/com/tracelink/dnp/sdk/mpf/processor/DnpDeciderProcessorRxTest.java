@@ -122,6 +122,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(deciderMessageHandlerRx))
                         .withLicensePlate("lp");
         dnpDeciderProcessorRx = new DnpDeciderProcessorRxV1(messageProcessorBuilder);
         dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
@@ -132,6 +133,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandler))
                         .withLicensePlate("lp");
         disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);

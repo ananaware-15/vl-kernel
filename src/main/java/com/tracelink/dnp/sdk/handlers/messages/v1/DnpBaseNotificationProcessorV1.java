@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
@@ -22,7 +21,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.utils.functional.Try;
 
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -88,13 +86,6 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
 
         return moduleContext.getPrefix();
     }
-
-    /**
-     * Abstract method to get annotations for reactive or nonreactive notification handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage
                                                                                         intermediateMessage);
@@ -165,7 +156,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 }).toList());
 
@@ -179,7 +170,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                    disableTranslation ? Optional.empty() : Optional.of(translateClient)
                             );
                         }).toList());
 

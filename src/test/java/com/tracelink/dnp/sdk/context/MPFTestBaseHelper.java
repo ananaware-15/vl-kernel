@@ -188,6 +188,10 @@ public class MPFTestBaseHelper {
     }
 
     static void initMocks() throws Exception {
+        initMocks(true);
+    }
+
+    public static void initMocks(boolean useProducerMock) throws Exception {
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
@@ -250,21 +254,23 @@ public class MPFTestBaseHelper {
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
-        mockStatic(MPFKafkaProducer.class);
-        mpfKafkaProducer = mock(MPFKafkaProducer.class);
-        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
-        Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
-        Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
-                .thenReturn(Single.just(new RecordMetadata()));
-        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
-                any(MPFKafkaConfig.class));
+        if (useProducerMock) {
+            mockStatic(MPFKafkaProducer.class);
+            mpfKafkaProducer = mock(MPFKafkaProducer.class);
+            Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+            Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
+            Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
+                    .thenReturn(Single.just(new RecordMetadata()));
+            PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
+                    any(MPFKafkaConfig.class));
+        }
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
     }
 
-    static void initMetricsMocks() {
+    public static void initMetricsMocks() {
         MetricTestUtils.setupRegistry();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");

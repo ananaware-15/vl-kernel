@@ -9,9 +9,13 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 
@@ -87,10 +91,10 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({MPFKafkaProducer.class,
-        ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
-        KafkaProducer.class, Producer.class})
-public class MPFKafkaProducerTest extends MPFTestBaseHelper {
+@PrepareForTest({MPFKafkaProducer.class, ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
+        KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
+        DefaultMetricRegistry.class, DnpContextBuilder.class})
+public class MPFKafkaProducerTest {
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -123,7 +127,8 @@ public class MPFKafkaProducerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        init();
+        MPFTestBaseHelper.initMocks(false);
+        MPFTestBaseHelper.initMetricsMocks();
         Vertx vertx = Vertx.vertx();
 
         classLoader = mock(ClassLoader.class);

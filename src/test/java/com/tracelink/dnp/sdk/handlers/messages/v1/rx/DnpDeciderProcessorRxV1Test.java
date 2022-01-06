@@ -71,9 +71,10 @@ public class DnpDeciderProcessorRxV1Test extends DnpBaseDeciderProcessorV1Test {
 
     @Test
     public void createDnpDeciderProcessorTest() {
+        Decider1Rx handler = new DnpDeciderProcessorRxV1Test.Decider1Rx();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new DnpDeciderProcessorRxV1Test.Decider1Rx())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)

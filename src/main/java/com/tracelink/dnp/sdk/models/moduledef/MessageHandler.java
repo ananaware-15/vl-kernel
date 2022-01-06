@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.models.moduledef;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
-import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
+import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,9 +20,9 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final String HANDLER_TYPE_NOTIFICATION = "notification";
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_NONRX = Map.of(
-            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY,
-            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER,
-            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION);
+            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_NONRX,
+            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_NONRX,
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_NONRX);
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
@@ -114,6 +116,48 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
 
     public void setTransitions(List<Transition> transitions) {
         this.transitions = transitions;
+    }
+
+    /**
+     * @return a TLMessageHandler containing the info of this object.
+     */
+    public TLMessageHandler toTlMessageHandler() {
+        return new TLMessageHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLMessageHandler.class;
+            }
+
+            @Override
+            public String messageType() {
+                return messageType;
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return disableTranslation;
+            }
+
+            @Override
+            public String messageService() {
+                return messageService;
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return enforcementPoints;
+            }
+        };
     }
 
     @Override

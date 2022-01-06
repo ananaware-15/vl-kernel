@@ -69,9 +69,10 @@ public class DnpNotificationProcessorNonRxV1Test extends DnpBaseNotificationProc
 
     @Test
     public void createDnpNotificationProcessorTest() {
+        Notification1 handler = new Notification1();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new Notification1())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)

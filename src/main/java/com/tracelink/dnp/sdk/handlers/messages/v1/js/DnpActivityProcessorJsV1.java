@@ -51,11 +51,6 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
     }
 
     @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return this.messageHandler.getAnnotationInformation();
-    }
-
-    @Override
     protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
         return makePayloadForJsHandler(mpfIntermediateMessage);
     }

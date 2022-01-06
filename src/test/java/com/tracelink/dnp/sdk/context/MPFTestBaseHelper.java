@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context;
@@ -28,6 +26,9 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -47,6 +48,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -76,19 +78,23 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
-        DnpContextBuilder.class
+        DnpContextBuilder.class, MPFKafkaProducer.class
 })
 public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
+    protected static MPFKafkaProducer mpfKafkaProducer;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     @Before
     public void init() {
-        initMocks();
+        try {
+            initMocks();
+        } catch (Exception ignored) {
+        }
         initMetricsMocks();
     }
 
@@ -181,7 +187,7 @@ public class MPFTestBaseHelper {
 
     }
 
-    static void initMocks() {
+    static void initMocks() throws Exception {
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
@@ -195,6 +201,9 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
@@ -240,6 +249,15 @@ public class MPFTestBaseHelper {
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+
+        mockStatic(MPFKafkaProducer.class);
+        mpfKafkaProducer = mock(MPFKafkaProducer.class);
+        Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
+        Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
+        Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
+                .thenReturn(Single.just(new RecordMetadata()));
+        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
+                any(MPFKafkaConfig.class));
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);

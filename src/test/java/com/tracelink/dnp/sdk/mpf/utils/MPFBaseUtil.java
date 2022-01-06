@@ -58,6 +58,7 @@ public class MPFBaseUtil {
     public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
     public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String FACT_V1_MESSAGE_TYPE = APP_NAME + ":v1fact:v1";
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
 
@@ -159,6 +160,11 @@ public class MPFBaseUtil {
         recordMetadata.setTimestamp(0);
         recordMetadata.setChecksum(0);
         return recordMetadata;
+    }
+
+    public static MessageType getFactV1MessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(FACT_V1_MESSAGE_TYPE);
     }
 
     public static MessageType getFactMessageType() {
@@ -332,7 +338,7 @@ public class MPFBaseUtil {
 
     public static MessageInternal createMockFactMessageInternal(ContextLogger logger, MessagePayload messagePayload) {
         return NotificationMessageUtils.createFactMessageInternal(logger, createMockDNPMessageHeaderInternal(),
-                FACT_MESSAGE_TYPE, messagePayload, Optional.empty()).blockingGet();
+                FACT_V1_MESSAGE_TYPE, messagePayload, Optional.empty()).blockingGet();
     }
 
     private static String createLargePayload() {

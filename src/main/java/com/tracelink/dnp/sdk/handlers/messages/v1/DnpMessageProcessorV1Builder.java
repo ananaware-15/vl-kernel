@@ -14,9 +14,6 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -29,13 +26,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessor
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
-import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-
-import java.util.function.Function;
 
 /**
  * The builder class to create different types of V1 message handler processors
@@ -48,43 +40,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
-    private MessageHandlerType messageHandlerType;
-    private ModuleContext moduleContext;
-    private MessageHandler jsMessageHandlerInfo;
-    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-
-    /**
-     * Pass Module context to message processor
-     *
-     * @param moduleContext - module context
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
-        return this;
-    }
-
-    /**
-     * Pass module config to message processor
-     *
-     * @param config - module config
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleConfig(JsonObject config) {
-        this.config = config;
-        return this;
-    }
-
-    /**
-     * Pass licensePlate to message processor
-     *
-     * @param licensePlate - license plate
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-        return this;
-    }
 
     /**
      * Pass TLDeciderMessageHandler to non-reactive decider processor
@@ -190,38 +145,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         }
     }
 
-    /**
-     * Pass jsMessageHandlerInfo to js message processor
-     *
-     * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
-        this.jsMessageHandlerInfo = jsMessageHandlerInfo;
-        messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
-        return this;
-    }
-
-    /**
-     * Pass poolSupplier to js message processor
-     *
-     * @param poolSupplier - poolSupplier that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsContextPoolSupplier(
-            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-    public JsonObject getConfig() {
-        return config;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
     public TLDeciderMessageHandler getDeciderMessageHandler() {
         return deciderMessageHandler;
     }
@@ -244,22 +167,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
 
     public TLNotificationMessageHandlerRx getNotificationMessageHandlerRx() {
         return notificationMessageHandlerRx;
-    }
-
-    public MessageHandlerType getMessageHandlerType() {
-        return messageHandlerType;
-    }
-
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public MessageHandler getJsMessageHandlerInfo() {
-        return jsMessageHandlerInfo;
-    }
-
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
     }
 
     /**

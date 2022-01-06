@@ -183,6 +183,11 @@ public class MPFController {
                                 });
                     }
                 })
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error occurred while processing message before reaching Adapter. "
+                            + "Committing message with exception." + err);
+                    return Single.just(true);
+                })
                 .observeOn(Schedulers.io());
     }
 
@@ -329,11 +334,9 @@ public class MPFController {
                             .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
                                     moduleContext, contextLogger, contextReqs));
                 })
-                .doOnError(err -> {
-                    contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
-                            + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);
-                    throw new MPFInternalServerErrorException("Error creating ");
-                });
+                .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
+                        + "No version found for kafka message while decoding: "
+                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err));
     }
 
     /**

@@ -66,7 +66,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      */
     @Override
     public ElasticsearchClientRx createClient() {
-
+        contextLogger.info("Creating es client");
+        System.out.println("Sysout creating es client");
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,

@@ -76,6 +76,7 @@ public abstract class ClientFactory implements CoreClientFactory {
     public abstract AwsClient createClient();
 
     protected void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
+        contextLogger.info("Creating indices..");
         if (!bootstrapElasticsearchIndex.get()) {
             return;
         }

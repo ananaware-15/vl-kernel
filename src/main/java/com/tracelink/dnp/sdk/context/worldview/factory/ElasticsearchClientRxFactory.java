@@ -136,6 +136,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      *
      */
     public Single<String> getDomainName(RestHighLevelClient restHighLevelClient) throws IOException {
+        contextLogger.info("Getting domain name...");
         return restHighLevelClient.cluster()
                 .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT).map(clusterHealthResponse -> {
                     var clusterName = clusterHealthResponse.getClusterName();
@@ -154,6 +155,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
  */
     public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
                                      String elasticsearchEndpoint) {
+        contextLogger.info("Validating ultrawarm storage");
         if (elasticsearchEndpoint.equals("disabled")) {
             contextLogger.info("Disabled endpoint, returning false");
             return false;

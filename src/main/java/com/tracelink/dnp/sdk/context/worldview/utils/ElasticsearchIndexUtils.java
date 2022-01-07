@@ -15,6 +15,7 @@ import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
@@ -191,19 +192,23 @@ public class ElasticsearchIndexUtils {
 
     /**
      * Create index and aliases for mutable and index template, initial index, policy and aliases for write_once
-     *
-     * @param restHighLevelClient   Elasticsearch REST High Level Client
+     *  @param restHighLevelClient   Elasticsearch REST High Level Client
      * @param elasticsearchEndpoint Elasticsearch Http Endpoint
+     * @param ultrawarmAvailable ultrawarm Availability
      */
-    public static void createIndices(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                     String elasticsearchEndpoint) {
+    public static void createIndices(RestHighLevelClient restHighLevelClient,
+                                     String elasticsearchEndpoint, boolean ultrawarmAvailable) {
         Try.run(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
+            String componentType = "policy";
+            if (!ultrawarmAvailable) {
+                componentType = "policy_no_uw";
+            }
 
             String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
-            String writeOncePolicy = writeOnceIndex + "_policy";
+            String writeOncePolicy = writeOnceIndex + "_" + componentType; //updated based on uw
 
             String policyCreateUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
             String policyUpdateUrl = policyCreateUrl + "?if_seq_no=%s&if_primary_term=%s" ;
@@ -222,9 +227,10 @@ public class ElasticsearchIndexUtils {
                     .build()
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
 
+            String finalComponentType = componentType;
             skipDueToVersionConflict(() -> {
                 if (policyGetResponse.statusCode() == 404) {
-                    createElasticsearchISMComponent("policy", policyCreateUrl);
+                    createElasticsearchISMComponent(finalComponentType, policyCreateUrl);// update based on uw
                 } else {
                     Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
                             .filter(policy -> ((HashMap<String, Object>) policy
@@ -232,7 +238,7 @@ public class ElasticsearchIndexUtils {
                             .forEach(policy -> {
                                 var seqNo = policy.get("_seq_no");
                                 var primaryTerm = policy.get("_primary_term");
-                                createElasticsearchISMComponent("policy",
+                                createElasticsearchISMComponent(finalComponentType,
                                         String.format(policyUpdateUrl, seqNo, primaryTerm));
                             });
 
@@ -311,11 +317,11 @@ public class ElasticsearchIndexUtils {
     }
 
     private static Optional<String> getElasticsearchFile(String fileType) {
-        String filePath = fileType.equals("policy")
+        String filePath = fileType.contains("policy")
                 ? "/elasticsearch/policies" : String.format("/elasticsearch/%ss", fileType);
         String policyFile = BaseElasticsearchClient
                 .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + fileType + ".json";
-
+        System.out.println("Policy file:" + policyFile);
         return ElasticsearchUtils.loadFilesInDirectory(filePath, staticLogger)
                 .map(pairList -> pairList
                         .stream()

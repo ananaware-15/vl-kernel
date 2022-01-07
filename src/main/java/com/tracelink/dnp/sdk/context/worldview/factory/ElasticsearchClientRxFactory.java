@@ -81,9 +81,15 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
+        try {
+            String domainName = getDomainName(reactiveRestHighLevelClient).blockingGet();
+            boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+            bootstrapElasticsearchIndex(restHighLevelClient, isUltrawarmAvailable);
+        } catch (IOException | ExecutionException | InterruptedException e) {
+            e.printStackTrace();
+        }
 
-        bootstrapElasticsearchIndex(restHighLevelClient);
-        validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
+        //validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, moduleContext);

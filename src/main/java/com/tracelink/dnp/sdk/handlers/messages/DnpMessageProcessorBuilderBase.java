@@ -9,11 +9,12 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -46,6 +47,7 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected ModuleContext moduleContext;
     protected MessageHandler jsMessageHandlerInfo;
     protected Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    protected ScanRecord scanRecord;
 
     /**
      * Pass Vertx to message processor
@@ -115,6 +117,11 @@ public abstract class DnpMessageProcessorBuilderBase {
         return this;
     }
 
+    public DnpMessageProcessorBuilderBase withScanRecord(ScanRecord scanRecord) {
+        this.scanRecord = scanRecord;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -141,6 +148,10 @@ public abstract class DnpMessageProcessorBuilderBase {
 
     public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
+    }
+
+    public ScanRecord getScanRecord() {
+        return scanRecord;
     }
 
     /**
@@ -249,7 +260,7 @@ public abstract class DnpMessageProcessorBuilderBase {
      * @return Processor builder
      */
     public static DnpMessageProcessorBuilderBase createJsMessageProcessorBuilder(MessageHandler handlerInfo) {
-        return Objects.equals(handlerInfo.getHandlerVersion(), "2")
+        return Objects.equals(handlerInfo.getHandlerVersion(), 2)
                 ? new DnpMessageProcessorV2Builder().withJsHandlerInfo(handlerInfo)
                 : new DnpMessageProcessorV1Builder().withJsHandlerInfo(handlerInfo);
     }

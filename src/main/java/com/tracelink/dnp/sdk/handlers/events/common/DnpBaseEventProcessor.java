@@ -24,6 +24,9 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
@@ -40,6 +43,7 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -79,7 +83,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collection;
+import java.lang.annotation.Annotation;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +93,6 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -133,6 +136,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private BusinessContextConfiguration businessContextCfg;
+    private TLHandler tlHandler;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -160,6 +164,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withPrefixLookupManager(prefixLookupManagerVertex);
         this.eventUtils = new EventUtils(ctxBuilder);
 
+        setAnnotationInformation(builder.getScanRecord());
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
@@ -236,7 +241,84 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected abstract String getLoggerName();
 
-    protected abstract Try<TLHandler> getAnnotationInformation();
+    protected Try<TLHandler> getAnnotationInformation() {
+        return Try.ofNullable(tlHandler)
+                .mapException(ex -> new IllegalArgumentException("No annotation found [TLHandler]"));
+    }
+
+    private void setAnnotationInformation(ScanRecord scanRecord) {
+        Try.ofNullable(scanRecord)
+                .mapTry(EventScanRecord.class::cast)
+                .map(EventScanRecord::getHandlerInfo)
+                .map(this::createTLHandler)
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLHandler.class))
+                        .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid event ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        }))
+                .onSuccess(this::setTLHandler)
+                .onFailure(ex -> {
+                    if (!(ex instanceof NullPointerException)) {
+                        // scanRecord is null in Proxy and Generic event handlers
+                        defaultLogger.error("Failed to set annotation information [TLHandler]", ex);
+                    }
+                });
+    }
+
+    private TLHandler createTLHandler(EventHandler eventHandler) {
+        return new TLHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLHandler.class;
+            }
+
+            @Override
+            public String input() {
+                return eventHandler.getInput();
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return eventHandler.isDisableTranslation();
+            }
+
+            @Override
+            public String output() {
+                return eventHandler.getOutput();
+            }
+
+            @Override
+            public String[] publish() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return eventHandler.getEnforcementPoints();
+            }
+        };
+    }
+
+    private void setTLHandler(TLHandler tlHandler) {
+        this.tlHandler = tlHandler;
+    }
 
     private ContextLogger createLogger(String licensePlate) {
         return Utils.createLogger("default", "startup", "prometheus",
@@ -673,36 +755,28 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         long diff = System.currentTimeMillis() - startTime;
         setBusinessContextLog(logger, replyTopic, response);
         logger.info("handleEvent exit [{}] success, took {} ms", topic, diff);
-        clearBusinessContextLog(logger);
+        logger.clearBusinessContext();
     }
 
     private void logResponse(ContextLogger logger, String topic, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
         logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
-        clearBusinessContextLog(logger);
+        logger.clearBusinessContext();
     }
 
     private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
         List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
             DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
-            List<String> businessContext =
+            Map<String, String> businessContext =
                     rules.stream()
                             .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
                             .map(rule -> Pair.of(rule.getName(),
                                     Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
                             .filter(pair -> Objects.nonNull(pair.getRight()))
-                            .map(pair -> pair.getLeft() + ":" + pair.getRight())
-                            .collect(Collectors.toList());
-
-            logger.addContextParam(ContextKeys.BUSINESS_CONTEXT, Json.encode(businessContext));
-        } else {
-            clearBusinessContextLog(logger);
+                            .collect(Collectors.toMap(pair -> pair.getLeft(), pair -> pair.getRight().toString()));
+            logger.addBusinessContext(businessContext);
         }
-    }
-
-    private void clearBusinessContextLog(ContextLogger logger) {
-        logger.removeContextParam(ContextKeys.BUSINESS_CONTEXT);
     }
 
     /**

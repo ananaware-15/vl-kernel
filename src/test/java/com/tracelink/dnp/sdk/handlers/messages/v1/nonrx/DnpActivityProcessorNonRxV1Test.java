@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,6 +19,8 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
+
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.createScanRecord;
 
 /**
  * The test class for DnpActivityProcessor
@@ -67,13 +69,15 @@ public class DnpActivityProcessorNonRxV1Test extends DnpBaseActivityProcessorV1T
 
     @Test
     public void createDnpActivityProcessorTest() {
+        Activity1 handler = new Activity1();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new Activity1())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(createScanRecord(handler));
         DnpActivityProcessorNonRxV1 activityProcessor = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
 
         Assert.assertEquals(activityProcessor.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);

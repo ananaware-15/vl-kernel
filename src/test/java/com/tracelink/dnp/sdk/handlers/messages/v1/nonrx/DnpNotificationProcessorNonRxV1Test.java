@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,6 +19,8 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
+
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.createScanRecord;
 
 /**
  * The test class for DnpNotificationProcessor
@@ -67,13 +69,15 @@ public class DnpNotificationProcessorNonRxV1Test extends DnpBaseNotificationProc
 
     @Test
     public void createDnpNotificationProcessorTest() {
+        Notification1 handler = new Notification1();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new Notification1())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(createScanRecord(handler));
         DnpNotificationProcessorNonRxV1 notificationProcessorTest = new DnpNotificationProcessorNonRxV1(
                 messageProcessorBuilder);
 

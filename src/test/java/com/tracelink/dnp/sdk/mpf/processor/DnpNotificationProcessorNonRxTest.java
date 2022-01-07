@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.processor;
@@ -38,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import org.junit.After;
@@ -126,7 +123,8 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(notificationMessageHandlerRx));
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(messageProcessorBuilder);
         dnpNotificationProcessor = spy(dnpNotificationProcessor);
@@ -137,7 +135,8 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateNotificationMessageHandlerRx));
         disableTranslateDnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(
                 disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessor = spy(disableTranslateDnpNotificationProcessor);

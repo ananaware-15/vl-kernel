@@ -93,11 +93,6 @@ public class DnpEventProcessorJs
     }
 
     @Override
-    protected Try<TLHandler> getAnnotationInformation() {
-        return handler.getAnnotationData();
-    }
-
-    @Override
     protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
         DnpContextBuilder dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withConfig(moduleConfig)

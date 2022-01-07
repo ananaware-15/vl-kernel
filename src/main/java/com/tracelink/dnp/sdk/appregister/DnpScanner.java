@@ -6,9 +6,13 @@ import java.util.List;
 
 interface DnpScanner {
 
+    int getModelDefinitionVersion();
+
     Single<List<ScanRecord>> findApplicationModules();
 
     Single<List<ScanRecord>> findEventHandlers();
+
+    Single<List<ScanRecord>> findProxyHandlers();
 
     Single<List<ScanRecord>> findMessageHandlers();
 

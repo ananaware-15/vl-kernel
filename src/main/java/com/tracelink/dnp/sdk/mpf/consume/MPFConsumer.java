@@ -619,7 +619,6 @@ public class MPFConsumer {
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
                     Timer.Sample sample = Timer.start();
                     return kafkaProducer.rxSend(producerRecord)
-                            .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                             .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
                 .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))

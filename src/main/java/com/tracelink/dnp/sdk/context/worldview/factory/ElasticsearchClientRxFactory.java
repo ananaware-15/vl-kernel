@@ -82,7 +82,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         try {
-            if (!esEndpoint.equals("disabled")){
+            if (!esEndpoint.equals("disabled")) {
                 String domainName = getDomainName(reactiveRestHighLevelClient).blockingGet();
                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
                 bootstrapElasticsearchIndex(restHighLevelClient, isUltrawarmAvailable);

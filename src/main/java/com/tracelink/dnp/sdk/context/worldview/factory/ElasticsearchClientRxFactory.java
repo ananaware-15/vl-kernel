@@ -232,20 +232,18 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
     private Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
         contextLogger.info("Sending http request: " + requestDesc);
+        //                    if (httpResponse.statusCode() == 200) {
+        //                        return httpResponse;
+        //                    } else {
+        //                        throw new ElasticsearchInitializationException(String.format(
+        //                                "Http request failed:" + requestDesc,
+        //                                httpResponse.statusCode(),
+        //                                httpResponse.body()));
+        //                    }
         return Try.of(() -> HttpClient.newBuilder()
                         .build()
                         .send(httpRequest, HttpResponse.BodyHandlers.ofString()))
-                .map(httpResponse -> {
-//                    if (httpResponse.statusCode() == 200) {
-//                        return httpResponse;
-//                    } else {
-//                        throw new ElasticsearchInitializationException(String.format(
-//                                "Http request failed:" + requestDesc,
-//                                httpResponse.statusCode(),
-//                                httpResponse.body()));
-//                    }
-                    return httpResponse.statusCode();
-                })
+                .map(HttpResponse::statusCode)
                 .orElseThrow(ex -> {
                     throw new ElasticsearchInitializationException(
                             "Http request failed:" + requestDesc, ex);

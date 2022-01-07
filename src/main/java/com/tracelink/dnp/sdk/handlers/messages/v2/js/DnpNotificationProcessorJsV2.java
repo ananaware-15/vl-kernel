@@ -47,7 +47,7 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
 
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return this.messageHandler.getAnnotationInformation();
+        return null;
     }
 
     @Override

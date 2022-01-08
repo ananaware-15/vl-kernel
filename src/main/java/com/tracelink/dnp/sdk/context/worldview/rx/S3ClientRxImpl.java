@@ -608,7 +608,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
         Single<PutObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
-                    boolean hasAccess = hasAccess(keyRelative, metadata);
+                    boolean hasAccess = hasAccess(keyRelative, metadata, true);
                     if (!hasAccess) {
                         throw accessDeniedException();
                     }
@@ -660,7 +660,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // access control
                             metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
-                            if (!hasAccess(keyRelative, metadataFromS3)) {
+                            if (!hasAccess(keyRelative, metadataFromS3, true)) {
                                 throw accessDeniedException();
                             }
 
@@ -1517,10 +1517,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return cacheAdapter.getCacheInvalidator()
                     .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                    .flatMap(result -> putObjectResponseSingle)
-                    .onErrorResumeNext(throwable -> {
-                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
-                        return Single.error(cacheInvalidationException(cacheKey, throwable));
+                    .flatMap(result -> {
+                        Throwable throwable = result.getThrowable();
+                        if (Objects.nonNull(throwable)) {
+                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
+                            return Single.error(cacheInvalidationException(cacheKey, throwable));
+                        }
+                        return putObjectResponseSingle;
                     });
         } else {
             return putObjectResponseSingle;

@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -76,8 +76,8 @@ public class DnpNotificationProcessorNonRxV1Test extends DnpBaseNotificationProc
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withScanRecord(createScanRecord(handler))
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(createScanRecord(handler));
         DnpNotificationProcessorNonRxV1 notificationProcessorTest = new DnpNotificationProcessorNonRxV1(
                 messageProcessorBuilder);
 

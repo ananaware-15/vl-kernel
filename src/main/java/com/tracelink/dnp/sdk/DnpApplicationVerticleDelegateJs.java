@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpMessageProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
 import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;

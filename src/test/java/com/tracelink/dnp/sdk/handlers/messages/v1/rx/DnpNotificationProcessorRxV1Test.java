@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -71,15 +71,15 @@ public class DnpNotificationProcessorRxV1Test extends DnpBaseNotificationProcess
 
     @Test
     public void createDnpNotificationRxProcessorTest() {
-        var handler = new NotificationRx1();
+        NotificationRx1 handler = new NotificationRx1();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new NotificationRx1())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withScanRecord(createScanRecord(handler))
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(createScanRecord(handler));
         DnpNotificationProcessorRxV1 notificationProcessorTestRx = new DnpNotificationProcessorRxV1(
                 messageProcessorBuilder);
 

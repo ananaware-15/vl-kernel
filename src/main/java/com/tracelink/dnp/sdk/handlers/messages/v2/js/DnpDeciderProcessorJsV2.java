@@ -48,7 +48,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
 
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return this.messageHandler.getAnnotationInformation();
+        return null;
     }
 
     @Override

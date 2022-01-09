@@ -36,6 +36,6 @@ public class ConfigurationClientImpl implements ConfigurationClient {
                 .mapException(ex -> ex instanceof NoSuchElementException
                         ? new IllegalArgumentException("configClass must be annotated with @TLConfiguration")
                         : ex)
-                .flatMap(clazz -> Json.IMPL.convertValueRelaxed(config, clazz));
+                .flatMap(clazz -> Json.IMPL.decodeValueRelaxed(config.toString(), clazz));
     }
 }

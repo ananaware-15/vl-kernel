@@ -40,7 +40,7 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected ModuleContext moduleContext;
     protected MessageHandler jsMessageHandlerInfo;
     protected Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-    private ScanRecord scanRecord;
+    protected ScanRecord scanRecord;
 
     /**
      * Pass Vertx to message processor
@@ -253,7 +253,7 @@ public abstract class DnpMessageProcessorBuilderBase {
      * @return Processor builder
      */
     public static DnpMessageProcessorBuilderBase createJsMessageProcessorBuilder(MessageHandler handlerInfo) {
-        return Objects.equals(handlerInfo.getHandlerVersion(), "2")
+        return Objects.equals(handlerInfo.getHandlerVersion(), 2)
                 ? new DnpMessageProcessorV2Builder().withJsHandlerInfo(handlerInfo)
                 : new DnpMessageProcessorV1Builder().withJsHandlerInfo(handlerInfo);
     }

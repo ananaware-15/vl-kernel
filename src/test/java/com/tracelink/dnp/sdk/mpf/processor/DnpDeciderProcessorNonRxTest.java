@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.processor;
@@ -37,7 +35,6 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
 import org.junit.After;
@@ -123,8 +120,8 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withScanRecord(createScanRecord(deciderMessageHandler))
-                .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(deciderMessageHandler));
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(messageProcessorBuilder);
         dnpDeciderProcessor = spy(dnpDeciderProcessor);
@@ -135,8 +132,8 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandler))
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandler));
         disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

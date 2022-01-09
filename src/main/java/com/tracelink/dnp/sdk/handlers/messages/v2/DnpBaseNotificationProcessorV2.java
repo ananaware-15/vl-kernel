@@ -90,13 +90,6 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         return moduleContext.getPrefix();
     }
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive notification handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage
                                                                                         intermediateMessage);
 

@@ -12,14 +12,6 @@
               "min_size": "30gb"
             }
           }
-        ],
-        "transitions": [
-          {
-            "state_name": "delete",
-            "conditions": {
-              "min_index_age": "90d"
-            }
-          }
         ]
 
       }

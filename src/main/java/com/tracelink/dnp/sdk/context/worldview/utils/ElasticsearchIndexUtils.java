@@ -300,6 +300,8 @@ public class ElasticsearchIndexUtils {
                         .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
+                                System.out.println(String.format("Request successful for %s component with url %s",
+                                        componentType,componentUrl));
                                 return httpResponse;
                             } else {
                                 throw new ElasticsearchInitializationException(String.format(

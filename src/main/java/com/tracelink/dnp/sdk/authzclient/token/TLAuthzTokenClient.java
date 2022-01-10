@@ -65,8 +65,8 @@ public class TLAuthzTokenClient {
     private final PublicKeyFactory cachedKeyFactory;
     private final PublicKeyFactory refreshKeyFactory;
     private String userId = StringUtils.EMPTY;
-    private String locale = "default";
-    private String language = "default";
+    private String locale = "en-US";
+    private String language = "en-US";
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set

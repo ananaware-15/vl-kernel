@@ -66,8 +66,8 @@ import static org.mockito.Mockito.times;
 public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     private volatile DnpDeciderProcessorRxV1 dnpDeciderProcessorRx;
-    private volatile TLDeciderMessageHandlerRx disableTranslateDeciderMessageHandler;
-    private volatile DnpDeciderProcessorRxV1 disableTranslateDnpDeciderProcessor;
+    private volatile TLDeciderMessageHandlerRx disableTranslateDeciderMessageHandlerRx;
+    private volatile DnpDeciderProcessorRxV1 disableTranslateDnpDeciderProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
@@ -121,19 +121,21 @@ public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(deciderMessageHandlerRx));
         dnpDeciderProcessorRx = new DnpDeciderProcessorRxV1(messageProcessorBuilder);
         dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
-        disableTranslateDeciderMessageHandler = mock(DisableTranslateDecider.class);
+        disableTranslateDeciderMessageHandlerRx = mock(DisableTranslateDecider.class);
         DnpMessageProcessorV1Builder disableTranslateProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(disableTranslateDeciderMessageHandler)
+                        .withMessageHandler(disableTranslateDeciderMessageHandlerRx)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
-        disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorRxV1(disableTranslateProcessorBuilder);
-        disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandlerRx));
+        disableTranslateDnpDeciderProcessorRx = new DnpDeciderProcessorRxV1(disableTranslateProcessorBuilder);
+        disableTranslateDnpDeciderProcessorRx = spy(disableTranslateDnpDeciderProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -202,10 +204,10 @@ public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
         requestMessage.setPayload(messagePayload);
         returnSuccess.setDeciderMessage(requestMessage);
 
-        Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
+        Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        disableTranslateDnpDeciderProcessor
+        disableTranslateDnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()

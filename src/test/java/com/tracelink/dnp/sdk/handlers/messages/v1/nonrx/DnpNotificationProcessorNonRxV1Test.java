@@ -67,9 +67,9 @@ import static org.mockito.Mockito.times;
 })
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
-    private volatile TLNotificationMessageHandler<TLObject> notificationMessageHandlerRx;
+    private volatile TLNotificationMessageHandler<TLObject> notificationMessageHandler;
     private volatile DnpNotificationProcessorNonRxV1 dnpNotificationProcessor;
-    private volatile TLNotificationMessageHandler<TLObject> disableTranslateNotificationMessageHandlerRx;
+    private volatile TLNotificationMessageHandler<TLObject> disableTranslateNotificationMessageHandler;
     private volatile DnpNotificationProcessorNonRxV1 disableTranslateDnpNotificationProcessor;
     private MessageInternal messageInternal;
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
@@ -109,7 +109,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
     @Before
     public void init() {
         super.init();
-        notificationMessageHandlerRx = mock(Notification.class);
+        notificationMessageHandler = mock(Notification.class);
         context = mock(DnpContext.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
@@ -121,22 +121,24 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(notificationMessageHandlerRx)
+                        .withMessageHandler(notificationMessageHandler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(notificationMessageHandler));
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(messageProcessorBuilder);
         dnpNotificationProcessor = spy(dnpNotificationProcessor);
-        disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
+        disableTranslateNotificationMessageHandler = mock(DisableTranslateNotification.class);
         DnpMessageProcessorV1Builder disableTranslateProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(disableTranslateNotificationMessageHandlerRx)
+                        .withMessageHandler(disableTranslateNotificationMessageHandler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateNotificationMessageHandler));
         disableTranslateDnpNotificationProcessor = new DnpNotificationProcessorNonRxV1(
                 disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessor = spy(disableTranslateDnpNotificationProcessor);
@@ -163,7 +165,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         tlFactMessage.setPayload(new MessagePayload());
         returnSuccess.setFacts(List.of(tlFactMessage));
 
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
 
         dnpNotificationProcessor
@@ -184,7 +186,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         messagePayload.setName("LIBSDK");
         tlFactMessage.setPayload(messagePayload);
         returnSuccess.setFacts(List.of(tlFactMessage));
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpNotificationProcessor
                 .processMessage(mpfIntermediateMessage).test()
@@ -204,7 +206,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         messagePayload.setName("LIBSDK");
         tlFactMessage.setPayload(messagePayload);
         returnSuccess.setFacts(List.of(tlFactMessage));
-        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(disableTranslateNotificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpNotificationProcessor
                 .processMessage(mpfIntermediateMessage).test()
@@ -223,7 +225,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         startProcessingMessage.setPayload(new MessagePayload());
         returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
 
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
 
         dnpNotificationProcessor
@@ -239,13 +241,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         returnSuccess.setFacts(List.of(tlFactMessage));
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(returnSuccess);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
         }
@@ -258,13 +260,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(returnSuccess);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
         }
@@ -280,13 +282,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(returnSuccess);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
         }
@@ -302,13 +304,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         errorReturn.setErrorResponse(errorResponse);
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(errorReturn);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(5))
+            Mockito.verify(notificationMessageHandler, times(5))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
             Assert.assertEquals(e.getCause().getMessage(), "TRANSIENT_ERROR_MESSAGE");
@@ -325,13 +327,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         errorReturn.setErrorResponse(errorResponse);
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(errorReturn);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
             Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_ERROR_MESSAGE");
@@ -348,13 +350,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         errorReturn.setErrorResponse(errorResponse);
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenReturn(errorReturn);
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
             Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
@@ -365,13 +367,13 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
     public void handlerThrowExceptionFailureTest() {
 
         try {
-            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+            Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                     .thenThrow(new IllegalStateException("Illegal State"));
 
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(1))
+            Mockito.verify(notificationMessageHandler, times(1))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
             Assert.assertEquals(e.getCause().getMessage(), "Illegal State");

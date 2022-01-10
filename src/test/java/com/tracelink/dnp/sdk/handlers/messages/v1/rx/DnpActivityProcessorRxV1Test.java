@@ -68,7 +68,7 @@ import static org.mockito.Mockito.times;
 public class DnpActivityProcessorRxV1Test extends MPFTestBaseHelper {
     private volatile TLActivityMessageHandlerRx<TLObject> activityMessageHandlerRx;
     private volatile DnpActivityProcessorRxV1 dnpActivityProcessorRx;
-    private volatile TLActivityMessageHandlerRx<TLObject> disableTranslateActivityMessageHandler;
+    private volatile TLActivityMessageHandlerRx<TLObject> disableTranslateActivityMessageHandlerRx;
     private volatile DnpActivityProcessorRxV1 disableTranslateDnpActivityProcessorRx;
     private MessageInternal messageInternal;
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
@@ -123,18 +123,20 @@ public class DnpActivityProcessorRxV1Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(activityMessageHandlerRx));
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRxV1(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
-        disableTranslateActivityMessageHandler = mock(DisableTranslateActivity.class);
+        disableTranslateActivityMessageHandlerRx = mock(DisableTranslateActivity.class);
         DnpMessageProcessorV1Builder disableMessageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(disableTranslateActivityMessageHandler)
+                        .withMessageHandler(disableTranslateActivityMessageHandlerRx)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateActivityMessageHandlerRx));
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV1(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -202,7 +204,7 @@ public class DnpActivityProcessorRxV1Test extends MPFTestBaseHelper {
         messagePayload.setName("LIBSDK");
         returnSuccess.setResponsePayload(messagePayload);
 
-        Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
+        Mockito.when(disableTranslateActivityMessageHandlerRx.processMessage(any(), any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpActivityProcessorRx

@@ -122,7 +122,8 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(deciderMessageHandler));
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(messageProcessorBuilder);
         dnpDeciderProcessor = spy(dnpDeciderProcessor);
@@ -133,7 +134,8 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandler));
         disableTranslateDnpDeciderProcessor = new DnpDeciderProcessorNonRxV1(disableTranslateProcessorBuilder);
         disableTranslateDnpDeciderProcessor = spy(disableTranslateDnpDeciderProcessor);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

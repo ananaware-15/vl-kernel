@@ -116,7 +116,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(notificationMessageHandlerRx));
         dnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
         disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
@@ -126,7 +127,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate("lp");
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(disableTranslateNotificationMessageHandlerRx));
         disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

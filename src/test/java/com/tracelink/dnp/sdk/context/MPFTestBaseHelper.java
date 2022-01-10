@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -356,6 +357,11 @@ public class MPFTestBaseHelper {
     }
 
     public static MessageScanRecord createScanRecord(TLNotificationMessageHandlerRx handler) {
+        TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
+        return createScanRecord(tlMessageHandler);
+    }
+
+    public static MessageScanRecord createScanRecord(TLMessageHandlerRxV2 handler) {
         TLMessageHandler tlMessageHandler = handler.getClass().getAnnotation(TLMessageHandler.class);
         return createScanRecord(tlMessageHandler);
     }

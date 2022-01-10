@@ -118,48 +118,6 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
         this.transitions = transitions;
     }
 
-    /**
-     * @return a TLMessageHandler containing the info of this object.
-     */
-    public TLMessageHandler toTlMessageHandler() {
-        return new TLMessageHandler() {
-            @Override
-            public Class<? extends Annotation> annotationType() {
-                return TLMessageHandler.class;
-            }
-
-            @Override
-            public String messageType() {
-                return messageType;
-            }
-
-            @Override
-            public boolean disableTranslation() {
-                return disableTranslation;
-            }
-
-            @Override
-            public String messageService() {
-                return messageService;
-            }
-
-            @Override
-            public String[] uses() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] policies() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] enforcementPoints() {
-                return enforcementPoints;
-            }
-        };
-    }
-
     @Override
     public boolean equals(Object obj) {
         if (this == obj) {

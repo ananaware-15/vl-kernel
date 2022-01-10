@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
+ * Created by itopping at 1/10/2022
  */
 public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private Message message;
@@ -26,18 +27,38 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     private MPFContextReqsCarrier contextReqs;
     private ContextLogger contextLogger;
 
+    /**
+     * Getter for message.
+     *
+     * @return Value of message
+     */
     public Message getMessage() {
         return message;
     }
 
+    /**
+     * Setter for message.
+     *
+     * @param message New value of message
+     */
     public void setMessage(Message message) {
         this.message = message;
     }
 
+    /**
+     * Getter for decodedPayload.
+     *
+     * @return Value of decodedPayload
+     */
     public TLObject getDecodedPayload() {
         return decodedPayload;
     }
 
+    /**
+     * Setter for decodedPayload.
+     *
+     * @param decodedPayload New value of decodedPayload
+     */
     public void setDecodedPayload(TLObject decodedPayload) {
         this.decodedPayload = decodedPayload;
     }
@@ -47,11 +68,22 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
         return this;
     }
 
+    /**
+     * Getter for updatedHeader.
+     *
+     * @return Value of updatedHeader
+     */
     public HeadersInternalRequestHeaderV2 getUpdatedHeader() {
         return updatedHeader;
     }
 
-    public void setUpdatedHeader(HeadersInternalRequestHeaderV2 updatedHeader) {
+    /**
+     * Setter for updatedHeader.
+     *
+     * @param updatedHeader New value of updatedHeader
+     */
+    public void setUpdatedHeader(
+            HeadersInternalRequestHeaderV2 updatedHeader) {
         this.updatedHeader = updatedHeader;
     }
 
@@ -60,26 +92,56 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
         return this;
     }
 
+    /**
+     * Getter for context.
+     *
+     * @return Value of context
+     */
     public TLContext getContext() {
         return context;
     }
 
+    /**
+     * Setter for context.
+     *
+     * @param context New value of context
+     */
     public void setContext(TLContext context) {
         this.context = context;
     }
 
+    /**
+     * Getter for contextReqs.
+     *
+     * @return Value of contextReqs
+     */
     public MPFContextReqsCarrier getContextReqs() {
         return contextReqs;
     }
 
+    /**
+     * Setter for contextReqs.
+     *
+     * @param contextReqs New value of contextReqs
+     */
     public void setContextReqs(MPFContextReqsCarrier contextReqs) {
         this.contextReqs = contextReqs;
     }
 
+    /**
+     * Getter for contextLogger.
+     *
+     * @return Value of contextLogger
+     */
     public ContextLogger getContextLogger() {
         return contextLogger;
     }
 
+    /**
+     * Setter for contextLogger.
+     *
+     * @param contextLogger New value of contextLogger
+     */
     public void setContextLogger(ContextLogger contextLogger) {
         this.contextLogger = contextLogger;
     }
@@ -89,6 +151,11 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
         return this;
     }
 
+    /**
+     * The constructor for MPFIntermediateMessage
+     *
+     * @param message     - message
+     */
     public MPFIntermediateMessageV2(Message message) {
         this.message = message;
     }
@@ -96,7 +163,7 @@ public class MPFIntermediateMessageV2 implements MPFIntermediateMessageBase {
     /**
      * The constructor for MPFIntermediateMessage
      *
-     * @param message     - messageInternal
+     * @param message     - message
      * @param contextReqs - contextReqs
      */
     public MPFIntermediateMessageV2(Message message, MPFContextReqsCarrier contextReqs) {

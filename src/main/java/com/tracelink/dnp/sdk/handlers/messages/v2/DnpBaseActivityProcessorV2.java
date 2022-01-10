@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -123,7 +123,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         return getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateRequest(
                                 activityReturn.getMessageType(),
-                                "Place Holder", //TODO Retrieve previous step's service. look in ActivityMessageUtils
+                                "Place Holder", //TODO TLNK-40165 Retrieve previous step's service.
+                                                //TODO look in ActivityMessageUtils
                                                 //TODO Also remove placeholder from MPFTestBaseHelper
 //                                activityReturn.getMessageService(),
                                 activityReturn.getResponsePayload())

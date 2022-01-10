@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -21,7 +21,7 @@ import org.graalvm.polyglot.Value;
 import java.util.Map;
 
 /**
- * Single Message implementation for passing messages to v2 message handlers.
+ * Single Message implementation for passing messages to JS v2 message handlers.
  * Created by itopping on 13Dec2021
  */
 public class SingleMessageImplJs implements MPFMessageJs {
@@ -29,6 +29,12 @@ public class SingleMessageImplJs implements MPFMessageJs {
     Map<String, String> contextVariables;
     PayloadWrapperImplJs payloadWrapper;
 
+    /**
+     * Constructor
+     *
+     * @param intermediateMessageV2 Intermediate message
+     * @param payload               Payload
+     */
     public SingleMessageImplJs(MPFIntermediateMessageV2 intermediateMessageV2, TLObject payload) {
         payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();

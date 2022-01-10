@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -25,9 +25,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     Message message;
     ResponseType responseType;
     MessageError messageError;
-
-    public PayloadWrapperImpl() {
-    }
 
     /**
      * Constructor

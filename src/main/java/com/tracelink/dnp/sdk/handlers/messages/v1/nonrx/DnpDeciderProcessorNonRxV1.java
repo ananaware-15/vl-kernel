@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -45,12 +45,12 @@ public class DnpDeciderProcessorNonRxV1 extends DnpBaseDeciderProcessorV1 implem
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermediateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Single<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermediateMessage mpfIntermediateMessage) {
+    private Single<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermediateMessageV1 mpfIntermediateMessage) {
 
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
 

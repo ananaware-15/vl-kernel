@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -83,7 +84,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class})
+        SolutionIdCache.class, MPFKafkaProducer.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;

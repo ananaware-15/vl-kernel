@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2021. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
@@ -34,23 +34,23 @@ public interface DnpMessageProcessorJsV2 {
      * success and false indicating failure
      *
      * @param moduleConfig  moduleConfig
-     * @param topic         topic
+     * @param handlerName   Name of the message handler
      * @param defaultLogger defaultLogger
      * @param input         input
      * @param request       request
      * @return boolean that determines if policy was successfully verified
      */
-    default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String topic,
-                                         ContextLogger defaultLogger, MPFIntermediateMessage input, TLObject request) {
+    default Single<Boolean> verifyPolicy(JsonObject moduleConfig, String handlerName, ContextLogger defaultLogger,
+                                         MPFIntermediateMessageV2 input, TLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyVerifyUtils.normalizeForHandler(topic), payload))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(handlerName), payload))
                     .doOnError(ex ->
-                            defaultLogger.error("Policy verification failed for [" + topic + "]", ex))
+                            defaultLogger.error("Policy verification failed for [" + handlerName + "]", ex))
                     .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(
-                            isAllowed, moduleConfig.getString("appName"), topic, false));
+                            isAllowed, moduleConfig.getString("appName"), handlerName, false));
         } else {
             return Single.just(true);
         }

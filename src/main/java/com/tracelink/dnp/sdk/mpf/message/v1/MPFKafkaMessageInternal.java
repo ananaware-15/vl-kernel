@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.message.v1;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 
 /**

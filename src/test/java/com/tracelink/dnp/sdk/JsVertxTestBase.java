@@ -120,6 +120,9 @@ public class JsVertxTestBase extends JsTestBase {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
 

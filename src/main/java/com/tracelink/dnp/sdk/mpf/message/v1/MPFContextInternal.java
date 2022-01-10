@@ -6,10 +6,10 @@
  *
  */
 
-package com.tracelink.dnp.sdk.mpf.message;
+package com.tracelink.dnp.sdk.mpf.message.v1;
 
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 
 /**
  * The class for MPF context content

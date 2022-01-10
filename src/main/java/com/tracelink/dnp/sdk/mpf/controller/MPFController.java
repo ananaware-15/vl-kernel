@@ -85,25 +85,9 @@ public class MPFController {
                                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
-            controllerInstance.mpfStartupDebugLogs();
             MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
-    }
-
-    /**
-     * Method for logging any debug info that should be logged during startup.
-     */
-    private void mpfStartupDebugLogs() {
-        contextLogger.debug(() -> "Available decider message services: " + messageHandlerRegistry
-                .getDeciderHandlers().getAllMessageServices().stream()
-                .map(Object::toString).collect(Collectors.joining(", ")));
-        contextLogger.debug(() -> "Available activity message services: " + messageHandlerRegistry
-                .getActivityHandlers().getAllMessageServices().stream()
-                .map(Object::toString).collect(Collectors.joining(", ")));
-        contextLogger.debug(() -> "Available fact message services: " + messageHandlerRegistry
-                .getNotificationHandlers().getAllMessageServices().stream()
-                .map(Object::toString).collect(Collectors.joining(", ")));
     }
 
     /**
@@ -199,6 +183,11 @@ public class MPFController {
                                 });
                     }
                 })
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error occurred while processing message before reaching Adapter. "
+                            + "Committing message with exception." + err);
+                    return Single.just(true);
+                })
                 .observeOn(Schedulers.io());
     }
 
@@ -214,9 +203,8 @@ public class MPFController {
      */
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord) {
-        // Clone the input message for processing,
-        // if any error happens later, the original message will be put to
-        // the configured dead letter queue
+        // Clone the input message for processing.
+        // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
@@ -346,11 +334,9 @@ public class MPFController {
                             .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
                                     moduleContext, contextLogger, contextReqs));
                 })
-                .doOnError(err -> {
-                    contextLogger.error("Error creating MessageAdapter. No version found for kafkaMessage "
-                            + "while decoding: " + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err);
-                    throw new MPFInternalServerErrorException("Error creating ");
-                });
+                .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
+                        + "No version found for kafka message while decoding: "
+                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err));
     }
 
     /**

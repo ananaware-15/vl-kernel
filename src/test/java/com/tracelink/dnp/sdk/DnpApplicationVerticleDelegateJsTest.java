@@ -21,8 +21,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -398,7 +398,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerSuccess() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("testName");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateDeciderInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
                 .findFirst()
@@ -413,7 +413,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerError() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
                 .findFirst()
@@ -427,7 +427,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
-    private MPFIntermediateMessage registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
+    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -445,12 +445,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
     public void invokeProcessOnRegisteredActivityMessageHandlerSuccess() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateActivityInputMessage("testName");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateActivityInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
                 .findFirst()
@@ -465,7 +465,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredActivityMessageHandlerError() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateActivityInputMessage("giveMeBadResult");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateActivityInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
                 .findFirst()
@@ -479,7 +479,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
-    private MPFIntermediateMessage registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
+    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -497,12 +497,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     @Test
     public void invokeProcessOnRegisteredNotificationMessageHandlerSuccess() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateNotificationInputMessage("testName");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateNotificationInputMessage("testName");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
                 .findFirst()
@@ -517,7 +517,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredNotificationMessageHandlerError() {
-        MPFIntermediateMessage message = registerMessageHandlersAndCreateNotificationInputMessage("giveMeBadResult");
+        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateNotificationInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
                 .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
                 .findFirst()
@@ -532,7 +532,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
-    private MPFIntermediateMessage registerMessageHandlersAndCreateNotificationInputMessage(String messagePayloadName) {
+    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateNotificationInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -549,7 +549,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessage(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
     }
 
     private void registerMessageHandlersForTest() {

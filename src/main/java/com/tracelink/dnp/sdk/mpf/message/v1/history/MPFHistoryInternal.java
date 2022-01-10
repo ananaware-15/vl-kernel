@@ -6,7 +6,7 @@
  *
  */
 
-package com.tracelink.dnp.sdk.mpf.message.history;
+package com.tracelink.dnp.sdk.mpf.message.v1.history;
 
 import java.util.ArrayList;
 import java.util.List;

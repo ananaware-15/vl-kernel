@@ -15,7 +15,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
@@ -24,7 +24,7 @@ import io.reactivex.Single;
  * The class for java script decider message processor
  */
 public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implements DnpMessageProcessorJsV1 {
-    private final JsMessageHandlerEntity<TLDeciderMessageReturn> messageHandler;
+    private final JsMessageHandlerEntityV1<TLDeciderMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpDeciderProcessorJs
@@ -34,7 +34,7 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
     public DnpDeciderProcessorJsV1(DnpMessageProcessorV1Builder builder) {
 
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntityV1<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
         initMessageServiceAndType();
     }
@@ -50,12 +50,12 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
     }
 
     @Override
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 
     @Override
-    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))

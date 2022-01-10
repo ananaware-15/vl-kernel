@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -8,8 +8,6 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
-
 import java.util.Map;
 
 /**

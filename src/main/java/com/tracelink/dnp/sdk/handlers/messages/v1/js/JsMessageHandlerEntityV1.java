@@ -1,4 +1,10 @@
-package com.tracelink.dnp.sdk.handlers.messages.v2.js;
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.v1.js;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
@@ -19,10 +25,10 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -36,7 +42,7 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
-class JsMessageHandlerEntity<T> extends JsEntity {
+class JsMessageHandlerEntityV1<T> extends JsEntity {
     private static final String HANDLER_FUNC = "handleMessage";
     private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
@@ -47,9 +53,9 @@ class JsMessageHandlerEntity<T> extends JsEntity {
         registerTlMPFContextSerializer();
     }
 
-    public JsMessageHandlerEntity(ModuleContext moduleContext,
-                                  MessageHandler handlerInfo,
-                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+    public JsMessageHandlerEntityV1(ModuleContext moduleContext,
+                                    MessageHandler handlerInfo,
+                                    Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;

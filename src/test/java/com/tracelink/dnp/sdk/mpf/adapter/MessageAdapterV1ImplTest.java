@@ -37,14 +37,14 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -177,7 +177,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
+        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
             TLFactMessage factMessage = new TLFactMessage();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());
@@ -238,14 +238,14 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                         .withVertx(vertx)
                         .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
                         .withModuleContext(moduleContext)
-                        .withScanRecord(createScanRecord(handler))
-                        .withLicensePlate(LICENSE_PLATE);
+                        .withLicensePlate(LICENSE_PLATE)
+                        .withScanRecord(createScanRecord(handler));
         messageInternal = createMockDeciderMessageInternal(contextLogger);
         dnpBaseDeciderProcessor1 =
                 spy(new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(List.of(messageInternal))).when(dnpBaseDeciderProcessor1)
-                .processMessage(any(MPFPayloadBase.class));
+                .processMessage(any(MPFIntermediateMessageBase.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -331,7 +331,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Arrays.asList(messageInternal));
 
-        verify(dnpBaseDeciderProcessor1).processMessage(any(MPFPayloadBase.class));
+        verify(dnpBaseDeciderProcessor1).processMessage(any(MPFIntermediateMessageBase.class));
     }
 
     @Test

@@ -1,0 +1,355 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.adapter;
+
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.utils.parser.JsonObject;
+
+import org.apache.commons.lang3.tuple.Pair;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.List;
+import java.util.Map;
+
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
+
+/**
+ * Test class for MessageAdapterV1.
+ * <p>
+ * Create 04NOV2021
+ *
+ * @author alyman
+ */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
+        TLAuthzClient.class, PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class,
+        MessageUtils.class})
+public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
+
+    private static final String PREFIX = "prefix";
+
+    private static final String MESSAGE_TYPE_1 = "messageType1";
+    private static final String MESSAGE_TYPE_2 = "messageType2";
+    private static final String MESSAGE_SERVICE = "messageService";
+    private static final String KEY_ID = "keyID";
+    private static final String TEST_SCHEMA = "testSchema";
+    private static final String MPF_ID_1 = "mpfId1";
+    private static final long CONSUMED_TIME = 1L;
+    private static final long PROCESS_TIME = 10L;
+    private static final long PUBLISH_TIME = 11L;
+    private static final int SEQUENCE_NUMBER = 1;
+
+    private static ModuleContext moduleContext;
+    private static ContextLogger contextLogger;
+    private static MPFS3Helper mpfs3HelperImpl;
+
+    private static Vertx vertx;
+    private static PrefixLookupManagerVertex prefixLookupManager;
+    private static TLAuthzTokenFactory tlAuthzTokenFactory;
+    private static TLAuthzClient tlAuthzClient;
+    private static TLAuthzTokenClient tlAuthzTokenClient;
+
+    private Message outgoingMessage;
+    private Message incomingMessage;
+    private static MessageAdapterV2Impl spiedMessageAdapter;
+    private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
+    private static MPFContextReqsCarrier contextReqs;
+
+    private static ClassLoader classLoader;
+
+    @TLMessageHandler(
+            messageType = "app1:decider-message-type:v1",
+            messageService = "app1:decider-message-service:v1"
+    )
+    public static class TLDeciderTest
+            implements TLDeciderMessageHandlerRxV2<SingleMessage<MPFBaseUtil.MessagePayload>> {
+        @Override
+        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                        SingleMessage<MPFBaseUtil.MessagePayload> payload) {
+            System.out.println("processMessage v2.");
+            return null;
+        }
+    }
+
+    public static class DeciderTestProcessorV2 extends DnpDeciderProcessorRxV2 {
+
+        String name;
+
+        public DeciderTestProcessorV2(DnpMessageProcessorV2Builder messageProcessorBuilder, String name) {
+            super(messageProcessorBuilder);
+            this.name = name;
+        }
+
+        @Override
+        protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
+                MPFIntermediateMessageV2 intermediateMessage, T payload) {
+            TLDeciderReturnV2 deciderReturn = new TLDeciderReturnV2()
+                    .withRequest((TLRequestMessageV2) new TLRequestMessageV2()
+                            .withMessageService(DECIDER_MESSAGE_SERVICE)
+                            .withMessageType(DECIDER_MESSAGE_TYPE)
+                            .withPayload(new HelloResponse())
+                    ).withFact((TLFactMessageV2) new TLFactMessageV2()
+                            .withMessageType(FACT_MESSAGE_TYPE)
+                            .withPayload(new HelloResponse()));
+
+            return Single.just(deciderReturn);
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String getFQN() {
+            return name;
+        }
+    }
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", MessageAdapterV2ImplTest.class);
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.printf("**** End Test %s%n", MessageAdapterV2ImplTest.class);
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        init();
+
+        vertx = Vertx.vertx();
+        classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+
+        TLDeciderTest handler = new TLDeciderTest();
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(handler)
+                        .withVertx(vertx)
+                        .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(LICENSE_PLATE)
+                        .withScanRecord(createScanRecord(handler));
+        outgoingMessage = createMockDeciderMessage(contextLogger);
+
+        dnpBaseDeciderProcessor = spy(new DeciderTestProcessorV2(messageProcessorBuilder,
+                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
+        doReturn(Single.just(List.of(outgoingMessage))).when(dnpBaseDeciderProcessor)
+                .processMessage(any(MPFIntermediateMessageBase.class));
+
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        tlAuthzClient = mock(TLAuthzClient.class);
+
+        mockStatic(TLAuthzClient.class);
+        whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
+
+        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
+
+        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
+                .thenReturn(Single.just(tlAuthzTokenClient));
+
+        mockStatic(TLAuthzTokenFactory.class);
+        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
+
+        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyBoolean())).thenReturn(
+                Single.just(Pair.of("ownerId", PREFIX)));
+
+        mpfs3HelperImpl = mock(MPFS3Helper.class);
+        incomingMessage = createMockDeciderMessage(contextLogger);
+
+        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class)))
+                .thenReturn(Single.just(getS3IdForMessage()));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class)))
+                .thenReturn(Single.just(Json.encode(outgoingMessage)));
+
+        mockStatic(MPFS3Helper.class);
+        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
+
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                moduleContext, contextLogger, contextReqs).blockingGet());
+
+        whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+    }
+
+    @Test
+    public void testUploadToS3Success() {
+        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+                .test()
+                .awaitCount(1)
+                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
+    }
+
+    @Test
+    public void testUploadToS3ErrorMessageType() {
+        outgoingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+                .test()
+                .awaitCount(1)
+                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
+    }
+
+    @Test
+    public void testProcessMessage() {
+        outgoingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
+                .test()
+                .awaitCount(1)
+                .assertResult(List.of(outgoingMessage));
+
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+    }
+
+    @Test
+    public void testInitFromMessage() {
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                        moduleContext, contextLogger, contextReqs)
+                .test()
+                .awaitCount(1)
+                .assertResult(spiedMessageAdapter);
+
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+    }
+
+    @Test
+    public void testInitFromS3() {
+        incomingMessage.setPayload(null);
+        incomingMessage.setS3Details(null);
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                moduleContext, contextLogger, contextReqs).blockingGet());
+        try {
+            whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+        } catch (Exception ex) {
+            fail();
+        }
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                        moduleContext, contextLogger, contextReqs)
+                .test()
+                .awaitCount(1)
+                .assertResult(spiedMessageAdapter);
+
+        verify(mpfs3HelperImpl, atLeastOnce())
+                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
+                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+    }
+
+    /*************************
+     * Util methods
+     *************************/
+
+    private String getS3IdForMessage() {
+        return MessageUtils.generateS3ObjectId(outgoingMessage.getMessageProcessingId(), 1);
+    }
+}

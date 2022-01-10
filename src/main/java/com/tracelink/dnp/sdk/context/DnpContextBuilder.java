@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -53,6 +54,7 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private Message message = null;
     private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
     private PrefixLookupManagerVertex prefixLookupManager;
@@ -188,6 +190,23 @@ public class DnpContextBuilder {
     public DnpContextBuilder withMpfContext(MPFContext mpfContext) {
         this.mpfContext = mpfContext;
         return this;
+    }
+
+    public Message getMessage() {
+        return message;
+    }
+
+    public void setMessage(Message message) {
+        this.message = message;
+    }
+
+    public DnpContextBuilder withMessage(Message message) {
+        this.message = message;
+        return this;
+    }
+
+    public boolean hasMessage() {
+        return message != null;
     }
 
     public DnpContextBuilder withJsContextPoolSupplier(

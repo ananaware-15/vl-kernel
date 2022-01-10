@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -10,12 +10,17 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1Test;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1Test;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -89,7 +94,7 @@ public class DnpBaseActivityProcessorV1Test {
         }
 
         @Override
-        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage) {
+        protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
             return null;
         }
 
@@ -159,5 +164,34 @@ public class DnpBaseActivityProcessorV1Test {
 
         fqn = dnpBaseActivityProcessor1.getFQN();
         Assert.assertEquals(fqn, name);
+    }
+
+    @Test
+    public void createDnpActivityProcessorNonRxTest() {
+        DnpActivityProcessorNonRxV1Test.Activity handler = new DnpActivityProcessorNonRxV1Test.Activity();
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(handler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(MPFTestBaseHelper.createScanRecord(handler));
+        DnpActivityProcessorNonRxV1 activityProcessor = new DnpActivityProcessorNonRxV1(messageProcessorBuilder);
+    }
+
+
+    @Test
+    public void createDnpActivityProcessorRxTest() {
+        DnpActivityProcessorRxV1Test.Activity handler = new DnpActivityProcessorRxV1Test.Activity();
+        DnpMessageProcessorV1Builder messageProcessorBuilder =
+                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(handler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate)
+                        .withScanRecord(MPFTestBaseHelper.createScanRecord(handler));
+        DnpActivityProcessorRxV1 activityProcessorRXTest = new DnpActivityProcessorRxV1(messageProcessorBuilder);
     }
 }

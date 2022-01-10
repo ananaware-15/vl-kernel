@@ -15,7 +15,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
@@ -24,7 +24,7 @@ import io.reactivex.Single;
  * The class for java script notification message processor
  */
 public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1 implements DnpMessageProcessorJsV1 {
-    private final JsMessageHandlerEntity<TLNotificationMessageReturn> messageHandler;
+    private final JsMessageHandlerEntityV1<TLNotificationMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorJs
@@ -33,7 +33,7 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
      */
     public DnpNotificationProcessorJsV1(DnpMessageProcessorV1Builder builder) {
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntityV1<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
         initMessageServiceAndType();
     }
@@ -49,12 +49,13 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
     }
 
     @Override
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))

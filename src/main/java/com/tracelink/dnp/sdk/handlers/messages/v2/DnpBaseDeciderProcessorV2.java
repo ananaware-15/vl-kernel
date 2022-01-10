@@ -1,39 +1,38 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLDeciderMessage;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -50,7 +49,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Register decider processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -66,7 +65,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Un-Register decider processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -92,93 +91,95 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage);
+    protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
+            MPFIntermediateMessageV2 intermediateMessage, T payload);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
-        return Single.just(mpfIntermediateMessage)
-                .flatMap(this::appendChildLicensePlate)
-                .flatMap(this::populateHeader)
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        return Single.just(messageV2)
+                .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
+                .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
                     return preProcess(message)
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
-                .flatMap(this::handleMessage)
+                .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(deciderMessageReturn -> {
                     Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, deciderMessageReturn)
+                    return postProcess(messageV2, deciderMessageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 });
     }
 
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
-        String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
-                .getMessageInternal()
-                .getMpfHeaderInternal()
-                .getPayloadSchemaName());
-        String appName = moduleContext.getAppName();
-        return MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext).map(decodedPayload -> {
-            mpfIntermediateMessage.setPayload(decodedPayload);
-            return mpfIntermediateMessage;
-        }).flatMap(message ->
-                JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return decodeAndValidatePayload(mpfIntermediateMessage);
     }
 
-    // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
-                                                     TLDeciderMessageReturn deciderMessageReturn) {
-        return handleSuccessReturn(mpfIntermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                     TLDeciderReturnV2 deciderReturn) {
+        return handleSuccessReturn(mpfIntermediateMessage, deciderReturn);
     }
 
-    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
-                                                             TLDeciderMessageReturnSuccess
-                                                                      deciderMessageReturnSuccess) {
-        TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();
-        if (deciderMessage == null) {
-            return Single.error(new MPFBadRequestException("deciderMessage is empty"));
-        }
-        List<TLFactMessage> factMessages = deciderMessageReturnSuccess.getFacts();
+    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                             TLDeciderReturnV2 deciderReturn) {
+        Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
+                .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
 
-        Single<List<MessageInternal>> factsInternal =
-                getTranslateClient(mpfIntermediateMessage)
-                        .flatMap(translateClient -> Single.just(factMessages)
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(tlFactMessage -> {
-                                    MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal()
-                                            .clone();
-                                    return NotificationMessageUtils.createFactMessageInternal(
-                                            this.defaultLogger,
-                                            messageInternal.getDnpMessageHeaderInternal(),
-                                            tlFactMessage.getMessageType(),
-                                            tlFactMessage.getPayload(),
-                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                    );
-                                })
-                                .toList());
+        Single<Message> requestMessage = validateRequestList(deciderReturn.getRequestList())
+                .flatMap(ign -> getTranslateClient(mpfIntermediateMessage))
+                .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
+                        //TODO TLNK-35975 Update for Scatter/Gather
+                        .flatMap(tlRequestMessage -> RequestMessageUtils.validateRequest(
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload())
+                                .andThen(RequestMessageUtils.createRequestMessage(
+                                        this.defaultLogger,
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))));
 
-        Single<MessageInternal> decisionInternal = getTranslateClient(mpfIntermediateMessage)
-                .flatMap(translateClient -> Single.just(deciderMessage)
-                        .flatMap(tlDeciderMessage -> {
-                            MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal().clone();
-                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
-                                    messageInternal, tlDeciderMessage, disableTranslate ? Optional.empty()
-                                            : Optional.of(translateClient));
-                        }));
-
-        return decisionInternal.zipWith(factsInternal, (decision, facts) -> {
-            List<MPFPayloadBase> messageInternals = new ArrayList<>();
-            messageInternals.addAll(facts);
-            messageInternals.add(decision);
-            facts.add(decision);
-            return messageInternals;
+        return requestMessage.zipWith(factList, (request, facts) -> {
+            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
+            messageList.add(request);
+            return messageList;
         });
+    }
+
+    private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
+        if (requestList == null || requestList.size() == 0) {
+            return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+        } else if (requestList.size() > 1) {
+            return Single.error(new MPFBadRequestException("Scatter/Gather not implemented yet, "
+                    + "requestList on decider response cannot have more than one entry."));
+        } else {
+            return Single.just(new ArrayList<>());
+        }
+    }
+
+    protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,
+                                                                          T payload) {
+        return intermediateMessage.getMessage().getMessageClass() == MPFMessageClass.COMPOSITE
+                ? null //TODO TLNK-35975 Add CompositeMessage building when Scatter/Gather is implemented
+                : new SingleMessageImpl<>(intermediateMessage, payload);
     }
 }

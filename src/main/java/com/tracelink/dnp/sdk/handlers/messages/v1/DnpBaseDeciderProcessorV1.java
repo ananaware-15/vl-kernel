@@ -14,8 +14,9 @@ import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -82,11 +83,12 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessage intermediateMessage);
+    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 intermediateMessage);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase mpfPayload) {
-        MPFIntermediateMessage mpfIntermediateMessage = (MPFIntermediateMessage) mpfPayload;
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::populateHeader)
@@ -100,14 +102,14 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                 })
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(deciderMessageReturn -> {
+                .flatMap(messageReturn -> {
                     Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, deciderMessageReturn)
+                    return postProcess(mpfIntermediateMessage, messageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 });
     }
 
-    protected Single<MPFIntermediateMessage> preProcess(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         String topicName = FilenameUtils.removeExtension(mpfIntermediateMessage
                 .getMessageInternal()
                 .getMpfHeaderInternal()
@@ -123,12 +125,12 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
-    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessage mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                      TLDeciderMessageReturn deciderMessageReturn) {
         return handleSuccessReturn(mpfIntermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
     }
 
-    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessage mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                              TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {
         TLDeciderMessage deciderMessage = deciderMessageReturnSuccess.getDeciderMessage();

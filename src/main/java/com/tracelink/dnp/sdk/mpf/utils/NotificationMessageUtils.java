@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
@@ -17,13 +15,20 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.wv.common.util.Guid;
+
+import org.apache.commons.lang3.StringUtils;
+
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 
@@ -33,12 +38,14 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * Util class for notification message
+ * Created by itopping 22Dec2021
  */
 public class NotificationMessageUtils {
 
 
     /**
      * The method to create a MessageInternal instance for fact message
+     *
      * @param logger                   - contextlogger to log errors
      * @param dnpMessageHeaderInternal - dnp message header
      * @param messageType              - message type
@@ -50,12 +57,11 @@ public class NotificationMessageUtils {
                                                                     DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload,
                                                                     Optional<TranslateClient> translateClient) {
-
         return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
                 .andThen(createFactMessageInternalUnsafe(
                         dnpMessageHeaderInternal,
                         messageType,
-                        MessageUtils.getPayload(logger, payload,"Notification createFactMessageInternal",
+                        MessageUtils.getPayload(logger, payload, "Notification createFactMessageInternal",
                                 translateClient)));
     }
 
@@ -87,14 +93,14 @@ public class NotificationMessageUtils {
                 });
     }
 
-    private static String generateFactMessageId(String messageType) {
-        return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(Guid.type1()));
+    private static String generateFactMessageId(String messageType, String guid) {
+        return String.format("%s-%s-%s", messageType, "FACT", guid);
     }
 
     static MPFContextInternal generateMPFContextForFact(String messageType) {
 
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
-        mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType));
+        mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType, Guid.type1()));
         mpfContextInternal.setMpfHistoryInternal(new MPFHistoryInternal());
         mpfContextInternal.setMpfStackInternal(new MPFStackInternal());
         return mpfContextInternal;
@@ -108,7 +114,7 @@ public class NotificationMessageUtils {
                     MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
                     mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
                     mpfHeaderInternal.setInputMessageType(messageType);
-                    mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType));
+                    mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType, Guid.type1()));
                     mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
                     mpfHeaderInternal.setPublishTime(getTimeNow());
                     return mpfHeaderInternal;
@@ -134,5 +140,48 @@ public class NotificationMessageUtils {
                 return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess) notificationMessageReturn);
             }
         };
+    }
+
+    /**
+     * Validate Fact message
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @return Completable
+     */
+    public static Single<MessageType> validateFact(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                        != MPFMessageClass.FACT)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
+                        : Single.just(existingMessageType));
+    }
+
+    /**
+     * The method to create a Message instance for publish fact message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
+                                                    HeadersInternalRequestHeaderV2 header,
+                                                    Optional<TranslateClient> translateClient) {
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateFactMessageId(messageType, guid);
+                            return MessageUtils.createMessage(logger, messageType, null, payload, header,
+                                    redisMessageType, guid, messageProcessingId, translateClient);
+                        }
+                );
     }
 }

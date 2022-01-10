@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -47,13 +47,14 @@ public class DnpNotificationProcessorNonRxV1 extends DnpBaseNotificationProcesso
     }
 
     @Override
-    protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessage mpfIntermediateMessage) {
+    protected Single<TLNotificationMessageReturnSuccess> handleMessage(
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermediateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
     private Single<TLNotificationMessageReturnSuccess> handleMessageNonRx(
-            MPFIntermediateMessage mpfIntermediateMessage) {
+            MPFIntermediateMessageV1 mpfIntermediateMessage) {
 
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
 

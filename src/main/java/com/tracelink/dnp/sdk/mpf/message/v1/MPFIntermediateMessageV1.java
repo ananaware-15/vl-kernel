@@ -12,14 +12,13 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-
-import io.reactivex.Maybe;
 
 /**
  * The intermediate class that contains required information and clients that can be used to execute message handlers
  */
-public class MPFIntermediateMessage implements MPFPayloadBase {
+public class MPFIntermediateMessageV1 implements MPFIntermediateMessageBase {
     private MessageInternal messageInternal;
     private TLContext context;
     private MPFContext mpfContext;
@@ -84,7 +83,7 @@ public class MPFIntermediateMessage implements MPFPayloadBase {
         this.header = header;
     }
 
-    public MPFIntermediateMessage(MessageInternal messageInternal) {
+    public MPFIntermediateMessageV1(MessageInternal messageInternal) {
         this.messageInternal = messageInternal;
     }
 
@@ -95,15 +94,14 @@ public class MPFIntermediateMessage implements MPFPayloadBase {
      * @param mpfContext      - An instance of MPFContext implementation
      * @param contextReqs     - contextReqs
      */
-    public MPFIntermediateMessage(MessageInternal messageInternal,
-                                 MPFContext mpfContext,
-                                 MPFContextReqsCarrier contextReqs) {
+    public MPFIntermediateMessageV1(MessageInternal messageInternal,
+                                    MPFContext mpfContext,
+                                    MPFContextReqsCarrier contextReqs) {
         this.messageInternal = messageInternal;
         this.mpfContext = mpfContext;
         this.contextReqs = contextReqs;
     }
 
-    @Override
     public MPFPayloadBase withOwnerId(String ownerId) {
         return messageInternal.withOwnerId(ownerId);
     }

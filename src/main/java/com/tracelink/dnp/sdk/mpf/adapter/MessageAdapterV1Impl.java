@@ -25,9 +25,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessage;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -425,8 +425,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param kafkaMessageInternal - MessageInternal
      * @return Single of kafka topic name
      */
-    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal
-                                                           kafkaMessageInternal) {
+    public static Single<String> getKafkaTopicName(MPFKafkaMessageInternal kafkaMessageInternal) {
         MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
         return MessageUtils.getKafkaTopicForMessage(mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT),
                 mpfHeaderInternal.getInputMessageType(),
@@ -442,10 +441,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @return list of mpf payload responses
      */
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(
-            MPFPayloadBase payload, TLMessageProcessor processor) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         MPFContext mpfContext = buildMpfContext((MessageInternal) payload);
-        return processor.processMessage(new MPFIntermediateMessage((MessageInternal) payload, mpfContext, contextReqs));
+        return processor.processMessage(
+                new MPFIntermediateMessageV1((MessageInternal) payload, mpfContext, contextReqs));
     }
 
     /**

@@ -43,6 +43,8 @@ public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_TABLE:{%s}";
     private static final String SOLUTION_KEY_FORMAT_START = "i18n.solution.";
     private static final String KEY_FORMAT_END = ".i18n";
+    private static final String DEFAULT_LOCALE = "en_US";
+    private static final String DEFAULT_LANG = "en-US";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String APP_KEY_FORMAT_START = "i18n.app.";
     private final RedisClient redisClient;
@@ -63,8 +65,8 @@ public class TranslateClientImpl implements TranslateClient {
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
                                EventClientRx events, String locale, String language) {
-        this.locale = StringUtils.defaultIfBlank(locale, "default");
-        this.language = StringUtils.defaultIfBlank(language, "en");
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
@@ -85,8 +87,8 @@ public class TranslateClientImpl implements TranslateClient {
     public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
                                String solutionId, ContextLogger contextLogger, EventClientRx events,
                                String locale, String language) {
-        this.locale = StringUtils.defaultIfBlank(locale, "default");
-        this.language = StringUtils.defaultIfBlank(language, "en");
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = redisClient;
         this.solutionId = solutionId;
         this.logger = contextLogger;
@@ -107,8 +109,8 @@ public class TranslateClientImpl implements TranslateClient {
     public TranslateClientImpl(RedisClient redisClient, HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2,
                                String solutionId, ContextLogger contextLogger, EventClient events,
                                String locale, String language) {
-        this.locale = StringUtils.defaultIfBlank(locale, "default");
-        this.language = StringUtils.defaultIfBlank(language, "en");
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = redisClient;
         this.solutionId = solutionId;
         this.logger = contextLogger;
@@ -125,8 +127,8 @@ public class TranslateClientImpl implements TranslateClient {
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId, EventClient events,
                                String locale, String language) {
-        this.locale = StringUtils.defaultIfBlank(locale, "default");
-        this.language = StringUtils.defaultIfBlank(language, "en");
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
@@ -291,6 +293,7 @@ public class TranslateClientImpl implements TranslateClient {
                                                  Map<String, Object> payload) {
         String language = StringUtils.defaultIfEmpty(lang, this.language);
         String locale = StringUtils.defaultIfEmpty(local, this.locale);
+        locale = StringUtils.replace(locale,"-", "_");
         String solutionId = StringUtils.defaultIfEmpty(solId, this.solutionId);
         Map<String, String> rootSolutionId;
         List<String> appNames = Arrays.stream(keys)

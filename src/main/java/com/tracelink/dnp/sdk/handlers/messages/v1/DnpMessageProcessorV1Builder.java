@@ -16,18 +16,17 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.reactivex.Single;
 
 /**

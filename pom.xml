@@ -124,7 +124,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.42.0-integration-TLNK-17466-deprecate-context-SNAPSHOT</version>
+            <version>1.42.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -743,7 +743,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.10.0-integration-TLNK-17466-deprecated-context-SNAPSHOT</version>
+                <version>3.8.0-integration-TLNK-44272-mavenplugin-removed-context-on-3.8.0-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>

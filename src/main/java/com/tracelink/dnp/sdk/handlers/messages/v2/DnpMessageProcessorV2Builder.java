@@ -8,19 +8,10 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
-import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -30,21 +21,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.ObjectUtils;
-
-import java.util.List;
-import java.util.function.Function;
-
-import static java.util.Objects.isNull;
 
 /**
  * The builder class to create different types of V2 message handler processors

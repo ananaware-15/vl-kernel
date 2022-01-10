@@ -53,18 +53,21 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.AsyncResult;
+import io.vertx.core.Handler;
+import io.vertx.core.impl.future.FailedFuture;
+import io.vertx.core.impl.future.SucceededFuture;
 import io.vertx.core.json.Json;
+import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -75,6 +78,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -96,6 +101,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
@@ -110,10 +116,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -165,6 +174,27 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static MPFController controller;
 
     private static ClassLoader classLoader;
+
+    @Captor
+    ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
+            ArgumentCaptor.forClass(Handler.class);
+    private static AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> assignmentSuccessResponse;
+    private static Set<io.vertx.kafka.client.common.TopicPartition> assignmentSuccessResult;
+
+    @Captor
+    ArgumentCaptor<Handler<AsyncResult<OffsetAndMetadata>>> committedCallbackCaptor =
+            ArgumentCaptor.forClass(Handler.class);
+    private static AsyncResult<OffsetAndMetadata> committedSuccessResponse;
+    private static OffsetAndMetadata committedSuccessResult;
+    private static final long COMMITTED_OFFSET = 2;
+
+    @Captor
+    ArgumentCaptor<Handler<AsyncResult<Void>>> seekCallbackCaptor = ArgumentCaptor.forClass(Handler.class);
+    private static AsyncResult<Void> seekSuccessResponse;
+
+    @Captor
+    ArgumentCaptor<io.vertx.kafka.client.common.TopicPartition> seekPartitionCaptor =
+            ArgumentCaptor.forClass(io.vertx.kafka.client.common.TopicPartition.class);
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -251,12 +281,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
 
+        TLDeciderTest handler = new TLDeciderTest();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
                 (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(new TLDeciderTest())
+                        .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
+                        .withScanRecord(createScanRecord(handler))
                         .withLicensePlate(LICENSE_PLATE);
         DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
                 new DeciderTestProcessorV1(messageProcessorBuilder,
@@ -327,6 +359,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.create(any(Vertx.class), anyMap())).thenReturn(kafkaConsumer);
+
+        assignmentSuccessResult = new HashSet<>();
+        assignmentSuccessResult.add(new io.vertx.kafka.client.common.TopicPartition(TOPIC,0));
+        assignmentSuccessResult.add(new io.vertx.kafka.client.common.TopicPartition(TOPIC, 1));
+        assignmentSuccessResponse = new SucceededFuture(assignmentSuccessResult);
+
+        committedSuccessResult = new OffsetAndMetadata(COMMITTED_OFFSET,"");
+        committedSuccessResponse = new SucceededFuture<>(committedSuccessResult);
+
+        seekSuccessResponse = new SucceededFuture<>(null);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
@@ -414,6 +456,184 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(kafkaConsumer).rxCommit();
+    }
+
+    @Test
+    public void setKafkaOffsetsSuccessTest() throws InterruptedException {
+        resumeKafkaConsumer();
+        callCommittedSuccessfully();
+
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
+        Handler handler = seekCallbackCaptor.getValue();
+        handler.handle(seekSuccessResponse);
+        verify(kafkaConsumer, never()).resume();
+        handler.handle(seekSuccessResponse);
+        verify(kafkaConsumer, times(1)).resume();
+
+        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_assignmentException() throws InterruptedException {
+        when(kafkaConsumer.assignment(any()))
+                .thenThrow(new RuntimeException(KAFKA_ERROR_THROWN));
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_assignmentNull() throws InterruptedException {
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
+        assignmentCallbackCaptor.getValue().handle(new FailedFuture("Failed assignment"));
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_assignmentFailed() throws InterruptedException {
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
+        assignmentCallbackCaptor.getValue().handle(new SucceededFuture<>(null));
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_committedExceptionSeekSuccess() throws InterruptedException {
+        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).committed(any(), any());
+        resumeKafkaConsumer();
+        callAssignmentSuccessfully();
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        seekCallbackCaptor.getAllValues().forEach(handler -> handler.handle(seekSuccessResponse));
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_committedAllNullSeekException() throws InterruptedException {
+        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer)
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
+        resumeKafkaConsumer();
+        callAssignmentSuccessfully();
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .committed(any(), committedCallbackCaptor.capture());
+        Handler committedHandler = committedCallbackCaptor.getValue();
+        committedHandler.handle(new SucceededFuture(null));
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, times(1))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
+        committedHandler.handle(new SucceededFuture(null));
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_committedAllFailedSeekFailed() throws InterruptedException {
+        resumeKafkaConsumer();
+        callAssignmentSuccessfully();
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .committed(any(), committedCallbackCaptor.capture());
+        Handler committedHandler = committedCallbackCaptor.getValue();
+        committedHandler.handle(new FailedFuture<>("Committed failed"));
+        verify(kafkaConsumer, never()).resume();
+        committedHandler.handle(new FailedFuture<>("Committed failed"));
+        verify(kafkaConsumer, times(2))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        Handler<AsyncResult<Void>> seekHandler = seekCallbackCaptor.getValue();
+        seekHandler.handle(new FailedFuture<>("Failed seek"));
+        verify(kafkaConsumer, never()).resume();
+        seekHandler.handle(new FailedFuture<>("Failed seek"));
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_committedPartialNull() throws InterruptedException {
+        resumeKafkaConsumer();
+        callAssignmentSuccessfully();
+
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .committed(any(), committedCallbackCaptor.capture());
+        Handler committedHandler = committedCallbackCaptor.getValue();
+        committedHandler.handle(new SucceededFuture(null));
+        verify(kafkaConsumer, never()).resume();
+        committedHandler.handle(committedSuccessResponse);
+        verify(kafkaConsumer, times(1))
+                .seek(any(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
+        seekCallbackCaptor.getValue().handle(seekSuccessResponse);
+        verify(kafkaConsumer, times(1))
+                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
+        seekCallbackCaptor.getValue().handle(seekSuccessResponse);
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_seekException() throws InterruptedException {
+        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).seek(any(), anyLong(), any());
+        resumeKafkaConsumer();
+        callCommittedSuccessfully();
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_seekFailure() throws InterruptedException {
+        resumeKafkaConsumer();
+        callCommittedSuccessfully();
+
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
+        Handler handler = seekCallbackCaptor.getValue();
+        handler.handle(new FailedFuture("Failed seek"));
+        verify(kafkaConsumer, never()).resume();
+        handler.handle(new FailedFuture("Failed seek"));
+        verify(kafkaConsumer, times(1)).resume();
+
+        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
+    }
+
+    @Test
+    public void setKafkaOffsetsFailureTest_seekPartialFailure() throws InterruptedException {
+        resumeKafkaConsumer();
+        callCommittedSuccessfully();
+
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
+        Handler handler = seekCallbackCaptor.getValue();
+        handler.handle(new FailedFuture("Failed seek"));
+        verify(kafkaConsumer, never()).resume();
+        handler.handle(seekSuccessResponse);
+        verify(kafkaConsumer, times(1)).resume();
+
+        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
+    }
+
+    private void resumeKafkaConsumer() throws InterruptedException {
+        spiedMpfKafkaConsumer.init()
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        spiedMpfKafkaConsumer.pauseMessageConsumption()
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        spiedMpfKafkaConsumer.resumeMessageConsumption()
+                .test()
+                .assertResult()
+                .awaitCount(1);
+    }
+
+    private void callAssignmentSuccessfully() {
+        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
+        assignmentCallbackCaptor.getValue().handle(assignmentSuccessResponse);
+    }
+
+    private void callCommittedSuccessfully() {
+        callAssignmentSuccessfully();
+        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
+                .committed(any(), committedCallbackCaptor.capture());
+        committedCallbackCaptor.getAllValues().forEach(handler -> handler.handle(committedSuccessResponse));
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

@@ -1,14 +1,12 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -81,11 +79,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     @Override
     protected String getLoggerName() {
         return nonNull(handler) ? handler.getClass().getName() : this.getClass().getName();
-    }
-
-    @Override
-    protected Try<TLHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(handler.getClass(), TLHandler.class);
     }
 
     @Override

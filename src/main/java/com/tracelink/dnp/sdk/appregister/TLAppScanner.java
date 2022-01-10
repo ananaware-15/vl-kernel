@@ -3,37 +3,34 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import io.reactivex.schedulers.Schedulers;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.ListUtils;
+import io.reactivex.schedulers.Schedulers;
 
 import java.util.List;
 
 public class TLAppScanner {
 
-    private final DnpScanner javaScanner;
-    private final DnpScanner jsScanner;
-    private final ProxyEventsReader proxyEventsReader;
+    private final DnpScanner dnpScanner;
 
     /**
      * Construct a new TLAppScanner.
      *
-     * @param vertx               - Current Vertx instance
      * @param moduleContext       - Module context
-     * @param annotationProcessor - Annotation processor
-     * @param basePackageName     - Base package name
      * @param logger              - Context logger
+     * @param annotationProcessor - Annotation rocessor
+     * @param basePackageName     - Base package name
      */
-    public TLAppScanner(Vertx vertx,
-                        ModuleContext moduleContext,
+    public TLAppScanner(ModuleContext moduleContext,
+                        ContextLogger logger,
                         AnnotationProcessor annotationProcessor,
-                        String basePackageName,
-                        ContextLogger logger) {
+                        String basePackageName) {
 
-        javaScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
-        jsScanner = new JsDefinitionReader(moduleContext, logger);
-        proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor, logger);
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
+            dnpScanner = new JsDefinitionReader(moduleContext, logger);
+        } else {
+            dnpScanner = new JavaDefinitionReader(moduleContext, logger, annotationProcessor, basePackageName);
+        }
     }
 
     /**
@@ -42,27 +39,17 @@ public class TLAppScanner {
      * @return Scan results
      */
     public Single<TLAppScannerResults> performScan() {
-        Single<List<ScanRecord>> appModules = Single.zip(javaScanner.findApplicationModules(),
-                jsScanner.findApplicationModules(), ListUtils::union)
-                .subscribeOn(Schedulers.io());
+        Single<List<ScanRecord>> appModules = dnpScanner.findApplicationModules();
+        Single<List<ScanRecord>> eventHandlers = dnpScanner.findEventHandlers();
+        Single<List<ScanRecord>> proxyHandlers = dnpScanner.findProxyHandlers();
+        Single<List<ScanRecord>> messageHandlers = dnpScanner.findMessageHandlers();
+        Single<List<ScanRecord>> conditionHandlers = dnpScanner.findConditionHandlers();
+        Single<List<ScanRecord>> transitionHandlers = dnpScanner.findTransitionHandlers();
 
-        Single<List<ScanRecord>> eventHandlers = Single.zip(javaScanner.findEventHandlers(),
-                jsScanner.findEventHandlers(), ListUtils::union);
-
-        Single<List<ScanRecord>> proxyEventHandlers = proxyEventsReader.findProxyEventHandlers();
-
-        Single<List<ScanRecord>> messageHandlers = Single.zip(javaScanner.findMessageHandlers(),
-                jsScanner.findMessageHandlers(), ListUtils::union);
-
-        Single<List<ScanRecord>> conditionHandlers = Single.zip(javaScanner.findConditionHandlers(),
-                jsScanner.findConditionHandlers(), ListUtils::union);
-
-        Single<List<ScanRecord>> transitionHandlers = Single.zip(javaScanner.findTransitionHandlers(),
-                jsScanner.findTransitionHandlers(), ListUtils::union);
-
-        return Single.zip(appModules, eventHandlers, proxyEventHandlers, messageHandlers,
+        return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
                 conditionHandlers, transitionHandlers,
                 (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
+                        .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)
                         .withProxyHandlers(proxies)

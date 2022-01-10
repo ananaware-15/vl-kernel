@@ -6,6 +6,11 @@
 
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
+
 import java.util.Objects;
 
 /**
@@ -15,6 +20,46 @@ public class TransitionKey {
     private String fromState;
     private String toState;
     private String objectType;
+
+    /**
+     * Create a TransitionKey from the given event handler info.
+     *
+     * @param info Handler info
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromHandlerInfo(ConditionEventHandlerInfo info) {
+        return new TransitionKey(info.getFromState(), info.getToState(), info.getObjectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given event handler info.
+     *
+     * @param info Handler info
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromHandlerInfo(TransitionEventHandlerInfo info) {
+        return new TransitionKey(info.getFromState(), info.getToState(), info.getObjectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given handler annotation.
+     *
+     * @param handler Handler annotation
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromAnnotation(TLConditionHandler handler) {
+        return new TransitionKey(handler.fromState(), handler.toState(), handler.objectType());
+    }
+
+    /**
+     * Create a TransitionKey from the given handler annotation.
+     *
+     * @param handler Handler annotation
+     * @return New TransitionKey
+     */
+    public static TransitionKey fromAnnotation(TLTransitionEventHandler handler) {
+        return new TransitionKey(handler.fromState(), handler.toState(), handler.objectType());
+    }
 
     /**
      * Instantiates a new Condition key.

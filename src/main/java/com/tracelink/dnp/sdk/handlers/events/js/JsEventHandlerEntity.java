@@ -3,21 +3,18 @@ package com.tracelink.dnp.sdk.handlers.events.js;
 import com.google.common.collect.Lists;
 import com.google.common.reflect.TypeToken;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
 import org.apache.commons.lang3.StringUtils;
 
-import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.function.Function;
 
@@ -30,7 +27,6 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
 
     private final String loggerName;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
-    private final TLHandler annotationData;
 
     /**
      * @param handlerInfo the info of the java script handler.
@@ -44,55 +40,10 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
         this.name = createName(handlerInfo);
         this.loggerName = createLoggerName(handlerInfo);
         this.poolSupplier = poolSupplier;
-        this.annotationData = new TLHandler() {
-            @Override
-            public Class<? extends Annotation> annotationType() {
-                return TLHandler.class;
-            }
-
-            @Override
-            public String input() {
-                return handlerInfo.getInput();
-            }
-
-            @Override
-            public boolean disableTranslation() {
-                return handlerInfo.isDisableTranslation();
-            }
-
-            @Override
-            public String output() {
-                return handlerInfo.getOutput();
-            }
-
-            @Override
-            public String[] publish() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] uses() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] policies() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] enforcementPoints() {
-                return handlerInfo.getEnforcementPoints();
-            }
-        };
     }
 
     String getLoggerName() {
         return loggerName;
-    }
-
-    Try<TLHandler> getAnnotationData() {
-        return Try.success(this.annotationData);
     }
 
     public Completable preRegister(DnpContextJs dnpContextJs) {

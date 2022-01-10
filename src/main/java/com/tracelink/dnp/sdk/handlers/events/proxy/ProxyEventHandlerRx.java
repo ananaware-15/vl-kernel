@@ -45,6 +45,6 @@ public class ProxyEventHandlerRx extends DnpEventHandlerRx<GenericTLObject, Gene
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         return context.transport().events()
-                .send(targetEvent, proxyEvent.getTargetAppName(), event, GenericTLObject.class);
+                .send(targetEvent, proxyEvent.getTargetApp(), event, GenericTLObject.class);
     }
 }

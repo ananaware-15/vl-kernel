@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -144,7 +144,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Message> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> getTranslateClient(mpfIntermediateMessage))
                 .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                        //TODO Update for Scatter/Gather
+                        //TODO TLNK-35975 Update for Scatter/Gather
                         .flatMap(tlRequestMessage -> RequestMessageUtils.validateRequest(
                                         tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(),
@@ -179,7 +179,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,
                                                                           T payload) {
         return intermediateMessage.getMessage().getMessageClass() == MPFMessageClass.COMPOSITE
-                ? null //TODO Add CompositeMessage building when Scatter/Gather is implemented
+                ? null //TODO TLNK-35975 Add CompositeMessage building when Scatter/Gather is implemented
                 : new SingleMessageImpl<>(intermediateMessage, payload);
     }
 }

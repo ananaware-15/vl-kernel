@@ -223,6 +223,9 @@ public class MPFKafkaConsumer {
                 );
     }
 
+    /**
+     * Marks the consumer as currently processing. We only want to process one message at a time.
+     */
     private synchronized void mpfStartProcess() {
         if (isConsumerPaused.get()) {
             throw new IllegalStateException("Message processing should be paused");
@@ -234,6 +237,9 @@ public class MPFKafkaConsumer {
         }
     }
 
+    /**
+     * Marks the consumer as not processing. We only want to process one message at a time.
+     */
     private synchronized void mpfEndProcess() {
         if (processing) {
             processing = false;

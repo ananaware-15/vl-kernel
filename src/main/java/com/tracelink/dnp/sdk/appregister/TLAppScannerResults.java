@@ -1,14 +1,26 @@
 package com.tracelink.dnp.sdk.appregister;
 
+import com.google.common.collect.Lists;
+
 import java.util.List;
 
 public class TLAppScannerResults {
-    private List<ScanRecord> appModules;
-    private List<ScanRecord> eventHandlers;
-    private List<ScanRecord> proxyHandlers;
-    private List<ScanRecord> messageHandlers;
-    private List<ScanRecord> conditionHandlers;
-    private List<ScanRecord> transitionHandlers;
+    private int modelDefinitionVersion = 0;
+    private List<ScanRecord> appModules = Lists.newArrayList();
+    private List<ScanRecord> eventHandlers = Lists.newArrayList();
+    private List<ScanRecord> proxyHandlers = Lists.newArrayList();
+    private List<ScanRecord> messageHandlers = Lists.newArrayList();
+    private List<ScanRecord> conditionHandlers = Lists.newArrayList();
+    private List<ScanRecord> transitionHandlers = Lists.newArrayList();
+
+    public int getModelDefinitionVersion() {
+        return modelDefinitionVersion;
+    }
+
+    public TLAppScannerResults withModelDefinitionVersion(int modelDefinitionVersion) {
+        this.modelDefinitionVersion = modelDefinitionVersion;
+        return this;
+    }
 
     public List<ScanRecord> getAppModules() {
         return appModules;

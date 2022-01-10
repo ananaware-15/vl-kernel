@@ -1,0 +1,273 @@
+package com.tracelink.dnp.sdk.externalclient;
+
+import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.externalclient.ExternalClient;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.Utils;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.MultiMap;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
+import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.tuple.Pair;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
+
+@SuppressWarnings("unchecked")
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({PrefixLookupManagerVertex.class, Schedulers.class})
+public class ExternalClientProviderImplTest {
+
+    private static final String REQ_MSG = "DEMO";
+    private static final String RESP_MSG = "DEMO:RESP";
+
+    @Mock
+    private Vertx vertx;
+
+    @Mock
+    private EventBus eventBus;
+
+    @Mock
+    private PrefixLookupManagerVertex prefixLookupManager;
+
+    @Mock
+    private DnpContextRxImpl startupContext;
+
+    private ModuleContext buildModuleContext() {
+        return ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withAppName("test")
+                .build();
+    }
+
+    private ContextLogger buildStartupLogger(ModuleContext moduleContext) {
+        return Utils.createLogger(
+                GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.STARTUP_EVENTNAME,
+                GlobalConstants.LOGGER_OWNER_ID,
+                TLApplicationVerticle.class,
+                "startup",
+                moduleContext);
+    }
+
+    private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate(startupLogger.getLicensePlate())
+                .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, startupLogger))
+                .withDataspace(GlobalConstants.STARTUP_DATASPACE);
+        headers.getContext()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
+        return headers;
+    }
+
+    private HeaderContextV2 createHeaderContext() {
+        return new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAppName("foo");
+    }
+
+    private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY")
+                .withStack(Map.of("0", "test:foo:module-foo:" + eventName));
+    }
+
+    private HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
+        return new HeadersInternalResponseHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void mockEventBusForResponseSuccess(HeadersInternalResponseHeaderV2 header) {
+        String headerStr = Json.encode(header);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+                .thenReturn(Single.just(response));
+    }
+
+    @Before
+    public void beforeEach() {
+        eventBus = mock(EventBus.class);
+
+        vertx = mock(Vertx.class);
+        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        VertxUtils.getInstance().init(vertx);
+
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenAnswer(inv -> {
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
+                });
+        when(prefixLookupManager.initializeRedisClient()).thenReturn(Single.just(prefixLookupManager));
+
+        PowerMockito.mockStatic(PrefixLookupManagerVertex.class);
+        when(PrefixLookupManagerVertex.build(any(), any(), any())).thenReturn(prefixLookupManager);
+
+        ModuleContext moduleContext = buildModuleContext();
+        ContextLogger startupLogger = buildStartupLogger(moduleContext);
+        HeadersInternalRequestHeaderV2 startupRequestHeader = buildStartupHeader(moduleContext, startupLogger);
+        Headers startupHeaders = new HeadersImpl(moduleContext, startupRequestHeader, null, (MPFContext) null,
+                startupLogger);
+
+        startupContext = PowerMockito.mock(DnpContextRxImpl.class);
+        PowerMockito.when(startupContext.getModuleContext()).thenReturn(moduleContext);
+        PowerMockito.when(startupContext.log()).thenReturn(startupLogger);
+        PowerMockito.when(startupContext.headers()).thenReturn(startupHeaders);
+        setupThreading();
+    }
+
+    @Test
+    public void testProviderStartupHeader() {
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
+
+        ContextLogger logger = Whitebox.getInternalState(client, ContextLogger.class);
+        Assert.assertEquals("startup", logger.getLicensePlate());
+
+        HeadersInternalRequestHeaderV2 requestHeader = Whitebox.getInternalState(client, HeadersInternalRequestHeaderV2.class);
+        Assert.assertEquals("startup", requestHeader.getLicensePlate());
+        Assert.assertTrue(requestHeader.getStack().get("0").toString().contains("onStart:v1"));
+        Assert.assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, requestHeader.getContextualOwner());
+        Assert.assertEquals("test", requestHeader.getContext().getAppName());
+    }
+
+    @Test
+    public void testProviderCustomHeader() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
+
+        ContextLogger logger = Whitebox.getInternalState(client, ContextLogger.class);
+        Assert.assertEquals("XXYY", logger.getLicensePlate());
+
+        HeadersInternalRequestHeaderV2 requestHeader = Whitebox.getInternalState(client, HeadersInternalRequestHeaderV2.class);
+        Assert.assertEquals("XXYY", requestHeader.getLicensePlate());
+        Assert.assertEquals("test:foo:module-foo:" + eventName, requestHeader.getStack().get("0"));
+        Assert.assertEquals("contextOwner", requestHeader.getContextualOwner());
+        Assert.assertEquals("foo", requestHeader.getContext().getAppName());
+    }
+
+    @Test
+    public void testSendObjectResponseHeader() {
+        String eventName = "foo:foo-bar:v1";
+        String appName = "foo";
+        HeadersInternalRequestHeaderV2 requestHeader = createRequestHeader(eventName);
+        HeadersInternalResponseHeaderV2 responseHeader = createResponseHeader(eventName).withIsErr(false);
+        mockEventBusForResponseSuccess(responseHeader);
+
+        Single<ExternalClient> externalClient = new ExternalClientProviderImpl().getClient(startupContext, requestHeader);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<Pair<HeadersInternalResponseHeaderV2, HelloResponse>> responses = externalClient.flatMap(client ->
+                        client.send(eventName, appName, request, HelloResponse.class))
+                .test()
+                .assertNoErrors()
+                .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        HelloResponse response = responses.get(0).getRight();
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+
+        Assert.assertEquals(responseHeader, responses.get(0).getLeft());
+    }
+
+    @Test
+    public void testSendStringResponseHeader() {
+        String eventName = "foo:foo-bar:v1";
+        String appName = "foo";
+        HeadersInternalRequestHeaderV2 requestHeader = createRequestHeader(eventName);
+        HeadersInternalResponseHeaderV2 responseHeader = createResponseHeader(eventName).withIsErr(false);
+        mockEventBusForResponseSuccess(responseHeader);
+
+        Single<ExternalClient> externalClient = new ExternalClientProviderImpl().getClient(startupContext, requestHeader);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        String requestStr = Json.encode(request);
+        List<Pair<HeadersInternalResponseHeaderV2, String>> responses = externalClient.flatMap(client ->
+                client.send(eventName, appName, requestStr))
+                .test()
+                .assertNoErrors()
+                .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        String responseStr = responses.get(0).getRight();
+        assertThat(responseStr, is(not(emptyOrNullString())));
+
+        HelloResponse response = Json.decodeValue(responseStr, HelloResponse.class);
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+
+        Assert.assertEquals(responseHeader, responses.get(0).getLeft());
+    }
+}

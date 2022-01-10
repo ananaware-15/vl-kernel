@@ -8,12 +8,10 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
@@ -42,16 +40,6 @@ public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1
     @Override
     public DnpContextBuilder.BuilderType getBuilderType() {
         return BUILDER_TYPE;
-    }
-
-    /**
-     * Get annotation for reactive notification handler
-     *
-     * @return Try of TLMessageHandler
-     */
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(notificationMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 public class EventClientImpl extends EventClientBase implements EventClient {
 
@@ -31,7 +32,7 @@ public class EventClientImpl extends EventClientBase implements EventClient {
         var send = getAppName(eventName)
                 .flatMap(appName -> sendRx(eventName, appName, data, clazz));
 
-        return blockingGetT(send);
+        return blockingGetT(send.map(Pair::getRight));
     }
 
     /**
@@ -51,7 +52,7 @@ public class EventClientImpl extends EventClientBase implements EventClient {
                                                                 T data,
                                                                 Class<R> clazz) {
         var send = sendRx(eventName, appName, data, clazz);
-        return blockingGetT(send);
+        return blockingGetT(send.map(Pair::getRight));
     }
 
     /**
@@ -98,7 +99,7 @@ public class EventClientImpl extends EventClientBase implements EventClient {
         var send = getAppName(eventName)
                 .flatMap(appName -> sendRx(eventName, appName, serializedRequest));
 
-        return blockingGetString(send);
+        return blockingGetString(send.map(Pair::getRight));
     }
 
     /**
@@ -112,7 +113,7 @@ public class EventClientImpl extends EventClientBase implements EventClient {
     @Override
     public Try<String> send(String eventName, String appName, String serializedRequest) {
         var send = sendRx(eventName, appName, serializedRequest);
-        return blockingGetString(send);
+        return blockingGetString(send.map(Pair::getRight));
     }
 
     private <T extends TLObject> Try<T> blockingGetT(Single<T> sendRx) {

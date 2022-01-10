@@ -1,14 +1,11 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v1.js;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
@@ -18,7 +15,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
@@ -48,11 +44,6 @@ public class DnpActivityProcessorJsV1 extends DnpBaseActivityProcessorV1 impleme
     @Override
     public JsEntity getEntity() {
         return messageHandler;
-    }
-
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return this.messageHandler.getAnnotationInformation();
     }
 
     @Override

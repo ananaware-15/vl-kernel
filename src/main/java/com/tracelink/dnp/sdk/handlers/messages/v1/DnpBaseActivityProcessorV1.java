@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -20,7 +19,6 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -82,13 +80,6 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 intermediateMessage);
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive activity handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
@@ -138,7 +129,7 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getTranslateClient(mpfIntermediateMessage).flatMap(translateClient -> ActivityMessageUtils
-                .createActivityMessageInternal(this.defaultLogger, disableTranslate ? Optional.empty()
+                .createActivityMessageInternal(this.defaultLogger, disableTranslation ? Optional.empty()
                                 : Optional.of(translateClient), mpfIntermediateMessage,
                         activityMessageReturnSuccess));
     }

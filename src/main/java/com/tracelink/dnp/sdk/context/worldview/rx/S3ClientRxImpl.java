@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -42,7 +43,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.http.HttpHeaders;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -224,6 +224,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Map<String, String> metadataFromS3 = headObjectResponse.metadata();
                     Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataFromS3);
                     metadata = convertMetadataKeysToCamelCase(metadata);
+                    metadata = removeAccessControlsFieldsFromMetadata(metadata);
                     return builder.metadata(metadata).build();
                 })
                 .onErrorResumeNext(ex -> {
@@ -428,6 +429,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return Maybe.empty();
                             }
 
+                            metadata = removeAccessControlsFieldsFromMetadata(metadata);
                             return Maybe.just(metadata);
                         })
                         .onErrorResumeNext(ex -> {
@@ -531,8 +533,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
-                            // put createdByUserId
+                            // put createdByUserId, creationDateTime
                             metadata.put(CREATED_BY_USER_ID, getUserId());
+                            metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
@@ -626,9 +629,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (StringUtils.isNotEmpty(contextualOwner)) {
                                 metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                             }
-                            // put createdByUserId and lastUpdatedByUserId
+                            // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
                             metadata.put(CREATED_BY_USER_ID, metadataFromS3.getOrDefault(CREATED_BY_USER_ID, ""));
                             metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                            metadata.put(CREATION_DATE_TIME, metadataFromS3.getOrDefault(CREATION_DATE_TIME, ""));
+                            metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
@@ -1165,7 +1170,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectResponse -> {
-                    // access control
                     Map<String, String> metadata = getObjectResponse.response().metadata();
                     // construct and return the json object (with metadata and data)
                     JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
@@ -1343,20 +1347,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 .map(metadata -> {
-                    jsonObject.forEach(entry -> {
-                        String key = entry.getKey();
-                        if (key.equals(JsonAttributes.DATA)) {
-                            String dataStr = entry.getValue().toString();
-                            if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                // put partnerNodeId in metadata
-                                String partnerNodeId = JsonObject.fromJson(dataStr).get()
-                                        .getString(PARTNER_NETWORK_NODE_ID);
-                                metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                            }
-                        } else {
-                            metadata.put("schema-" + key, entry.getValue().toString());
-                        }
-                    });
                     // put ownerId
                     metadata.put(OWNER_ID, ownerId);
                     // put contextualOwnerId
@@ -1371,15 +1361,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
                     }
 
-                    // put createdByUserId and lastUpdatedByUserId
+                    // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
                     if (update) {
                         metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
                         metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                        if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
+                            metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME).toString());
+                        }
+                        metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                     } else {
                         metadata.put(CREATED_BY_USER_ID, getUserId());
+                        metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                     }
 
-                    if (!hasAccess(keyRelative, metadata)) {
+                    if (!hasAccess(keyRelative, metadata, update)) {
                         throw accessDeniedException();
                     }
                     return convertMetadataKeysToSnakeCase(metadata);
@@ -1700,9 +1695,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     @Override
     public Maybe<String> getUnmodeledObjectAsBase64Encoded(S3TypeEnum type, String keyRelative, S3Options s3Options) {
-        Maybe<byte[]> action = getUnmodeledObjectAsBytes(type,  keyRelative,  s3Options);
+        Maybe<byte[]> action = getUnmodeledObjectAsBytes(type, keyRelative, s3Options);
         Maybe<String> result = action.map(byteArray -> Base64.getEncoder().encodeToString(byteArray));
-        return wrapInMetricsMaybe(result,S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+        return wrapInMetricsMaybe(result, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BASE64_ENCODED);
 
     }
 
@@ -1711,8 +1706,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                        String base64EncodedString,
                                                                        S3Options s3Options) {
         byte[] byteArray = Base64.getDecoder().decode(base64EncodedString);
-        Single<PutObjectResponse> action = putUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,byteArray,s3Options);
-        return wrapInMetricsSingle(action,S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BASE64_ENCODED);
+        Single<PutObjectResponse> action = putUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, byteArray, s3Options);
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BASE64_ENCODED);
     }
 
     @Override
@@ -1721,7 +1716,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                           String base64EncodedString,
                                                                           S3Options s3Options) {
         byte[] bytes = Base64.getDecoder().decode(base64EncodedString);
-        Single<PutObjectResponse> action = updateUnmodeledObjectAsBytes(s3TypeEnum,keyRelative,bytes,s3Options);
+        Single<PutObjectResponse> action = updateUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, bytes, s3Options);
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BASE64_ENCODED);
     }
 

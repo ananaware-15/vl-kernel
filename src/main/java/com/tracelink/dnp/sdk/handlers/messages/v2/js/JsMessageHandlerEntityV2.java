@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -13,17 +13,15 @@ import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 
 import org.apache.commons.lang3.StringUtils;
@@ -46,7 +44,6 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
     private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
-    private final TLMessageHandler annotationInformation;
 
     static {
         registerTLObjectDeserializer();
@@ -57,16 +54,11 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
-        this.annotationInformation = handlerInfo.toTlMessageHandler();
     }
 
     private static String createName(MessageHandler handlerInfo) {
         String[] parts = handlerInfo.getHandler().split("/");
         return parts[parts.length - 1].replace(".js", "");
-    }
-
-    public Try<TLMessageHandler> getAnnotationInformation() {
-        return Try.success(this.annotationInformation);
     }
 
     public Single<T> processMessage(DnpContextJs dnpContextJs, MPFMessageJs payloadWrapper,

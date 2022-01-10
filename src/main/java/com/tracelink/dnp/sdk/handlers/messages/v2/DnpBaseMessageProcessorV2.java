@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,6 +19,9 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -28,7 +31,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -46,7 +49,10 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -76,6 +82,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
@@ -102,6 +109,8 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+
+        setAnnotationInformation(builder.getScanRecord());
     }
 
     protected final void initMessageServiceAndType() {
@@ -294,7 +303,74 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
      *
      * @return Try of TLMessageHandler
      */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
+    protected Try<TLMessageHandler> getAnnotationInformation() {
+        return Try.ofNullable(tlMessageHandler)
+                .mapException(ex -> new IllegalArgumentException("No annotation found [TLMessageHandler]"));
+    }
+
+    private void setAnnotationInformation(ScanRecord scanRecord) {
+        Try.ofNullable(scanRecord)
+                .mapTry(MessageScanRecord.class::cast)
+                .map(MessageScanRecord::getHandlerInfo)
+                .map(this::createTLMessageHandler)
+                .recoverWith(ex -> Try.ofNullable(scanRecord)
+                        .mapTry(JavaClassScanRecord.class::cast)
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .map(clazz -> clazz.getAnnotation(TLMessageHandler.class))
+                        .filter(Objects::nonNull)
+                        .mapException(ex1 -> {
+                            if (ex1 instanceof NoSuchElementException) {
+                                return new IllegalArgumentException("Invalid message ScanRecord type: "
+                                        + scanRecord.getClass().getName());
+                            }
+                            return ex1;
+                        }))
+                .onSuccess(this::setTLMessageHandler)
+                .onFailure(ex -> defaultLogger.error("Failed to set annotation information [TLMessageHandler]", ex));
+    }
+
+    private TLMessageHandler createTLMessageHandler(MessageHandler messageHandler) {
+        return new TLMessageHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return TLMessageHandler.class;
+            }
+
+            @Override
+            public String messageType() {
+                return messageHandler.getMessageType();
+            }
+
+            @Override
+            public boolean disableTranslation() {
+                return messageHandler.isDisableTranslation();
+            }
+
+            @Override
+            public String messageService() {
+                return messageHandler.getMessageService();
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] policies() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return messageHandler.getEnforcementPoints();
+            }
+        };
+    }
+
+    private void setTLMessageHandler(TLMessageHandler tlMessageHandler) {
+        this.tlMessageHandler = tlMessageHandler;
+    }
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx

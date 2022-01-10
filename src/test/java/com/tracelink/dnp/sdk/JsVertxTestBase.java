@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -206,13 +205,7 @@ public class JsVertxTestBase extends JsTestBase {
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(),
-                moduleContext);
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-
-        TLAppScanner appScanner =
-                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
-
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .flatMapCompletable(results ->
                         jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())

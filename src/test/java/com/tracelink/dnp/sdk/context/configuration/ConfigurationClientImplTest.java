@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
@@ -80,6 +81,26 @@ public class ConfigurationClientImplTest {
         assertThat(config.getLogging().getLoggingLevel().get(0).getLogLevel(), is("DEBUG"));
     }
 
+    @Test
+    public void mapToFailureNullTest() {
+        var mapTry = configClient.tryMapTo(null);
+        assertThat(mapTry.isFailure(), is(true));
+
+        Throwable cause = mapTry.getCause();
+        assertThat(cause, is(instanceOf(IllegalArgumentException.class)));
+        assertThat(cause.getMessage(), is("configClass required"));
+    }
+
+    @Test
+    public void mapToFailureAnnotationTest() {
+        var mapTry = configClient.tryMapTo(MyOtherConfig.class);
+        assertThat(mapTry.isFailure(), is(true));
+
+        Throwable cause = mapTry.getCause();
+        assertThat(cause, is(instanceOf(IllegalArgumentException.class)));
+        assertThat(cause.getMessage(), is("configClass must be annotated with @TLConfiguration"));
+    }
+
     @SuppressWarnings("unused")
     @TLConfiguration
     private static class MyConfig extends BaseConfiguration {
@@ -90,6 +111,37 @@ public class ConfigurationClientImplTest {
         public MyConfig() {
             getLogging().getLoggingLevel().setLoggingLevels("root:DEBUG");
         }
+
+        public String getStrValue() {
+            return strValue;
+        }
+
+        public void setStrValue(String strValue) {
+            this.strValue = strValue;
+        }
+
+        public int getIntValue() {
+            return intValue;
+        }
+
+        public void setIntValue(int intValue) {
+            this.intValue = intValue;
+        }
+
+        public List<String> getListValue() {
+            return listValue;
+        }
+
+        public void setListValue(List<String> listValue) {
+            this.listValue = listValue;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static class MyOtherConfig {
+        private String strValue = "Hello";
+        private int intValue = 42;
+        private List<String> listValue = Arrays.asList("val1", "val2");
 
         public String getStrValue() {
             return strValue;

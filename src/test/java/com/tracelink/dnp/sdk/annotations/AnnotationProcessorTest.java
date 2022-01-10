@@ -31,6 +31,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({Schedulers.class})
+@Deprecated
 public class AnnotationProcessorTest {
 
     ModuleContext moduleContext;
@@ -59,7 +60,7 @@ public class AnnotationProcessorTest {
     @Test
     public void testHello() {
         moduleContext = mock(ModuleContext.class);
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class<?>>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
                         TLHandler.class, logger);
@@ -76,7 +77,7 @@ public class AnnotationProcessorTest {
     @Test
     public void testLocalizationHandler() {
         moduleContext = mock(ModuleContext.class);
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class<?>>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.testLocalization",
                         TLHandler.class, logger);
@@ -96,7 +97,7 @@ public class AnnotationProcessorTest {
     @Test
     public void testHelloRecursive() {
         moduleContext = mock(ModuleContext.class);
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
         Single<List<Class<?>>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
                         TLHandler.class, logger);

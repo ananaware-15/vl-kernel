@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.models.js;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
+import com.tracelink.dnp.sdk.models.moduledef.Transition;
+
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 

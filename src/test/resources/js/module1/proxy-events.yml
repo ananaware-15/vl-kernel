@@ -2,26 +2,21 @@
   output: demo-motd:get-stuff-response:v1
   targetEvent: demo-motd-js:get-stuff:v1
   targetAppName: demo-motd-js
-  policies: [ policy-g1, policy-g2 ]
+  enforcementPoints: [ policy-g1, policy-g2 ]
 - input: demo-motd:do-stuff:v1
   output: demo-motd:do-stuff-response:v1
   targetEvent: demo-motd-js:do-stuff:v1
   targetAppName: demo-motd-js
-  policies: [ "policy-d1", "policy-d2" ]
-- input: demo-motd:save-stuff:v1
-  output: demo-motd:save-stuff-response:v1
-  targetEvent: demo-motd-js:save-stuff:v1
-  targetAppName: demo-motd-js
-  policies: [ "policy-s1", "policy-s2", "policy-s3" ]
+  enforcementPoints: [ "policy-d1", "policy-d2" ]
 - input: demo-motd:do-disableTrue-stuff:v1
   output: demo-motd:do-disableTrue-stuff-response:v1
   targetEvent: demo-motd-js:do-stuff:v1
   targetAppName: demo-motd-js
   disableTranslation: true
-  policies: [ "policy-d1", "policy-d2" ]
+  enforcementPoints: [ "policy-d1", "policy-d2" ]
 - input: demo-motd:do-disableFalse-stuff:v1
   output: demo-motd:do-disableFalse-stuff-response:v1
   targetEvent: demo-motd-js:do-stuff:v1
   targetAppName: demo-motd-js
   disableTranslation: false
-  policies: [ "policy-d1", "policy-d2" ]
+  enforcementPoints: [ "policy-d1", "policy-d2" ]

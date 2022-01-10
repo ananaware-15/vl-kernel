@@ -25,11 +25,15 @@ import java.util.Map;
 
 final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
+    private final JavaApplicationVerticleDelegateHelper delegateHelper;
+
     DnpApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         //All singletons, caches specific to this type are initialized here
         // and uninitialized in rxUnRegisterConsumers method
         TLDBDelegatorsCache.getInstance().init(getVertex());
+
+        delegateHelper = new JavaApplicationVerticleDelegateHelper(parent.moduleContext.getModuleClassLoader());
     }
 
     @Override
@@ -39,14 +43,14 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
 
     @Override
     protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return JavaApplicationVerticleDelegateHelper
-                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger);
+        return delegateHelper.loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(),
+                getType(), defaultLogger);
     }
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
-        return JavaApplicationVerticleDelegateHelper
-                .createModule(scanRecord, defaultLogger, DnpApplicationModule.class, DnpApplicationModuleHolder::new);
+        return delegateHelper.createModule(scanRecord, defaultLogger, DnpApplicationModule.class,
+                DnpApplicationModuleHolder::new);
     }
 
     @Override
@@ -66,35 +70,33 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
 
     @Override
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
-        return JavaApplicationVerticleDelegateHelper
-                .createEventProcessor(scanRecord,
-                        defaultLogger,
-                        DnpEventHandler.class,
-                        handler -> new DnpEventProcessorBuilder()
-                                .withEventHandler(handler)
-                                .withVertx(getVertex())
-                                .withModuleConfig(config)
-                                .withModuleContext(parent.moduleContext)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .withVaultKeyLoader(parent.vaultKeyLoader)
-                                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
-                                .withPolicyVerifier(parent.getPolicyVerifier())
-                                .buildNonRx(parent.moduleContext.getPrefix()));
+        return delegateHelper.createEventProcessor(scanRecord, defaultLogger, DnpEventHandler.class,
+                handler -> new DnpEventProcessorBuilder()
+                        .withEventHandler(handler)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .withVaultKeyLoader(parent.vaultKeyLoader)
+                        .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                        .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                        .withPolicyVerifier(parent.getPolicyVerifier())
+                        .withScanRecord(scanRecord)
+                        .buildNonRx(parent.moduleContext.getPrefix()));
     }
 
     @Override
     protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return JavaApplicationVerticleDelegateHelper
-                .createMessageProcessor(scanRecord,
-                        defaultLogger,
-                        handler -> new DnpMessageProcessorV1Builder()
-                                .withMessageHandler(handler)
-                                .withVertx(getVertex())
-                                .withModuleConfig(config)
-                                .withModuleContext(parent.moduleContext)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .buildNonRx());
+
+        return delegateHelper.createMessageProcessor(scanRecord, defaultLogger, handler ->
+                new DnpMessageProcessorV1Builder()
+                        .withMessageHandler(handler)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .withScanRecord(scanRecord)
+                        .buildNonRx());
     }
 
     @Override

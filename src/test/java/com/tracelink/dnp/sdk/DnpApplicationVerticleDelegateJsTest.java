@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -148,15 +147,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void registerApplicationModulesAndHandlers() {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-
-        TLAppScanner appScanner =
-                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
-
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
         ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -183,7 +178,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff().size(), is(2));
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
-        assertThat(jsVerticleDelegate.eventProcessors.size(), is(5));
+        assertThat(jsVerticleDelegate.eventProcessors.size(), is(3));
         assertThat(jsVerticleDelegate.messageProcessors.size(), is(3));
 
         jsVerticleDelegate.onStartup()
@@ -222,17 +217,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void rxUnregisterConsumers() {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-
-        TLAppScanner appScanner =
-                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
-
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
 
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .map(result -> result.withProxyHandlers(Collections.emptyList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
@@ -566,11 +556,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         mockStatic(PojoSchemaUtils.class);
         when(PojoSchemaUtils.getFullClassName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME)).thenReturn(MPFBaseUtil.MessagePayload.class.getName());
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
-        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-
-        TLAppScanner appScanner = new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
-
+        TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .map(result -> result.withEventHandlers(Lists.newArrayList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))

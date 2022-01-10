@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ *  Copyright (C) 2022. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
@@ -61,6 +59,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
+/**
+ * The test class for DnpNotificationProcessor
+ */
 @PrepareForTest({
         JsonSchemaManager.class
 })

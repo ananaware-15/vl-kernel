@@ -60,7 +60,6 @@ import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -331,7 +330,6 @@ public class TLDBProcessChainRxTest {
     }
 
     @Test
-    @Ignore
     public void saveOneProcessorChainTest() throws Exception {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
@@ -380,7 +378,6 @@ public class TLDBProcessChainRxTest {
     }
 
     @Test
-    @Ignore
     public void saveManyProcessorChainTest() throws Exception {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("owner").when(eventHeaders).ownerId();

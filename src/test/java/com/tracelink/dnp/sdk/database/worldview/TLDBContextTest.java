@@ -34,7 +34,6 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -179,7 +178,6 @@ public class TLDBContextTest {
     }
 
     @Test
-    @Ignore
     public void saveOneTest() {
         WriteContext mockContext = mockWriteContext();
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
@@ -198,7 +196,6 @@ public class TLDBContextTest {
     }
 
     @Test
-    @Ignore
     public void saveManyTest() {
         WriteContext mockContext = mockWriteContext();
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());

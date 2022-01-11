@@ -76,7 +76,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -244,7 +243,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertOnePositiveTest() {
         doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
@@ -292,7 +290,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertOnePositiveTestDefaultToPrometheus() {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":workflow:object:v1", "",
@@ -394,7 +391,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void saveOnePositiveTest() {
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
@@ -443,7 +439,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void saveOneConditionUnchangedSuccessfulPositiveTest() {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
@@ -508,7 +503,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertManyPositiveTest() {
         List<String> docs = generateRandomDnpUsers(2);
 
@@ -520,7 +514,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertManyWithWorkflowPositiveTest() {
         List<String> docs = List.of(
                 TLDBTestUtils.jsonWithState("TestSecondState", "newSub"),
@@ -563,7 +556,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertManyWithWorkflowOneTransitionFailsTest() {
         doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
         List<String> docs = List.of(
@@ -612,7 +604,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void insertManyWithWorkflowTransitionsFailsTest() {
         doReturn(Single.just(TLDBTestUtils.getBatchInsertWriteResult())).when(internalTLDB).saveMany(any(),any());
         List<String> docs = List.of(
@@ -685,7 +676,6 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
-    @Ignore
     public void saveManyPositiveTest() {
         WriteResult writeResult = clientRx.saveMany(generateRandomDnpUsers(2), mockWriteContext()).blockingGet();
         assertTargetWriteBatchResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);

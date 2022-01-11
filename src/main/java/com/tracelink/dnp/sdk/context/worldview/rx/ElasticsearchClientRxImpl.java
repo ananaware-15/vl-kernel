@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Observable;
@@ -350,9 +351,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
                         }
                         DocWriteRequest<?> req =
-                                opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(targetIndex, docMap)
-                                        : toIndexRequest(targetIndex, docMap, opType);
+                                null;
+                        try {
+                            req = opType == DocWriteRequest.OpType.UPDATE
+                                    ? toUpdateRequest(targetIndex, docMap)
+                                    : toIndexRequest(targetIndex, docMap, opType);
+                        } catch (WvClientException e) {
+                            e.printStackTrace();
+                        }
                         return req;
                     }).forEachOrdered(request::add);
                     return request;

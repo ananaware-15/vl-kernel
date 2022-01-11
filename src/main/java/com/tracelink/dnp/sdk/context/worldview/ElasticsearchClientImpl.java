@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -156,13 +157,18 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             successes.stream().map(s -> s.getResult().get().getMap())
                     .map(mitem -> {
                         DocWriteRequest<?> req =
-                                opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(
-                                                getIndexAliasByTypeAndAction(indexType,
-                                                        ElasticsearchActionType.WRITE), mitem) :
-                                        toIndexRequest(
-                                                getIndexAliasByTypeAndAction(indexType,
-                                                        ElasticsearchActionType.WRITE), mitem, opType);
+                                null;
+                        try {
+                            req = opType == DocWriteRequest.OpType.UPDATE
+                                    ? toUpdateRequest(
+                                            getIndexAliasByTypeAndAction(indexType,
+                                                    ElasticsearchActionType.WRITE), mitem) :
+                                    toIndexRequest(
+                                            getIndexAliasByTypeAndAction(indexType,
+                                                    ElasticsearchActionType.WRITE), mitem, opType);
+                        } catch (WvClientException e) {
+                            e.printStackTrace();
+                        }
                         return req;
                     })
                     .forEachOrdered(request::add);

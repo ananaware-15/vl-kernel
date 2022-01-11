@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -91,7 +92,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param doc       the doc to index
      * @return the IndexRequest
      */
-    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
+    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType)
+            throws WvClientException {
 
         if (!doc.containsKey("id")
                 || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
@@ -100,16 +102,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
         doc.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+        doc.put(CREATED_BY_USER_ID,getUserId());
         return new IndexRequest(indexName)
                 .source(doc)
                 .id(docId)
                 .opType(opType);
     }
 
-    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
+    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) throws WvClientException {
         String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
         doc.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+        doc.put(LAST_UPDATED_BY_USER_ID,getUserId());
+
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 

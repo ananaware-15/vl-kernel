@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
@@ -98,6 +99,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
+        doc.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
         return new IndexRequest(indexName)
                 .source(doc)
                 .id(docId)
@@ -107,6 +109,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
         String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
+        doc.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 

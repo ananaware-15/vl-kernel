@@ -124,7 +124,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class})
+ElasticsearchUtils.class, ElasticsearchCoreClientFactory.class})
 public class ElasticsearchClientRxImplTest {
 
     @Rule
@@ -286,7 +286,7 @@ public class ElasticsearchClientRxImplTest {
 
     @Before
     public void beforeEach() {
-        PowerMockito.mockStatic(ClientFactory.class);
+        PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }
@@ -887,6 +887,7 @@ public class ElasticsearchClientRxImplTest {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
@@ -1207,6 +1208,7 @@ public class ElasticsearchClientRxImplTest {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         printPrettyJson(sourceAsString);
 
         // Step #5: Search documents with invalid schema param
@@ -1619,6 +1621,10 @@ public class ElasticsearchClientRxImplTest {
                 .performRequest(beforeUpdateGetRequest);
         JsonObject beforeUpdateDnpUser = JsonObject.fromJson(
                 EntityUtils.toString(beforeUpdateGetResponse.getEntity())).get();
+        assertNotNull(
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertEquals("Boston",
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
@@ -1649,6 +1655,10 @@ public class ElasticsearchClientRxImplTest {
                 .performRequest(afterUpdateGetRequest);
         JsonObject afterUpdateDnpUser = JsonObject.fromJson(
                 EntityUtils.toString(afterUpdateGetResponse.getEntity())).get();
+        assertNotNull(
+                afterUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
         assertEquals("Cambridge",
                 afterUpdateDnpUser
                         .getJsonObject("_source")

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -105,7 +106,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param indexType type of ES index to write to
      * @param payload   list of json documents (each as String), to be indexed
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
-     *     the index request.
+     * the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
         Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
@@ -142,10 +143,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             keys.stream()
                     .flatMap(key -> indexNames.stream()
                             .map(indexName -> new MultiGetRequest.Item(indexName, key)
-                            .fetchSourceContext(new FetchSourceContext(
-                                    true,
-                                    new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
+                                    .fetchSourceContext(new FetchSourceContext(
+                                            true,
+                                            new String[]{},
+                                            new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -236,8 +237,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var includeFields = Optional.ofNullable(queryObject.getIncludeFields()).orElse(new String[]{});
-            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, OWNER_ID,
-                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID};
+            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
             var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields()).orElse(new String[]{});
             var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
             searchSourceBuilder.fetchSource(includeFields, excludeFields);
@@ -253,6 +253,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     /**
      * Delete all the documents for a given application specified in the header for a given index
+     *
      * @param indexType elasticsearch indexType
      * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
      */
@@ -265,6 +266,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     /**
      * Delete all the documents for a given dataspace specified in the header for a given index
+     *
      * @param indexType elasticsearch indexType
      * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
      */
@@ -310,14 +312,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             updateAccessControlCheckResult);
 
                 }).flatMap(validationLists -> getContentValidationResult(
-                                    validationLists.idToContentMap,
-                                    getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
-                                                    Boolean.TRUE, Collections.emptyList())))
-                            .map(result -> {
-                                validationLists.contentValidationResult = result;
-                                return validationLists;
-                            }
-                )).map(validationLists  -> {
+                        validationLists.idToContentMap,
+                        getDocMapWithLookupKey(validationLists.updateAccessControlCheckResult.getOrDefault(
+                                Boolean.TRUE, Collections.emptyList())))
+                        .map(result -> {
+                                    validationLists.contentValidationResult = result;
+                                    return validationLists;
+                                }
+                        )).map(validationLists -> {
                     BulkRequest request = new BulkRequest();
                     var contentValidationFailures = validationLists.contentValidationResult.getOrDefault(Boolean.FALSE,
                             Collections.emptyList());
@@ -350,15 +352,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
                         }
-                        DocWriteRequest<?> req =
-                                null;
-                        try {
-                            req = opType == DocWriteRequest.OpType.UPDATE
-                                    ? toUpdateRequest(targetIndex, docMap)
-                                    : toIndexRequest(targetIndex, docMap, opType);
-                        } catch (WvClientException e) {
-                            e.printStackTrace();
-                        }
+                        String finalTargetIndex = targetIndex;
+                        DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE) ?
+                                toUpdateRequest(finalTargetIndex, docMap) :
+                                toIndexRequest(finalTargetIndex, docMap, opType))
+                                .get();
                         return req;
                     }).forEachOrdered(request::add);
                     return request;

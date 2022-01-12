@@ -124,7 +124,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchCoreClientFactory.class})
+        ElasticsearchCoreClientFactory.class, ElasticsearchUtils.class, ElasticsearchCoreClientFactory.class})
 public class ElasticsearchClientRxImplTest {
 
     @Rule
@@ -286,6 +286,7 @@ public class ElasticsearchClientRxImplTest {
 
     @Before
     public void beforeEach() {
+        PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
@@ -1204,8 +1205,10 @@ public class ElasticsearchClientRxImplTest {
         SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
         assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
         String sourceAsString = dnpUserSearchResponse.getHits().getAt(0).getSourceAsString();
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID).equals(defaultOwnerId));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID).equals(defaultContextualOwnerId));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));

@@ -51,8 +51,13 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                         doc -> Try.of(() -> {
                             if (WorldviewDatabaseUtils.isEnableAccessControl()) {
                                 Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                                String payload = (String) docAsMap.get("payload");
-                                var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                                //In case of s3 cached data, doc value is payload itself.
+                                Map<String, Object> payloadAsMap = docAsMap;
+                                //In case of tldb cached data, doc value is having payload as a part of payload section.
+                                if (docAsMap.containsKey("payload")) {
+                                    String payload = (String) docAsMap.get("payload");
+                                    payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                                }
                                 var accessControlFields = getAccessControlFields(payloadAsMap);
                                 requestACBuilder.withDataIdentifier(doc.getKey());
                                 validateAccessControl(doc.getKey(), requestACBuilder.build(), accessControlFields);

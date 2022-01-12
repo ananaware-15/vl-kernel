@@ -249,8 +249,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 JsonObject object = s3Client.getModeledObject(s3TypeEnum, keyRelative, S3Options.builder().withVersionId(versionId).build())
                         .switchIfEmpty(Maybe.just(new JsonObject()))
                         .blockingGet();
-                Map data = Map.of("primaryKey", key, "payload", object.toString());
-                res.put(key, JsonObject.of(data).toString());
+                res.put(key, object.toString());
             }
             return Single.just(res);
         }).when(memcachedClientDelegateMock).getWithLoad(anySet(), any(DataLoader.class), any(ContextLogger.class));

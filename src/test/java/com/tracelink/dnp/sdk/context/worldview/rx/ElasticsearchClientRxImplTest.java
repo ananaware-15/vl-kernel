@@ -119,7 +119,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -888,6 +888,7 @@ public class ElasticsearchClientRxImplTest {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
@@ -1209,6 +1210,7 @@ public class ElasticsearchClientRxImplTest {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         printPrettyJson(sourceAsString);
 
         // Step #5: Search documents with invalid schema param
@@ -1625,6 +1627,10 @@ public class ElasticsearchClientRxImplTest {
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
                         .getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         assertEquals("Boston",
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
@@ -1655,16 +1661,22 @@ public class ElasticsearchClientRxImplTest {
                 .performRequest(afterUpdateGetRequest);
         JsonObject afterUpdateDnpUser = JsonObject.fromJson(
                 EntityUtils.toString(afterUpdateGetResponse.getEntity())).get();
-        assertNotNull(
-                afterUpdateDnpUser
-                        .getJsonObject("_source")
-                        .getString(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
-        assertEquals("Cambridge",
-                afterUpdateDnpUser
-                        .getJsonObject("_source")
-                        .getJsonObject("dnpUser")
-                        .getJsonObject("address")
-                        .getString("city"));
+        if( opType == DocWriteRequest.OpType.UPDATE ) {
+            assertNotNull(
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getString(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+            assertNotNull(
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getString(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
+            assertEquals("Cambridge",
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getJsonObject("dnpUser")
+                            .getJsonObject("address")
+                            .getString("city"));
+        }
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
 
     }

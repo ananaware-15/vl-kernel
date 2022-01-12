@@ -65,6 +65,16 @@
       "index": false,
       "store": false
     },
+    "createdByUserId": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
+    "lastUpdatedByUserId": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
     "dnpPlayer": {
       "properties": {
         "firstName": {

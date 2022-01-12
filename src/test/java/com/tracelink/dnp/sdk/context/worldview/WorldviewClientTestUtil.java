@@ -15,6 +15,7 @@ public final class WorldviewClientTestUtil {
             when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
+        when(tokenClient.getUserId()).thenReturn("Test-User-Id");
         return tokenClient;
     }
 

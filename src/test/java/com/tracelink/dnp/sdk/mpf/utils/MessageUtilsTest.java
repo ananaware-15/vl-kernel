@@ -8,8 +8,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
@@ -99,7 +97,7 @@ import static org.hamcrest.Matchers.is;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class,Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
+@PrepareForTest({Utils.class, MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 

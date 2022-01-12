@@ -81,7 +81,7 @@ function testLocaleAndLanguagePayloadSubstitutionTranslateSuccess(context, event
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
     keys = [k1];
-    const translationResult = context.translate().translate("English", "de_DE", payload, keys);
+    const translationResult = context.translate().translate("English", "de-DE", payload, keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],
@@ -104,7 +104,7 @@ function testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale(contex
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
     keys = [k1];
-    const translationResult = context.translate().translate("English", "en-GB", payload, keys);
+    const translationResult = context.translate().translate("English", "en-GBB", payload, keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],
@@ -175,7 +175,7 @@ function testAppNamePayloadSubstitutionTranslateSuccess(context, event) {
     payload.set("unitPrice", unitPrice);
     console.log('** Performing Translation: ');
     keys = [k1,k2,k3];
-    const translationResult = context.translate().translate("solution1", "English", "de_DE", payload, keys);
+    const translationResult = context.translate().translate("solution1", "English", "de-DE", payload, keys);
     console.log('* translationResult * ' + translationResult)
     return {
         [k1]: translationResult[k1],

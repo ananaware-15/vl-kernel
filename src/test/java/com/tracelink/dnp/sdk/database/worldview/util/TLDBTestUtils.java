@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.result.ReadResultEntry;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
@@ -199,20 +198,12 @@ public class TLDBTestUtils {
 
     public static void mockTLDBClientRxInit() {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
-        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
+        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class)))
+                .thenReturn(Single.just(delegator));
         TLDBDelegator.Builder builder = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);
         PowerMockito.when(TLDBDelegator.builder()).thenReturn(builder);
-    }
-
-    public static void mockWorldviewClientInit() {
-        WorldviewDatabaseImpl client = PowerMockito.mock(WorldviewDatabaseImpl.class);
-        PowerMockito.when(client.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(client));
-        WorldviewDatabaseImpl.Builder builder = PowerMockito.spy(WorldviewDatabaseImpl.builder());
-        PowerMockito.when(builder.build()).thenReturn(client);
-        PowerMockito.mockStatic(WorldviewDatabaseImpl.class);
-        PowerMockito.when(WorldviewDatabaseImpl.builder()).thenReturn(builder);
     }
 
     public static Single<com.tracelink.wv.client.result.WriteResult> getPositiveDbSaveForNegativeTest() {

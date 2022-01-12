@@ -133,7 +133,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
         PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
         PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
-            String handler = inv.getArgument(0);
+            String handler = (String) inv.getArguments()[0];
             return ContextPoolHelper.getGraalContextPoolForHandler(handler);
         });
         Whitebox.setInternalState(vertical, conductor, TLApplicationVerticle.class);
@@ -191,8 +191,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
         // Create registrant
         List<TLApplicationVerticle.InternalDelegate> delegates =
-                Arrays.asList(new LegacyApplicationVerticleDelegate(vertical),
-                        delegateDnp,
+                Arrays.asList(delegateDnp,
                         delegateRx,
                         delegateJs);
 

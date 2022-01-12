@@ -73,6 +73,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
@@ -347,19 +348,31 @@ public class TLDBDelegatorTest {
         query.setMaximumResults(5);
         query.setKeyFormat(Query.KeyFormat.OBJECT_ID);
 
+        AtomicInteger queryCallCount = new AtomicInteger(0);
         Mockito.doAnswer(new Answer<Single<com.tracelink.wv.client.result.ReadResult>>() {
             @Override
             public Single<com.tracelink.wv.client.result.ReadResult> answer(final InvocationOnMock invocation) {
+                queryCallCount.getAndIncrement();
                 final Object[] args = invocation.getArguments();
                 com.tracelink.wv.common.model.query.Query q = (com.tracelink.wv.common.model.query.Query) args[0];
                 com.tracelink.wv.common.model.context.ReadContext rc =
                         (com.tracelink.wv.common.model.context.ReadContext) args[1];
                 //ensure the query is being sent to DB with
-                //  keysOnly == true and keyFormat == PRIMARY_KEY
-                assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
-                assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
-                           q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
-                return Single.just(wvClientReadResult);
+                // the 3rd call will be from fall back logic
+                if(queryCallCount.get() == 3) {
+                    //  keysOnly == false and keyFormat == OBJECT_ID
+                    assertFalse("did not expect keyOnly query, but it was", rc.isKeyOnly());
+                    assertTrue("expected keyFormat==OBJECT_ID, but it wasnt",
+                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID));
+                    return Single.just(wvClientReadResult);
+                }
+                else {
+                    //  keysOnly == true and keyFormat == PRIMARY_KEY
+                    assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
+                    assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
+                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
+                    return Single.just(wvClientReadResult);
+                }
             }
         }).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.Query.class),
                                          any(com.tracelink.wv.common.model.context.ReadContext.class));
@@ -379,7 +392,6 @@ public class TLDBDelegatorTest {
                                              any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
                 any(com.tracelink.wv.common.model.context.ReadContext.class));
-        verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class));
 
         // test fallback strategy when memcache is not reachable
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);

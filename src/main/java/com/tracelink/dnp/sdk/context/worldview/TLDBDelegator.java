@@ -647,6 +647,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                            Triple<com.tracelink.wv.common.model.query.QueryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext,
                                                    List<String>> params) {
+        // retaining the keyOnly, keyFormat and indexScopes values
+        boolean keyOnly = params.getMiddle().isKeyOnly();
+        com.tracelink.wv.common.model.query.Query.KeyFormat keyFormat = params.getLeft().getKeyFormat();
+        List<String> indexScopes = new ArrayList<>();
+        indexScopes.addAll(params.getLeft().getIndexScopes());
+
         if (params.getMiddle().isKeyOnly()) {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
         }
@@ -666,6 +672,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB
                         if (shouldFallbackToTLDB(throwable)) {
+                            // the earlier call may have modified the keyOnly, keyFormat and indexScopes values
+                            // setting them back to their original values
+                            params.getLeft().setKeyFormat(keyFormat);
+                            params.getLeft().setIndexScopes(indexScopes);
+                            params.getMiddle().setKeyOnly(keyOnly);
                             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
                         } else {
                             return TLDBDelegator.toSingleDnpException(throwable);
@@ -755,7 +766,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                  // use the "keyOnly" readResult so the pagingInfo and facets are retained
                                  return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
                              }))
-                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertSchemaWithDb(

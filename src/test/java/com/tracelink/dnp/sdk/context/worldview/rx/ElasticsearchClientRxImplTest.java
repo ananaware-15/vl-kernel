@@ -287,7 +287,6 @@ public class ElasticsearchClientRxImplTest {
     @Before
     public void beforeEach() {
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
-        PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }

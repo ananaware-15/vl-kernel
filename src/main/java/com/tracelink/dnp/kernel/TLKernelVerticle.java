@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -120,9 +119,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         setupConfigChange();
 
         MessageRegistries.init();
-
-        // Initialize WV clients cache
-        WorldviewClientsCache.getInstance().init(vertx);
 
         // Retrieve and process configuration
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);

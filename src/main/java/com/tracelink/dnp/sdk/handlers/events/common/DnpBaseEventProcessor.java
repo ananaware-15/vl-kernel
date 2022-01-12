@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
@@ -410,8 +409,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
-        } else if (cause instanceof HttpCodedException) {
-            cause = exceptionUtils.createError((HttpCodedException) cause, request, topic);
         }
 
         return Maybe.error(cause);
@@ -607,10 +604,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         long diff = System.currentTimeMillis() - input.createTime();
         circuitBreaker.onError(diff, TimeUnit.MILLISECONDS, err);
 
-        // TODO Backward Compatibility remove for https://tracelink.jira.com/browse/TLNK-17466
-        if (err instanceof HttpCodedException) {
-            return Single.error(exceptionUtils.createError((HttpCodedException) err, input.event(), topic));
-        } else if (err instanceof TLDBServerBusyException) {
+        if (err instanceof TLDBServerBusyException) {
             DnpException dnpEx = new ServiceTemporaryUnavailableException("TLDB Server unavailable", err.getCause());
             return Single.error(exceptionUtils.createDnpError(dnpEx, input.event(), topic));
         } else if (err instanceof DnpException) {

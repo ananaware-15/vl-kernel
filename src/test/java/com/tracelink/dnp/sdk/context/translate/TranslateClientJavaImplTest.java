@@ -53,7 +53,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
         translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                dnpContext.transport().events());
+                dnpContext.transport().events(), "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }
@@ -263,7 +263,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GB",
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GBB",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
     }
@@ -320,7 +320,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1",
-                lang1,"de_DE",
+                lang1,"de-DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1,translateResult.get(k1));
     }
@@ -330,9 +330,12 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
         String k2 = String.format(APP_KEY_FORMAT, "mdm" , detailedKey3);
         String k3 = String.format(APP_KEY_FORMAT, "test-app" , detailedKey3);
-        String v1 = "APT Your total is 1,63 \u20AC";
-        String v2 = "MDM Your total is 1,63 \u20AC";
-        String v3 = "Test-app Your total is 1,63 \u20AC";
+        String expected_v1 = "APT Your total is 1,63 \u20AC";
+        String expected_v2 = "MDM Your total is 1,63 \u20AC";
+        String expected_v3 = "Test-app Your total is 1,63 \u20AC";
+        String v1 = "APT Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        String v2 = "MDM Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        String v3 = "Test-app Your total is {{numberFormat unitPrice \"currency\" locale}}";
         String lang1 = "English";
         Double unitPrice = 1.63;
 
@@ -389,11 +392,11 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
         System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1",
-                lang1,"fr_FR",
+                lang1,"fr-FR",
                 Map.of("unitPrice", unitPrice), k1, k2, k3);
-        Assert.assertEquals(v1, translateResult.get(k1));
-        Assert.assertEquals(v2, translateResult.get(k2));
-        Assert.assertEquals(v3, translateResult.get(k3));
+        Assert.assertEquals(expected_v1, translateResult.get(k1));
+        Assert.assertEquals(expected_v2, translateResult.get(k2));
+        Assert.assertEquals(expected_v3, translateResult.get(k3));
     }
 
     @Test

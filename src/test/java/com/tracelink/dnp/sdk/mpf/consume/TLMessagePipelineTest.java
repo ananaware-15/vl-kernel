@@ -202,11 +202,13 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         whenNew(ApplicationHealthCheck.class).withAnyArguments().thenReturn(applicationHealthCheck);
         Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
 
+        var handler = new TLDeciderTest();
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
-                .withMessageHandler(new TLDeciderTest())
+                .withMessageHandler(handler)
+                .withScanRecord(createScanRecord(handler))
                 .withLicensePlate(LICENSE_PLATE);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
                 new DeciderTestProcessor(messageProcessorBuilder,

@@ -18,11 +18,10 @@ import java.util.stream.Collectors;
 
 class JavaAnnotationScanner implements DnpScanner {
 
-    private final ModuleContext moduleContext;
     private final AnnotationProcessor annotationProcessor;
+    private final String jar;
     private final String basePackageName;
     private final ContextLogger logger;
-    private final boolean isJsApp;
 
     /**
      * Construct JavaAnnotationScanner.
@@ -36,11 +35,16 @@ class JavaAnnotationScanner implements DnpScanner {
                           AnnotationProcessor annotationProcessor,
                           String basePackageName,
                           ContextLogger logger) {
-        this.moduleContext = moduleContext;
+
         this.annotationProcessor = annotationProcessor;
+        this.jar = moduleContext.getJar();
         this.basePackageName = basePackageName;
         this.logger = logger;
-        this.isJsApp = moduleContext.getModuleType() == ModuleType.JAVASCRIPT;
+    }
+
+    @Override
+    public int getModelDefinitionVersion() {
+        return 0;
     }
 
     @Override
@@ -51,6 +55,11 @@ class JavaAnnotationScanner implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
         return findAnnotatedClasses(TLHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findProxyHandlers() {
+        return Single.just(Lists.newArrayList());
     }
 
     @Override
@@ -69,9 +78,7 @@ class JavaAnnotationScanner implements DnpScanner {
     }
 
     private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> clazz) {
-        return isJsApp
-                ? Single.just(Lists.newArrayList())
-                : annotationProcessor.findAnnotatedClasses(moduleContext.getJar(), basePackageName, clazz, logger)
+        return annotationProcessor.findAnnotatedClasses(jar, basePackageName, clazz, logger)
                 .doOnError(ex -> logger.error("Failed to load " + clazz.getSimpleName() + " classes", ex));
     }
 

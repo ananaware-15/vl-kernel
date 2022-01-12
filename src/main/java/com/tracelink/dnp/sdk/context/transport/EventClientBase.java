@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -48,7 +47,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Objects;
 import java.util.Optional;
 
 public class EventClientBase {
@@ -68,7 +66,6 @@ public class EventClientBase {
     private final HeadersInternalRequestHeaderV2 header;
     private final ContextLogger logger;
     private final EventUtils utils;
-    private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final ModuleContext moduleContext;
@@ -93,13 +90,13 @@ public class EventClientBase {
                 .toSingle();
     }
 
-    protected <T extends TLObject, V extends TLObject> Single<V> sendRx(String eventName,
-                                                                        String appName,
-                                                                        T data,
-                                                                        Class<V> clazz) {
+    protected <T extends TLObject, V extends TLObject> Single<Pair<HeadersInternalResponseHeaderV2, V>>
+            sendRx(String eventName, String appName, T data, Class<V> clazz) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
+                .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
+                        .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
+                        .toSingle())
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
@@ -113,17 +110,19 @@ public class EventClientBase {
                                                                       HeadersInternalRequestHeaderV2 headerV2) {
         return createEvent(eventName, appName, data, headerV2)
                 .flatMap(this::sendMsg)
-                .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
+                .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
+                .map(Pair::getRight)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
-    protected Single<String> sendRx(String eventName, String appName, String data) {
+    protected Single<Pair<HeadersInternalResponseHeaderV2, String>>
+            sendRx(String eventName, String appName, String data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
@@ -133,7 +132,7 @@ public class EventClientBase {
         return getAppName(CONDITION_HANDLER_EVENT)
             .flatMap(appName -> createConditionEvent(appName, data)
             .flatMap(this::sendMsg)
-            .flatMap(response -> Json.decodeValue(response, CommonConditionResponseV1.class).toSingle())
+            .flatMap(response -> Json.decodeValue(response.getRight(), CommonConditionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonConditionResponseV1> resp;
                 // check if error is the Redis entry not found, if so return successful response
@@ -151,7 +150,7 @@ public class EventClientBase {
         return getAppName(TRANSITION_HANDLER_EVENT)
             .flatMap(appName -> createTransitionEvent(appName, data)
             .flatMap(this::sendMsg)
-            .flatMap(response -> Json.decodeValue(response, CommonTransitionResponseV1.class).toSingle())
+            .flatMap(response -> Json.decodeValue(response.getRight(), CommonTransitionResponseV1.class).toSingle())
             .onErrorResumeNext(ex -> {
                 Single<CommonTransitionResponseV1> resp;
                 // check if error is the Redis entry not found, if so return successful response
@@ -233,7 +232,7 @@ public class EventClientBase {
             .doOnError(ex -> logger.error("Failed to create transition event", ex));
     }
 
-    private Single<String> sendMsg(VertxEvent event) {
+    private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendMsg(VertxEvent event) {
         String address;
         if (PropertiesUtils.disableRouting()) {
             address = event.topic();
@@ -279,11 +278,12 @@ public class EventClientBase {
                 );
     }
 
-    private Single<String> sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
+    private Single<Pair<HeadersInternalResponseHeaderV2, String>>
+            sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
                 .observeOn(Schedulers.io())
-                .flatMap(this::getBodyFromMessage)
+                .flatMap(this::getHeaderBodyFromMessage)
                 .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
                 .doOnError(e -> logger.trace("Failed to handle event: {}", event.topic(), e));
     }
@@ -294,10 +294,10 @@ public class EventClientBase {
                 .mapException(e -> errorUtils.convertHeaderToException(headers, logger));
     }
 
-    private Single<String> getBodyFromMessage(Message<Object> msg) {
+    private Single<Pair<HeadersInternalResponseHeaderV2, String>> getHeaderBodyFromMessage(Message<Object> msg) {
         return Json.decodeValue(msg.headers().get("headerJson"), HeadersInternalResponseHeaderV2.class)
                 .flatMap(this::transformExceptionOnError)
-                .map(h -> msg.body().toString())
+                .map(header -> Pair.of(header, msg.body().toString()))
                 .map(Single::just)
                 .getOrElseGet(Single::error);
     }

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.appregister;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -7,11 +8,12 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -22,7 +24,24 @@ public class JsDefinitionReaderTest {
 
     @Before
     public void beforeEach() {
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
+    }
+
+    @Test
+    public void testModuleInfo() {
+        ModuleContext context = createModuleContext("onlyModuleInfo");
+        JsDefinitionReader reader = new JsDefinitionReader(context, logger);
+        reader.findApplicationModules()
+                .doOnSuccess(infos -> {
+                    assertThat(infos.size(), is(1));
+                    ScanRecord scanRecord = infos.get(0);
+                    assertThat(scanRecord, is(instanceOf(ModuleScanRecord.class)));
+                    ModuleScanRecord moduleScanRecord = (ModuleScanRecord) scanRecord;
+                    assertThat(moduleScanRecord.getModuleAnnotation(), is(notNullValue()));
+                    assertThat(moduleScanRecord.getModuleAnnotation().getModuleFileName(), is("my-module.js"));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -95,7 +114,7 @@ public class JsDefinitionReaderTest {
     }
 
     private ModuleContext createModuleContext(String subPackage) {
-        String resourcePath = "js/definitionReader/" + subPackage;
+        String resourcePath = "definitionReader/js/" + subPackage;
         String dir = JsUtils.getJarResourceFullPath(resourcePath);
 
         return ModuleContext.builder().withModuleType("JAVASCRIPT").withDeployedAt(dir).build();

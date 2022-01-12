@@ -21,6 +21,8 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static com.tracelink.dnp.sdk.context.MPFTestBaseHelper.createScanRecord;
+
 /**
  * The test class for DnpActivityProcessor
  *
@@ -67,12 +69,14 @@ public class DnpActivityProcessorTest extends DnpBaseActivityProcessorTest {
 
     @Test
     public void createDnpActivityProcessorTest() {
+        var handler = new Activity1();
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
-            .withVertx(vertx)
-            .withModuleConfig(moduleConfig)
-            .withModuleContext(moduleContext)
-            .withMessageHandler(new Activity1())
-            .withLicensePlate(licensePlate);
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(handler)
+                .withScanRecord(createScanRecord(handler))
+                .withLicensePlate(licensePlate);
         DnpActivityProcessor activityProcessor = new DnpActivityProcessor(messageProcessorBuilder);
 
         Assert.assertEquals(activityProcessor.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);

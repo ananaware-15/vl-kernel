@@ -1,0 +1,27 @@
+{
+  "modelDefinitionVersion": 1,
+  "handlersInformation": {
+    "eventHandlers": [],
+    "messageHandlers": [],
+    "conditionEventHandlers": [],
+    "transitionEventHandlers": [
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.TransitionHandler",
+        "defaultSubscription": true
+      },
+      {
+        "fromState": "Begin",
+        "toState": "Original",
+        "objectType": "test-workflow:testDocument:v1",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.TransitionHandler",
+        "defaultSubscription": true
+      }
+    ]
+  },
+  "moduleInformation": {
+    "moduleFileName": ""
+  }
+}

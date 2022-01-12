@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -29,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -40,12 +38,8 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +101,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                         TLAppScannerResults scannerResults) {
 
-        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        JsonObject config = new JsonObject(moduleContext.getConfigMap());
 
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> logRegisterError("modules", err))
@@ -246,15 +240,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Single<ProxyEvent> validateProxyEvent(ProxyEvent proxyEvent) {
         return Single.fromCallable(() -> {
             List<String> missing = Lists.newArrayList();
-            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getOutput(), proxyEvent.getTargetAppName())) {
+            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getOutput(), proxyEvent.getTargetApp())) {
                 if (StringUtils.isEmpty(proxyEvent.getInput())) {
                     missing.add("input");
                 }
                 if (StringUtils.isEmpty(proxyEvent.getOutput())) {
                     missing.add("output");
                 }
-                if (StringUtils.isEmpty(proxyEvent.getTargetAppName())) {
-                    missing.add("targetAppName");
+                if (StringUtils.isEmpty(proxyEvent.getTargetApp())) {
+                    missing.add("targetApp");
                 }
                 throw new IllegalArgumentException("Invalid proxy event [" + proxyEvent + "], missing: " + missing);
             }
@@ -436,15 +430,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         var appStarters = appModuleHolders.stream()
                 .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .map(moduleHolder -> startModule(moduleHolder)
-                        .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
-                                + " " + moduleHolder, ex))
-                        .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
-                                .doOnError(ex ->
-                                        defaultLogger.error("Failed to create or start health check on "
-                                                + getType() + " " + moduleHolder, ex))
-                                .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
-                                        + getType() + " " + moduleHolder)))))
+                .map(moduleHolder -> createAndRegisterModuleHealthCheck(moduleHolder)
+                        .doOnError(ex -> defaultLogger.error("Failed to create or start health check on "
+                                + getType() + " " + moduleHolder, ex))
+                        .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
+                                + getType() + " " + moduleHolder))
+                        .andThen(Completable.defer(() -> startModule(moduleHolder)
+                                .doOnError(ex -> defaultLogger.error("Failed to start "
+                                        + getType() + " " + moduleHolder, ex)))))
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
@@ -571,7 +564,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @SuppressWarnings("rawtypes")
     protected Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
                                                               DnpEventHandlerRx handler) {
+        return buildEventProcessor(null, configMapAsJsonObject, handler);
+    }
+
+    @SuppressWarnings("rawtypes")
+    protected Single<DnpEventProcessorRx> buildEventProcessor(ScanRecord scanRecord,
+                                                              JsonObject configMapAsJsonObject,
+                                                              DnpEventHandlerRx handler) {
         return setupEventProcessorBuilder(configMapAsJsonObject, handler)
+                .withScanRecord(scanRecord)
                 .buildRx(parent.moduleContext.getPrefix());
     }
 

@@ -7,20 +7,18 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
-import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
+import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
-import java.io.File;
-import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -63,13 +61,13 @@ public class JsUtils {
     /**
      * Load opus-module-def.yml file.
      *
-     * @param deploymentLocation - moduleContext.deployedAt()
+     * @param deployedAt - moduleContext.deployedAt()
      * @return the java script module info.
      */
-    public static Try<OpusModuleDefinition> loadModuleDefinition(String deploymentLocation) {
-        String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
-        return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
-                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, OpusModuleDefinition.class));
+    public static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt) {
+        return OpusModuleDefinitionUtils.loadModuleDefinition(deployedAt,
+                OPUS_MODULE_DEF_YML,
+                Yaml.IMPL::decodeValueRelaxed);
     }
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {
@@ -103,17 +101,34 @@ public class JsUtils {
      * @return Throwable
      */
     public static Throwable jsErrorToException(Value value) {
-        String name = Try.ofNullable(value.getMember("name")).map(Value::asString).orElse("Error");
-        String message = Try.ofNullable(value.getMember("message")).map(Value::asString).orElse("Unknown error");
-        Throwable throwable = ErrorHandlingUtils.mapException(name, message)
-                .orElse(new BadRequestException(StringUtils.defaultIfEmpty(message, name)));
+        Throwable throwable;
 
-        // May also have a stack trace - if so add it to the Java Throwable
-        String stack = Try.ofNullable(value.getMember("stack"))
-                .map(Value::asString)
-                .orElse("");
+        Optional<String> optName = Optional.ofNullable(value.getMember("name")).map(Value::asString);
+        Optional<String> optMessage = Optional.ofNullable(value.getMember("message")).map(Value::asString);
+        if (optName.isPresent() || optMessage.isPresent()) {
+            String name = optName.orElse("Error");
+            String message = optMessage.orElse("Unknown error");
+            throwable = ErrorHandlingUtils.mapException(name, message)
+                    .orElse(new BadRequestException(message));
 
-        addJsStackToThrowable(stack, throwable);
+            // May also have a stack trace - if so add it to the Java Throwable
+            String stack = Try.ofNullable(value.getMember("stack"))
+                    .map(Value::asString)
+                    .orElse("");
+
+            addJsStackToThrowable(stack, throwable);
+        } else {
+            try {
+                throwable = value.throwException();
+            } catch (Throwable ex) {
+                throwable = ex;
+            }
+
+            if (throwable instanceof RuntimeException) {
+                throwable = Optional.ofNullable(throwable.getCause()).orElse(throwable);
+            }
+        }
+
         return throwable;
     }
 

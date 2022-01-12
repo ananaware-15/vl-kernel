@@ -116,6 +116,10 @@ public class S3ClientTestBase {
     public static final String CORRELATION_ID = "correlationId";
     public static final String FROM_METHOD = "fromMethod";
     public static final boolean IS_MOCK = true;
+    public static final String CREATED_BY_USER_ID = "createdByUserId";
+    public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
+    public static final String CREATION_DATE_TIME = "creationDateTime";
+    public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
 
     public static Vertx vertx = Vertx.vertx();
 

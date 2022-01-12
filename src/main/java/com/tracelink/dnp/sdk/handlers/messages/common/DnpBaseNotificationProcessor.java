@@ -8,15 +8,11 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
-import com.tracelink.dnp.sdk.mpf.message.MPFMessageControllerBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -24,7 +20,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -88,13 +83,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
 
         return moduleContext.getPrefix();
     }
-
-    /**
-     * Abstract method to get annotations for reactive or nonreactive notification handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage
                                                                                         intermidateMessage);
@@ -163,7 +151,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 }).toList());
 
@@ -177,7 +165,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                    disableTranslation ? Optional.empty() : Optional.of(translateClient)
                             );
                         }).toList());
 

@@ -882,8 +882,8 @@ public class ElasticsearchClientRxImplTest {
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
         var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));

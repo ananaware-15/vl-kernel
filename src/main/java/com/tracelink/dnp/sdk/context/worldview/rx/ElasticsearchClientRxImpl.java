@@ -146,7 +146,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
+                                    new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));

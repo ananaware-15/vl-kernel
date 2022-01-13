@@ -108,6 +108,7 @@ public class MPFConsumer {
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
     private final Timer kafkaMetricTimer;
     private final Timer kafkaOffsetMetricTimer;
+    private final Timer messageProcessingTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
 
@@ -139,6 +140,7 @@ public class MPFConsumer {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.request.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFConsumer.class, "kafka.offset.request.latency");
+        messageProcessingTimer = metricRegistry.timer(MPFConsumer.class, "message.process.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MPFConsumer.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MPFConsumer.class, "kafka.throttle.time");
     }
@@ -302,7 +304,11 @@ public class MPFConsumer {
     private Observable<Disposable> poll() {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
-                .map(this::processConsumerRecord)
+                .map(record -> {
+                    var timerStart = Timer.start();
+                    return processConsumerRecord(record)
+                            .doOnComplete(() -> timerStart.stop(messageProcessingTimer));
+                })
                 .map(completable ->
                         completable.doFinally(this::mpfEndProcess)
                                 .subscribe(

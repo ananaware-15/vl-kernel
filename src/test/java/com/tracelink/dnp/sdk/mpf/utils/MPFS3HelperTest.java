@@ -6,8 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -97,7 +95,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
+@PrepareForTest({MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
         DefaultMetricRegistry.class})
 public class MPFS3HelperTest {
 

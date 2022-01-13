@@ -8,16 +8,12 @@
 
 package com.tracelink.dnp.sdk;
 
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
@@ -144,20 +140,7 @@ public class TLApplicationVerticleTest {
 
         for (TLApplicationVerticle.InternalDelegate internalDelegate : internalDelegates) {
             // Check if legacy handlers registered successfully
-            if (internalDelegate instanceof LegacyApplicationVerticleDelegate) {
-                List<com.tracelink.dnp.sdk.events.TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "processorList");
-                for (com.tracelink.dnp.sdk.events.TLEventProcessor eventProcessor : processorList) {
-                    TLEventHandler eventHandler = Whitebox.getInternalState(eventProcessor, "handler");
-                    TLEventHandlerReactive eventHandlerRx = Whitebox.getInternalState(eventProcessor, "handlerReactive");
-                    if (eventHandler != null && eventHandler.getClass().getSimpleName().equals("TLEventHandlerTest")) {
-                        legencyEventHandler++;
-                    }
-                    if (eventHandlerRx != null && eventHandlerRx.getClass().getSimpleName().equals("TLEventHandlerTestRx")) {
-                        legencyEventHandlerRx++;
-                    }
-                }
-                // Check if dnp handlers and message handlers registered successfully
-            } else if (internalDelegate instanceof DnpApplicationVerticleDelegate) {
+            if (internalDelegate instanceof DnpApplicationVerticleDelegate) {
                 List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
                 for (TLEventProcessor eventProcessor : processorList) {
                     DnpEventHandler eventHandler = Whitebox.getInternalState(eventProcessor, "handler");
@@ -244,35 +227,6 @@ public class TLApplicationVerticleTest {
         assertEquals(1, notification);
         assertEquals(1, notificationRx);
 
-    }
-
-
-    @TLHandler(
-            input = "app1:event:v1",
-            output = "app1:event-response:v1"
-    )
-    public static class TLEventHandlerTest extends TLEventHandler<HelloRequest, HelloResponse> {
-
-        @Override
-        public HelloResponse processEvent(Context context, HelloRequest event) throws HttpCodedException {
-            HelloResponse helloResponse = new HelloResponse();
-            helloResponse.setMessage("Hello:" + event.getMessage());
-            return helloResponse;
-        }
-    }
-
-    @TLHandler(
-            input = "app1:event-rx:v1",
-            output = "app1:event-rx-response:v1"
-    )
-    public static class TLEventHandlerTestRx extends TLEventHandlerReactive<HelloRequest, HelloResponse> {
-
-        @Override
-        public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
-            HelloResponse helloResponse = new HelloResponse();
-            helloResponse.setMessage("Hello:" + event.getMessage());
-            return Single.just(helloResponse);
-        }
     }
 
     @TLHandler(

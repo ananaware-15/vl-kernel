@@ -9,8 +9,6 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -28,7 +26,10 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
@@ -36,6 +37,8 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
@@ -143,11 +146,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFKafkaConsumer.class,
-        ProducerRegistry.class, MPFConfigRetriever.class, WorldviewClientRxImpl.class,
+@PrepareForTest({MPFKafkaConsumer.class, ProducerRegistry.class, MPFConfigRetriever.class, WorldviewClientRxImpl.class,
         ClassLoader.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, KafkaConsumer.class,
-        PrefixLookupManagerVertex.class, VaultKeyLoader.class,
+        TransportClientRxImpl.class, KafkaConsumer.class, PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
         MPFController.class, MPFKafkaProducer.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
@@ -161,6 +162,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static TLMessageHandlerRegistry handlerRegistry;
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
+
+    private static TLDBDelegatorsCache tldbDelegatorCache;
+    private static TLDBDelegator tldbDelegator;
+    private static S3ClientRx s3ClientRx;
+    private static TLAuthzTokenFactory tlAuthzTokenFactory;
+    private static TLAuthzTokenClient tlAuthzTokenClient;
     private static TimerClientRxImpl timerClientRx;
     private static TransportClientRxImpl transportClientRx;
     private static EventClientRxImpl eventClientRx;
@@ -303,6 +310,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
+
+        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
+                .thenReturn(Single.just(tlAuthzTokenClient));
+
+        mockStatic(TLAuthzTokenFactory.class);
+        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
         timerClientRx = mock(TimerClientRxImpl.class);
         mockStatic(TimerClientRxImpl.class);

@@ -6,8 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -43,7 +41,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, KafkaProducer.class})
+@PrepareForTest({KafkaProducer.class})
 public class ProducerRegistryTest {
 
     public static final String BOOTSTRAP_SERVER_ADDRESS = "BootstrapServerAddress";

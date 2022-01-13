@@ -10,12 +10,15 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
+
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -50,6 +53,8 @@ public class MPFKafkaConsumer {
     private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
 
+    private final Timer messageProcessingTimer;
+
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
 
@@ -69,6 +74,10 @@ public class MPFKafkaConsumer {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
+
+        messageProcessingTimer = DefaultMetricRegistry.instance(moduleContext)
+                .timer(MPFKafkaConsumer.class, "message.process.latency");
+
         MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
     }
 
@@ -213,7 +222,11 @@ public class MPFKafkaConsumer {
     private Observable<Disposable> poll() {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
-                .flatMapSingle(consumerRecord -> MPFController.getInstance().processConsumerRecord(consumerRecord))
+                .flatMapSingle(consumerRecord -> {
+                    Timer.Sample timerStart = Timer.start();
+                    return MPFController.getInstance().processConsumerRecord(consumerRecord)
+                            .doOnSuccess(ign -> timerStart.stop(messageProcessingTimer));
+                })
                 .map(consumerCommit -> consumerCommit ? commitToKafka() : Completable.complete())
                 .map(completable -> completable.doFinally(this::mpfEndProcess)
                                 .subscribe(

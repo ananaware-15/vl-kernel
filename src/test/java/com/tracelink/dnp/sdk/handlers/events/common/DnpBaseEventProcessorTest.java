@@ -138,7 +138,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withRequestIdentifier("")
                 .withIsDefault(true)
                 .withValue(v1)
-                .withLanguage("en")
+                .withLanguage("en-US")
                 .withIsRef(false);
 
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
@@ -152,7 +152,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withRequestIdentifier("")
                 .withIsDefault(true)
                 .withValue(v2)
-                .withLanguage("en")
+                .withLanguage("en-US")
                 .withIsRef(false);
 
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()

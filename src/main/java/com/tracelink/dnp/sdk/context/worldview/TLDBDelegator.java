@@ -647,11 +647,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                            Triple<com.tracelink.wv.common.model.query.QueryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext,
                                                    List<String>> params) {
-        // retaining the keyOnly, keyFormat and indexScopes values
-        boolean keyOnly = params.getMiddle().isKeyOnly();
-        com.tracelink.wv.common.model.query.Query.KeyFormat keyFormat = params.getLeft().getKeyFormat();
-        List<String> indexScopes = new ArrayList<>();
-        indexScopes.addAll(params.getLeft().getIndexScopes());
+        // retaining original query
+        List<String> originalIndexScopes = new ArrayList<>();
+        originalIndexScopes.addAll(params.getLeft().getIndexScopes());
+        com.tracelink.wv.common.model.query.Query originalQuery =
+                com.tracelink.wv.common.model.query.Query.fromJson(params.getLeft().toJson());
+        QueryWithScope originalQueryWithScope = new QueryWithScope(originalQuery);
+        originalQueryWithScope.setIndexScopes(originalIndexScopes);
+
+        // retaining original keyOnly value
+        boolean originalKeyOnly = params.getMiddle().isKeyOnly();
 
         if (params.getMiddle().isKeyOnly()) {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
@@ -662,7 +667,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB
                         if (shouldFallbackToTLDB(throwable)) {
-                            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+                            // the earlier call may have modified the query and keyOnly values
+                            // setting them back to their original values
+                            params.getMiddle().setKeyOnly(originalKeyOnly);
+                            return queryWithDbOnly(db, originalQueryWithScope, params.getMiddle());
                         } else {
                             return TLDBDelegator.toSingleDnpException(throwable);
                         }
@@ -672,12 +680,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     .onErrorResumeNext(throwable -> {
                         // if memcached server has issues, fallback to DB
                         if (shouldFallbackToTLDB(throwable)) {
-                            // the earlier call may have modified the keyOnly, keyFormat and indexScopes values
+                            // the earlier call may have modified the query and keyOnly values
                             // setting them back to their original values
-                            params.getLeft().setKeyFormat(keyFormat);
-                            params.getLeft().setIndexScopes(indexScopes);
-                            params.getMiddle().setKeyOnly(keyOnly);
-                            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+                            params.getMiddle().setKeyOnly(originalKeyOnly);
+                            return queryWithDbOnly(db, originalQueryWithScope, params.getMiddle());
                         } else {
                             return TLDBDelegator.toSingleDnpException(throwable);
                         }

@@ -1395,21 +1395,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return doesObjectExistInternal(s3TypeEnum, keyRelative)
                                     .flatMap(isObjectExist -> {
                                         if (!isObjectExist) {
-                                            contextLogger.info("Additional Check for doesObjectExistInternal {}",
-                                                    isObjectExist);
-                                            invalidateCacheKey(cacheKey).subscribe();
-                                            return Single.error(new Exception("NoSuchKeyException"));
+                                            contextLogger.info("Additional Check for doesObjectExistInternal false");
+                                            return invalidateCacheKey(cacheKey)
+                                                    .flatMap(r -> Single.error(new Exception("NoSuchKeyException")));
                                         }
-                                        return putObjectResponseSingle.map(putObjectResponse -> {
-                                            invalidateCacheKey(cacheKey).subscribe();
-                                            return putObjectResponse;
-                                        });
+                                        return putObjectResponseSingle.flatMap(putObjectResponse ->
+                                                invalidateCacheKey(cacheKey)
+                                                        .flatMap(r -> Single.just(putObjectResponse)));
                                     });
                         } else {
-                            return putObjectResponseSingle.map(putObjectResponse -> {
-                                invalidateCacheKey(cacheKey).subscribe();
-                                return putObjectResponse;
-                            });
+                            return putObjectResponseSingle.flatMap(putObjectResponse ->
+                                    invalidateCacheKey(cacheKey)
+                                    .flatMap(r -> Single.just(putObjectResponse)));
                         }
                     });
         } else {
@@ -1557,7 +1554,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             //To handle the race condition
             //1. Mark cache entry as dirty (lock)
-            //2. Perform put operation in s3
+            //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache dirty entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return markCacheKeyAsDirty(cacheKey)
@@ -1568,10 +1565,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     cacheKey);
                             return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
                         }
-                        return deleteObjectResponseSingle.map(deleteObjectResponse -> {
-                            invalidateCacheKey(cacheKey).subscribe();
-                            return deleteObjectResponse;
-                        });
+                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                                invalidateCacheKey(cacheKey)
+                                .flatMap(r -> Single.just(deleteObjectResponse)));
                     });
         } else {
             return deleteObjectResponseSingle;
@@ -1737,14 +1733,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
                             }
                         }
-                        return deleteObjectResponseSingle.map(deleteObjectResponse -> {
-                            invalidateCacheKeys(cacheKeys)
-                                    .subscribe(result -> contextLogger.info("Cache invalidated at:"
-                                                    + new Date().getTime()),
-                                            error -> contextLogger.error("Cache invalidation failed:"
-                                                    + error.getMessage(), error));
-                            return deleteObjectResponse;
-                        });
+                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                                invalidateCacheKeys(cacheKeys).toList()
+                                        .flatMap(resultList -> {
+                                            resultList.stream().forEach(result -> {
+                                                if (result.getSuccess()) {
+                                                    contextLogger.info("Cache invalidated at {}",
+                                                            new Date().getTime());
+                                                } else {
+                                                    contextLogger.error("Cache invalidation failed: {}",
+                                                            result.getThrowable().getMessage(), result.getThrowable());
+                                                }
+                                            });
+                                            return Single.just(deleteObjectResponse);
+                                        }));
                     });
         } else {
             return deleteObjectResponseSingle;

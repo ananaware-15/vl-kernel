@@ -187,16 +187,10 @@ public class ErrorHandlingUtils {
             dnpException = Try.of(() -> Class.forName(exceptionClassName))
                     .mapTry(clazz -> {
                         if (StringUtils.isNotEmpty(header.getErrResourceKey())) {
-                            return clazz.getConstructor(String.class, Map.class);
-                        } else {
-                            return clazz.getConstructor(String.class);
-                        }
-
-                    })
-                    .mapTry(con -> {
-                        if (StringUtils.isNotEmpty(header.getErrResourceKey())) {
+                            var con = clazz.getConstructor(String.class, Map.class);
                             return con.newInstance(header.getErrResourceKey(), header.getErrArgs());
                         } else {
+                            var con = clazz.getConstructor(String.class);
                             return con.newInstance(header.getErrMsg());
                         }
                     })

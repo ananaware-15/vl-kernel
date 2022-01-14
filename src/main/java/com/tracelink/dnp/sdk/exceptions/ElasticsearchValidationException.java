@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import java.util.List;
 
-public class ElasticsearchValidationException extends BadRequestException {
+public class ElasticsearchValidationException extends ValidationException {
 
     private List<ElasticsearchValidationResult> failedItems;
 

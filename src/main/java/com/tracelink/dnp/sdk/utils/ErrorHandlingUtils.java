@@ -21,6 +21,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -114,6 +115,9 @@ public class ErrorHandlingUtils {
                 .withErrArgs(handlerException.map(HandlerException::getErrorArguments)
                         .orElse(Maps.newHashMap()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
+                .withErrResourceKey(handlerException
+                        .map(HandlerException::getErrResourceKey)
+                        .orElse(StringUtils.EMPTY))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
                 .withLicensePlate(log.getLicensePlate())
@@ -181,8 +185,15 @@ public class ErrorHandlingUtils {
             }
 
             dnpException = Try.of(() -> Class.forName(exceptionClassName))
-                    .mapTry(clazz -> clazz.getConstructor(String.class))
-                    .mapTry(con -> con.newInstance(header.getErrMsg()))
+                    .mapTry(clazz -> {
+                        if (StringUtils.isNotEmpty(header.getErrResourceKey())) {
+                            var con = clazz.getConstructor(String.class, Map.class);
+                            return con.newInstance(header.getErrResourceKey(), header.getErrArgs());
+                        } else {
+                            var con = clazz.getConstructor(String.class);
+                            return con.newInstance(header.getErrMsg());
+                        }
+                    })
                     .mapTry(ex -> (DnpException) ex)
                     .getOrElseGet(ex -> {
                         String msg = String.format("Unable to convert internal header to DnpException, "

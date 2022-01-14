@@ -150,7 +150,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         ClassLoader.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaConsumer.class, PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
-        MPFController.class, MPFKafkaProducer.class})
+        MPFController.class, MPFKafkaProducer.class, TLAuthzTokenFactory.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";

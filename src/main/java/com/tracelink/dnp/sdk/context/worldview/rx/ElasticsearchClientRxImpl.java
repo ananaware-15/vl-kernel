@@ -351,14 +351,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
                             docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            io.vavr.control.Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
-                            docMap.put(CREATED_BY_USER_ID,validationLists.idToContentMap.get(s.getDocId())
-                                    .get(CREATED_BY_USER_ID));
-                            docMap.put(CREATION_DATE_TIME,validationLists.idToContentMap.get(s.getDocId())
-                                    .get(CREATION_DATE_TIME));
+                            Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
+                            var oldDoc = validationLists.idToContentMap.get(s.getDocId());
+                            if( oldDoc.containsKey(CREATED_BY_USER_ID) && oldDoc.containsKey(CREATION_DATE_TIME) ) {
+                                docMap.put(CREATED_BY_USER_ID,oldDoc.get(CREATED_BY_USER_ID));
+                                docMap.put(CREATION_DATE_TIME,oldDoc.get(CREATION_DATE_TIME));
+                            }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            io.vavr.control.Try.of(() -> docMap.put(CREATED_BY_USER_ID,getUserId())).get();
+                            Try.of(() -> docMap.put(CREATED_BY_USER_ID,getUserId())).get();
                         }
                         String finalTargetIndex = targetIndex;
                         DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE)

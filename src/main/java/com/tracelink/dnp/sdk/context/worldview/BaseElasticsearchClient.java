@@ -101,8 +101,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
-        doc.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-        doc.put(CREATED_BY_USER_ID,getUserId());
         return new IndexRequest(indexName)
                 .source(doc)
                 .id(docId)

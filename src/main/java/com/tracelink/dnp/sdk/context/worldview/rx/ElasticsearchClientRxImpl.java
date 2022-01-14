@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -349,6 +350,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
+                            docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            io.vavr.control.Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
+                            docMap.put(CREATED_BY_USER_ID,validationLists.idToContentMap.get(s.getDocId())
+                                    .get(CREATED_BY_USER_ID));
+                            docMap.put(CREATION_DATE_TIME,validationLists.idToContentMap.get(s.getDocId())
+                                    .get(CREATION_DATE_TIME));
+                        } else {
+                            docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            io.vavr.control.Try.of(() -> docMap.put(CREATED_BY_USER_ID,getUserId())).get();
                         }
                         String finalTargetIndex = targetIndex;
                         DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE)

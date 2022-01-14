@@ -8,8 +8,6 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.Clients;
-import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -94,7 +92,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
+@PrepareForTest({MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class,
         MessageTimerUtils.class, JsonSchemaManager.class, Schedulers.class})
 public class MessageClientImplTest extends MPFTestBaseHelper {

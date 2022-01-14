@@ -236,8 +236,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         // Legacy and DnpRx delegates needed for all module types
         baseLogger.info("Creating Delegates");
-        baseLogger.info("Creating Legacy Delegate");
-        this.internalDelegates.add(new LegacyApplicationVerticleDelegate(this));
         baseLogger.info("Creating Rx Delegate");
         rxDelegate = new DnpApplicationVerticleDelegateRx(this);
         this.internalDelegates.add(rxDelegate);

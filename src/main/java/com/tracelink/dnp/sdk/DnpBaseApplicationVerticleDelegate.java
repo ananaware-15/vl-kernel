@@ -101,7 +101,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected Completable registerHandlersAndAppModules(ModuleContext moduleContext,
                                                         TLAppScannerResults scannerResults) {
 
-        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        JsonObject config = new JsonObject(moduleContext.getConfigMap());
 
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> logRegisterError("modules", err))

@@ -152,8 +152,7 @@ public class ErrorHandlingUtilsTest {
     public void testCreateErrorSuccess() {
         Message<String> event = mock(Message.class);
         HandlerException result =
-                errorHandlingUtils.createError(BadRequestException.class.getSimpleName(),
-                        new IllegalArgumentException("TestException"),
+                errorHandlingUtils.createDnpError(new BadRequestException("TestException"),
                         event,
                         "foo:bar:v1");
 
@@ -162,7 +161,7 @@ public class ErrorHandlingUtilsTest {
                 result.getClass().getSimpleName());
 
         assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
-                result.getErrorCode());
+                result.getErrors().get(0).getClass().getSimpleName());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
         assertEquals("Error Message Should Match", "TestException",
@@ -174,8 +173,7 @@ public class ErrorHandlingUtilsTest {
     public void testCreateErrorNullArgFailure() {
         Message<String> event = mock(Message.class);
         HandlerException result =
-                errorHandlingUtils.createError("",
-                        new IllegalArgumentException("TestException"),
+                errorHandlingUtils.createDnpError(new InternalServerErrorException("TestException"),
                         event,
                         "foo:bar:v1");
 
@@ -184,17 +182,16 @@ public class ErrorHandlingUtilsTest {
                 result.getClass().getSimpleName());
 
         assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
-                result.getErrorCode());
+                result.getErrors().get(0).getClass().getSimpleName());
 
-        assertEquals("Should have 2 error", 2, result.getErrors().size());
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
     }
 
     @Test
     public void testCreateErrorNoStackSuccess() {
         Message<String> event = mock(Message.class);
         HandlerException result =
-                errorHandlingUtils.createErrorNoStackTrace(BadRequestException.class.getSimpleName(),
-                        "TestException",
+                errorHandlingUtils.createDnpError(new BadRequestException("TestException"),
                         event,
                         "foo:bar:v1");
         assertEquals("Returned data type should match",
@@ -202,9 +199,9 @@ public class ErrorHandlingUtilsTest {
                 result.getClass().getSimpleName());
 
         assertEquals("Error Code Should Match", BadRequestException.class.getSimpleName(),
-                result.getErrorCode());
+                result.getErrors().get(0).getClass().getSimpleName());
 
-        assertEquals("Should have 0 error", 0, result.getErrors().size());
+        assertEquals("Should have 1 error", 1, result.getErrors().size());
         assertEquals("Error Message Should Match", "TestException",
                 result.getResponseMsg());
     }
@@ -213,8 +210,7 @@ public class ErrorHandlingUtilsTest {
     public void testCreateErrorNoStackNullArgFailure() {
         Message<String> event = mock(Message.class);
         HandlerException result =
-                errorHandlingUtils.createErrorNoStackTrace("",
-                        "TestException",
+                errorHandlingUtils.createDnpError(new InternalServerErrorException("Test exception"),
                         event,
                         "foo:bar:v1");
         assertEquals("Returned data type should match",
@@ -222,7 +218,7 @@ public class ErrorHandlingUtilsTest {
                 result.getClass().getSimpleName());
 
         assertEquals("Error Code Should Match", InternalServerErrorException.class.getSimpleName(),
-                result.getErrorCode());
+                result.getErrors().get(0).getClass().getSimpleName());
 
         assertEquals("Should have 1 error", 1, result.getErrors().size());
     }

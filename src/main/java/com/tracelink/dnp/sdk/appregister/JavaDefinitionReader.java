@@ -6,12 +6,12 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
 import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.OpusModuleDefinitionUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.FileNotFoundException;
 import java.util.List;
 import java.util.Optional;
 
@@ -86,17 +86,17 @@ class JavaDefinitionReader extends OpusDefinitionReader {
 
     private static OpusModuleDefinition loadModuleDefinition(ModuleContext moduleContext, ContextLogger logger) {
         return loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition(OpusModuleDefinition.DEFAULT_VERSION).withModuleInformation(null));
+                .orElse(new OpusModuleDefinition().withModuleInformation(null));
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
+        deployedAt = StringUtils.defaultString(deployedAt,
+                PropertiesUtils.isLocal() ? "./target/generated-resources" : StringUtils.EMPTY);
+
         return loadModuleDefinition(deployedAt)
                 .onSuccess(def -> logger.trace("Java module definition: {}", Json.encode(def).orElse("")))
-                .onFailure(ex -> {
-                    if (!(ex instanceof FileNotFoundException)) {
-                        logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_JSON, ex);
-                    }
-                });
+                .onFailure(ex -> logger.error("Failed to read application definition file "
+                        + OPUS_MODULE_DEF_JSON, ex));
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt) {

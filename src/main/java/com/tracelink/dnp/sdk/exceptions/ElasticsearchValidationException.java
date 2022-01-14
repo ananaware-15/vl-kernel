@@ -17,4 +17,9 @@ public class ElasticsearchValidationException extends DnpException {
     public List<ElasticsearchValidationResult> getFailedItems() {
         return failedItems;
     }
+
+    @Override
+    public String getExceptionName() {
+        return ElasticsearchValidationException.class.getSimpleName();
+    }
 }

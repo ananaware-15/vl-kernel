@@ -116,7 +116,6 @@ public class EventClientImpl extends EventClientBase implements EventClient {
         return blockingGetString(send.map(Pair::getRight));
     }
 
-    @Override
     public <T extends TLObject, R extends TLObject> Try<R> sendAndTranslate(String eventName, String appName, T data,
                                                                             Class<R> clazz, String solutionId,
                                                                             String localizationCode) {

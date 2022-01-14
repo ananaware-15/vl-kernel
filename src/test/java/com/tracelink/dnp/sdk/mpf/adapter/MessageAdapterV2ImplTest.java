@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -98,8 +97,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
-        TLAuthzClient.class, PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class,
-        MessageUtils.class})
+        PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -122,7 +120,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static Vertx vertx;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLAuthzTokenFactory tlAuthzTokenFactory;
-    private static TLAuthzClient tlAuthzClient;
     private static TLAuthzTokenClient tlAuthzTokenClient;
 
     private Message outgoingMessage;
@@ -226,11 +223,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .processMessage(any(MPFIntermediateMessageBase.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
-
-        tlAuthzClient = mock(TLAuthzClient.class);
-
-        mockStatic(TLAuthzClient.class);
-        whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
 
         tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));

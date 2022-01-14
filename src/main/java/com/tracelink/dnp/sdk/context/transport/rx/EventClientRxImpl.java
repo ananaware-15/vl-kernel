@@ -113,7 +113,6 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
         return sendTransitionRx(data);
     }
 
-    @Override
     public <T extends TLObject, R extends TLObject> Single<R> sendAndTranslate(String eventName, String appName, T data,
                                                                                Class<R> clazz, String solutionId,
                                                                                String localizationCode) {

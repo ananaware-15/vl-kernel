@@ -116,12 +116,6 @@ public class EventClientImpl extends EventClientBase implements EventClient {
         return blockingGetString(send.map(Pair::getRight));
     }
 
-    public <T extends TLObject, R extends TLObject> Try<R> sendAndTranslate(String eventName, String appName, T data,
-                                                                            Class<R> clazz, String solutionId,
-                                                                            String localizationCode) {
-        return null;
-    }
-
     private <T extends TLObject> Try<T> blockingGetT(Single<T> sendRx) {
         return ScheduledRxUtils.tryFromSingle(sendRx);
     }

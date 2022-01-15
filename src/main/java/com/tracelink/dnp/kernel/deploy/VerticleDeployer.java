@@ -1,5 +1,7 @@
 package com.tracelink.dnp.kernel.deploy;
 
+import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer;
+import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializerRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
@@ -86,8 +88,9 @@ public class VerticleDeployer {
      */
     public Single<Pair<DeploymentData, String>> deploy(ModuleContext moduleContext) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        return new MPFMetadataInitializerImpl(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
-                .createEMStartupMPFMetadataIfNotExists()
+        return MPFMetadataInitializerRegistry.getProvider()
+                .getInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+                .flatMapCompletable(MPFMetadataInitializer::createEMStartupMPFMetadataIfNotExists)
                 .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)
                         .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
                                 .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))

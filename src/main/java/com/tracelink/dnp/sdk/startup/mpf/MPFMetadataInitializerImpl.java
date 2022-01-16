@@ -50,9 +50,9 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      * Create EM's startup MPF metadata in Redis and Kafka if it does not exist.
      * <p>
      * After creating the metadata, this method will synchronously poll to verify the Kafka startup topic was created.
-     * This method will only try creating metadata if the module name is module-messaging-cluster-admin and the application name is
-     * environment-manager. If either of these names changes for the respective module and app name of MCA, this method
-     * must be changed to work properly.
+     * This method will only try creating metadata if the module name is module-messaging-cluster-admin and the
+     * application name is environment-manager. If either of these names changes for the respective module and app name
+     * of MCA, this method must be changed to work properly.
      *
      * @return Completable.
      */
@@ -145,8 +145,8 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      * @return true if EM's MCA is the module calling this initialization.
      */
     private boolean isModuleMCA() {
-        return appName.equalsIgnoreCase(ENVIRONMENT_MANAGER) &&
-                moduleName.equalsIgnoreCase(MODULE_MESSAGING_CLUSTER_ADMIN);
+        return appName.equalsIgnoreCase(ENVIRONMENT_MANAGER)
+                && moduleName.equalsIgnoreCase(MODULE_MESSAGING_CLUSTER_ADMIN);
     }
 
 }

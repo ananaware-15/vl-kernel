@@ -47,4 +47,8 @@ public class HandlerException extends Exception {
         return handlerReturn.getEvent();
     }
 
+    public String getErrResourceKey() {
+        return handlerReturn.getErrResourceKey();
+    }
+
 }

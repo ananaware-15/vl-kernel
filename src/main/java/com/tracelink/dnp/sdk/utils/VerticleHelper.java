@@ -1,37 +1,16 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.AWSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.database.Database;
-import com.tracelink.dnp.api.database.context.ReadContext;
-import com.tracelink.dnp.api.database.context.WriteContext;
-import com.tracelink.dnp.api.database.request.WriteOptions;
-import com.tracelink.dnp.api.database.result.ReadResult;
-import com.tracelink.dnp.api.database.result.ReadResultEntry;
-import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleSeedData;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.model.tcp.DbConfig;
-import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 
@@ -49,118 +28,6 @@ public class VerticleHelper {
         this.defaultLogger = defaultLogger;
         this.vertx = vertx;
         this.initialSettings = initialSettings;
-    }
-
-
-    /**
-     * @param appName the application name
-     * @return an instance of the database
-     */
-    public Maybe<Database> getDatabase(String appName) {
-        String dataSpace = initialSettings.getInitialInternalDataSpace();
-        if (StringUtils.isAnyEmpty(appName, dataSpace)) {
-            defaultLogger.error("appName or dataspace cannot be empty. appName {}, dataspace {}", appName, dataSpace);
-            return Maybe.just(WorldviewDatabaseImpl.builder()
-                    .withVertx(vertx)
-                    .withLogger(defaultLogger)
-                    .withAppName(appName)
-                    .build());
-        } else {
-            String dbName = String.format("%s-%s-db", appName, dataSpace);
-            DbConfig dbConfig = DbConfig.DbConfigBuilder.newInstance()
-                    .setAppName(appName)
-                    .setDbName(dbName)
-                    .setDataspace(dataSpace)
-                    .build();
-            return WorldviewClientsCache.getInstance()
-                    .getClient(vertx, dbConfig)
-                    .onErrorReturn(error -> {
-                        defaultLogger.error(format("failed to get wv client for %s", dbName), error);
-                        return WorldviewDatabaseImpl.builder()
-                                .withVertx(vertx)
-                                .withLogger(defaultLogger)
-                                .withAppName(appName)
-                                .build();
-                    });
-        }
-    }
-
-    /**
-     * Save seed data to WV
-     *
-     * @param moduleSeedData ModuleSeedData
-     * @return Completable
-     */
-    private Completable saveModuleSaveDataToWv(ModuleSeedData moduleSeedData) {
-        return ApplicationContext.getAppName()
-                .toSingle()
-                .flatMapMaybe(this::getDatabase)
-                .flatMapCompletable(wvclient -> {
-                    // If have seed data to load, make that wv client
-                    // can be accessible from Application Module to use the seed dat
-                    return getValidDataEntryFromSeedData(moduleSeedData)
-                            .flatMapCompletable(dataEntries -> {
-                                WriteContext writeContext = WriteContext.builder().build();
-                                // Batch write to WV and skip the version check for loading the seed data
-                                return saveRecordsToWv(wvclient, dataEntries, writeContext);
-                            });
-                });
-    }
-
-    /**
-     * Save records to WV
-     *
-     * @param wvclient     wv client
-     * @param dataEntries  data to be written
-     * @param writeContext context
-     * @return Completable
-     */
-    private Completable saveRecordsToWv(Database wvclient, List<String> dataEntries,
-                                        WriteContext writeContext) {
-        WriteOptions options = new WriteOptions();
-        options.setSkipVerChk(true);
-
-        return getExistingRecords(wvclient, dataEntries)
-                .map(existingIds -> dataEntries.stream()
-                        .filter(entry -> shouldWriteSeed(existingIds, entry, defaultLogger))
-                        .collect(Collectors.toList()))
-                .doOnSuccess(seedData -> defaultLogger.info(format("Saving %d entries to WV", seedData.size())))
-                .filter(seedData -> seedData.size() > 0)
-                .map(seedData -> wvclient.createWriteBatch().create(seedData, options))
-                .filter(Try::isSuccess)
-                .map(Try::get)
-                .flatMap(batch -> Maybe.fromSingle((wvclient.batchWrite(batch, writeContext))))
-                .map(writeResult -> {
-                    if (writeResult.isSuccess()) {
-                        defaultLogger.info("Successfully batch write seed data records to wv");
-                    } else {
-                        String errMsg = "Fail to save seed data records to WV";
-                        defaultLogger.error(errMsg, writeResult.getCause());
-                    }
-                    return "";
-                })
-                .ignoreElement();
-    }
-
-    private Maybe<List<String>> getExistingRecords(Database wvclient, List<String> dataEntries) {
-        var seedIds = dataEntries.stream()
-                .map(entry -> Json.decodeValue(entry, Map.class))
-                .filter(Try::isSuccess)
-                .map(Try::get)
-                .map(this::getPrimaryKey)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-        return wvclient.getMany(seedIds, ReadContext.builder().setKeyOnly(true).build())
-                .filter(Try::isSuccess)
-                .map(Try::get)
-                .map(ReadResult::documents)
-                .map(docs -> docs.stream()
-                        .map(ReadResultEntry::primaryKey)
-                        .filter(Optional::isPresent)
-                        .map(Optional::get)
-                        .map(pk -> pk.split("#")[1])
-                        .collect(Collectors.toList())
-                );
     }
 
     /**

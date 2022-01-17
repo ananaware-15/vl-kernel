@@ -28,7 +28,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
     private static TLKafkaClient kafkaClient;
 
     // Default config values for retry.
-    private static final int NUM_MAX_RETRIES = 20;
+    private static final int POLL_RETRIES = 20;
     private static final long DELAY_MS = 500;
 
     /**
@@ -39,7 +39,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      * @param moduleName    Name of module initializing metadata.
      * @param contextLogger Logger.
      */
-    public MPFMetadataInitializerImpl(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
+    MPFMetadataInitializerImpl(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.appName = appName;
         this.moduleName = moduleName;
@@ -63,7 +63,10 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
                 .andThen(createEMStartupKafkaTopic())
                 .doOnComplete(() -> contextLogger.info("EM startup MPF metadata exists in Kafka and Redis."))
                 .doOnError(err -> contextLogger.error("Failed to create EM startup MPF metadata.", err))
-                : Completable.complete();
+                : Completable.complete()
+                .doOnComplete(() -> contextLogger.debug("EM startup metadata initialization skipped because module"
+                        + " is {} instead of module-messaging-cluster-admin or because app name is {} instead of "
+                        + "environment-manager.", moduleName, appName));
     }
 
     /**
@@ -76,10 +79,8 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
         return redisClient.rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY,
                         STARTUP_MESSAGE_TYPE_VALUE)
                 .ignoreElement()
-                .doOnComplete(() ->
-                        contextLogger.debug("EM startup MPF metadata exists in Redis."))
-                .doOnError(err -> contextLogger.warn("Failed to set EM startup MPF metadata in Redis. Retrying", err))
-                .retry(NUM_MAX_RETRIES);
+                .doOnComplete(() -> contextLogger.debug("EM startup MPF metadata exists in Redis."))
+                .doOnError(err -> contextLogger.error("Failed to set EM startup MPF metadata in Redis.", err));
     }
 
     /**
@@ -118,9 +119,8 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
                         .andThen(pollForKafkaTopic(kafkaClient, topic.getName()))
                         .doOnComplete(() ->
                                 contextLogger.info("Successfully created " + topic.getName() + " topic in Kafka"))
-                        .doOnError(err -> contextLogger.warn("Failed to create " + topic.getName()
-                                + " topic in Kafka. Retrying", err))
-                        .retry(NUM_MAX_RETRIES));
+                        .doOnError(err -> contextLogger.error("Failed to create " + topic.getName() + " topic in Kafka.",
+                                err)));
     }
 
     /**
@@ -136,7 +136,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
                         .doOnComplete(() -> contextLogger.info(topicName + " is confirmed to exists in Kafka."))
                         : Completable.error(new Exception(topicName + " does not exist in Kafka")))
                 .retryWhen(ExponentialRetryRx.builder()
-                        .withFixedDelay(DELAY_MS).withMaximumRetryCount(NUM_MAX_RETRIES).build());
+                        .withFixedDelay(DELAY_MS).withMaximumRetryCount(POLL_RETRIES).build());
     }
 
     /**

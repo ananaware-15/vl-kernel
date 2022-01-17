@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.startup.mpf;
 
 import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer;

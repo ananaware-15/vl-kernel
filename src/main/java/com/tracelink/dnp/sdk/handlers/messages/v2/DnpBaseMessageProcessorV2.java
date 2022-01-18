@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
@@ -32,6 +33,10 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -45,6 +50,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
@@ -285,6 +291,16 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                         Pair.of(MESSAGE_HANDLER_CODE_TYPE_TIMER_TAG_KEY, messageHandlerCodeType)));
     }
 
+    /**
+     * Get prefix for message handler
+     *
+     * @return prefix
+     */
+    @Override
+    public String getPrefix() {
+        return moduleContext.getPrefix();
+    }
+
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
@@ -393,5 +409,21 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     protected <T extends TLObject> SingleMessage<T> buildSingleMessage(MPFIntermediateMessageV2 intermediateMessage,
                                                                        T payload) {
         return new SingleMessageImpl<>(intermediateMessage, payload);
+    }
+
+    /**
+     * Validates an incoming message is not a V1 message.
+     * Throws a graceful error that explains the problem if it is V1.
+     *
+     * @param message generic incoming MPF payload
+     * @return Incoming payload
+     */
+    public Completable validateIntermediateMessage(MPFPayloadBase message) {
+        return message instanceof MessageInternal
+                ? Completable.error(new MPFBadRequestException("V2 Message handler invoked with a non-V2 message."
+                + " Message handler FQN is " + getFQN()
+                + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
+                .getInputMessageType()))
+                : Completable.complete();
     }
 }

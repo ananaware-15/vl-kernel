@@ -442,9 +442,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        MPFContext mpfContext = buildMpfContext((MessageInternal) payload);
-        return processor.processMessage(
-                new MPFIntermediateMessageV1((MessageInternal) payload, mpfContext, contextReqs));
+        return processor.validateIntermediateMessage(payload)
+                .andThen(Single.defer(() -> processor.processMessage(
+                        new MPFIntermediateMessageV1((MessageInternal) payload,
+                                buildMpfContext((MessageInternal) payload), contextReqs))));
     }
 
     /**

@@ -74,17 +74,6 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
         );
     }
 
-    /**
-     * Get prefix for notification handler
-     *
-     * @return prefix
-     */
-    @Override
-    public String getPrefix() {
-
-        return moduleContext.getPrefix();
-    }
-
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1
                                                                                         intermediateMessage);
 

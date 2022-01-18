@@ -66,17 +66,6 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
                 .fromRunnable(() -> messageHandlerRegistry.getActivityHandlers().removeActivityHandler(this));
     }
 
-    /**
-     * Get prefix for activity handler
-     *
-     * @return prefix
-     */
-    @Override
-    public String getPrefix() {
-
-        return moduleContext.getPrefix();
-    }
-
     protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 intermediateMessage);
 

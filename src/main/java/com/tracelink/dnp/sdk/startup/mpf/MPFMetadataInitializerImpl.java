@@ -15,10 +15,12 @@ import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
 import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Class to initialize MPF metadata needed for startup.
@@ -34,7 +36,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
     private static TLKafkaClient kafkaClient;
 
     // Default config values for retry.
-    private static final int POLL_RETRIES = 20;
+    private static final int MAX_POLL_RETRIES = 20;
     private static final long DELAY_MS = 500;
 
     /**
@@ -58,21 +60,36 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      * After creating the metadata, this method will synchronously poll to verify the Kafka startup topic was created.
      * This method will only try creating metadata if the module name is module-messaging-cluster-admin and the
      * application name is environment-manager. If either of these names changes for the respective module and app name
-     * of MCA, this method must be changed to work properly.
+     * of MCA, this method must be changed to work properly. If it fails to create the metadata in either Redis or Kafka
+     * this method will still try to create the other metadata if it does not exist.
      *
      * @return Completable.
      */
     @Override
     public Completable createEMStartupMPFMetadataIfNotExists() {
         return isModuleMCA()
-                ? createEMStartupRedisMetadata()
-                .andThen(createEMStartupKafkaTopic())
-                .doOnComplete(() -> contextLogger.info("EM startup MPF metadata exists in Kafka and Redis."))
-                .doOnError(err -> contextLogger.error("Failed to create EM startup MPF metadata.", err))
+                ? createEMStartupRedisMetadata().onErrorResumeNext(err -> {
+                    contextLogger.error("Failed setting message type " + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err);
+                    return Completable.complete();
+                })
+                .andThen(createEMStartupKafkaTopic().onErrorResumeNext(err -> {
+                    contextLogger.error("Failed setting topic " + STARTUP_TOPIC_NAME + " in Kafka.", err);
+                    return Completable.complete();
+                }))
                 : Completable.complete()
                 .doOnComplete(() -> contextLogger.debug("EM startup metadata initialization skipped because module"
                         + " is {} instead of module-messaging-cluster-admin or because app name is {} instead of "
                         + "environment-manager.", moduleName, appName));
+    }
+
+    /**
+     * Return true if EM's MCA is the module calling this initialization.
+     *
+     * @return true if EM's MCA is the module calling this initialization.
+     */
+    private boolean isModuleMCA() {
+        return appName.equalsIgnoreCase(ENVIRONMENT_MANAGER)
+                && moduleName.equalsIgnoreCase(MODULE_MESSAGING_CLUSTER_ADMIN);
     }
 
     /**
@@ -85,8 +102,9 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
         return redisClient.rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY,
                         STARTUP_MESSAGE_TYPE_VALUE)
                 .ignoreElement()
-                .doOnComplete(() -> contextLogger.debug("EM startup MPF metadata exists in Redis."))
-                .doOnError(err -> contextLogger.error("Failed to set EM startup MPF metadata in Redis.", err));
+                .doOnComplete(() -> contextLogger.debug(STARTUP_MESSAGE_TYPE_KEY + " exists in Redis."))
+                .doOnError(err -> contextLogger.error("Failed to set " + STARTUP_MESSAGE_TYPE_KEY
+                        + " in Redis.", err));
     }
 
     /**
@@ -103,16 +121,18 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
                 .getTlMpfConfigRetriever()
                 .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                .flatMapCompletable(bootstrapServerAddress -> {
+                .flatMap(bootstrapServerAddress -> {
                     kafkaClient = new TLKafkaClient(bootstrapServerAddress);
-                    return createKafkaTopicIfNotExist(kafkaClient, startupTopic);
-                });
+                    return Single.just(kafkaClient);
+                })
+                .doOnError(err -> contextLogger.error("Fail to create Kafka client", err))
+                .flatMapCompletable(kafkaClient -> createKafkaTopicIfNotExist(kafkaClient, startupTopic));
     }
 
     /**
      * Create Kafka topic if it does not exist and poll to verify it is created.
      *
-     * @param kafkaClient   KafkaClient
+     * @param kafkaClient   Client for interacting with Kafka.
      * @param topic         Kafka topic to create.
      * @return Completable once topic is confirmed to exist in Kafka
      */
@@ -125,34 +145,28 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
                         .andThen(pollForKafkaTopic(kafkaClient, topic.getName()))
                         .doOnComplete(() ->
                                 contextLogger.info("Successfully created " + topic.getName() + " topic in Kafka"))
-                        .doOnError(err -> contextLogger.error("Failed to create " + topic.getName() + " topic in Kafka.",
-                                err)));
+                        .doOnError(err -> contextLogger.error("Failed to create " + topic.getName()
+                                + " topic in Kafka.", err)));
     }
 
     /**
-     * Poll for whether the given topicName exists in Kafka. Will retry until it does exist.
+     * Poll for whether the given topicName exists in Kafka. Will retry 20 times over 10 seconds or until it does exist.
      *
-     * @param kafkaClient KafkaClient.
+     * @param kafkaClient Client for interacting with Kafka.
      * @param topicName Name of topic to look for in Kafka until it exists.
-     * @return Completable once the topic is found in Kafka.
+     * @return Completable once the topic is found in Kafka or the retry limit has been reached.
      */
     private Completable pollForKafkaTopic(TLKafkaClient kafkaClient, String topicName) {
-        return kafkaClient.listAllTopicNames().flatMapCompletable(existingTopics -> existingTopics.contains(topicName)
+        AtomicInteger retryCounter = new AtomicInteger(0);
+        return Single.just(kafkaClient)
+                .flatMap(TLKafkaClient::listAllTopicNames)
+                .doOnSuccess(topics -> contextLogger.debug(() -> "Polling Kafka topics for " + topicName
+                        + ". Attempt " + retryCounter.getAndIncrement() + "/" + MAX_POLL_RETRIES))
+                .flatMapCompletable(existingTopics -> existingTopics.contains(topicName)
                         ? Completable.complete()
-                        .doOnComplete(() -> contextLogger.info(topicName + " is confirmed to exists in Kafka."))
+                        .doOnComplete(() -> contextLogger.info(topicName + " is confirmed to exist in Kafka."))
                         : Completable.error(new Exception(topicName + " does not exist in Kafka")))
                 .retryWhen(ExponentialRetryRx.builder()
-                        .withFixedDelay(DELAY_MS).withMaximumRetryCount(POLL_RETRIES).build());
+                        .withFixedDelay(DELAY_MS).withMaximumRetryCount(MAX_POLL_RETRIES).build());
     }
-
-    /**
-     * Return true if EM's MCA is the module calling this initialization.
-     *
-     * @return true if EM's MCA is the module calling this initialization.
-     */
-    private boolean isModuleMCA() {
-        return appName.equalsIgnoreCase(ENVIRONMENT_MANAGER)
-                && moduleName.equalsIgnoreCase(MODULE_MESSAGING_CLUSTER_ADMIN);
-    }
-
 }

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -46,6 +47,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -81,6 +83,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertEquals;
@@ -322,6 +325,16 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
                 .assertResult(Arrays.asList(messageInternal));
 
         verify(dnpBaseDeciderProcessor1).processMessage(any(MPFIntermediateMessageBase.class));
+    }
+
+    @Test
+    public void testErrorV2Message() {
+        spiedMessageAdapter.processMessage(createMockDeciderMessage(contextLogger), dnpBaseDeciderProcessor1)
+                .test()
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage("V1 Message handler invoked with a non-V1 message."
+                        + " Message handler FQN is " + "prefixapp-name:decider-service:v1:app-name:decider:v1"
+                        + ", incoming message type is " + "app-name:decider:v1");
     }
 
     @Test

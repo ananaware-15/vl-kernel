@@ -81,16 +81,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
-    /**
-     * Get prefix for decider
-     *
-     * @return prefix
-     */
-    @Override
-    public String getPrefix() {
-        return moduleContext.getPrefix();
-    }
-
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 

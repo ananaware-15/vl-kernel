@@ -73,16 +73,6 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
     }
 
-    /**
-     * Get prefix for decider
-     *
-     * @return prefix
-     */
-    @Override
-    public String getPrefix() {
-        return moduleContext.getPrefix();
-    }
-
     protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 intermediateMessage);
 

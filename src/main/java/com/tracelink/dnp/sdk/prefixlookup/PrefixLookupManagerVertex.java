@@ -395,7 +395,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                         ownerId = PROMETHEUS_OWNER_ID;
 
                     } else {
-                        throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH, prefixKeys.get("ownerKey"));
+                        throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,
+                                prefixKeys.get(isOwnerPrometheus ? "promKey" : "ownerKey"));
                     }
 
                     return Pair.of(prefix, ownerId);

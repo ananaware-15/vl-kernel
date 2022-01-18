@@ -57,6 +57,14 @@ public interface TLMessageProcessor {
     String getName();
 
     /**
+     * Validates an incoming message
+     *
+     * @param message generic incoming MPF payload
+     * @return Incoming payload
+     */
+    Completable validateIntermediateMessage(MPFPayloadBase message);
+
+    /**
      * Process message interface method. Each implementing class will implement this method
      * to process the message accordingly.
      *

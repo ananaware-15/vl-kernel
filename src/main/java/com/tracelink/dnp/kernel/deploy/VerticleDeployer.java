@@ -97,12 +97,6 @@ public class VerticleDeployer {
         return MPFMetadataInitializerRegistry.getProvider()
                 .getInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
                 .flatMapCompletable(MPFMetadataInitializer::createEMStartupMPFMetadataIfNotExists)
-                .onErrorResumeNext(err -> {
-                    logger.warn("An error occurred when initializing EM startup MPF metadata in Kafka and Redis."
-                            + " Will try to continue deployment, but this metadata may need to be manually created "
-                            + "for deployment to be successful.");
-                    return Completable.complete();
-                })
                 .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)
                         .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
                                 .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))

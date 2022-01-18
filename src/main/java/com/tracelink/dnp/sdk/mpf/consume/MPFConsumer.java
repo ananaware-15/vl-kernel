@@ -44,7 +44,6 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
@@ -298,14 +297,12 @@ public class MPFConsumer {
 
     private Observable<Disposable> poll() {
         return consumerRecordObservable
-                .doOnNext(record -> mpfStartProcess())
                 .map(record -> {
                     var timerStart = Timer.start();
                     return processConsumerRecord(record)
                             .doOnComplete(() -> timerStart.stop(messageProcessingTimer));
                 })
-                .map(completable ->
-                        completable.doFinally(this::mpfEndProcess)
+                .map(completable -> completable
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
                                         err -> contextLogger.error("Failed to end the process", err)

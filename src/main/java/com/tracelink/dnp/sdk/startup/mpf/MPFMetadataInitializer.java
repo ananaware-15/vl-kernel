@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.startup.mpf;
 
-import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -37,7 +36,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_REPLICAT
  * Created 13JAN2022
  * @author jpowell
  */
-public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
+public class MPFMetadataInitializer {
     private final Vertx vertx;
     private final String appName;
     private final String moduleName;
@@ -56,7 +55,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      * @param moduleName    Name of module initializing metadata.
      * @param contextLogger Logger.
      */
-    MPFMetadataInitializerImpl(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
+    public MPFMetadataInitializer(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.appName = appName;
         this.moduleName = moduleName;
@@ -74,7 +73,6 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      *
      * @return Completable.
      */
-    @Override
     public Completable createEMStartupMPFMetadataIfNotExists() {
         if (isModuleMCA()) {
             return createEMStartupRedisMetadata().onErrorResumeNext(err ->

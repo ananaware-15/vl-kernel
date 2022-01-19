@@ -19,6 +19,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.Me
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -60,6 +61,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -77,6 +79,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -94,6 +97,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {

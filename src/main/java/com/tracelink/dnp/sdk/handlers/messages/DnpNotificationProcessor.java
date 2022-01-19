@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcess
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -47,7 +48,8 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
-                .subscribeOn(Schedulers.io());
+                .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool());
     }
 
     private Single<TLNotificationMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {

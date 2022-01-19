@@ -35,14 +35,15 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.ENVIRONMENT_MANAGER;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.MESSAGE_TYPE_CONFIG_TABLE;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.STARTUP_MESSAGE_TYPE_KEY;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.STARTUP_MESSAGE_TYPE_VALUE;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.STARTUP_TOPIC_NAME;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.STARTUP_TOPIC_PARTITIONS;
-import static com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer.STARTUP_TOPIC_REPLICATION_FACTOR;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENVIRONMENT_MANAGER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MODULE_MESSAGING_CLUSTER_ADMIN;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_VALUE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_PARTITIONS;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_REPLICATION_FACTOR;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;

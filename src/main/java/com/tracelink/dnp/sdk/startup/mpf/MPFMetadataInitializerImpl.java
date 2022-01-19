@@ -22,6 +22,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENVIRONMENT_MANAGER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MODULE_MESSAGING_CLUSTER_ADMIN;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_VALUE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_PARTITIONS;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_REPLICATION_FACTOR;
+
 /**
  * Class to initialize MPF metadata needed for startup.
  *

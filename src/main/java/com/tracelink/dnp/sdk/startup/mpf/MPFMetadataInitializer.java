@@ -16,6 +16,7 @@ import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.kafka.common.errors.TopicExistsException;
 
 import java.util.List;
 import java.util.Objects;
@@ -162,8 +163,10 @@ public class MPFMetadataInitializer {
                         .andThen(pollForKafkaTopic(kafkaClient, topic.getName()))
                         .doOnComplete(() ->
                                 contextLogger.info("Successfully created " + topic.getName() + " topic in Kafka"))
-                        .doOnError(err -> contextLogger.error("Failed to create " + topic.getName()
-                                + " topic in Kafka.", err)));
+                        .onErrorResumeNext(err -> err instanceof TopicExistsException
+                                ? Completable.fromAction(() ->
+                                contextLogger.debug(topic.getName() + " topic already exists in Kafka."))
+                                : Completable.error(err)));
     }
 
     /**

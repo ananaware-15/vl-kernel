@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.DnpContextCache;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -42,6 +43,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
@@ -82,6 +84,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
+    protected final Timer buildContext;
+    protected final Timer verifyPolicy;
 
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
@@ -111,6 +115,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+        this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessor.class, "build.context.latency");
+        this.verifyPolicy = metricsRegistry.timer(DnpBaseMessageProcessor.class, "verify.policy.latency");
 
         setAnnotationInformation(builder.getScanRecord());
     }
@@ -136,7 +142,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * @param intermidateMessage the intermidateMessage
      * @return Built DNPContext stored in a Maybe
      */
-    protected Single<MPFIntermidateMessage> buildTlContext(DnpContextBuilder.BuilderType type,
+    protected Single<MPFIntermidateMessage> buildTlContextOld(DnpContextBuilder.BuilderType type,
                                               MPFIntermidateMessage intermidateMessage) {
         var headers = intermidateMessage.getHeader();
         ContextLogger logger = intermidateMessage.getContextLogger();
@@ -163,6 +169,48 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
                 .map(context -> intermidateMessage);
+    }
+
+    /**
+     * Build the DnpContext for the message processor, using the type of processor passed in.
+     *
+     * @param type Type of message processor. Values are NON_RX, RX, and JS
+     * @param intermidateMessage the intermidateMessage
+     * @return Built DNPContext stored in a Maybe
+     */
+    protected Single<MPFIntermidateMessage> buildTlContext(DnpContextBuilder.BuilderType type,
+                                                           MPFIntermidateMessage intermidateMessage) {
+        var headers = intermidateMessage.getHeader();
+        ContextLogger logger = intermidateMessage.getContextLogger();
+        if (null != headers) {
+            logger.debug("Message Service and Type: " + headers.getEventName());
+        }
+
+        Timer.Sample[] sample = new Timer.Sample[1];
+        return Single.just("")
+            .doOnSuccess(str -> sample[0] = Timer.start())
+            .flatMapMaybe(str -> {
+                DnpContextBuilder builder = DnpContextBuilder.ofType(type)
+                        .withConfig(moduleConfig)
+                        .withHeader(headers)
+                        .withLogger(logger)
+                        .withModuleContext(moduleContext)
+                        .withVertx(vertx)
+                        .withVaultKeyLoader(intermidateMessage.getContextReqs().getVaultKeyLoader())
+                        // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                        //  to support memcache client
+                        .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                        .withMpfContext(intermidateMessage.getMpfContext())
+                        .withPolicyVerifier(intermidateMessage.getContextReqs().getPolicyVerifier())
+                        .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())
+                        .withJsContextPoolSupplier(intermidateMessage.getContextReqs().getPoolSupplier());
+                return Maybe.just(DnpContextCache.getContext(builder))
+                        .doOnSuccess(intermidateMessage::setContext)
+                        .doOnSuccess(context -> sample[0].stop(buildContext));
+            })
+            // Throw an error if context is not built
+            .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
+            .map(context -> intermidateMessage);
     }
 
     protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(

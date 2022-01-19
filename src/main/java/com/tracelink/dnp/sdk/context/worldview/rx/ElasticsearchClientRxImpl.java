@@ -353,9 +353,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                             Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
-                            if (oldDoc.containsKey(CREATED_BY_USER_ID) && oldDoc.containsKey(CREATION_DATE_TIME)) {
-                                docMap.put(CREATED_BY_USER_ID,oldDoc.get(CREATED_BY_USER_ID));
+                            // if the existing document already contains CREATION_DATE_TIME, use the same
+                            if (oldDoc.containsKey(CREATION_DATE_TIME)) {
                                 docMap.put(CREATION_DATE_TIME,oldDoc.get(CREATION_DATE_TIME));
+                            }
+                            // if the existing document already contains CREATED_BY_USER_ID, use the same
+                            if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
+                                docMap.put(CREATED_BY_USER_ID,oldDoc.get(CREATED_BY_USER_ID));
                             }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));

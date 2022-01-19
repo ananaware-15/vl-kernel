@@ -92,9 +92,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param doc       the doc to index
      * @return the IndexRequest
      */
-    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType)
-            throws WvClientException {
-
+    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
         if (!doc.containsKey("id")
                 || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
             doc.put(ID, Guid.type1());
@@ -107,12 +105,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .opType(opType);
     }
 
-    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) throws WvClientException {
+    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
         String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
         doc.put(TIEBREAKER_ID, docId);
-        doc.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-        doc.put(LAST_UPDATED_BY_USER_ID,getUserId());
-
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 

@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
@@ -43,12 +42,12 @@ public class VaultKeyLoader {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger);
+                    logger, context.metric());
         } else {
             secretClient = new VaultClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger);
+                    logger, context.metric());
         }
     }
 
@@ -66,12 +65,12 @@ public class VaultKeyLoader {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger);
+                    logger, context.metric());
         } else {
             secretClient = new VaultClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger);
+                    logger, context.metric());
         }
     }
 

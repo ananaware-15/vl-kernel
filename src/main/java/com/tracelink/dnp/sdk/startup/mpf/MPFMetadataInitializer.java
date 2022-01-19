@@ -22,14 +22,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENVIRONMENT_MANAGER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MODULE_MESSAGING_CLUSTER_ADMIN;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_VALUE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_PARTITIONS;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_REPLICATION_FACTOR;
 
 /**
  * Class to initialize MPF metadata needed for startup.
@@ -42,11 +36,27 @@ public class MPFMetadataInitializer {
     private final String appName;
     private final String moduleName;
     private final ContextLogger contextLogger;
-    private static Single<TLKafkaClient> kafkaClient;
+    private static TLKafkaClient kafkaClient;
+
+    private static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
+
+    // EM startup MPF data to initialize in Redis
+    private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
+    private static final String STARTUP_MESSAGE_TYPE_VALUE = "{\"messageTypeFqn\":\"environment-manager:msg-runtime-"
+            + "startup-complete:v1\",\"applicationName\":\"environment-manager\",\"messageTypeVersion\":1,\""
+            + "objectTypeId\":\"5b88ac88-b8d7-4edb-a21a-18d35baa7ea4\",\"payloadSchemaName\":\"environment-manager:"
+            + "runtimeDeploymentDefinition:v1.json\",\"defaultTopicFqn\":\"environment-manager:runtime-startup-complete"
+            + "\",\"readAccess\":\"public\",\"writeAccess\":\"public\",\"isDeleted\":false}";
+
+    // EM startup MPF data to initialize in Kafka
+    private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
+    private static final int STARTUP_TOPIC_PARTITIONS = 2;
+    private static final short STARTUP_TOPIC_REPLICATION_FACTOR = 2;
 
     // Default config values for retry.
     private static final int MAX_POLL_RETRIES = 20;
     private static final long DELAY_MS = 500;
+
 
     /**
      * Constructor of MPFMetadataInitializerImpl
@@ -86,7 +96,7 @@ public class MPFMetadataInitializer {
             return Completable.fromAction(() ->
                     contextLogger.debug("EM startup metadata initialization skipped because module"
                             + " is {} instead of {} or because app name is {} instead of "
-                            + "{}.", moduleName, MODULE_MESSAGING_CLUSTER_ADMIN, appName, ENVIRONMENT_MANAGER));
+                            + "{}.", moduleName, MODULE_MESSAGING_CLUSTER_ADMIN, appName, ENV_MANAGER_APP_NAME));
         }
 
     }
@@ -97,7 +107,7 @@ public class MPFMetadataInitializer {
      * @return true if EM's MCA is the module calling this initialization.
      */
     private boolean isModuleMCA() {
-        return appName.equalsIgnoreCase(ENVIRONMENT_MANAGER)
+        return appName.equalsIgnoreCase(ENV_MANAGER_APP_NAME)
                 && moduleName.equalsIgnoreCase(MODULE_MESSAGING_CLUSTER_ADMIN);
     }
 
@@ -134,17 +144,16 @@ public class MPFMetadataInitializer {
      * @return Single of a KafkaClient for interacting with Kafka.
      */
     private synchronized Single<TLKafkaClient> getKafkaClient() {
-        return Objects.nonNull(kafkaClient) ? kafkaClient
-                : MPFConfigRetrieverRegistry.getInstance()
-                .getTlMpfConfigRetriever()
-                .getKafkaBootstrapServerAddress()
-                .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                .flatMap(bootstrapServerAddress -> {
-                    kafkaClient = Single.just(new TLKafkaClient(bootstrapServerAddress));
-                    return kafkaClient;
-                })
-                .cache()
-                .doOnError(err -> contextLogger.error("Fail to create Kafka client", err));
+        if (Objects.isNull(kafkaClient)) {
+            return MPFConfigRetrieverRegistry.getInstance()
+                    .getTlMpfConfigRetriever()
+                    .getKafkaBootstrapServerAddress()
+                    .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
+                    .map(TLKafkaClient::new)
+                    .doOnSuccess(client -> kafkaClient = client);
+        } else {
+            return Single.just(kafkaClient);
+        }
     }
 
     /**
@@ -157,8 +166,8 @@ public class MPFMetadataInitializer {
     private Completable createKafkaTopicIfNotExist(TLKafkaClient kafkaClient, TLNewTopic topic) {
         return kafkaClient.listAllTopicNames()
                 .flatMapCompletable(existingTopics -> existingTopics.contains(STARTUP_TOPIC_NAME)
-                        ? Completable.complete()
-                        .doOnComplete(() -> contextLogger.debug(topic.getName() + " topic already exists in Kafka."))
+                        ? Completable.fromAction(() ->
+                        contextLogger.debug(topic.getName() + " topic already exists in Kafka."))
                         : kafkaClient.createTopics(List.of(topic))
                         .andThen(pollForKafkaTopic(kafkaClient, topic.getName()))
                         .doOnComplete(() ->
@@ -183,9 +192,9 @@ public class MPFMetadataInitializer {
                 .doOnSuccess(topics -> contextLogger.debug(() -> "Polling Kafka topics for " + topicName
                         + ". Attempt " + retryCounter.getAndIncrement() + "/" + MAX_POLL_RETRIES))
                 .flatMapCompletable(existingTopics -> existingTopics.contains(topicName)
-                        ? Completable.complete()
-                        .doOnComplete(() -> contextLogger.info(topicName + " is confirmed to exist in Kafka."))
-                        : Completable.error(new Exception(topicName + " does not exist in Kafka")))
+                        ? Completable.fromAction(() ->
+                        contextLogger.info(topicName + " is confirmed to exist in Kafka."))
+                        : Completable.error(new IllegalStateException(topicName + " does not exist in Kafka")))
                 .retryWhen(ExponentialRetryRx.builder()
                         .withFixedDelay(DELAY_MS).withMaximumRetryCount(MAX_POLL_RETRIES).build());
     }

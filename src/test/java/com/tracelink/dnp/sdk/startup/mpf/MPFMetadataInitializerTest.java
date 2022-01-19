@@ -35,15 +35,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENVIRONMENT_MANAGER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MODULE_MESSAGING_CLUSTER_ADMIN;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_MESSAGE_TYPE_VALUE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_PARTITIONS;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_TOPIC_REPLICATION_FACTOR;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -75,6 +68,9 @@ public class MPFMetadataInitializerTest {
     private static final int MAX_POLL_RETRIES = 20;
     private static final long POLL_DELAY_MS = 500;
     private static final long TIMEOUT_MS = POLL_DELAY_MS * (MAX_POLL_RETRIES + 2);
+    private static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
+    private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
+    private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
 
     private static Vertx vertx;
 
@@ -122,7 +118,7 @@ public class MPFMetadataInitializerTest {
                 .thenReturn(mock(AdminClient.class));
 
         mpfMetadataInitializer = new MPFMetadataInitializer(vertx,
-                ENVIRONMENT_MANAGER, MODULE_MESSAGING_CLUSTER_ADMIN, LOGGER);
+                ENV_MANAGER_APP_NAME, MODULE_MESSAGING_CLUSTER_ADMIN, LOGGER);
     }
 
     @After
@@ -142,7 +138,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -159,7 +155,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, never()).createTopics(anyCollection());
     }
@@ -177,7 +173,7 @@ public class MPFMetadataInitializerTest {
         testObserver.assertResult();
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(4)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -197,7 +193,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -217,7 +213,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -234,7 +230,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, never()).createTopics(anyCollection());
     }
@@ -248,7 +244,7 @@ public class MPFMetadataInitializerTest {
         testObserver.assertResult();
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+                STARTUP_MESSAGE_TYPE_KEY, anyString());
         verify(kafkaClient, times(MAX_POLL_RETRIES + 2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -257,7 +253,7 @@ public class MPFMetadataInitializerTest {
     @Test
     public void noCreationForNonMcaModuleTest() {
         MPFMetadataInitializer mpfMetadataInitializerNonMca =
-                new MPFMetadataInitializer(vertx, ENVIRONMENT_MANAGER, ENVIRONMENT_MANAGER, LOGGER);
+                new MPFMetadataInitializer(vertx, ENV_MANAGER_APP_NAME, ENV_MANAGER_APP_NAME, LOGGER);
 
         mpfMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
                 .test()
@@ -273,7 +269,5 @@ public class MPFMetadataInitializerTest {
         assertEquals(topicsSentToCreate.size(), 1);
         TLNewTopic createdTopic = createTopicsCaptor.getValue().iterator().next();
         assertEquals(createdTopic.getName(), STARTUP_TOPIC_NAME);
-        assertEquals(createdTopic.getNumPartitions(), STARTUP_TOPIC_PARTITIONS);
-        assertEquals(createdTopic.getReplicationFactor(), STARTUP_TOPIC_REPLICATION_FACTOR);
     }
 }

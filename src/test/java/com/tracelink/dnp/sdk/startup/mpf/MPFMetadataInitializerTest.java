@@ -50,7 +50,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -66,10 +65,10 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, AdminClient.class,
-        MPFMetadataInitializerImpl.class})
-public class MPFMetadataInitializerImplTest {
+        MPFMetadataInitializer.class})
+public class MPFMetadataInitializerTest {
     private static final ContextLogger LOGGER =
-            UnitTestUtils.createUnitTestLogger(MPFMetadataInitializerImplTest.class);
+            UnitTestUtils.createUnitTestLogger(MPFMetadataInitializerTest.class);
     private static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
     private static final String REDIS_ERROR_THROWN = "Redis error thrown";
 
@@ -84,7 +83,7 @@ public class MPFMetadataInitializerImplTest {
 
 
     private static TLKafkaClient kafkaClient;
-    private MPFMetadataInitializerImpl mpfMetadataInitializer;
+    private MPFMetadataInitializer mpfMetadataInitializer;
 
     @Captor
     ArgumentCaptor<Collection<TLNewTopic>> createTopicsCaptor;
@@ -122,9 +121,8 @@ public class MPFMetadataInitializerImplTest {
         PowerMockito.when(AdminClient.create(ArgumentMatchers.any(Properties.class)))
                 .thenReturn(mock(AdminClient.class));
 
-        MPFMetadataInitializerImpl mpfMetadataInitializerImpl = new MPFMetadataInitializerImpl(vertx,
+        mpfMetadataInitializer = new MPFMetadataInitializer(vertx,
                 ENVIRONMENT_MANAGER, MODULE_MESSAGING_CLUSTER_ADMIN, LOGGER);
-        mpfMetadataInitializer = spy(mpfMetadataInitializerImpl);
     }
 
     @After
@@ -258,8 +256,8 @@ public class MPFMetadataInitializerImplTest {
 
     @Test
     public void noCreationForNonMcaModuleTest() {
-        MPFMetadataInitializerImpl mpfMetadataInitializerNonMca =
-                new MPFMetadataInitializerImpl(vertx, ENVIRONMENT_MANAGER, ENVIRONMENT_MANAGER, LOGGER);
+        MPFMetadataInitializer mpfMetadataInitializerNonMca =
+                new MPFMetadataInitializer(vertx, ENVIRONMENT_MANAGER, ENVIRONMENT_MANAGER, LOGGER);
 
         mpfMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
                 .test()

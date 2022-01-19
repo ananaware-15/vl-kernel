@@ -149,6 +149,26 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void deciderResponseTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.setRequestList(List.of(requestMessage));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -171,6 +191,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         messagePayload.setId(k1);
         messagePayload.setName("LIBSDK");
         requestMessage.setPayload(messagePayload);
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -194,6 +215,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         messagePayload.setId(k1);
         messagePayload.setName("LIBSDK");
         requestMessage.setPayload(messagePayload);
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
         Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))

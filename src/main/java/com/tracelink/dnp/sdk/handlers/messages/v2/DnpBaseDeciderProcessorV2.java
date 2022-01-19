@@ -135,10 +135,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(ign -> getTranslateClient(mpfIntermediateMessage))
                 .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                         //TODO TLNK-35975 Update for Scatter/Gather
-                        .flatMap(tlRequestMessage -> RequestMessageUtils.validateRequest(
-                                        tlRequestMessage.getMessageType(),
-                                        tlRequestMessage.getMessageService(),
-                                        tlRequestMessage.getPayload())
+                        .flatMap(tlRequestMessage -> validateRequestListMessage(deciderReturn, tlRequestMessage)
                                 .andThen(RequestMessageUtils.createRequestMessage(
                                         this.defaultLogger,
                                         tlRequestMessage.getMessageType(),
@@ -164,6 +161,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         } else {
             return Single.just(new ArrayList<>());
         }
+    }
+
+    /**
+     * Validates an outgoing Request message, depending on if it is a Response or Request
+     * @param deciderReturn Decider return
+     * @param tlRequestMessage Message to validate
+     * @return Completable for validating
+     */
+    private Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
+                                                   TLRequestMessageV2 tlRequestMessage) {
+        return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                ? RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
+                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
+                : RequestMessageUtils.validateDeciderResponseMessage(tlRequestMessage.getMessageType(),
+                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload());
     }
 
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,

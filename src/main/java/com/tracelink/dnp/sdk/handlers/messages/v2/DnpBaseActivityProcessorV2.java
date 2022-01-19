@@ -110,7 +110,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         return getTranslateClient(mpfIntermediateMessage)
-                .flatMap(translateClient -> RequestMessageUtils.validateRequest(
+                .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
                                 "Place Holder", //TODO TLNK-40165 Retrieve previous step's service.
                                                 //TODO look in ActivityMessageUtils

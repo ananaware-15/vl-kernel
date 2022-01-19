@@ -170,7 +170,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void activityTranslatePositiveTest() {
+    public void activityTranslatePositiveTest() throws InterruptedException {
         TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
@@ -185,12 +185,13 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
     }
 
     @Test
-    public void disableTranslateFlagTest() {
+    public void disableTranslateFlagTest() throws InterruptedException {
         TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
@@ -205,12 +206,13 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         disableTranslateDnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
     @Test
-    public void emptyMessageFailureTest() {
+    public void emptyMessageFailureTest() throws InterruptedException {
         TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -218,6 +220,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailure(MPFBadRequestException.class);
     }
 
@@ -245,7 +248,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void permanentExceptionFailureTest() {
+    public void permanentExceptionFailureTest() throws InterruptedException {
         TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
         TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
         errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
@@ -259,6 +262,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_ERROR_MESSAGE");
 
@@ -267,7 +271,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void permanentInfrastructureExceptionFailureTest() {
+    public void permanentInfrastructureExceptionFailureTest() throws InterruptedException {
         TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
         TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
         errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
@@ -281,6 +285,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
 
@@ -289,7 +294,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void handlerThrowExceptionFailureTest() {
+    public void handlerThrowExceptionFailureTest() throws InterruptedException {
 
 
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
@@ -298,6 +303,7 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "Illegal State");
 

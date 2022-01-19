@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.kernel.deploy;
 
+import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializer;
+import com.tracelink.dnp.adminutils.startup.mpf.MPFMetadataInitializerRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
@@ -18,10 +20,10 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.startup.mpf.MPFMetadataInitializer;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -92,8 +94,9 @@ public class VerticleDeployer {
      */
     public Single<Pair<DeploymentData, String>> deploy(ModuleContext moduleContext) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        return new MPFMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
-                .createEMStartupMPFMetadataIfNotExists()
+        return MPFMetadataInitializerRegistry.getProvider()
+                .getInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+                .flatMapCompletable(MPFMetadataInitializer::createEMStartupMPFMetadataIfNotExists)
                 .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)
                         .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
                                 .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))

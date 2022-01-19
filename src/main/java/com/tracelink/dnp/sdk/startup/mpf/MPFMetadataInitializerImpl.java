@@ -42,7 +42,7 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
     private final String appName;
     private final String moduleName;
     private final ContextLogger contextLogger;
-    private static TLKafkaClient kafkaClient;
+    private static Single<TLKafkaClient> kafkaClient;
 
     // Default config values for retry.
     private static final int MAX_POLL_RETRIES = 20;
@@ -77,14 +77,12 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
     @Override
     public Completable createEMStartupMPFMetadataIfNotExists() {
         if (isModuleMCA()) {
-            return createEMStartupRedisMetadata().onErrorResumeNext(err -> {
-                        contextLogger.error("Failed setting message type " + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err);
-                        return Completable.complete();
-                    })
-                    .andThen(Completable.defer(() -> createEMStartupKafkaTopic().onErrorResumeNext(err -> {
-                        contextLogger.error("Failed setting topic " + STARTUP_TOPIC_NAME + " in Kafka.", err);
-                        return Completable.complete();
-                    })));
+            return createEMStartupRedisMetadata().onErrorResumeNext(err ->
+                            Completable.fromAction(() -> contextLogger.error("Failed setting message type "
+                                    + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err)))
+                    .andThen(Completable.defer(() -> createEMStartupKafkaTopic().onErrorResumeNext(err ->
+                            Completable.fromAction(() -> contextLogger.error("Failed setting topic "
+                                    + STARTUP_TOPIC_NAME + " in Kafka.", err)))));
         } else {
             return Completable.fromAction(() ->
                     contextLogger.debug("EM startup metadata initialization skipped because module"
@@ -127,18 +125,27 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
     private Completable createEMStartupKafkaTopic() {
         TLNewTopic startupTopic = new TLNewTopic(STARTUP_TOPIC_NAME,
                 STARTUP_TOPIC_PARTITIONS, STARTUP_TOPIC_REPLICATION_FACTOR);
-        return Objects.nonNull(kafkaClient)
-                ? createKafkaTopicIfNotExist(kafkaClient, startupTopic)
+        return getKafkaClient()
+                .flatMapCompletable(kafkaClient -> createKafkaTopicIfNotExist(kafkaClient, startupTopic));
+    }
+
+    /**
+     * Get a TLKafkaClient. Create and cache one if one has not been created yet.
+     *
+     * @return Single of a KafkaClient for interacting with Kafka.
+     */
+    private synchronized Single<TLKafkaClient> getKafkaClient() {
+        return Objects.nonNull(kafkaClient) ? kafkaClient
                 : MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()
                 .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMap(bootstrapServerAddress -> {
-                    kafkaClient = new TLKafkaClient(bootstrapServerAddress);
-                    return Single.just(kafkaClient);
+                    kafkaClient = Single.just(new TLKafkaClient(bootstrapServerAddress));
+                    return kafkaClient;
                 })
-                .doOnError(err -> contextLogger.error("Fail to create Kafka client", err))
-                .flatMapCompletable(kafkaClient -> createKafkaTopicIfNotExist(kafkaClient, startupTopic));
+                .cache()
+                .doOnError(err -> contextLogger.error("Fail to create Kafka client", err));
     }
 
     /**

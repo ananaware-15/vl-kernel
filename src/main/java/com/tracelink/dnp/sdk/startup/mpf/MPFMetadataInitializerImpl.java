@@ -76,19 +76,22 @@ public class MPFMetadataInitializerImpl implements MPFMetadataInitializer {
      */
     @Override
     public Completable createEMStartupMPFMetadataIfNotExists() {
-        return isModuleMCA()
-                ? createEMStartupRedisMetadata().onErrorResumeNext(err -> {
-                    contextLogger.error("Failed setting message type " + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err);
-                    return Completable.complete();
-                })
-                .andThen(createEMStartupKafkaTopic().onErrorResumeNext(err -> {
-                    contextLogger.error("Failed setting topic " + STARTUP_TOPIC_NAME + " in Kafka.", err);
-                    return Completable.complete();
-                }))
-                : Completable.complete()
-                .doOnComplete(() -> contextLogger.debug("EM startup metadata initialization skipped because module"
-                        + " is {} instead of module-messaging-cluster-admin or because app name is {} instead of "
-                        + "environment-manager.", moduleName, appName));
+        if (isModuleMCA()) {
+            return createEMStartupRedisMetadata().onErrorResumeNext(err -> {
+                        contextLogger.error("Failed setting message type " + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err);
+                        return Completable.complete();
+                    })
+                    .andThen(Completable.defer(() -> createEMStartupKafkaTopic().onErrorResumeNext(err -> {
+                        contextLogger.error("Failed setting topic " + STARTUP_TOPIC_NAME + " in Kafka.", err);
+                        return Completable.complete();
+                    })));
+        } else {
+            return Completable.fromAction(() ->
+                    contextLogger.debug("EM startup metadata initialization skipped because module"
+                            + " is {} instead of {} or because app name is {} instead of "
+                            + "{}.", moduleName, MODULE_MESSAGING_CLUSTER_ADMIN, appName, ENVIRONMENT_MANAGER));
+        }
+
     }
 
     /**

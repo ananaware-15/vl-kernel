@@ -71,6 +71,11 @@ public class MPFMetadataInitializerTest {
     private static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
     private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
     private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
+    private static final String STARTUP_MESSAGE_TYPE_VALUE = "{\"messageTypeFqn\":\"environment-manager:msg-runtime-"
+            + "startup-complete:v1\",\"applicationName\":\"environment-manager\",\"messageTypeVersion\":1,\""
+            + "objectTypeId\":\"5b88ac88-b8d7-4edb-a21a-18d35baa7ea4\",\"payloadSchemaName\":\"environment-manager:"
+            + "runtimeDeploymentDefinition:v1.json\",\"defaultTopicFqn\":\"environment-manager:runtime-startup-complete"
+            + "\",\"readAccess\":\"public\",\"writeAccess\":\"public\",\"isDeleted\":false}";
 
     private static Vertx vertx;
 
@@ -138,7 +143,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -155,7 +160,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, never()).createTopics(anyCollection());
     }
@@ -173,7 +178,7 @@ public class MPFMetadataInitializerTest {
         testObserver.assertResult();
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(4)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -193,7 +198,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -213,7 +218,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());
@@ -230,7 +235,7 @@ public class MPFMetadataInitializerTest {
                 .awaitCount(1);
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(1)).listAllTopicNames();
         verify(kafkaClient, never()).createTopics(anyCollection());
     }
@@ -244,7 +249,7 @@ public class MPFMetadataInitializerTest {
         testObserver.assertResult();
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
-                STARTUP_MESSAGE_TYPE_KEY, anyString());
+                STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
         verify(kafkaClient, times(MAX_POLL_RETRIES + 2)).listAllTopicNames();
         verify(kafkaClient, times(1)).createTopics(createTopicsCaptor.capture());
         testCreateTopicParameter(createTopicsCaptor.getValue());

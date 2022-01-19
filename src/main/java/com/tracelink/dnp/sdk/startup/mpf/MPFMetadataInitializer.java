@@ -57,7 +57,6 @@ public class MPFMetadataInitializer {
     private static final int MAX_POLL_RETRIES = 20;
     private static final long DELAY_MS = 500;
 
-
     /**
      * Constructor of MPFMetadataInitializerImpl
      *
@@ -149,7 +148,7 @@ public class MPFMetadataInitializer {
                     .getTlMpfConfigRetriever()
                     .getKafkaBootstrapServerAddress()
                     .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
-                    .map(TLKafkaClient::new)
+                    .map(bootstrapServerAddress -> new TLKafkaClient(bootstrapServerAddress))
                     .doOnSuccess(client -> kafkaClient = client);
         } else {
             return Single.just(kafkaClient);

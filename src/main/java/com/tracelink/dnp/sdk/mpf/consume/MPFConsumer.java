@@ -53,6 +53,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -191,6 +192,13 @@ public class MPFConsumer {
             //TODO Replace this with a field in TLKafkaConsumerConfig
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
+            consumerConfigs.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG,
+                    String.valueOf(config.getConsumerPollIntervalMs()));
+            consumerConfigs.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG,
+                    String.valueOf(config.getConsumerMaxPollRecords() * 1024));// Assuming average of 2Kb per message
+            consumerConfigs.put(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG,
+                    String.valueOf(config.getConsumerPollIntervalMs() + 10000));
+
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
@@ -297,17 +305,22 @@ public class MPFConsumer {
 
     private Observable<Disposable> poll() {
         return consumerRecordObservable
-                .map(record -> {
-                    var timerStart = Timer.start();
-                    return processConsumerRecord(record)
-                            .doOnComplete(() -> timerStart.stop(messageProcessingTimer));
-                })
-                .map(completable -> completable
-                                .subscribe(
-                                        () -> contextLogger.debug("Successfully end the process"),
-                                        err -> contextLogger.error("Failed to end the process", err)
-                                )
-                );
+                .buffer(config.consumerMaxPollRecords)
+                //retry the message , sleep in s3
+                .map(kafkaConsumerRecords -> {
+                    contextLogger.info("Message size : {}", kafkaConsumerRecords.size());
+                    return Observable.fromIterable(kafkaConsumerRecords)
+                            .flatMapCompletable(record -> {
+                                var timerStart = Timer.start();
+                                return processConsumerRecord(record)
+                                    .doOnComplete(() -> timerStart.stop(messageProcessingTimer));
+                            })
+                            .andThen(commitToKafka()).subscribe(
+                                () -> contextLogger.debug("Successfully end the process"),
+                                err -> contextLogger.error("Failed to end the process", err)
+                            );
+                });
+
     }
 
     private synchronized void mpfStartProcess() {
@@ -619,6 +632,7 @@ public class MPFConsumer {
      */
     private Completable commitToKafka() {
         return kafkaConsumer.rxCommit()
+                .doOnComplete(() -> contextLogger.info("Committed message for the batch"))
                 .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(e -> {
                     if (e instanceof CommitFailedException) {
@@ -724,12 +738,12 @@ public class MPFConsumer {
                                                KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
-            return commitToKafka();
+            return Completable.complete();
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 messageLogger.warn("No dead letter has been configured, the message will be just committed");
-                return commitToKafka();
+                return Completable.complete();
             }
         }
 
@@ -743,7 +757,7 @@ public class MPFConsumer {
                     return kafkaProducer.rxSend(producerRecord)
                             .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
-                .flatMapCompletable(records -> commitToKafka())
+                .ignoreElement()
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 

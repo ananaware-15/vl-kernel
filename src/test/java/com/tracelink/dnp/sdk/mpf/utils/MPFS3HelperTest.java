@@ -206,6 +206,7 @@ public class MPFS3HelperTest {
 
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
+        MPFExecutorUtils.init(1);
     }
 
     @Test
@@ -227,12 +228,13 @@ public class MPFS3HelperTest {
     }
 
     @Test
-    public void testSaveToS3() {
+    public void testSaveToS3() throws InterruptedException {
         spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
+                .await()
                 .assertNoErrors()
                 .assertValue(km -> km.getS3ObjectId().contains(messageProcessingId));
     }
@@ -257,7 +259,7 @@ public class MPFS3HelperTest {
     }
 
     @Test
-    public void testSaveToS3Failure() {
+    public void testSaveToS3Failure() throws InterruptedException {
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
 
@@ -266,6 +268,7 @@ public class MPFS3HelperTest {
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
+                .await()
                 .assertFailure(err -> "No such key".equals(err.getMessage()));
     }
 

@@ -187,7 +187,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void notificationTranslatePositiveTest() {
+    public void notificationTranslatePositiveTest() throws InterruptedException {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
 
         TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
@@ -206,13 +206,14 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertNoErrors()                
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
         
     }
 
     @Test
-    public void disableTranslateFlagTest() {
+    public void disableTranslateFlagTest() throws InterruptedException {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
 
         TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
@@ -231,13 +232,14 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         disableTranslateDnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
 
     }
 
     @Test
-    public void invalidFactFailureTest() {
+    public void invalidFactFailureTest() throws InterruptedException {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
         TLFactMessage tlFactMessage = new TLFactMessage();
         returnSuccess.setFacts(List.of(tlFactMessage));
@@ -247,11 +249,12 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailure(MPFBadRequestException.class);
     }
 
     @Test
-    public void invalidStartMessageProcessingFailureTest() {
+    public void invalidStartMessageProcessingFailureTest() throws InterruptedException {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
         TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
         returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
@@ -261,11 +264,12 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailure(MPFBadRequestException.class);
     }
 
     @Test
-    public void invalidStartMessageProcessingFailureTest2() {
+    public void invalidStartMessageProcessingFailureTest2() throws InterruptedException {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
         TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
         startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
@@ -278,6 +282,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailure(MPFBadRequestException.class);
     }
 
@@ -304,7 +309,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void permanentExceptionFailureTest() {
+    public void permanentExceptionFailureTest() throws InterruptedException {
         TLNotificationMessageReturnError errorReturn = new TLNotificationMessageReturnError();
         TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
         errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
@@ -318,6 +323,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_ERROR_MESSAGE");
 
@@ -326,7 +332,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void permanentInfrastructureExceptionFailureTest() {
+    public void permanentInfrastructureExceptionFailureTest() throws InterruptedException {
         TLNotificationMessageReturnError errorReturn = new TLNotificationMessageReturnError();
         TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
         errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
@@ -340,6 +346,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
 
@@ -348,7 +355,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void handlerThrowExceptionFailureTest() {
+    public void handlerThrowExceptionFailureTest() throws InterruptedException {
 
 
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
@@ -357,6 +364,7 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermidateMessage)
                 .test()
+                .await()
                 .assertFailureAndMessage(MessageProcessException.class,
                         "Illegal State");
 

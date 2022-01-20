@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.kernel.deploy;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -12,6 +18,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -85,10 +92,13 @@ public class VerticleDeployer {
      */
     public Single<Pair<DeploymentData, String>> deploy(ModuleContext moduleContext) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        return downloadArtifactFromBucket(artifact, moduleContext, logger)
-                .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
-                        .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
+        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+                .createEMStartupMPFMetadataIfNotExists()
+                .onErrorComplete()
+                .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)
+                        .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
+                                .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))
+                        .doOnError(e -> logger.error("Error in deploying verticle", e)));
     }
 
     private Single<String> downloadArtifactFromBucket(String artifact,

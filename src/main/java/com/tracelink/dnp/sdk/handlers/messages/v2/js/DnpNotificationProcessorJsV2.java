@@ -46,11 +46,6 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     }
 
     @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return null;
-    }
-
-    @Override
     public DnpContextBuilder.BuilderType getBuilderType() {
         return BUILDER_TYPE;
     }

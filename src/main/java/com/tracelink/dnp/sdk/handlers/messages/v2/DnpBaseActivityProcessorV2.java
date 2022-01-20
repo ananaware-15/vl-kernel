@@ -69,13 +69,6 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected abstract <T extends TLObject> Single<TLActivityReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive activity handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;

@@ -74,13 +74,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDeciderHandler(this));
     }
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive deciders
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 

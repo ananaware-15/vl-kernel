@@ -144,7 +144,9 @@ public class MPFMetadataInitializer {
      */
     private synchronized Single<TLKafkaClient> getKafkaClient() {
         if (Objects.isNull(kafkaClient)) {
-            return MPFConfigRetrieverRegistry.getInstance()
+            MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = MPFConfigRetrieverRegistry.getInstance();
+            mpfConfigRetrieverRegistry.init(vertx);
+            return mpfConfigRetrieverRegistry
                     .getTlMpfConfigRetriever()
                     .getKafkaBootstrapServerAddress()
                     .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))

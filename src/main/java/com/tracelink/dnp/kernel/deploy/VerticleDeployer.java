@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.startup.mpf.EMMPFMetadataInitializer;
+import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -92,7 +92,7 @@ public class VerticleDeployer {
      */
     public Single<Pair<DeploymentData, String>> deploy(ModuleContext moduleContext) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        return new EMMPFMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
                 .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)

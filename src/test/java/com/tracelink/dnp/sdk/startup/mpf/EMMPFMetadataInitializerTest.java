@@ -13,7 +13,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.kafka.clients.admin.AdminClient;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -21,7 +20,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
@@ -31,7 +29,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collection;
-import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -50,18 +47,18 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
- * Test class for MPFMetadataInitializerImpl
+ * Test class for EMMPFMetadataInitializer
+ *
  * Created on 18JAN2022
  * @author jpowell
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, AdminClient.class,
-        MPFMetadataInitializer.class})
-public class MPFMetadataInitializerTest {
+@PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, EMMPFMetadataInitializer.class})
+public class EMMPFMetadataInitializerTest {
     private static final ContextLogger LOGGER =
-            UnitTestUtils.createUnitTestLogger(MPFMetadataInitializerTest.class);
+            UnitTestUtils.createUnitTestLogger(EMMPFMetadataInitializerTest.class);
     private static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
     private static final String REDIS_ERROR_THROWN = "Redis error thrown";
 
@@ -84,7 +81,7 @@ public class MPFMetadataInitializerTest {
 
 
     private static TLKafkaClient kafkaClient;
-    private MPFMetadataInitializer mpfMetadataInitializer;
+    private EMMPFMetadataInitializer emMpfMetadataInitializer;
 
     @Captor
     ArgumentCaptor<Collection<TLNewTopic>> createTopicsCaptor;
@@ -115,14 +112,9 @@ public class MPFMetadataInitializerTest {
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("xxx"));
 
-        mockStatic(AdminClient.class);
-
         when(kafkaClient.createTopics(anyList())).thenReturn(Completable.complete());
 
-        PowerMockito.when(AdminClient.create(ArgumentMatchers.any(Properties.class)))
-                .thenReturn(mock(AdminClient.class));
-
-        mpfMetadataInitializer = new MPFMetadataInitializer(vertx,
+        emMpfMetadataInitializer = new EMMPFMetadataInitializer(vertx,
                 ENV_MANAGER_APP_NAME, MODULE_MESSAGING_CLUSTER_ADMIN, LOGGER);
     }
 
@@ -137,7 +129,7 @@ public class MPFMetadataInitializerTest {
                 .thenReturn(Single.just(Set.of()))
                 .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
 
-        mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);
@@ -154,7 +146,7 @@ public class MPFMetadataInitializerTest {
         when(kafkaClient.listAllTopicNames())
                 .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
 
-        mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);
@@ -173,7 +165,7 @@ public class MPFMetadataInitializerTest {
                 .thenReturn(Single.just(Set.of()))
                 .thenReturn(Single.just(Set.of(STARTUP_TOPIC_NAME)));
 
-        TestObserver<Void> testObserver = mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists().test();
+        TestObserver<Void> testObserver = emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists().test();
         testObserver.awaitTerminalEvent(TIMEOUT_MS, TimeUnit.MILLISECONDS);
         testObserver.assertResult();
 
@@ -192,7 +184,7 @@ public class MPFMetadataInitializerTest {
         when(redisClient.rxSetHashWithKeyValueIfNotExist(anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new RuntimeException(REDIS_ERROR_THROWN)));
 
-        mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);
@@ -212,7 +204,7 @@ public class MPFMetadataInitializerTest {
         when(kafkaClient.createTopics(anyCollection()))
                 .thenReturn(Completable.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
-        mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);
@@ -229,7 +221,7 @@ public class MPFMetadataInitializerTest {
         when(kafkaClient.listAllTopicNames())
                 .thenReturn(Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
 
-        mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);
@@ -244,7 +236,7 @@ public class MPFMetadataInitializerTest {
     public void createEMStartupMetadataFailureTest_pollingExhaustRetries() {
         when(kafkaClient.listAllTopicNames()).thenReturn(Single.just(Set.of()));
 
-        TestObserver<Void> testObserver = mpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists().test();
+        TestObserver<Void> testObserver = emMpfMetadataInitializer.createEMStartupMPFMetadataIfNotExists().test();
         testObserver.awaitTerminalEvent(TIMEOUT_MS, TimeUnit.MILLISECONDS);
         testObserver.assertResult();
 
@@ -257,10 +249,10 @@ public class MPFMetadataInitializerTest {
 
     @Test
     public void noCreationForNonMcaModuleTest() {
-        MPFMetadataInitializer mpfMetadataInitializerNonMca =
-                new MPFMetadataInitializer(vertx, ENV_MANAGER_APP_NAME, ENV_MANAGER_APP_NAME, LOGGER);
+        EMMPFMetadataInitializer EMMPFMetadataInitializerNonMca =
+                new EMMPFMetadataInitializer(vertx, ENV_MANAGER_APP_NAME, ENV_MANAGER_APP_NAME, LOGGER);
 
-        mpfMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
+        EMMPFMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);

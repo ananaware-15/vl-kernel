@@ -26,12 +26,12 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 
 /**
- * Class to initialize MPF metadata needed for startup.
+ * Class to initialize EM MPF metadata needed for startup.
  *
  * Created 13JAN2022
  * @author jpowell
  */
-public class MPFMetadataInitializer {
+public class EMMPFMetadataInitializer {
     private final Vertx vertx;
     private final String appName;
     private final String moduleName;
@@ -58,14 +58,14 @@ public class MPFMetadataInitializer {
     private static final long DELAY_MS = 500;
 
     /**
-     * Constructor of MPFMetadataInitializerImpl
+     * Constructor of EMMPFMetadataInitializer
      *
      * @param vertx         Vertx.
      * @param appName       Name of application initializing metadata.
      * @param moduleName    Name of module initializing metadata.
      * @param contextLogger Logger.
      */
-    public MPFMetadataInitializer(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
+    public EMMPFMetadataInitializer(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.appName = appName;
         this.moduleName = moduleName;
@@ -75,7 +75,7 @@ public class MPFMetadataInitializer {
     /**
      * Create EM's startup MPF metadata in Redis and Kafka if it does not exist.
      * <p>
-     * After creating the metadata, this method will synchronously poll to verify the Kafka startup topic was created.
+     * After creating the metadata, this method will poll to verify the Kafka startup topic was created.
      * This method will only try creating metadata if the module name is module-messaging-cluster-admin and the
      * application name is environment-manager. If either of these names changes for the respective module and app name
      * of MCA, this method must be changed to work properly. If it fails to create the metadata in either Redis or Kafka

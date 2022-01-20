@@ -36,7 +36,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        Cache<K, V> cache = CacheBuilder.newBuilder().build();
+        Cache<K, V> cache = CacheBuilder.newBuilder().softValues().build();
         ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
@@ -49,7 +49,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        LoadingCache<K, V> cache = CacheBuilder.newBuilder().build(CacheLoader.from(loadFunction::apply));
+        LoadingCache<K, V> cache = CacheBuilder.newBuilder().softValues().build(CacheLoader.from(loadFunction::apply));
         ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
@@ -99,7 +99,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
                                                             CacheExpirationPolicy cacheExpirationPolicy,
                                                             long duration,
                                                             TimeUnit durationUnit) {
-        CacheBuilder<Object, Object> builder = CacheBuilder.newBuilder().maximumSize(size);
+        CacheBuilder<Object, Object> builder = CacheBuilder.newBuilder().maximumSize(size).softValues();
         switch (cacheExpirationPolicy) {
             case NO_EXPIRY:
                 break;

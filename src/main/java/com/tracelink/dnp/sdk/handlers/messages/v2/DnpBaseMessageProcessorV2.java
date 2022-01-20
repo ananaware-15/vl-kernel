@@ -165,24 +165,6 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                 .map(context -> mpfIntermediateMessage);
     }
 
-    protected static Single<Pair<DnpContextJs, TLObject>> getHandlerArgumentsJs(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return Single.just(mpfIntermediateMessage.getContext())
-                .map(DnpContextJs.class::cast)
-                .onErrorResumeNext(ex ->
-                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs", ex)))
-                .map(dnpContextJs -> Pair.of(dnpContextJs, mpfIntermediateMessage.getDecodedPayload()));
-    }
-
-    protected static Single<Pair<DnpContextRx, TLObject>> getHandlerArgumentsRx(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return Single.just(mpfIntermediateMessage.getContext())
-                .map(DnpContextRx.class::cast)
-                .onErrorResumeNext(ex ->
-                        Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx", ex)))
-                .map(dnpContextRx -> Pair.of(dnpContextRx, mpfIntermediateMessage.getDecodedPayload()));
-    }
-
     /**
      * Updates headers for an incoming message.
      *
@@ -388,8 +370,8 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx
-                ? getHandlerArgumentsRx(mpfIntermediateMessage).map(handleArgs -> handleArgs.getLeft().translate())
-                : getHandlerArgumentsJs(mpfIntermediateMessage).map(handleArgs -> handleArgs.getLeft().translate());
+                ? Single.just(((DnpContextRx) mpfIntermediateMessage.getContext()).translate())
+                : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).translate());
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {

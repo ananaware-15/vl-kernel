@@ -11,15 +11,19 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
 import com.tracelink.dnp.utils.functional.Try;
 
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 /**
  * The class for V2 Javascript decider message processor
@@ -60,11 +64,11 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger, mpfIntermediateMessage,
                 mpfIntermediateMessage.getDecodedPayload())
-                .flatMap(x -> getHandlerArgumentsJs(mpfIntermediateMessage))
-                .flatMap(handlerArgs -> {
+                .flatMap(verifyResult -> {
                     Timer.Sample sample = Timer.start();
-                    return messageHandler.processMessage(handlerArgs.getLeft(),
-                                    new SingleMessageImplJs(mpfIntermediateMessage, handlerArgs.getRight()),
+                    return messageHandler.processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
+                                    new SingleMessageImplJs(mpfIntermediateMessage,
+                                            (TLObject) ((GenericTLObject) payload).get(PAYLOAD_KEY)),
                                     TLDeciderReturnV2.class)
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,

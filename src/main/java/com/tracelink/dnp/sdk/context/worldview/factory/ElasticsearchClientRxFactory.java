@@ -84,15 +84,17 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         try {
             if (!esEndpoint.equals("disabled")) {
                 String domainName = getDomainName(reactiveRestHighLevelClient).blockingGet();
-                //boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
-                bootstrapElasticsearchIndex(restHighLevelClient, true);
+                boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                bootstrapElasticsearchIndex(restHighLevelClient, isUltrawarmAvailable);
             }
 
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (ExecutionException | InterruptedException | IOException e) {
+            var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
+            contextLogger.error(errorMessage, e);
+            throw new ElasticsearchInitializationException(errorMessage, e);
         }
 
-        //validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
+        // validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, moduleContext);

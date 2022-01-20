@@ -124,7 +124,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.42.0-integration-TLNK-41505-workflow-manager-translate-SNAPSHOT</version>
+            <version>1.43.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

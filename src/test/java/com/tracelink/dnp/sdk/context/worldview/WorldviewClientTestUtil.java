@@ -12,17 +12,22 @@ public final class WorldviewClientTestUtil {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId))
+                    .thenReturn(Sets.newHashSet(appOwnerId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
+        when(tokenClient.getUserId()).thenReturn("Test-User-Id");
         return tokenClient;
     }
 
-    public static TLAuthzTokenClient mockPartnerMemberships(String appOwnerId, String appName, String partnerNetworkNodeId, String processNetworkId) {
+    public static TLAuthzTokenClient mockPartnerMemberships(String appOwnerId, String appName,
+                                                            String partnerNetworkNodeId, String processNetworkId) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNetworkNodeId));
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName))
+                .thenReturn(Sets.newHashSet(partnerNetworkNodeId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNetworkNodeId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId))
+                    .thenReturn(Sets.newHashSet(partnerNetworkNodeId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(partnerNetworkNodeId);
         return tokenClient;

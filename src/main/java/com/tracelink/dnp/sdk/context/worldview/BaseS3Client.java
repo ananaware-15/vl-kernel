@@ -17,7 +17,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
@@ -138,7 +137,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     Set<String> linkingOffObjectTypes;
     boolean isAccessControlsDisabled;
     protected WvFactGenerationConfig wvFactGenerationConfig;
-    TLAuthzTokenClient tokenClient;
     RedisClient redisClient;
 
     // type of buckets supported
@@ -188,7 +186,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.wvFactGenerationConfig = wvFactGenerationConfig;
-        this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
 
@@ -1681,13 +1678,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
     }
 
-    protected String getUserId() throws WvClientException {
-        if (tokenClient == null) {
-            String message = "Unable to get userId. TokenClient passed to S3Client is null";
-            throw new WvClientException(message);
-        }
-        return tokenClient.getUserId();
-    }
 
     /**
      * Publish fact message using MessageClientRx

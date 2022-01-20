@@ -15,7 +15,10 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Observable;
@@ -144,7 +147,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
+                                    new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -235,8 +238,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var includeFields = Optional.ofNullable(queryObject.getIncludeFields()).orElse(new String[]{});
-            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, OWNER_ID,
-                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID};
+            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
             var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields()).orElse(new String[]{});
             var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
             searchSourceBuilder.fetchSource(includeFields, excludeFields);
@@ -348,11 +350,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
+                            docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
+                            var oldDoc = validationLists.idToContentMap.get(s.getDocId());
+                            // if the existing document already contains CREATION_DATE_TIME, use the same
+                            if (oldDoc.containsKey(CREATION_DATE_TIME)) {
+                                docMap.put(CREATION_DATE_TIME,oldDoc.get(CREATION_DATE_TIME));
+                            }
+                            // if the existing document already contains CREATED_BY_USER_ID, use the same
+                            if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
+                                docMap.put(CREATED_BY_USER_ID,oldDoc.get(CREATED_BY_USER_ID));
+                            }
+                        } else {
+                            docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                            Try.of(() -> docMap.put(CREATED_BY_USER_ID,getUserId())).get();
                         }
-                        DocWriteRequest<?> req =
-                                opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(targetIndex, docMap)
-                                        : toIndexRequest(targetIndex, docMap, opType);
+                        String finalTargetIndex = targetIndex;
+                        DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE)
+                                ? toUpdateRequest(finalTargetIndex, docMap)
+                                : toIndexRequest(finalTargetIndex, docMap, opType))
+                                .get();
                         return req;
                     }).forEachOrdered(request::add);
                     return request;

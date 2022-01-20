@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
@@ -41,6 +42,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.springframework.cache.support.NoOpCache;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
@@ -141,6 +143,9 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .thenAnswer(invocation -> {
                     return Completable.complete();
                 });
+
+        PowerMockito.when(cacheAdapterMock.getCacheInvalidator())
+                .thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
 
         client1 = new S3ClientRxImpl(
                 Vertx.vertx(),

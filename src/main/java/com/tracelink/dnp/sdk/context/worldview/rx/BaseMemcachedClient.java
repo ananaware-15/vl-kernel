@@ -11,11 +11,14 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -50,17 +53,24 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                         Map.Entry::getKey,
                         doc -> Try.of(() -> {
                             if (WorldviewDatabaseUtils.isEnableAccessControl()) {
-                                Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
                                 //In case of s3 cached data, doc value is payload itself.
-                                Map<String, Object> payloadAsMap = docAsMap;
-                                //In case of tldb cached data, doc value is having payload as a part of payload section.
-                                if (docAsMap.containsKey("payload")) {
-                                    String payload = (String) docAsMap.get("payload");
-                                    payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
-                                }
-                                var accessControlFields = getAccessControlFields(payloadAsMap);
-                                requestACBuilder.withDataIdentifier(doc.getKey());
-                                validateAccessControl(doc.getKey(), requestACBuilder.build(), accessControlFields);
+                                Json.decodeValue(doc.getValue(), TypeReferences.MAP_STRING_OBJECT)
+                                        .map(docAsMap ->
+                                                Try.success(docAsMap)
+                                                        // In case of tldb cached data, doc value is having payload as
+                                                        // a part of payload section.
+                                                        .map(map -> MapUtils.getString(map, "payload"))
+                                                        .filter(StringUtils::isNotEmpty)
+                                                        .flatMap(payload -> Json.decodeValue(payload,
+                                                                TypeReferences.MAP_STRING_OBJECT))
+                                                        .orElse(docAsMap))
+                                        .flatMap(payloadAsMap -> Try.run(() -> {
+                                            var accessControlFields =
+                                                    getAccessControlFields(payloadAsMap);
+                                            requestACBuilder.withDataIdentifier(doc.getKey());
+                                            validateAccessControl(doc.getKey(), requestACBuilder.build(),
+                                                    accessControlFields);
+                                        })).orElseThrow(ex -> ex);
                             }
                             return true;
                         })

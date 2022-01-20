@@ -185,6 +185,7 @@ public class S3ClientTestBase {
         Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
         Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
         Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
 
         //create an asynchronous AWS S3 Client that talks to LocalStack instance
         awsAsyncS3Client = S3AsyncClient

@@ -159,19 +159,19 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
 
     private RequestAccessControl.Builder prepareRequestAccessControlBuilder(
             ContextLogger contextLogger, ReadContext readContext) {
-        String ownerId = null;
-        String processNetworkId = null;
-        Optional<String> ownerIdOptional = readContext.getOwnerId();
-        if (ownerIdOptional.isPresent()) {
-            ownerId = ownerIdOptional.get();
-            contextLogger.debug("AccessControl: requestAC-read: ownerId: {}", ownerId);
-        }
-        Optional<String> processNetworkIdOptional = readContext.getProcessNetworkId();
-        if (processNetworkIdOptional.isPresent()) {
-            processNetworkId = processNetworkIdOptional.get();
-            contextLogger.debug("AccessControl: requestAC-read: processNetworkId: {}", processNetworkId);
-        }
 
+        String ownerId = readContext.getOwnerId()
+                .map(id -> {
+                    contextLogger.debug("AccessControl: requestAC-read: ownerId: {}", id);
+                    return id;
+                })
+                .orElse((String) null);
+        String processNetworkId = readContext.getProcessNetworkId()
+                .map(id -> {
+                    contextLogger.debug("AccessControl: requestAC-read: processNetworkId: {}", id);
+                    return id;
+                })
+                .orElse((String) null);
         Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
         boolean isLinking = readContext.isLinking();
         Set<String> linkingOff = readContext.getLinkingOff();

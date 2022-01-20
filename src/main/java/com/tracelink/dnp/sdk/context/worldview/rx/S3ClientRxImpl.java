@@ -1325,22 +1325,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     });
         });
 
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            // invalidate the cache key and then perform delete
-            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return cacheAdapter.getCacheInvalidator()
-                    .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                    .flatMap(result -> {
-                        Throwable throwable = result.getThrowable();
-                        if (Objects.nonNull(throwable)) {
-                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
-                            return Single.error(cacheInvalidationException(cacheKey, throwable));
-                        }
-                        return deleteObjectResponseSingle;
-                    });
-        } else {
-            return deleteObjectResponseSingle;
-        }
+        // invalidate the cache key and then perform delete
+        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+        return cacheAdapter.getCacheInvalidator()
+                .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                .flatMap(result -> {
+                    Throwable throwable = result.getThrowable();
+                    if (Objects.nonNull(throwable)) {
+                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
+                        return Single.error(cacheInvalidationException(cacheKey, throwable));
+                    }
+                    return deleteObjectResponseSingle;
+                });
+
     }
 
     private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -1512,22 +1509,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
 
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            // invalidate the cache key and then perform put
-            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return cacheAdapter.getCacheInvalidator()
-                    .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                    .flatMap(result -> {
-                        Throwable throwable = result.getThrowable();
-                        if (Objects.nonNull(throwable)) {
-                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
-                            return Single.error(cacheInvalidationException(cacheKey, throwable));
-                        }
-                        return putObjectResponseSingle;
-                    });
-        } else {
-            return putObjectResponseSingle;
-        }
+
+        // invalidate the cache key and then perform put
+        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+        return cacheAdapter.getCacheInvalidator()
+                .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                .flatMap(result -> {
+                    Throwable throwable = result.getThrowable();
+                    if (Objects.nonNull(throwable)) {
+                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
+                        return Single.error(cacheInvalidationException(cacheKey, throwable));
+                    }
+                    return putObjectResponseSingle;
+                });
 
     }
 
@@ -1702,34 +1696,29 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     });
         });
 
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            // invalidate the cache keys and then perform delete
-            // 1. cacheKey of the versioned object if versionId is not empty and
-            // 2. cacheKey of the latest version of the object (i.e, versionId = LATEST_VERSION_GUID)
-            List<String> cacheKeys = new ArrayList<>();
-            if (StringUtils.isNotEmpty(versionId)) {
-                cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, versionId));
-            }
-            cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
-
-            return cacheAdapter.getCacheInvalidator().invalidateMany(cacheAdapter.getMemcachedClient(), cacheKeys)
-                    .toList()
-                    .flatMap(results -> {
-                        for (var result : results) {
-                            String cacheKey = result.getEffectiveKey();
-                            Throwable throwable = result.getThrowable();
-                            if (Objects.nonNull(throwable)) {
-                                contextLogger.debug("Failed to invalidate one or more cacheKeys: " + cacheKeys,
-                                        throwable);
-                                return Single.error(cacheInvalidationException(cacheKey, throwable));
-                            }
-                        }
-                        return deleteObjectResponseSingle;
-                    });
-        } else {
-            return deleteObjectResponseSingle;
+        // invalidate the cache keys and then perform delete
+        // 1. cacheKey of the versioned object if versionId is not empty and
+        // 2. cacheKey of the latest version of the object (i.e, versionId = LATEST_VERSION_GUID)
+        List<String> cacheKeys = new ArrayList<>();
+        if (StringUtils.isNotEmpty(versionId)) {
+            cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, versionId));
         }
+        cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
 
+        return cacheAdapter.getCacheInvalidator().invalidateMany(cacheAdapter.getMemcachedClient(), cacheKeys)
+                .toList()
+                .flatMap(results -> {
+                    for (var result : results) {
+                        String cacheKey = result.getEffectiveKey();
+                        Throwable throwable = result.getThrowable();
+                        if (Objects.nonNull(throwable)) {
+                            contextLogger.debug("Failed to invalidate one or more cacheKeys: " + cacheKeys,
+                                    throwable);
+                            return Single.error(cacheInvalidationException(cacheKey, throwable));
+                        }
+                    }
+                    return deleteObjectResponseSingle;
+                });
     }
 
     private Single<DeleteObjectResponse> deleteModeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {

@@ -145,7 +145,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityPositiveTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
-        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
 
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId("1231231");
@@ -164,7 +164,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityTranslatePositiveTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
-        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId(k1);
@@ -184,7 +184,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void disableTranslateFlagTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
-        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
         String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setId(k1);

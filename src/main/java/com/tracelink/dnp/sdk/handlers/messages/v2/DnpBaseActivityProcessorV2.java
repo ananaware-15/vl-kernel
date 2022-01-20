@@ -69,13 +69,6 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected abstract <T extends TLObject> Single<TLActivityReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 
-    /**
-     * Abstract method to get annotations for reactive or nonreactive activity handlers
-     *
-     * @return Try of TLMessageHandler
-     */
-    protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
@@ -110,7 +103,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         return getTranslateClient(mpfIntermediateMessage)
-                .flatMap(translateClient -> RequestMessageUtils.validateRequest(
+                .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
                                 "Place Holder", //TODO TLNK-40165 Retrieve previous step's service.
                                                 //TODO look in ActivityMessageUtils

@@ -48,16 +48,6 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
         return BUILDER_TYPE;
     }
 
-    /**
-     * Get annotation for non-reactive decider handler
-     *
-     * @return Try of TLMessageHandler
-     */
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(messageHandlerRx.getClass(), TLMessageHandler.class);
-    }
-
     @Override
     protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {

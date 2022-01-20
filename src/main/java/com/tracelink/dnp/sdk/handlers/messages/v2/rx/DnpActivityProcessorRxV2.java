@@ -46,16 +46,6 @@ public class DnpActivityProcessorRxV2 extends DnpBaseActivityProcessorV2 impleme
         return BUILDER_TYPE;
     }
 
-    /**
-     * Get annotations for reactive active handler
-     *
-     * @return Try of TLMessageHandler
-     */
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(messageHandlerRx.getClass(), TLMessageHandler.class);
-    }
-
     @Override
     protected <T extends TLObject> Single<TLActivityReturnV2> handleMessage(
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {

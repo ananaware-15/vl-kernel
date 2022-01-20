@@ -62,6 +62,9 @@ public class MPFBaseUtil {
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
 
+    public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
+    public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
+
     public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
     public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
@@ -179,10 +182,22 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.ACTIVITY_REQUEST);
     }
 
+    public static MessageType getActivityResponseMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
+                .withMessageClass(MessageType.MessageClass.ACTIVITY_RESPONSE);
+    }
+
     public static MessageType getDeciderMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(DECIDER_MESSAGE_TYPE)
                 .withMessageClass(MessageType.MessageClass.DECIDER_REQUEST);
+    }
+
+    public static MessageType getDeciderResponseMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE)
+                .withMessageClass(MessageType.MessageClass.DECIDER_RESPONSE);
     }
 
     public static MessageType getMockMessageType() {

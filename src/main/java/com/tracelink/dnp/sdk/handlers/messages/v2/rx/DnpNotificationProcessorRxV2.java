@@ -46,16 +46,6 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
         return BUILDER_TYPE;
     }
 
-    /**
-     * Get annotation for reactive notification handler
-     *
-     * @return Try of TLMessageHandler
-     */
-    @Override
-    protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(messageHandlerRx.getClass(), TLMessageHandler.class);
-    }
-
     @Override
     protected <T extends TLObject> Single<TLNotificationReturnV2> handleMessage(
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {

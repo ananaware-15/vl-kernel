@@ -92,10 +92,7 @@ public class MPFMetadataInitializer {
                             Completable.fromAction(() -> contextLogger.error("Failed setting topic "
                                     + STARTUP_TOPIC_NAME + " in Kafka.", err)))));
         } else {
-            return Completable.fromAction(() ->
-                    contextLogger.debug("EM startup metadata initialization skipped because module"
-                            + " is {} instead of {} or because app name is {} instead of "
-                            + "{}.", moduleName, MODULE_MESSAGING_CLUSTER_ADMIN, appName, ENV_MANAGER_APP_NAME));
+            return Completable.complete();
         }
 
     }

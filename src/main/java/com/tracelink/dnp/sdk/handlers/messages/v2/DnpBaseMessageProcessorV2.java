@@ -252,15 +252,13 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
      */
     protected Single<MPFIntermediateMessageV2> makePayloadForJsHandler(
             MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        GenericTLObject payloadObject = new GenericTLObject()
-                .with(PAYLOAD_KEY, mpfIntermediateMessage.getMessage().getPayload());
-        mpfIntermediateMessage.setDecodedPayload(payloadObject);
-
         return JsonSchemaManager.getInstance(moduleContext)
                 .validateJson(vertx, moduleContext.getAppName(), mpfIntermediateMessage.getMessage().getPayload(),
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                         this.defaultLogger)
-                .toSingleDefault(mpfIntermediateMessage);
+                .toSingleDefault(mpfIntermediateMessage
+                        .withDecodedPayload(Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
+                                GenericTLObject.class).get()));
     }
 
     protected Timer createMessageHandlerTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,

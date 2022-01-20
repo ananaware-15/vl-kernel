@@ -31,7 +31,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TA
  * Created 13JAN2022
  * @author jpowell
  */
-public class EMMPFMetadataInitializer {
+public class EmMpfMetadataInitializer {
     private final Vertx vertx;
     private final String appName;
     private final String moduleName;
@@ -58,14 +58,14 @@ public class EMMPFMetadataInitializer {
     private static final long DELAY_MS = 500;
 
     /**
-     * Constructor of EMMPFMetadataInitializer
+     * Constructor of EmMpfMetadataInitializer
      *
      * @param vertx         Vertx.
      * @param appName       Name of application initializing metadata.
      * @param moduleName    Name of module initializing metadata.
      * @param contextLogger Logger.
      */
-    public EMMPFMetadataInitializer(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
+    public EmMpfMetadataInitializer(Vertx vertx, String appName, String moduleName, ContextLogger contextLogger) {
         this.vertx = vertx;
         this.appName = appName;
         this.moduleName = moduleName;

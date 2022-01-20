@@ -47,7 +47,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 /**
- * Test class for EMMPFMetadataInitializer
+ * Test class for EmMpfMetadataInitializer
  *
  * Created on 18JAN2022
  * @author jpowell
@@ -55,10 +55,9 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, EMMPFMetadataInitializer.class})
-public class EMMPFMetadataInitializerTest {
-    private static final ContextLogger LOGGER =
-            UnitTestUtils.createUnitTestLogger(EMMPFMetadataInitializerTest.class);
+@PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, EmMpfMetadataInitializer.class})
+public class EmMpfMetadataInitializerTest {
+    private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(EmMpfMetadataInitializerTest.class);
     private static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
     private static final String REDIS_ERROR_THROWN = "Redis error thrown";
 
@@ -81,7 +80,7 @@ public class EMMPFMetadataInitializerTest {
 
 
     private static TLKafkaClient kafkaClient;
-    private EMMPFMetadataInitializer emMpfMetadataInitializer;
+    private EmMpfMetadataInitializer emMpfMetadataInitializer;
 
     @Captor
     ArgumentCaptor<Collection<TLNewTopic>> createTopicsCaptor;
@@ -114,7 +113,7 @@ public class EMMPFMetadataInitializerTest {
 
         when(kafkaClient.createTopics(anyList())).thenReturn(Completable.complete());
 
-        emMpfMetadataInitializer = new EMMPFMetadataInitializer(vertx,
+        emMpfMetadataInitializer = new EmMpfMetadataInitializer(vertx,
                 ENV_MANAGER_APP_NAME, MODULE_MESSAGING_CLUSTER_ADMIN, LOGGER);
     }
 
@@ -249,10 +248,10 @@ public class EMMPFMetadataInitializerTest {
 
     @Test
     public void noCreationForNonMcaModuleTest() {
-        EMMPFMetadataInitializer EMMPFMetadataInitializerNonMca =
-                new EMMPFMetadataInitializer(vertx, ENV_MANAGER_APP_NAME, ENV_MANAGER_APP_NAME, LOGGER);
+        EmMpfMetadataInitializer emMpfMetadataInitializerNonMca =
+                new EmMpfMetadataInitializer(vertx, ENV_MANAGER_APP_NAME, ENV_MANAGER_APP_NAME, LOGGER);
 
-        EMMPFMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
+        emMpfMetadataInitializerNonMca.createEMStartupMPFMetadataIfNotExists()
                 .test()
                 .assertResult()
                 .awaitCount(1);

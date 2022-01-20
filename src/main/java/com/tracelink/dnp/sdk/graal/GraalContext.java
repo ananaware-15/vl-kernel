@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
@@ -10,10 +9,7 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
-import java.io.Closeable;
 import java.nio.file.Path;
-import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
 public class GraalContext implements Cancelable {
@@ -21,10 +17,9 @@ public class GraalContext implements Cancelable {
     private final Context context;
     private final ESModuleIO moduleIO;
     private final ContextLogger logger;
-    private final Map<String, CacheEntry> cachedSource = Maps.newConcurrentMap();
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    @SuppressWarnings("FieldCanBeLocal")
+    @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
 
     GraalContext(Context context,
@@ -35,18 +30,6 @@ public class GraalContext implements Cancelable {
         this.moduleIO = moduleIO;
         this.logger = logger;
         this.loadFunction = loadFunction;
-    }
-
-    /**
-     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
-     *
-     * @param source - The source to evaluate
-     * @return The evaluation result
-     */
-    public Value eval(GraalSource source) {
-        return source.getName().equals(JsUtils.CODE_NAME)
-                ? evalSource(source)
-                : cachedSource.compute(source.getName(), (name, existing) -> evalSource(existing, source)).value;
     }
 
     public Value uncachedEval(GraalSource source) {
@@ -84,18 +67,15 @@ public class GraalContext implements Cancelable {
     @Override
     public void close(boolean cancelIfExecuting) {
         context.close(cancelIfExecuting);
-        cachedSource.clear();
     }
 
-    private CacheEntry evalSource(CacheEntry existing, GraalSource source) {
-        if (Objects.isNull(existing) || !existing.getId().equals(source.getId())) {
-            return new CacheEntry(source, evalSource(source));
-        } else {
-            return existing;
-        }
-    }
-
-    private Value evalSource(GraalSource source) {
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
+     *
+     * @param source - The source to evaluate
+     * @return The evaluation result
+     */
+    public Value eval(GraalSource source) {
         String cwd = moduleIO.getCwd();
         try {
             Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
@@ -121,20 +101,6 @@ public class GraalContext implements Cancelable {
         } finally {
             moduleIO.setCwd(cwd);
             moduleIO.setImportedFiles(Sets.newHashSet());
-        }
-    }
-
-    private static class CacheEntry {
-        private final String id;
-        private final Value value;
-
-        public CacheEntry(GraalSource source, Value value) {
-            this.id = source.getId();
-            this.value = value;
-        }
-
-        String getId() {
-            return id;
         }
     }
 }

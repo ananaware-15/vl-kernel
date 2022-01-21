@@ -13,11 +13,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-<<<<<<< HEAD
 import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
-=======
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
->>>>>>> 82d9f94be... TLNK-45714: Code to create and use a custom S3 client for MPF
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;

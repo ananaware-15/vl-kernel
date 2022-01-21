@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
@@ -45,7 +46,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
                                                                    String appName,
                                                                    T data,
                                                                    Class<R> clazz) {
-        return sendRx(eventName, appName, data, clazz);
+        return sendRx(eventName, appName, data, clazz)
+                .map(Pair::getRight);
     }
 
     /**
@@ -97,7 +99,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      */
     @Override
     public Single<String> send(String eventName, String appName, String serializedRequest) {
-        return sendRx(eventName, appName, serializedRequest);
+        return sendRx(eventName, appName, serializedRequest)
+                .map(Pair::getRight);
     }
 
     @Override
@@ -109,4 +112,5 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     public Single<TLObject> sendTransition(TLObject data) {
         return sendTransitionRx(data);
     }
+
 }

@@ -1,16 +1,13 @@
 package com.tracelink.dnp.sdk.events.impl;
 
-import com.tracelink.dnp.api.context.Context;
 import io.vertx.reactivex.core.eventbus.Message;
 
 public class IntermediateRequest<X> {
     private final Message<String> event;
-    private final Context handlerContext;
     private final X payload;
 
-    private IntermediateRequest(Message<String> event, Context handlerContext, X payload) {
+    private IntermediateRequest(Message<String> event, X payload) {
         this.event = event;
-        this.handlerContext = handlerContext;
         this.payload = payload;
     }
 
@@ -22,10 +19,6 @@ public class IntermediateRequest<X> {
         return event;
     }
 
-    public Context handlerContext() {
-        return handlerContext;
-    }
-
     public X payload() {
         return payload;
     }
@@ -33,7 +26,6 @@ public class IntermediateRequest<X> {
 
     public static final class IntermediateRequestBuilder<T> {
         private Message<String> event;
-        private Context handlerContext;
         private T payload;
 
         private IntermediateRequestBuilder() {
@@ -44,18 +36,13 @@ public class IntermediateRequest<X> {
             return this;
         }
 
-        public IntermediateRequestBuilder<T> withHandlerContext(Context handlerContext) {
-            this.handlerContext = handlerContext;
-            return this;
-        }
-
         public IntermediateRequestBuilder<T> withPayload(T payload) {
             this.payload = payload;
             return this;
         }
 
         public IntermediateRequest<T> build() {
-            return new IntermediateRequest<>(event, handlerContext, payload);
+            return new IntermediateRequest<>(event, payload);
         }
     }
 }

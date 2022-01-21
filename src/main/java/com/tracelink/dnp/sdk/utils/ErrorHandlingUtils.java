@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -22,6 +21,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -34,50 +34,6 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 public class ErrorHandlingUtils {
 
     public ErrorHandlingUtils() {
-    }
-
-    @Deprecated
-    public ErrorHandlingUtils(ContextLogger defaultLogger) {
-    }
-
-    /**
-     * Helper Function For Creating HTTPCoded Style Exception
-     * Deprecated WIll be removed in Edison 3
-     * Use DNPError
-     *
-     * @param errorCode Handler Error Code
-     * @param exception Exception Encountered
-     * @param event     Name Of the Event
-     * @param topic     FQN
-     * @return HandlerException
-     */
-    @Deprecated
-    public HandlerException createError(@Nonnull String errorCode,
-                                        @Nonnull Throwable exception,
-                                        @Nonnull Message<String> event,
-                                        String topic) {
-        HandlerReturn data = createErrorReturn(errorCode, exception, event, topic)
-                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e, exception),
-                        e.getMessage(), InternalServerErrorException.class.getSimpleName()));
-        return new HandlerException(data);
-    }
-
-    /**
-     * Helper Function For Creating HTTPCoded Style Exception
-     * Deprecated WIll be removed in Edison 3
-     * Use DNPError
-     *
-     * @param exception Exception Encountered
-     * @param event     Name Of the Event
-     * @param topic     FQN
-     * @return HandlerException
-     */
-    // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
-    @Deprecated
-    public HandlerException createError(@Nonnull HttpCodedException exception,
-                                        @Nonnull Message<String> event,
-                                        String topic) {
-        return createError(exception.getErrorCode(), exception, event, topic);
     }
 
     /**
@@ -97,37 +53,6 @@ public class ErrorHandlingUtils {
         return new HandlerException(data);
     }
 
-    /**
-     * Helper Function For Creating HTTPCoded Style Exception
-     * Deprecated WIll be removed in Edison 3
-     * Use DNPError
-     *
-     * @param errorCode Handler Error Code
-     * @param exception Exception Encountered
-     * @param event     Name Of the Event
-     * @param topic     FQN
-     * @return HandlerReturn
-     */
-    @Deprecated
-    public Try<HandlerReturn> createErrorReturn(@Nonnull String errorCode,
-                                                @Nonnull Throwable exception,
-                                                @Nonnull Message<String> event,
-                                                String topic) {
-        Try<Message<String>> nullCheck = Try.of(() -> errorCode)
-                .filter(StringUtils::isNotEmpty)
-                .mapTry(() -> exception)
-                .filter(Objects::nonNull)
-                .mapTry(() -> event)
-                .filter(Objects::nonNull);
-
-        if (nullCheck.isFailure()) {
-            return Try.failure(new IllegalArgumentException("Failed to generate error message, "
-                    + "cannot have null arguments"));
-        }
-
-        return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
-                exception.getMessage(), errorCode));
-    }
 
     /**
      * Helper Function For Creating DNP Style Exception
@@ -150,60 +75,6 @@ public class ErrorHandlingUtils {
         }
         return Try.of(() -> new HandlerReturn(event, topic, Lists.newArrayList(exception),
                 exception.getMessage(), exception));
-    }
-
-    /**
-     * Helper Function For Creating HTTPCoded Style Exception Without Stack Trace
-     * Deprecated WIll be removed in Edison 3
-     * Use DNPError
-     *
-     * @param errorCode Handler Error Code
-     * @param message   Error Message
-     * @param event     Name Of the Event
-     * @param topic     FQN
-     * @return HandlerReturn
-     */
-    @Deprecated
-    public Try<HandlerReturn> createErrorReturnNoStack(@Nonnull String errorCode,
-                                                       @Nonnull String message,
-                                                       @Nonnull Message<String> event,
-                                                       String topic) {
-        Try<String> nullCheck = Try.of(() -> errorCode)
-                .filter(StringUtils::isNotEmpty)
-                .mapTry(() -> event)
-                .filter(Objects::nonNull)
-                .mapTry(e -> message)
-                .filter(Objects::nonNull);
-
-        if (nullCheck.isFailure()) {
-            return Try.failure(new IllegalArgumentException("Failed to generate error message, "
-                    + "cannot have null arguments"));
-        }
-
-        return Try
-                .of(() -> new HandlerReturn(event, topic, Lists.newArrayList(), message,
-                        errorCode));
-    }
-
-    /**
-     * Helper Function For Creating HTTPCoded Style Exception Without Stack Trace
-     * Deprecated WIll be removed in Edison 3
-     * Use DNPError
-     *
-     * @param errorCode Handler Error Code
-     * @param message   Error Message
-     * @param event     Name Of the Event
-     * @param topic     FQN
-     * @return HandlerReturn
-     */
-    @Deprecated
-    public HandlerException createErrorNoStackTrace(String errorCode, String message,
-                                                    Message<String> event, String topic) {
-        HandlerReturn data = createErrorReturnNoStack(errorCode, message, event, topic)
-                .getOrElseGet(e -> new HandlerReturn(event, topic, Lists.newArrayList(e),
-                        e.getMessage(), InternalServerErrorException.class.getSimpleName()));
-
-        return new HandlerException(data);
     }
 
     /**
@@ -244,6 +115,9 @@ public class ErrorHandlingUtils {
                 .withErrArgs(handlerException.map(HandlerException::getErrorArguments)
                         .orElse(Maps.newHashMap()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
+                .withErrResourceKey(handlerException
+                        .map(HandlerException::getErrResourceKey)
+                        .orElse(StringUtils.EMPTY))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
                 .withLicensePlate(log.getLicensePlate())
@@ -311,8 +185,15 @@ public class ErrorHandlingUtils {
             }
 
             dnpException = Try.of(() -> Class.forName(exceptionClassName))
-                    .mapTry(clazz -> clazz.getConstructor(String.class))
-                    .mapTry(con -> con.newInstance(header.getErrMsg()))
+                    .mapTry(clazz -> {
+                        if (StringUtils.isNotEmpty(header.getErrResourceKey())) {
+                            var con = clazz.getConstructor(String.class, Map.class);
+                            return con.newInstance(header.getErrResourceKey(), header.getErrArgs());
+                        } else {
+                            var con = clazz.getConstructor(String.class);
+                            return con.newInstance(header.getErrMsg());
+                        }
+                    })
                     .mapTry(ex -> (DnpException) ex)
                     .getOrElseGet(ex -> {
                         String msg = String.format("Unable to convert internal header to DnpException, "

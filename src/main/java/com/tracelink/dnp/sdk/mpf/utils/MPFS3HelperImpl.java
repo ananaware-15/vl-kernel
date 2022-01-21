@@ -97,6 +97,23 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
+                                                       MPFS3Client mpfs3Client,
+                                                       Timer.Sample sample) {
+        String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
+        return mpfs3Client.readFromS3(s3ObjectId, mpfKafkaMessageInternal.getDnpMessageHeaderInternal().getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                .map(responseBytes -> {
+                    String responseString = new String(responseBytes.asByteArray());
+                    contextLogger.debug(() -> "Response string from s3: " + MessageUtils
+                            .censorAuthZToken(responseString));
+                    return Json.decodeValue(responseString, MessageInternal.class);
+                });
+    }
+
+    /**
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
@@ -116,6 +133,21 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                         .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal)));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
+                                                      Timer.Sample sample,
+                                                      MPFS3Client mpfs3Client) {
+        MPFKafkaMessageInternal kafkaMessageInternal =
+                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger, moduleContext);
+        return mpfs3Client.putObjectAsBytes(kafkaMessageInternal.getS3ObjectId(),
+                        Json.encode(messageInternal).getBytes(),
+                        messageInternal.getDnpMessageHeaderInternal().getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }
 
     /**

@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -84,6 +85,7 @@ public class MPFConsumer {
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
+    private final MPFS3Client mpfs3Client;
     private final MPFS3Helper mpfs3Helper;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
@@ -117,10 +119,11 @@ public class MPFConsumer {
      * @param contextLogger          context logger
      * @param config                 MPFConsumerConfig
      * @param contextReqs            Required objects to create a context
+     * @param mpfs3Client            The shared MPF S3client
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                        ContextLogger contextLogger, MPFConsumerConfig config,
-                       MPFContextReqsCarrier contextReqs) {
+                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.messageHandlerRegistry = messageHandlerRegistry;
@@ -130,6 +133,7 @@ public class MPFConsumer {
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
         this.contextReqs = contextReqs;
+        this.mpfs3Client = mpfs3Client;
         buildConsumerMetrics();
 
         //Metrics
@@ -551,7 +555,7 @@ public class MPFConsumer {
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs, sample)
+        return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, mpfs3Client, sample)
                 .map(messageWrapper::withInputMessageInternal)
                 .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
@@ -718,7 +722,7 @@ public class MPFConsumer {
                 .flatMapSingle(messageInternal -> {
                     if (!isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())) {
                         Timer.Sample sample = Timer.start();
-                        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+                        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, mpfs3Client);
                     } else {
                         return Single.fromCallable(() ->
                                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal,

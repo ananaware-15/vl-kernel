@@ -13,7 +13,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+<<<<<<< HEAD
 import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
+=======
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+>>>>>>> 82d9f94be... TLNK-45714: Code to create and use a custom S3 client for MPF
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;
@@ -118,9 +122,10 @@ public class TLMessagePipeline {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
         MPFExecutorUtils.init(config.getNumberOfConsumers());
+        MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
-                    consumerConfig, contextReqs));
+                    consumerConfig, contextReqs, mpfs3Client));
         }
 
         return startHealthCheckTimer()

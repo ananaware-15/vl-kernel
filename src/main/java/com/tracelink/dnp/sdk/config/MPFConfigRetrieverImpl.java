@@ -30,12 +30,13 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+
 /**
  * The implementation class for mpfConfigRetriever
  */
 public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
-    private static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
     private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";

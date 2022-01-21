@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
-import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
@@ -173,24 +172,6 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public InstanceCacheClientJS instanceCache() {
         return instanceCacheClient;
-    }
-
-    @JsFunction(description = "Create a new LocalizationHelper to aid in providing localized strings for a UI",
-            parameters = {
-                    @JsParameter(type = Map.class,
-                            name = "config",
-                            description = "Map of key/value pairs where the key is the language code and "
-                                    + "the value is the name of a JSON file with the localization info for "
-                                    + "the language.  The language code can be the generic form (i.e. 'en') or "
-                                    + "a specific language and country (i.e. 'en_US').  Use keyword 'default' to "
-                                    + "specify a language file to use if a specific language code is not supported")
-            },
-            returnType = @JsReturnType(
-                    type = LocalizationHelperJs.class,
-                    description = "The LocalizationHelper instance."))
-    @HostAccess.Export
-    public LocalizationHelperJs localizationHelper(Map<String, String> config) {
-        return new LocalizationHelperJs(config, moduleContext, jsJava);
     }
 
     @JsFunction(description = "Returns the Context logger instance.",

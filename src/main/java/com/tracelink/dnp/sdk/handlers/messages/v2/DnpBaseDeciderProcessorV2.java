@@ -125,7 +125,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 ))).toList());
 
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
-                .flatMap(ign -> isDeciderResponseEmpty(deciderReturn)
+                .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? getTranslateClient(mpfIntermediateMessage)
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                 //TODO TLNK-35975 Update for Scatter/Gather
@@ -159,12 +159,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    private boolean isDeciderResponseEmpty(TLDeciderReturnV2 deciderReturn) {
+    private boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
         return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && StringUtils.isEmpty(response.getMessageType())
+                && ((StringUtils.isEmpty(response.getMessageType())
                 && StringUtils.isEmpty(response.getMessageService())
-                && response.getPayload() == null;
+                && response.getPayload() == null)
+                || (messageType.equals(response.getMessageType())
+                && messageService.equals(response.getMessageService())));
     }
 
     /**

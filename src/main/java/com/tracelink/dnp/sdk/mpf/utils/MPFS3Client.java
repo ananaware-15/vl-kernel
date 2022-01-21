@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
@@ -20,7 +25,6 @@ import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
@@ -44,6 +48,10 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
+/**
+ * Class that holds the AWS S3 async client with increased concurrency, used
+ * for making calls to write/read files on S3 in the Dynamic bucket.
+ */
 public class MPFS3Client {
 
     private final S3AsyncClient s3AsyncClient;

@@ -161,12 +161,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
-        return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+        return !(deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && ((StringUtils.isEmpty(response.getMessageType())
                 && StringUtils.isEmpty(response.getMessageService())
                 && response.getPayload() == null)
                 || (messageType.equals(response.getMessageType())
-                && messageService.equals(response.getMessageService())));
+                && messageService.equals(response.getMessageService()))));
     }
 
     /**

@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 
 public interface CoreClientFactory {
 
-    String DEFAULT_ES_ENDPOINT = "https://vpc-devkubvir-plattest03-wv-nouw-7hful6bkbnf3bfjvktdw4dfudm.us-east-1.es.amazonaws.com";
+    String DEFAULT_ES_ENDPOINT = "https://vpc-uw-nouw-test-w2x3t4fb4w4wgk2alvnc3y6rzm.us-east-1.es.amazonaws.com";
     //String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
     <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration);
 

@@ -101,14 +101,12 @@ public class RequestMessageUtils {
      * @param payload        - payload
      * @return Completable
      */
-    public static Single<Boolean> validateDeciderResponseMessage(String messageType, String messageService,
+    public static Completable validateDeciderResponseMessage(String messageType, String messageService,
                                                              TLObject payload) {
-        checkIfAnyEmptyFields(messageType, messageService, payload);
+        validateEmptyRequestFields(messageType, messageService, payload);
 
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return checkIfAnyEmptyFields(messageType, messageService, payload)
-                ? Single.just(false)
-                : mpfConfigRetriever.getConfigForMessageType(messageType)
+        return mpfConfigRetriever.getConfigForMessageType(messageType)
                 .flatMap(existingMessageType ->
                         (null != existingMessageType.getMessageClass()
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE
@@ -118,19 +116,7 @@ public class RequestMessageUtils {
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
-                                + "should be decider or activity message service"))
-                .toSingleDefault(true);
-    }
-
-    /**
-     * Checks if any fields for a request are empty
-     *
-     * @param messageType    Message type
-     * @param messageService Message service
-     * @param payload        Payload
-     */
-    private static boolean checkIfAnyEmptyFields(String messageType, String messageService, TLObject payload) {
-        return StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null;
+                                + "should be decider or activity message service"));
     }
 
     /**

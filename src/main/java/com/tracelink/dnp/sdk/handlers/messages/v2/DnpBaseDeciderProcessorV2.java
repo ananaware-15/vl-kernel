@@ -25,8 +25,6 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
-import org.apache.commons.lang3.StringUtils;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -131,22 +129,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                         //TODO TLNK-35975 Update for Scatter/Gather
                         .flatMap(tlRequestMessage -> validateRequestListMessage(deciderReturn, tlRequestMessage)
-                                .flatMap(sendRequest -> sendRequest
-                                        ? RequestMessageUtils.createRequestMessage(
+                                .andThen(RequestMessageUtils.createRequestMessage(
                                         this.defaultLogger,
                                         tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(),
                                         tlRequestMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient))
-                                        : Single.just(new Message())
-                                )));
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))));
 
         return requestMessage.zipWith(factList, (request, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-            if (StringUtils.isNotEmpty(request.getMessageType())) {
-                messageList.add(request);
-            }
+            messageList.add(request);
             return messageList;
         });
     }
@@ -164,17 +158,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     /**
      * Validates an outgoing Request message, depending on if it is a Response or Request
-     *
-     * @param deciderReturn    Decider return
+     * @param deciderReturn Decider return
      * @param tlRequestMessage Message to validate
      * @return Completable for validating
      */
-    private Single<Boolean> validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
-                                                       TLRequestMessageV2 tlRequestMessage) {
+    private Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
+                                                   TLRequestMessageV2 tlRequestMessage) {
         return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 ? RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
-                        tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                .toSingleDefault(true)
+                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
                 : RequestMessageUtils.validateDeciderResponseMessage(tlRequestMessage.getMessageType(),
                 tlRequestMessage.getMessageService(), tlRequestMessage.getPayload());
     }

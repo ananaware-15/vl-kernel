@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -23,7 +22,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.utils.functional.Try;
+
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -124,23 +124,26 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
 
-        Single<Message> requestMessage = validateRequestList(deciderReturn.getRequestList())
-                .flatMap(ign -> getTranslateClient(mpfIntermediateMessage))
-                .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                        //TODO TLNK-35975 Update for Scatter/Gather
-                        .flatMap(tlRequestMessage -> validateRequestListMessage(deciderReturn, tlRequestMessage)
-                                .andThen(RequestMessageUtils.createRequestMessage(
-                                        this.defaultLogger,
-                                        tlRequestMessage.getMessageType(),
-                                        tlRequestMessage.getMessageService(),
-                                        tlRequestMessage.getPayload(),
-                                        mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                ))));
+        Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
+                .flatMap(ign -> isDeciderResponseEmpty(deciderReturn)
+                        ? getTranslateClient(mpfIntermediateMessage)
+                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
+                                //TODO TLNK-35975 Update for Scatter/Gather
+                                .flatMap(tlRequestMessage -> validateRequestListMessage(deciderReturn, tlRequestMessage)
+                                        .andThen(RequestMessageUtils.createRequestMessage(
+                                                this.defaultLogger,
+                                                tlRequestMessage.getMessageType(),
+                                                tlRequestMessage.getMessageService(),
+                                                tlRequestMessage.getPayload(),
+                                                mpfIntermediateMessage.getUpdatedHeader(),
+                                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                        ))))
+                        .map(Optional::of)
+                        : Single.just(Optional.empty()));
 
-        return requestMessage.zipWith(factList, (request, facts) -> {
+        return requestMessage.zipWith(factList, (requestOptional, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-            messageList.add(request);
+            requestOptional.ifPresent(messageList::add);
             return messageList;
         });
     }
@@ -156,9 +159,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
+    private boolean isDeciderResponseEmpty(TLDeciderReturnV2 deciderReturn) {
+        TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
+        return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                && StringUtils.isEmpty(response.getMessageType())
+                && StringUtils.isEmpty(response.getMessageService())
+                && response.getPayload() == null;
+    }
+
     /**
      * Validates an outgoing Request message, depending on if it is a Response or Request
-     * @param deciderReturn Decider return
+     *
+     * @param deciderReturn    Decider return
      * @param tlRequestMessage Message to validate
      * @return Completable for validating
      */

@@ -83,7 +83,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         try {
             if (!esEndpoint.equals("disabled")) {
-                String domainName = getDomainName(reactiveRestHighLevelClient).blockingGet();
+                String domainName = getDomainName(restHighLevelClient);
                 boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
                 bootstrapElasticsearchIndex(restHighLevelClient, isUltrawarmAvailable);
             }
@@ -94,7 +94,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             throw new ElasticsearchInitializationException(errorMessage, e);
         }
 
-        // validateUltrawarm(reactiveRestHighLevelClient, esEndpoint);
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, moduleContext);
@@ -147,118 +146,14 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @throws IOException if anything goes wrong
      *
      */
-    public Single<String> getDomainName(RestHighLevelClient restHighLevelClient) throws IOException {
+    public String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) throws IOException {
         contextLogger.info("Getting domain name...");
-        return restHighLevelClient.cluster()
-                .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT).map(clusterHealthResponse -> {
-                    var clusterName = clusterHealthResponse.getClusterName();
-                    contextLogger.info("Cluster name:" + clusterName);
-                    var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-                    contextLogger.info("Domain name:" + domainName);
-                    return domainName;
-                });
+        var response = restHighLevelClient.cluster()
+                .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
+        var clusterName = response.getClusterName();
+        contextLogger.info("Cluster name:" + clusterName);
+        var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
+        contextLogger.info("Domain name:" + domainName);
+        return domainName;
     }
-
-/***
- * @param restHighLevelClient RestHighLevelClient
- * @param elasticsearchEndpoint String
- * @return true after validation is completed
- *
- */
-    public boolean validateUltrawarm(RestHighLevelClient restHighLevelClient,
-                                     String elasticsearchEndpoint) {
-        contextLogger.info("Validating ultrawarm storage");
-        if (elasticsearchEndpoint.equals("disabled")) {
-            contextLogger.info("Disabled endpoint, returning false");
-            return false;
-        }
-        boolean ultrawarmAvailable = true;
-        boolean ultrawarmValidated = true;
-        try {
-            String domainName = this.getDomainName(restHighLevelClient).blockingGet();
-            contextLogger.info("Domain name for Elasticsearch is : " + domainName);
-            ultrawarmAvailable = this.isUltrawarmAvailable(domainName);
-            contextLogger.info("Ultrawarm available? :" + ultrawarmAvailable);
-        } catch (ExecutionException | InterruptedException | IOException e) {
-            e.printStackTrace();
-        }
-        if (!ultrawarmAvailable) {
-            //Create non uw policy
-            String filePath = "/elasticsearch/policies";
-            String policyFile = BaseElasticsearchClient
-                    .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_policy_no_uw" + ".json";
-            contextLogger.info("Policyfile: " + policyFile);
-            var policyNoUwFile = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
-                    .map(pairList -> pairList
-                            .stream()
-                            .filter(policy -> policy.getLeft().equals(policyFile))
-                            .findFirst()
-                            .map(Pair::getRight)
-                    ).orElseThrow(ex -> {
-                        throw new ElasticsearchInitializationException("Cannot load Elasticsearch policy_no_uw file",
-                                ex);
-                    }).get();
-            contextLogger.info("No ultrawarm policy file:" + policyNoUwFile);
-            var policyId = "write_once_policy_no_uw";
-            var createPolicyUrl = elasticsearchEndpoint + "_opendistro/_ism/policies/" + policyId;
-            var changePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/change_policy/write_once*";
-            contextLogger.info("Policy removal url: " + createPolicyUrl);
-            contextLogger.info("Policy apply url: " + changePolicyUrl);
-
-            var createPolicyRequest = Try.of(() -> HttpRequest.newBuilder()
-                            .header("Content-Type", "application/json")
-                            .uri(new URI(createPolicyUrl))
-                            .PUT(HttpRequest.BodyPublishers.ofString(policyNoUwFile))
-                            .build())
-                    .orElseThrow(ex -> {
-                        throw new ElasticsearchInitializationException(
-                                "Cannot delete Elasticsearch policy ", ex);
-                    });
-            var createPolicyesponse = sendHttpRequest(createPolicyRequest, "Create Policy");
-
-            //Change policy to non uw policy
-            if (createPolicyesponse == 200) {
-                JsonObject jsonObject = new JsonObject();
-                jsonObject.addProperty("policy_id", policyId);
-                var changePolicyRequest = Try.of(() -> HttpRequest.newBuilder()
-                                .header("Content-Type", "application/json")
-                                .uri(new URI(changePolicyUrl))
-                                .POST(HttpRequest.BodyPublishers.ofString(jsonObject.getAsString()))
-                                .build())
-                        .orElseThrow(ex -> {
-                            throw new ElasticsearchInitializationException(
-                                    "Cannot delete Elasticsearch policy ", ex);
-                        });
-                var changePolicyResponse = this.sendHttpRequest(changePolicyRequest, "Change Policy");
-                if (changePolicyResponse != 200) {
-                    ultrawarmValidated = false;
-                }
-            } else {
-                ultrawarmValidated = false;
-            }
-        }
-        contextLogger.info("ultrawarm validated:" + ultrawarmValidated);
-        return ultrawarmValidated;
-    }
-
-    private Integer sendHttpRequest(HttpRequest httpRequest, String requestDesc) {
-        contextLogger.info("Sending http request: " + requestDesc);
-        //                    if (httpResponse.statusCode() == 200) {
-        //                        return httpResponse;
-        //                    } else {
-        //                        throw new ElasticsearchInitializationException(String.format(
-        //                                "Http request failed:" + requestDesc,
-        //                                httpResponse.statusCode(),
-        //                                httpResponse.body()));
-        //                    }
-        return Try.of(() -> HttpClient.newBuilder()
-                        .build()
-                        .send(httpRequest, HttpResponse.BodyHandlers.ofString()))
-                .map(HttpResponse::statusCode)
-                .orElseThrow(ex -> {
-                    throw new ElasticsearchInitializationException(
-                            "Http request failed:" + requestDesc, ex);
-                });
-    }
-
 }

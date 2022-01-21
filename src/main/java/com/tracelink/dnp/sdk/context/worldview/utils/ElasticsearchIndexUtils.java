@@ -201,17 +201,26 @@ public class ElasticsearchIndexUtils {
         Try.run(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
-            String componentType = "policy";
-            if (!ultrawarmAvailable) {
-                componentType = "policy_no_uw";
-            }
 
             String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
-            String writeOncePolicy = writeOnceIndex + "_" + componentType; //updated based on uw
 
-            String policyCreateUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
-            String policyUpdateUrl = policyCreateUrl + "?if_seq_no=%s&if_primary_term=%s" ;
+            String componentType = "policy";
+            String writeOncePolicy = writeOnceIndex + "_" + componentType;
+            String policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
+
+            if (!ultrawarmAvailable) {
+
+                // if ultrawarm not existed delete the old ultrawarm policy and
+                // update the url to use the no ultrawarm policy
+                deleteElasticsearchISMComponent(componentType, policyUrl);
+                componentType = "policy_no_uw";
+                writeOncePolicy = writeOnceIndex + "_" + componentType; //updated based on uw
+                policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
+
+            }
+
+            String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s" ;
             String templateUrl = elasticsearchEndpoint + "/_template/" + writeOnceIndexTemplate;
 
             // create mutable index
@@ -219,7 +228,7 @@ public class ElasticsearchIndexUtils {
 
             // create policy for write_once
             HttpRequest policyGetRequest = HttpRequest.newBuilder()
-                    .uri(new URI(policyCreateUrl))
+                    .uri(new URI(policyUrl))
                     .GET()
                     .build();
 
@@ -228,10 +237,12 @@ public class ElasticsearchIndexUtils {
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
 
             String finalComponentType = componentType;
+            String finalPolicyUrl = policyUrl;
             skipDueToVersionConflict(() -> {
                 if (policyGetResponse.statusCode() == 404) {
-                    createElasticsearchISMComponent(finalComponentType, policyCreateUrl);// update based on uw
+                    createElasticsearchISMComponent(finalComponentType, finalPolicyUrl);// update based on uw
                 } else {
+                    // if existed, always update with the latest version coming from the binary
                     Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
                             .filter(policy -> ((HashMap<String, Object>) policy
                                     .get("policy")).get("ism_template") == null)
@@ -300,7 +311,7 @@ public class ElasticsearchIndexUtils {
                         .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
-                                System.out.println(String.format("Request successful for %s component with url %s",
+                                staticLogger.info(String.format("Request successful for %s component with url %s",
                                         componentType,componentUrl));
                                 return httpResponse;
                             } else {
@@ -315,7 +326,37 @@ public class ElasticsearchIndexUtils {
                             throw new ElasticsearchInitializationException(
                                     "Cannot create Elasticsearch " + componentType, ex);
                         }));
+    }
 
+    private static void deleteElasticsearchISMComponent(String componentType, String componentUrl) {
+        Try.run(() -> {
+            var request = HttpRequest.newBuilder()
+                    .uri(new URI(componentUrl))
+                    .DELETE()
+                    .build();
+
+            var httpResponse = HttpClient.newBuilder()
+                    .build()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (httpResponse.statusCode() / 100 == 2) {
+                staticLogger.info(String.format("Delete request successful for %s component with url %s",
+                        componentType, componentUrl));
+            } else if (httpResponse.statusCode() == 404)    {
+                staticLogger.info(String.format("%s component with url %s not found with http status code %d. "
+                                + "Continuing...",
+                        componentType, componentUrl, httpResponse.statusCode()));
+            } else {
+                throw new ElasticsearchInitializationException(String.format(
+                        "Cannot delete Elasticsearch %s: Http Code %s: %s",
+                        componentType,
+                        httpResponse.statusCode(),
+                        httpResponse.body()));
+            }
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException(
+                    "Cannot delete Elasticsearch " + componentType, ex);
+        });
     }
 
     private static Optional<String> getElasticsearchFile(String fileType) {
@@ -323,7 +364,6 @@ public class ElasticsearchIndexUtils {
                 ? "/elasticsearch/policies" : String.format("/elasticsearch/%ss", fileType);
         String policyFile = BaseElasticsearchClient
                 .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + fileType + ".json";
-        System.out.println("Policy file:" + policyFile);
         return ElasticsearchUtils.loadFilesInDirectory(filePath, staticLogger)
                 .map(pairList -> pairList
                         .stream()

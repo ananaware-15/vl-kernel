@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -20,11 +20,10 @@ import com.tracelink.wv.common.util.Guid;
 
 import org.apache.commons.lang3.StringUtils;
 
-import io.reactivex.Completable;
-import io.reactivex.CompletableSource;
-import io.reactivex.Single;
-
 import java.util.Optional;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
 
 /**
  * Util class for decider message

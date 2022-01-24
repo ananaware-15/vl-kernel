@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -101,6 +102,9 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                     return Completable.complete();
                 });
 
+        PowerMockito.when(cacheAdapterMock.getCacheInvalidator())
+                .thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -117,7 +121,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
 
@@ -163,7 +168,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         metadata.put("ownerId", "wrong-owner-id");
 
         PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+                .when((BaseS3Client)clientUnderTest, "getObjectMetadata", Mockito.anyString(),
+                        Mockito.anyString(), Mockito.nullable(String.class));
 
         TestResult testResult2 = getModeledObject(clientUnderTest, testKey);
         Assert.assertTrue(testResult2.getEmpty());

@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -19,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
@@ -75,7 +77,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                             ContextLogger logger,
                                             ReadContext readContext) {
         return ((MemcachedClientRxImpl) memcachedClient)
-                .getWithLoader(ids, loader, logger, readContext)
+                .getWithLoader(ids, loader, logger, prepareRequestAccessControlBuilder(logger, readContext))
                 .flatMap(rmap -> {
                     List<ReadResultEntry> docList = new ArrayList<>();
                     ReadResult rr = loader.getReadResult() != null ? loader.getReadResult() : newReadResult();
@@ -94,8 +96,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                                  QueryLoader loader,
                                                  ContextLogger logger) {
         return ((MemcachedClientRxImpl) memcachedClient).getQueryWithLoader(queryCacheRequest, loader, logger)
-                                                        .map(qcr -> qcr.getResult())
-                                                        .flatMap(qcrs -> Single.just(toReadResult(qcrs)));
+                .map(qcr -> qcr.getResult())
+                .flatMap(qcrs -> Single.just(toReadResult(qcrs)));
     }
 
     /*
@@ -109,9 +111,9 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     private void metricIncrement(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum metric, Integer incrementBy) {
         try {
             metricRegistry.getCounter(metric).increment(incrementBy);
-            logger.debug("{}s: {}",metric.name(),metricRegistry.getCounter(metric).count());
+            logger.debug("{}s: {}", metric.name(), metricRegistry.getCounter(metric).count());
         } catch (Exception e) {
-            logger.error("error incrementing metric {} by {}",metric.name(),incrementBy);
+            logger.error("error incrementing metric {} by {}", metric.name(), incrementBy);
         }
     }
 
@@ -139,10 +141,10 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         }
 
         return cacheInvalidator.invalidateMany(memcachedClient, effectiveKeys)
-                               .map(result -> {
-                                   metricIncrement(result.getSuccess() ? CACHE_DELETE_HIT : CACHE_DELETE_ERROR,1);
-                                   return result;
-                               });
+                .map(result -> {
+                    metricIncrement(result.getSuccess() ? CACHE_DELETE_HIT : CACHE_DELETE_ERROR, 1);
+                    return result;
+                });
     }
 
     /**
@@ -155,6 +157,33 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         return cacheInvalidator.invalidateOne(memcachedClient, effectiveKey);
     }
 
+    private RequestAccessControl.Builder prepareRequestAccessControlBuilder(
+            ContextLogger contextLogger, ReadContext readContext) {
+
+        String ownerId = readContext.getOwnerId()
+                .map(id -> {
+                    contextLogger.debug("AccessControl: requestAC-read: ownerId: {}", id);
+                    return id;
+                })
+                .orElse((String) null);
+        String processNetworkId = readContext.getProcessNetworkId()
+                .map(id -> {
+                    contextLogger.debug("AccessControl: requestAC-read: processNetworkId: {}", id);
+                    return id;
+                })
+                .orElse((String) null);
+        Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
+        boolean isLinking = readContext.isLinking();
+        Set<String> linkingOff = readContext.getLinkingOff();
+        Set<String> requesterMembership = readContext.getRequesterMemberships();
+        contextLogger.debug("AccessControl: requestAC-read: processNetworkMemberships: {}, isLinking: {}, "
+                        + "linkingOff: {}, requesterMembership: {}",
+                processNetworkMemberships, isLinking, linkingOff, requesterMembership);
+        return RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
+                .withAppMembershipNetworkNodeIds(requesterMembership)
+                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships());
+    }
+
     public static class Builder {
         private MemcachedClientRx memcachedClient;
         private boolean cacheEnabled;
@@ -163,7 +192,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public static TLDBClientRxCacheAdapterImpl.Builder newInstance() {
             return new Builder();

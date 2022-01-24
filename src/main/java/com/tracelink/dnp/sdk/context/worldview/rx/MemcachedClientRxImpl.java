@@ -8,8 +8,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
@@ -70,14 +70,14 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @param keys the set of keys to fetch from the cache
      * @param loader the loader impl to use when a value is not found in the cache
      * @param logger the logger
-     * @param readContext read context
+     * @param requestAccessControlBuilder requestAccessControlBuilder
      * @return a Map of key to values that were found.
      */
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger,
-                                                    ReadContext readContext) {
+                                                    RequestAccessControl.Builder requestAccessControlBuilder) {
         return wrapInMetricsSingle(
                 memcachedClientDelegate.getWithLoad(keys, loader, logger)
-                        .flatMap(result -> applyAccessControl(result, readContext)),
+                        .flatMap(result -> applyAccessControl(result, requestAccessControlBuilder)),
                 ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
         );
     }
@@ -88,13 +88,13 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                 && acResult.get(primaryKey).get();
     }
 
-    // verify each key->value to ensure each passes ac rules, filtering those that don't
-    // TODO: change validateAccessControls to not use Exception to indicate access validation failure.
     private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet,
-                                                           ReadContext readContext) {
-        var acResult = validateAccessControls(resultSet, readContext);
+                                                           RequestAccessControl.Builder requestAccessControlBuilder) {
+        var acResult = validateAccessControls(resultSet, requestAccessControlBuilder);
+        acResult.entrySet().stream().forEach(entry -> contextLogger.debug("cache:applyAccessControl acResult key :{}, "
+                + "value :{}", entry.getKey(), entry.getValue()));
         var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
-            if (! hasAccess(es.getKey(), acResult)) {
+            if (!hasAccess(es.getKey(), acResult)) {
                 contextLogger.debug(() -> "doc filtered due to access control: " + es.getKey());
                 return false;
             }
@@ -153,7 +153,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     public Single<String> get(String key) {
         return memcachedClientDelegate.get(key, contextLogger);
     }
-    
+
     @Override
     public Single<Map<String, String>> get(Set<String> keys) {
         return memcachedClientDelegate.get(keys, contextLogger);

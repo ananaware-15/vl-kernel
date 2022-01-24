@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -20,11 +21,13 @@ import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -57,15 +60,17 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBaseAC {
 
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
+
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
+    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
             .withServices(S3);
 
-    private static URI awsEndpointOverride = localstack.getEndpointOverride(S3);
-    private static String awsRegion = localstack.getRegion();
-    private static String accessKey = localstack.getAccessKey();
-    private static String secretKey = localstack.getSecretKey();
+    private static URI awsEndpointOverride;
+    private static String awsRegion;
+    private static String accessKey;
+    private static String secretKey;
 
     // uncomment the below if running localstack container locally
 //    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
@@ -80,6 +85,8 @@ public class S3ClientTestBaseAC {
 
     public static WorldviewMetricRegistry worldviewMetricRegistry;
     public static SchemaValidator schemaValidator;
+
+    public static S3ClientRxCacheAdapter cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
 
     // bucket names
     public static List<String> allBuckets = List.of(
@@ -115,6 +122,12 @@ public class S3ClientTestBaseAC {
         System.out.println(format("**** Begin Test %s", S3ClientTestBaseAC.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        awsEndpointOverride = localstack.getEndpointOverride(S3);
+        awsRegion = localstack.getRegion();
+        accessKey = localstack.getAccessKey();
+        secretKey = localstack.getSecretKey();
+
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey
         ));
@@ -139,7 +152,7 @@ public class S3ClientTestBaseAC {
         clearAllBuckets();
 
         //in the LocalStack instance create the bucket for these tests
-        createAllBuckets(awsAsyncS3Client);
+        createAllBuckets(awsS3Client);
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -192,11 +205,11 @@ public class S3ClientTestBaseAC {
         }
     }
 
-    public static void createAllBuckets(S3AsyncClient awsAsyncS3Client) {
+    public static void createAllBuckets(S3Client awsS3Client) {
         allBuckets.forEach(bucket -> {
-            awsAsyncS3Client.createBucket(b -> b.bucket(bucket));
+            awsS3Client.createBucket(b -> b.bucket(bucket));
             if (bucketsWithVersioning.contains(bucket)) {
-                awsAsyncS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
                         .versioningConfiguration(config -> {
                             config.status(BucketVersioningStatus.ENABLED);
                         }));

@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
@@ -41,6 +42,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.springframework.cache.support.NoOpCache;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
@@ -56,6 +58,7 @@ import java.util.Set;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -141,6 +144,9 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                     return Completable.complete();
                 });
 
+        PowerMockito.when(cacheAdapterMock.getCacheInvalidator())
+                .thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
         client1 = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -157,7 +163,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
         clientUnderTest1 = PowerMockito.spy(client1);
 
         PowerMockito.doAnswer(invocation -> {
@@ -198,7 +205,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 prometheusWvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
         clientUnderTest2 = PowerMockito.spy(client2);
 
         PowerMockito.doAnswer(invocation -> false)
@@ -209,10 +217,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
         PowerMockito.doAnswer(invocation -> Single.just(false))
                 .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), anyBoolean());
-        PowerMockito.doAnswer(invocation -> Single.just(false))
-                .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
+                        any(S3TypeEnum.class), anyString(), Mockito.nullable(String.class), anyBoolean());
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();

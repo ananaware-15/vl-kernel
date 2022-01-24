@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -19,6 +22,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -29,6 +33,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -81,7 +86,7 @@ public class S3ClientTestBase {
     static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
+    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
             .withServices(S3);
 
     private static URI awsEndpointOverride;
@@ -115,12 +120,15 @@ public class S3ClientTestBase {
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
 
-    public static final Vertx vertx = mock(Vertx.class);
+    public static Vertx vertx = Vertx.vertx();
 
     // these are used by each s3 client
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
+
+    public static S3ClientRxCacheAdapter cacheAdapterMock;
+    public static WvCacheConfig wvCacheConfigMock;
 
     public static WorldviewMetricRegistry worldviewMetricRegistryMock;
 
@@ -171,6 +179,13 @@ public class S3ClientTestBase {
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey
         ));
+
+        cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
+        wvCacheConfigMock = Mockito.mock(WvCacheConfig.class);
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
 
         //create an asynchronous AWS S3 Client that talks to LocalStack instance
         awsAsyncS3Client = S3AsyncClient
@@ -368,15 +383,24 @@ public class S3ClientTestBase {
     public static boolean compareModeledObjects(com.tracelink.dnp.utils.parser.JsonObject expected,
                                                 com.tracelink.dnp.utils.parser.JsonObject actual,
                                                 boolean skipS3ClientAddedMetadata) {
-        List<String> s3ClientAddedMetadata = List.of("ownerId", "contextualOwnerId", "createdByUserId", "lastUpdatedByUserId");
+        List<String> s3ClientAddedMetadata = List.of("ownerId", "contextualOwnerId", "createdByUserId", "lastUpdatedByUserId", "creationDateTime", "lastUpdatedDateTime");
         if (skipS3ClientAddedMetadata) {
             s3ClientAddedMetadata.forEach(key -> {
-                if (actual.containsKey(key)) {
-                    actual.remove(key);
-                }
+                expected.remove(key);
+                actual.remove(key);
             });
         }
         return expected.equals(actual);
+    }
+
+    public static Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
+        var keyRelative = fullKeyWithVersion.substring(
+                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 3) + 1,
+                fullKeyWithVersion.lastIndexOf("#"));
+        var s3TypeEnum = S3TypeEnum.valueOf(
+                fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/")).toUpperCase());
+        var version = fullKeyWithVersion.substring(fullKeyWithVersion.lastIndexOf("#") + 1);
+        return Triple.of(s3TypeEnum, keyRelative, version);
     }
 
     public static void createAllBuckets(S3Client awsS3Client) {

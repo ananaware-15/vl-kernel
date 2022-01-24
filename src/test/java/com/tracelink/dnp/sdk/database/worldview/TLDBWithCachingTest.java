@@ -106,6 +106,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
     private TLDatabaseRx tlDatabaseRx1;
     private TLDBDelegator tldbDelegator;
     private TLDBCacheMetricRegistry metricRegistry;
+    private MemcachedClientRxImpl memcachedClientRx;
     private final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
 
     @Before
@@ -124,7 +125,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                         .setDataspace(DATASPACE)
                         .build();
 
-        MemcachedClientRxImpl memcachedClientRx = buildMemcachedClient(wvCacheConfigurationSettings);
+        memcachedClientRx = buildMemcachedClient(wvCacheConfigurationSettings);
 
         //BackendRegistries.getDefaultNow() is called by TLDBCacheMetricRegistry
         //during construction. Need to ensure it returns a valid MeterRegistry or
@@ -231,8 +232,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-base.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
-        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner.v1.json");
-        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
+        schemaPaths.add("/schemas/cache/wv.dnp-user-schema-owner.v1.json");
+        schemaPaths.add("/schemas/cache/system.tldbQueryScope.v1.json");
+//        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }
@@ -671,7 +673,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Test
     public void testGetOne_usingLoader() throws JsonProcessingException {
-        System.out.println("Running testGetOne_usingCache");
+        System.out.println("Running testGetOne_usingLoader");
         //write one record to tldb
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
 
@@ -819,6 +821,77 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .awaitDone(100, TimeUnit.SECONDS);;
 
     }
+
+    @Test
+    public void testGetOne_usingCache_exclusionList() throws JsonProcessingException {
+        System.out.println("Running testGetOne_usingCache_exclusionList");
+
+        WvCacheConfig wvCacheConfig =
+                WvCacheConfig.builder().withEnableTLDBDataCache(true)
+                        .withEnableTLDBQueryCache(true)
+                        .withCacheTestMode(true)
+                        .withTldbDataCacheTTL(300)
+                        .withExcludedSchemaIds(List.of("wv:dnp-user-schema"))
+                        .build();
+
+        //and then the cache adapter
+        System.out.println("Creating new cache adapter ");
+
+        TLDBClientRxCacheAdapter cacheAdapter = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
+                .withWvCacheConfig(wvCacheConfig)
+                .withLogger(logger)
+                .withMemcachedClient(memcachedClientRx)
+                .withMetricRegistry(metricRegistry)
+                .withCacheInvalidator(CacheInvalidator.newInstance(logger)).build();
+        System.out.println("Creating new cache adapter " + cacheAdapter);
+
+        //and finally the delegator
+        var tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
+        System.out.println("Created new tldbDelegator " + tldbDelegator);
+
+        //write one record to tldb
+        List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
+
+        //read record from TLDB
+        ReadContext readContext = mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+                .setLinking(false)
+                .setLinkingOff(new HashSet<>())
+                .setOwnerId("pfizer")
+                .setRequesterMemberships(new HashSet<>())
+                .setReadContext(readContext);
+
+        //find an object that IS in the DB, first read won't find in cache and will have to read from DB
+        Single<ReadResult> singleReadResult = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
+        ReadResult readResult = singleReadResult.blockingGet();
+        var returnedKeys =
+                readResult.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+
+        //ensure size of returned key list is same as size of requested
+        assertEquals(pks.size(), returnedKeys.size());
+        //ensure no keys in 1 list that are not in the other
+        assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
+        assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
+
+        //second reads should also get it directly from the DB, since this object is in the exclusion list
+        Single<ReadResult> singleReadResult2 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
+        ReadResult readResult2 = singleReadResult2.blockingGet();
+        returnedKeys =
+                readResult2.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+        var lastUpdatedTimeStamp = JsonObject.fromJson(readResult.documents().get(0).payload().get()).get().getLong("lastUpdatedDateTime");
+        // when returned from DB the timestamp starts with '1', as supposed to starts with '2' when returned from cache
+        assertTrue(lastUpdatedTimeStamp.toString().startsWith("1"));
+
+        //ensure size of returned key list is same as size of requested
+        assertEquals(pks.size(), returnedKeys.size());
+        //ensure no keys in 1 list that are not in the other
+        assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
+        assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
+
+    }
+
     @Test
     public void testGetOne_usingCache() throws JsonProcessingException {
         System.out.println("Running testGetOne_usingCache");
@@ -879,7 +952,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
         assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
 
-        //third reads SHOULD incrementent hits and gets, misses should stay same.
+        //third reads SHOULD increment hits and gets, misses should stay same.
         Single<ReadResult> singleReadResult3 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
         ReadResult readResult3 = singleReadResult3.blockingGet();
         returnedKeys =

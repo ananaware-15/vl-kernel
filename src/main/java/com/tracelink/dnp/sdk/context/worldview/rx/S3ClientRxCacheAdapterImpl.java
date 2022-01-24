@@ -13,12 +13,12 @@ import io.reactivex.Maybe;
 import java.util.Set;
 
 public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
-    private MemcachedClientRx memcachedClient;
-    private Boolean cacheEnabled = Boolean.FALSE;
-    private ContextLogger logger;
-    private TLDBCacheMetricRegistry metricRegistry;
-    private WvCacheConfig wvCacheConfig;
-    private CacheInvalidator cacheInvalidator;
+    private final MemcachedClientRx memcachedClient;
+    private final Boolean cacheEnabled;
+    private final ContextLogger logger;
+    private final TLDBCacheMetricRegistry metricRegistry;
+    private final WvCacheConfig wvCacheConfig;
+    private final CacheInvalidator cacheInvalidator;
 
     private S3ClientRxCacheAdapterImpl(S3ClientRxCacheAdapterImpl.Builder builder) {
         logger = builder.logger;
@@ -74,12 +74,9 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                                 fromCache = JsonObject.fromJson(fromCache.getString("payload")).get();
                             }
                             JsonObject jsonObject = new JsonObject();
-                            JsonObject finalFromCache = fromCache;
-                            fromCache.getMap().keySet().forEach(_key -> {
-                                jsonObject.put(
-                                        _key.startsWith("schema-") ? _key.substring("schema-".length()) : _key,
-                                        finalFromCache.getValue(_key));
-                            });
+                            fromCache.getMap().forEach((key, value) -> jsonObject.put(
+                                    key.startsWith("schema-") ? key.substring("schema-".length()) : key,
+                                    value));
 
                             // add data
                             var data = fromCache.getJsonObject("data");

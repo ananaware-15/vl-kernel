@@ -17,7 +17,7 @@ import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
 public class CacheInvalidator {
     private ContextLogger logger;
 
-    private CacheInvalidator(ContextLogger logger) {
+    protected CacheInvalidator(ContextLogger logger) {
         this.logger = logger;
     }
 

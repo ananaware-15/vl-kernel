@@ -36,7 +36,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        Cache<K, V> cache = CacheBuilder.newBuilder().build();
+        Cache<K, V> cache = CacheBuilder.newBuilder().softValues().build();
         ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
@@ -49,7 +49,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        LoadingCache<K, V> cache = CacheBuilder.newBuilder().build(CacheLoader.from(loadFunction::apply));
+        LoadingCache<K, V> cache = CacheBuilder.newBuilder().softValues().build(CacheLoader.from(loadFunction::apply));
         ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
@@ -57,20 +57,10 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    public <K, V> ContextCache<K, V> createCache(long size, long duration, TimeUnit durationUnit) {
-        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS, duration, durationUnit);
-    }
-
-    @Override
-    public <K, V> ContextCache<K, V> createCache(long size, long duration,
-                                                 TimeUnit durationUnit, Function<K, V> loadFunction) {
-        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_ACCESS,
-                duration, durationUnit, loadFunction);
-    }
-
-    @Override
-    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
-                                                       long duration, TimeUnit durationUnit) {
+    public <K, V> ContextCache<K, V> createCache(long size,
+                                                 CacheExpirationPolicy cacheExpirationPolicy,
+                                                 long duration,
+                                                 TimeUnit durationUnit) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
@@ -82,9 +72,11 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    public <K, V> ContextCache<K, V> createCache(long size, CacheExpirationPolicy cacheExpirationPolicy,
-                                                       long duration, TimeUnit durationUnit,
-                                                       Function<K, V> loadFunction) {
+    public <K, V> ContextCache<K, V> createCache(long size,
+                                                 CacheExpirationPolicy cacheExpirationPolicy,
+                                                 long duration,
+                                                 TimeUnit durationUnit,
+                                                 Function<K, V> loadFunction) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
         }
@@ -103,9 +95,11 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
                 .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
     }
 
-    private <K, V> CacheBuilder<K, V> getExpiryCacheBuilder(long size, CacheExpirationPolicy cacheExpirationPolicy,
-                                                            long duration, TimeUnit durationUnit) {
-        CacheBuilder builder = CacheBuilder.newBuilder().maximumSize(size);
+    private <K, V> CacheBuilder<K, V> getExpiryCacheBuilder(long size,
+                                                            CacheExpirationPolicy cacheExpirationPolicy,
+                                                            long duration,
+                                                            TimeUnit durationUnit) {
+        CacheBuilder<Object, Object> builder = CacheBuilder.newBuilder().maximumSize(size).softValues();
         switch (cacheExpirationPolicy) {
             case NO_EXPIRY:
                 break;
@@ -118,6 +112,8 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             default:
                 throw new IllegalArgumentException("Unknown CacheExpirationPolicy: " + cacheExpirationPolicy);
         }
-        return builder;
+
+        //noinspection unchecked
+        return (CacheBuilder<K, V>) builder;
     }
 }

@@ -21,4 +21,7 @@ public class GlobalConstants {
     public static final String COLON_DELIMITER = ":";
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String SOLUTION_ID_KEY = "solutionId";
+
+    public static final String ENV_MANAGER_APP_NAME = "environment-manager";
+    public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
 }

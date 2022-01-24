@@ -36,7 +36,6 @@ public abstract class ClientFactory implements CoreClientFactory {
     //internally constructed
     protected static AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
-    private static AtomicBoolean bootstrapElasticsearchIndex = new AtomicBoolean(true);
 
     protected ClientFactory(ContextLogger contextLogger,
                             DnpHeaderData dnpHeaderData,
@@ -75,23 +74,4 @@ public abstract class ClientFactory implements CoreClientFactory {
      */
     public abstract AwsClient createClient();
 
-    protected void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                               boolean isUltrawarmAvailable) {
-        contextLogger.info("Creating indices..");
-        if (!bootstrapElasticsearchIndex.get()) {
-            return;
-        }
-        String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
-        if (!esEndpoint.equals("disabled")) {
-            if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
-                ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint, isUltrawarmAvailable);
-            } else {
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
-            }
-            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
-                    contextLogger);
-        }
-        bootstrapElasticsearchIndex.compareAndSet(true, false);
-    }
 }

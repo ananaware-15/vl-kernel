@@ -1,25 +1,21 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.google.gson.JsonObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.elasticsearch.client.RequestOptions;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
@@ -28,17 +24,16 @@ import software.amazon.awssdk.services.elasticsearch.model.ESWarmPartitionInstan
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainConfig;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Factory class to create rx Elasticsearch client
  */
 public class ElasticsearchClientRxFactory extends ClientFactory implements ElasticsearchCoreClientFactory {
+
+    private static AtomicBoolean bootstrapElasticsearchIndex = new AtomicBoolean(true);
 
     /**
      * Constructor
@@ -80,19 +75,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         var restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
-        String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
-        try {
-            if (!esEndpoint.equals("disabled")) {
-                String domainName = getDomainName(restHighLevelClient);
-                boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
-                bootstrapElasticsearchIndex(restHighLevelClient, isUltrawarmAvailable);
-            }
 
-        } catch (ExecutionException | InterruptedException | IOException e) {
-            var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
-            contextLogger.error(errorMessage, e);
-            throw new ElasticsearchInitializationException(errorMessage, e);
-        }
+        bootstrapElasticsearchIndex(restHighLevelClient);
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
@@ -109,6 +93,34 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 solutionClient);
     }
 
+
+    private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
+        contextLogger.info("Creating indices..");
+        if (!bootstrapElasticsearchIndex.get()) {
+            return;
+        }
+        String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
+        if (!esEndpoint.equals("disabled")) {
+            if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
+                try {
+                    String domainName = getDomainName(restHighLevelClient);
+                    boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                    ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint, isUltrawarmAvailable);
+                } catch (ExecutionException | InterruptedException | IOException e) {
+                    var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
+                    contextLogger.error(errorMessage, e);
+                    throw new ElasticsearchInitializationException(errorMessage, e);
+                }
+            } else { // when run Elasticsearch locally
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+            }
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
+                    contextLogger);
+        }
+        bootstrapElasticsearchIndex.compareAndSet(true, false);
+    }
+
     /**
      * method to get if Ultrawarm is a vailable
      *
@@ -117,7 +129,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @throws ExecutionException   if anything goes wrong
      * @throws InterruptedException if anything goes wrong
      */
-    public boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
+    private boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
         var client = ElasticsearchAsyncClient.builder().build();
         boolean warmEnabled;
         boolean ultrawarmAvailable = false;
@@ -146,7 +158,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @throws IOException if anything goes wrong
      *
      */
-    public String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) throws IOException {
+    protected String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
+            throws IOException {
         contextLogger.info("Getting domain name...");
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);

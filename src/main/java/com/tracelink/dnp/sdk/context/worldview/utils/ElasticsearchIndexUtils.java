@@ -41,8 +41,8 @@ public class ElasticsearchIndexUtils {
      * @param restHighLevelClient Elasticsearch restHighLevelClient
      * @param esIndexType         Elasticsearch index type
      */
-    public static void createIndexAndAliases(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                              ESIndexTypeEnum esIndexType) {
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType) {
 
         createIndexAndAliases(restHighLevelClient, esIndexType, false);
     }
@@ -54,9 +54,9 @@ public class ElasticsearchIndexUtils {
      * @param esIndexType         Elasticsearch index type
      * @param isInitialIndex      Does this index use rollover
      */
-    public static void createIndexAndAliases(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                              ESIndexTypeEnum esIndexType,
-                                              boolean isInitialIndex) {
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType,
+                                             boolean isInitialIndex) {
         String indexName;
         String indexAltName;
 
@@ -170,7 +170,7 @@ public class ElasticsearchIndexUtils {
         });
     }
 
-    private static void deleteIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+    private static void deleteIndex(RestHighLevelClient restHighLevelClient,
                                     String indexName) {
         Try.run(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);

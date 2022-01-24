@@ -81,7 +81,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 solutionClient);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
-
     }
 
     /**

@@ -14,6 +14,8 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.ApplicationVerticleType;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
@@ -32,18 +34,8 @@ import io.reactivex.Single;
 )
 public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
-    private final ModuleContext moduleContext;
     private final Map<TransitionKey, Object> conditionMap;
     private final CommonConditionEventHandlerHelper helper;
-
-    /**
-     * Default Constructor.
-     */
-    public CommonConditionEventHandler() {
-        conditionMap = new HashMap<>();
-        moduleContext = null;
-        helper = new CommonConditionEventHandlerHelperRx(moduleContext, conditionMap);
-    }
 
     /**
      * Instantiates a new Common condition event handler.
@@ -55,11 +47,19 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
     public CommonConditionEventHandler(ModuleContext moduleContext,
                                        Map<TransitionKey, Object> conditionMap,
                                        ApplicationVerticleType type) {
-        this.moduleContext = moduleContext;
         this.conditionMap = conditionMap;
         this.helper = type == ApplicationVerticleType.DnpJs
                 ? new CommonConditionEventHandlerHelperJs(moduleContext, conditionMap)
                 : new CommonConditionEventHandlerHelperRx(moduleContext, conditionMap);
+    }
+
+    /**
+     * Get a ScanRecord to represent this class.
+     *
+     * @return ScanRecord
+     */
+    public ScanRecord getScanRecord() {
+        return new JavaClassScanRecord(getClass());
     }
 
     @Override

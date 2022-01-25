@@ -72,6 +72,7 @@ import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -309,12 +310,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> version2 = new AtomicReference<>(null);
 
         // invoke doesObjectExist on an object that does not exist yet
-        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey)
+        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, testKey)
                 .flatMap(exists -> {
                     // should not exist
                     Assert.assertFalse(exists);
                     // now put an object -> creates v1
-                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject);
                 })
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
@@ -322,13 +323,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     version1.set(putObjectResponse.versionId());
                     // now invoke doesObjectExist on v1 of the object
                     S3Options s3Options = S3Options.builder().withVersionId(version1.get()).build();
-                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, testKey, s3Options);
                 })
                 .flatMap(exists -> {
                     // should exist
                     Assert.assertTrue(exists);
                     // now update the object -> created v2
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject);
                 })
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
@@ -336,14 +337,14 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     version2.set(putObjectResponse.versionId());
                     // now invoke doesObjectExist on v2 of the object
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, testKey, s3Options);
                 })
                 .flatMap(exists -> {
                     // should exist
                     Assert.assertTrue(exists);
                     // now delete v2 of the object -> deletes v2
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -351,18 +352,18 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNull(deleteObjectResponse.versionId());
                     // now invoke doesObjectExist on v2 of the object
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, testKey, s3Options);
                 })
                 .flatMap(exists -> {
                     // should not exist
                     Assert.assertFalse(exists);
                     // now delete the object -> inserts a delete marker
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
                     Assert.assertNotNull(deleteObjectResponse.versionId());
-                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.STATIC, testKey);
                 })
                 .flatMap(exists -> {
                     // should not exist
@@ -383,13 +384,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> version2 = new AtomicReference<>(null);
 
         // invoke doesObjectExist on an object that does not exist yet
-        s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey)
+        s3ClientRxUnderTest.headObject(S3TypeEnum.STATIC, testKey)
                 .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()))
                 .flatMap(headObjectResponse -> {
                     // should not exist
                     Assert.assertNull(headObjectResponse.eTag());
                     // now put an object -> creates v1
-                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject);
                 })
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
@@ -397,14 +398,14 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     version1.set(putObjectResponse.versionId());
                     // now invoke doesObjectExist on v1 of the object
                     S3Options s3Options = S3Options.builder().withVersionId(version1.get()).build();
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.STATIC, testKey, s3Options)
                             .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
                 })
                 .flatMap(headObjectResponse -> {
                     // should exist
                     Assert.assertNotNull(headObjectResponse.eTag());
                     // now update the object -> created v2
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject);
                 })
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
@@ -412,7 +413,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     version2.set(putObjectResponse.versionId());
                     // now invoke doesObjectExist on v2 of the objectåå
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.STATIC, testKey, s3Options)
                             .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
                 })
                 .flatMap(headObjectResponse -> {
@@ -420,7 +421,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(headObjectResponse.eTag());
                     // now delete v2 of the object -> deletes v2
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
@@ -428,19 +429,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNull(deleteObjectResponse.versionId());
                     // now invoke doesObjectExist on v2 of the object
                     S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.STATIC, testKey, s3Options)
                             .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
                 })
                 .flatMap(headObjectResponse -> {
                     // should not exist
                     Assert.assertNull(headObjectResponse.eTag());
                     // now delete the object -> inserts a delete marker
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey);
                 })
                 .flatMap(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
                     Assert.assertNotNull(deleteObjectResponse.versionId());
-                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey)
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.STATIC, testKey)
                             .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
                 })
                 .flatMap(headObjectResponse -> {
@@ -458,12 +459,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testPutModeledObjectAndListObjectVersions";
         JsonObject jsonObject = getTestModeledObject();
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(response -> {
                     Assert.assertNotNull(response);
                     Assert.assertNotNull(response.versionId());
                     String versionId = response.versionId();
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey);
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -488,12 +489,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testPutUnmodeledObjectAndListObjectVersions";
         byte[] bytes = getTestUnmodeledObject();
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, bytes, S3Options.builder().build())
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, bytes, S3Options.builder().build())
                 .map(response -> {
                     Assert.assertNotNull(response);
                     Assert.assertNotNull(response.versionId());
                     String versionId = response.versionId();
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey);
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -519,16 +520,16 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
         JsonObject jsonObject2 = getTestModeledObject2();
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObject2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey);
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -556,30 +557,30 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         List<String> versionIds = new ArrayList<>();
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/1", jsonObject1, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKeyPrefix + "/1", jsonObject1, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionIds.add(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/2", jsonObject1).blockingGet();
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKeyPrefix + "/2", jsonObject1).blockingGet();
                 })
                 .map(updateObjectResponse1 -> {
                     Assert.assertNotNull(updateObjectResponse1);
                     Assert.assertNotNull(updateObjectResponse1.versionId());
                     versionIds.add(updateObjectResponse1.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/1", jsonObject2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKeyPrefix + "/1", jsonObject2).blockingGet();
                 })
                 .map(updateObjectResponse2 -> {
                     Assert.assertNotNull(updateObjectResponse2);
                     Assert.assertNotNull(updateObjectResponse2.versionId());
                     versionIds.add(updateObjectResponse2.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/2", jsonObject2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKeyPrefix + "/2", jsonObject2).blockingGet();
                 })
                 .map(updateObjectResponse3 -> {
                     Assert.assertNotNull(updateObjectResponse3);
                     Assert.assertNotNull(updateObjectResponse3.versionId());
                     versionIds.add(updateObjectResponse3.versionId());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix + "/1");
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKeyPrefix + "/1");
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -589,7 +590,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(listObjectVersionsResponse);
                     Assert.assertNotNull(listObjectVersionsResponse.versions());
                     Assert.assertEquals(2, listObjectVersionsResponse.versions().size());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix + "/2");
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKeyPrefix + "/2");
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -618,19 +619,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObjectV2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getMetadataResponse1 -> {
                     Assert.assertNotNull(getMetadataResponse1);
@@ -638,7 +639,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(getMetadataResponse1.containsKey("schemaVersion"));
                     Assert.assertEquals("1", getMetadataResponse1.get("schemaVersion"));
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getMetadataResponse2 -> {
                     Assert.assertNotNull(getMetadataResponse2);
@@ -674,26 +675,26 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, s3OptionsWithMetadata1)
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object1, s3OptionsWithMetadata1)
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2, s3OptionsWithMetadata2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object2, s3OptionsWithMetadata2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getMetadataResponse1 -> {
                     Assert.assertNotNull(getMetadataResponse1);
                     Assert.assertEquals(metadata1, getMetadataResponse1);
                     Assert.assertNotEquals(metadata2, getMetadataResponse1);
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getMetadataResponse2 -> {
                     Assert.assertNotNull(getMetadataResponse2);
@@ -718,19 +719,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObjectV2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
@@ -738,7 +739,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(compareModeledObjects(jsonObject, getObjectResponse1, true));
                     Assert.assertFalse(compareModeledObjects(jsonObjectV2, getObjectResponse1, true));
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectResponse2 -> {
                     Assert.assertNotNull(getObjectResponse2);
@@ -761,11 +762,11 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testPutAndGetModeledObjectNoVersionIdWithCacheFallbackLogic";
         JsonObject jsonObject = getTestModeledObject();
 
-        s3ClientRxWithUnreachableCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxWithUnreachableCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -775,7 +776,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     PowerMockito.doAnswer(inv -> {
                         return Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable"));
                     }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
-                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -785,7 +786,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     PowerMockito.doAnswer(inv -> {
                         return Single.error(new CacheException(CacheException.Code.SERVER_BUSY, "server busy"));
                     }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
-                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -795,7 +796,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     PowerMockito.doAnswer(inv -> {
                         return Single.error(new CacheException(CacheException.Code.SERVER_OTHERS, "server others"));
                     }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
-                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -805,7 +806,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     PowerMockito.doAnswer(inv -> {
                         return Single.error(new CacheException(CacheException.Code.UNKNOWN, "unknown"));
                     }).when((MemcachedClientRxImpl) unreachableMemcachedClientRx, "getWithLoader", anySet(), any(DataLoader.class), any(ContextLogger.class));
-                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithUnreachableCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -828,22 +829,22 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
         JsonObject jsonObjectV2 = getTestModeledObjectV2();
 
-        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build())
                 .defaultIfEmpty(new JsonObject())
                 .map(json -> {
                     Assert.assertTrue(json.isEmpty());
-                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build()).blockingGet();
                 })
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3 -> {
                     Assert.assertNotNull(getObjectFromS3);
                     Assert.assertNotNull(getObjectFromS3.getMap());
                     Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -853,18 +854,18 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     JsonObject jsonObject_1 = getTestModeledObject();
                     jsonObject_1.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
                     Assert.assertEquals(jsonObject_1.getMap(), getObjectFromCache.getMap());
-                    return s3ClientRxWithCacheUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObjectV2).blockingGet();
                 })
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3 -> {
                     Assert.assertNotNull(getObjectFromS3);
                     Assert.assertNotNull(getObjectFromS3.getMap());
                     Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromS3.getMap());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -897,25 +898,25 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build())
                 .defaultIfEmpty(new JsonObject())
                 .map(json -> {
                     Assert.assertTrue(json.isEmpty());
-                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build()).blockingGet();
                 })
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getObjectFromS3Version1 -> {
                     Assert.assertNotNull(getObjectFromS3Version1);
                     Assert.assertNotNull(getObjectFromS3Version1.getMap());
                     Assert.assertEquals(jsonObject.getMap(), getObjectFromS3Version1.getMap());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getObjectFromCacheVersion1 -> {
                     Assert.assertNotNull(getObjectFromCacheVersion1);
@@ -925,21 +926,21 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     JsonObject jsonObject1 = getTestModeledObject();
                     jsonObject1.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
                     Assert.assertEquals(jsonObject1.getMap(), getObjectFromCacheVersion1.getMap());
-                    return s3ClientRxWithCacheUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObjectV2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectFromS3Version2 -> {
                     Assert.assertNotNull(getObjectFromS3Version2);
                     Assert.assertNotNull(getObjectFromS3Version2.getMap());
                     Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromS3Version2.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectFromCacheVersion2 -> {
                     Assert.assertNotNull(getObjectFromCacheVersion2);
@@ -950,12 +951,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     jsonObject1.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
                     Assert.assertEquals(jsonObject1.getMap(), getObjectFromCacheVersion2.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2)
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options2)
                             .defaultIfEmpty(new JsonObject())
                             .doOnSuccess(json -> {
                                 Assert.assertFalse(json.isEmpty());
@@ -977,7 +978,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testDeleteNonExistingObjectWithCache";
         JsonObject jsonObject = getTestModeledObject();
 
-        s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+        s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, S3Options.builder().build())
                 .test().awaitCount(1).assertError(NotFoundException.class);
     }
 
@@ -993,22 +994,22 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
 
 
-        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build())
                 .defaultIfEmpty(new JsonObject())
                 .map(json -> {
                     Assert.assertTrue(json.isEmpty());
-                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build()).blockingGet();
                 })
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3 -> {
                     Assert.assertNotNull(getObjectFromS3);
                     Assert.assertNotNull(getObjectFromS3.getMap());
                     Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -1018,13 +1019,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     JsonObject jsonObject1 = getTestModeledObject();
                     jsonObject1.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
                     Assert.assertEquals(jsonObject1.getMap(), getObjectFromCache.getMap());
-                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(deleteObjectResponse -> {
                     Assert.assertNotNull(deleteObjectResponse);
                     var deleteMarkerVersionId = deleteObjectResponse.versionId();
                     Assert.assertNotNull(deleteMarkerVersionId);
-                    s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build())
+                    s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build())
                             .defaultIfEmpty(new JsonObject())
                             .doOnSuccess(json -> {
                                 Assert.assertTrue(json.isEmpty());
@@ -1034,12 +1035,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .map(deleteMarkerVersionId -> {
                     // restore the object by deleting the delete marker
                     S3Options deleteMarkerS3Options = S3Options.builder().withVersionId(deleteMarkerVersionId).build();
-                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, deleteMarkerS3Options).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, deleteMarkerS3Options).blockingGet();
                 })
                 .map(deleteDeleteMarkerResponse -> {
                     // perform get against the restored object, the data should be coming from s3 directly
                     Assert.assertNotNull(deleteDeleteMarkerResponse);
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3Version1 -> {
                     Assert.assertNotNull(getObjectFromS3Version1);
@@ -1077,20 +1078,20 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
 
         // has access
-        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey1, jsonObject)
+        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey1, jsonObject)
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     // try to get with versionId
                     S3Options s3Options = S3Options.builder().withVersionId(putObjectResponse.versionId()).build();
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey1, s3Options).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey1, s3Options).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
                     Assert.assertNotNull(getObjectFromCache.getMap());
 
                     // try to get without versionId
-                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey1).blockingGet();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey1).blockingGet();
                 })
                 .map(getObjectFromCache -> {
                     Assert.assertNotNull(getObjectFromCache);
@@ -1107,13 +1108,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         // has no access
         String testKey2 = "testPutAndUpdateAndGetModeledObjectWithAccessControls_2";
-        unauthorizedS3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey2, jsonObject, S3Options.builder().build())
+        unauthorizedS3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey2, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     // try to get with versionId
                     S3Options s3Options = S3Options.builder().withVersionId(putObjectResponse.versionId()).build();
-                    return unauthorizedS3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey2, s3Options);
+                    return unauthorizedS3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey2, s3Options);
                 })
                 .map(jsonObjectMaybe -> {
                     jsonObjectMaybe
@@ -1128,7 +1129,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                             }).blockingGet();
 
                     // try to get without versionId
-                    return unauthorizedS3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey2);
+                    return unauthorizedS3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey2);
                 })
                 .map(jsonObjectMaybe -> {
                     return jsonObjectMaybe
@@ -1193,7 +1194,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testPutAndUpdateAndGetModeledObjectNotFoundWithCache";
         S3Options s3Options1 = S3Options.builder().withVersionId(BaseS3Client.LATEST_VERSION_GUID).build();
 
-        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1)
+        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3Options1)
                 .defaultIfEmpty(new JsonObject())
                 .map(result -> {
                     Assert.assertTrue(result.isEmpty());
@@ -1216,26 +1217,26 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, S3Options.builder().build())
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object1, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, s3Options1).blockingGet();
                 })
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertEquals(new String(object1), new String(getObjectResponse1));
                     Assert.assertNotEquals(new String(object2), new String(getObjectResponse1));
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectResponse2 -> {
                     Assert.assertNotNull(getObjectResponse2);
@@ -1260,12 +1261,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.STATIC, testKey, jsonObjectV2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
@@ -1273,26 +1274,26 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     versionId2.set(updateObjectResponse.versionId());
                     // delete v2
                     S3Options s3Options = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options).blockingGet();
                 })
                 .map(deleteObjectRespone -> {
                     Assert.assertNotNull(deleteObjectRespone);
                     // try to get v2
                     S3Options s3OptionsV2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3OptionsV2);
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3OptionsV2);
                 })
                 .flatMapMaybe(getObjectResponse -> {
                     // v2 should be empty
                     Assert.assertTrue(getObjectResponse.isEmpty().blockingGet());
                     // try to get v1
                     S3Options s3OptionsV1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3OptionsV1);
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey, s3OptionsV1);
                 })
                 .map(getObjectResponse -> {
                     // v1 should not be empty
                     Assert.assertFalse(getObjectResponse.isEmpty());
                     // try to get the latest version
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.STATIC, testKey);
                 })
                 .flatMap(getObjectResponse -> {
                     // latest version should be v1 and not v2
@@ -1316,12 +1317,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, S3Options.builder().build())
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object1, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
@@ -1329,11 +1330,11 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     versionId2.set(updateObjectResponse.versionId());
                     // delete v1
                     S3Options s3Options = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options).blockingGet();
                 })
                 .map(deleteObjectRespone -> {
                     Assert.assertNotNull(deleteObjectRespone);
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey);
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     // listVersionsResponse should not be empty
@@ -1341,20 +1342,20 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertEquals(1, listObjectVersionsResponseMaybe.blockingGet().versions().size());
                     // try to get v1
                     S3Options s3OptionsV1 = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3OptionsV1);
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, s3OptionsV1);
                 })
                 .map(getObjectResponse -> {
                     // v1 should be empty
                     Assert.assertTrue(getObjectResponse.isEmpty().blockingGet());
                     // try to get v2
                     S3Options s3OptionsV2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3OptionsV2);
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, s3OptionsV2);
                 })
                 .flatMapMaybe(getObjectResponseMaybe -> {
                     // v2 should not be empty
                     Assert.assertFalse(getObjectResponseMaybe.isEmpty().blockingGet());
                     // try to get the latest version
-                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey);
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey);
                 })
                 .flatMap(getObjectResponse -> {
                     // latest version should be v2 and not v1
@@ -1376,28 +1377,28 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         byte[] object1 = getTestUnmodeledObject();
         byte[] object2 = getTestUnmodeledObject2();
 
-        addRandomTestObjects(S3TypeEnum.VERSIONED, testKey, 100);
+        addRandomTestObjects(S3TypeEnum.STATIC, testKey, 100);
 
         AtomicReference<String> versionId1 = new AtomicReference<>(null);
         AtomicReference<String> versionId2 = new AtomicReference<>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, S3Options.builder().build())
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object1, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     versionId2.set(updateObjectResponse.versionId());
-                    updateTestObject(S3TypeEnum.VERSIONED, testKey, 20);
+                    updateTestObject(S3TypeEnum.STATIC, testKey, 20);
                     // delete
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey).blockingGet();
                 })
                 .map(deleteObjectResponse -> {
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey).blockingGet();
                 })
                 .map(listObjectVersionsResponse -> {
                     var deleteMarkers = listObjectVersionsResponse.deleteMarkers();
@@ -1405,11 +1406,11 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(deleteMarkers.size() > 0);
                     // delete the delete marker
                     S3Options s3Options = S3Options.builder().withVersionId(deleteMarkers.get(0).versionId()).build();
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey, s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey, s3Options).blockingGet();
                 })
                 .map(deleteObjectRespone -> {
                     Assert.assertNotNull(deleteObjectRespone);
-                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.VERSIONED, testKey).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey).blockingGet();
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
@@ -1432,27 +1433,27 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> object2VersionId2 = new AtomicReference<>(null);
 
         // put object 1
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey1, object1, S3Options.builder().build())
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey1, object1, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     object1VersionId1.set(putObjectResponse.versionId());
                     // update object 1
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey1, object2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey1, object2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
                     Assert.assertNotNull(updateObjectResponse.versionId());
                     object1VersionId2.set(updateObjectResponse.versionId());
                     // put object 2
-                    return s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey2, object1, S3Options.builder().build()).blockingGet();
+                    return s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey2, object1, S3Options.builder().build()).blockingGet();
                 })
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     object2VersionId1.set(putObjectResponse.versionId());
                     // update object 2
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey2, object2).blockingGet();
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey2, object2).blockingGet();
                 })
                 .map(updateObjectResponse -> {
                     Assert.assertNotNull(updateObjectResponse);
@@ -1460,17 +1461,17 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     object2VersionId2.set(updateObjectResponse.versionId());
                     // delete object1v1 and object2v2
                     S3Options s3Options = S3Options.builder().withVersionIds(List.of(object1VersionId1.get(), object2VersionId2.get())).build();
-                    return s3ClientRxUnderTest.deleteObjectsV2(S3TypeEnum.VERSIONED, List.of(testKey1, testKey2), s3Options).blockingGet();
+                    return s3ClientRxUnderTest.deleteObjectsV2(S3TypeEnum.STATIC, List.of(testKey1, testKey2), s3Options).blockingGet();
                 })
                 .map(deleteObjectsResponse -> {
                     Assert.assertNotNull(deleteObjectsResponse);
                     Assert.assertEquals(2, deleteObjectsResponse.deleted().size());
                     Assert.assertEquals(0, deleteObjectsResponse.errors().size());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey1).blockingGet();
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey1).blockingGet();
                 })
                 .map(listObjectVersionsResponse -> {
                     Assert.assertEquals(1, listObjectVersionsResponse.versions().size());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey2).blockingGet();
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey2).blockingGet();
                 })
                 .map(listObjectVersionsResponse -> {
                     Assert.assertEquals(1, listObjectVersionsResponse.versions().size());
@@ -1489,7 +1490,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         String testKey = "testDeleteObjectsOnAVersionedObject";
 
         // try calling deleteObject on a versioned bucket
-        s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey)
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.STATIC, testKey)
                 .map(isDeleted -> {
                     Assert.fail("should have failed");
                     throw new BadRequestException("should have failed");
@@ -1502,7 +1503,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .awaitCount(1);
 
         // try calling deleteObjects on a versioned bucket
-        s3ClientRxUnderTest.deleteObjects(S3TypeEnum.VERSIONED, List.of(testKey))
+        s3ClientRxUnderTest.deleteObjects(S3TypeEnum.STATIC, List.of(testKey))
                 .map(isDeleted -> {
                     Assert.fail("should have failed");
                     throw new BadRequestException("should have failed");
@@ -1531,14 +1532,14 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> eTag1 = new AtomicReference<String>(null);
         AtomicReference<String> eTag2 = new AtomicReference<String>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testSrcKey, bytes1)
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testSrcKey, bytes1)
                 // put a test source object -> creates source v1
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
                     eTag1.set(putObjectResponse.eTag());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testSrcKey, bytes2);
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testSrcKey, bytes2);
                 })
                 // update the source object -> creates source v2
                 .flatMap(putObjectResponse -> {
@@ -1547,7 +1548,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     versionId2.set(putObjectResponse.versionId());
                     eTag2.set(putObjectResponse.eTag());
                     S3Options s3Options = S3Options.builder().withVersionId(versionId1.get()).build();
-                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.VERSIONED, testSrcKey,
+                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.STATIC, testSrcKey,
                             S3TypeEnum.DYNAMIC, testDestKey, s3Options);
                 })
                 // copy the source v1 to destination
@@ -1556,7 +1557,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(putObjectResponse.eTag());
                     Assert.assertTrue(eTag1.get().contains(putObjectResponse.eTag()));
                     Assert.assertFalse(eTag2.get().contains(putObjectResponse.eTag()));
-                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.VERSIONED, testSrcKey,
+                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.STATIC, testSrcKey,
                             S3TypeEnum.DYNAMIC, testDestKey2);
                 })
                 // copy the source to destination (not specifying any version)
@@ -1584,19 +1585,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         AtomicReference<String> versionId1 = new AtomicReference<String>(null);
         AtomicReference<String> versionId2 = new AtomicReference<String>(null);
 
-        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, bytes1)
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, bytes1)
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId1.set(putObjectResponse.versionId());
-                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, bytes2);
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, bytes2);
                 })
                 .flatMap(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
                     versionId2.set(putObjectResponse.versionId());
                     S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
-                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withS3Type(S3TypeEnum.STATIC)
                             .withKeyRelative(testKey)
                             .withSignatureValidityInMins(10)
                             .withVersionId(versionId1.get())
@@ -1609,7 +1610,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(presignedUrl.contains("?versionId=" + versionId1.get()));
                     Assert.assertFalse(presignedUrl.contains("?versionId=" + versionId2.get()));
                     S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
-                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withS3Type(S3TypeEnum.STATIC)
                             .withKeyRelative(testKey)
                             .withSignatureValidityInMins(10)
                             .withVersionId(versionId2.get())
@@ -1622,7 +1623,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(presignedUrl.contains("?versionId=" + versionId2.get()));
                     Assert.assertFalse(presignedUrl.contains("?versionId=" + versionId1.get()));
                     S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
-                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withS3Type(S3TypeEnum.STATIC)
                             .withKeyRelative(testKey)
                             .withSignatureValidityInMins(10)
                             .build();
@@ -1633,7 +1634,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertTrue(presignedUrl.contains(testKey));
                     Assert.assertFalse(presignedUrl.contains("?versionId="));
                     S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
-                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withS3Type(S3TypeEnum.STATIC)
                             .withKeyRelative(testKey)
                             .withSignatureValidityInMins(10)
                             .withVersionId("invalid-version-id")
@@ -1645,6 +1646,119 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return Single.just(throwable.getMessage());
                 })
                 .test().awaitCount(1).assertNoErrors();
+    }
+
+    /*
+        Testing S3Client APIs behavior when a bucket's versioning is enabled on the fly
+     */
+    @Test
+    public void testEnablingVersioningOnTheFly() throws Exception {
+
+        String testKey = "testEnablingVersioningOnTheFly";
+        byte[] object = getTestUnmodeledObject();
+        byte[] object2 = getTestUnmodeledObject2();
+
+        String staticBucketFullName = "devkubvir-devtest03-dnp-static";
+        boolean originalVersioningEnabledValueOnStaticBucket = isBucketVersioningEnabled(staticBucketFullName);
+
+        if (originalVersioningEnabledValueOnStaticBucket) {
+            disableBucketVersioning(staticBucketFullName);
+            Assert.assertFalse(isBucketVersioningEnabled(staticBucketFullName));
+        }
+
+        // put test object when versioning is not enabled on static bucket
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    // update object 1
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object2).blockingGet();
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // now enable versioning on static bucket and verify if all APIs work correctly
+        enableBucketVersioning("devkubvir-devtest03-dnp-static");
+        Assert.assertTrue(isBucketVersioningEnabled(staticBucketFullName));
+        PowerMockito.doAnswer(inv -> {
+            var versioningEnabledS3Types = List.of(S3TypeEnum.STATIC, S3TypeEnum.STATIC);
+            return versioningEnabledS3Types.contains(inv.getArgument(0));
+        }).when((BaseS3Client) s3ClientRxUnderTest, "isVersioningSupported", any(S3TypeEnum.class));
+
+        AtomicReference<String> versionId1 = new AtomicReference<String>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<String>(null);
+        AtomicReference<String> deleteMarker = new AtomicReference<String>(null);
+
+        s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey).map(listObjectVersionsResponse -> {
+            // only one version should exist
+            Assert.assertEquals(1, listObjectVersionsResponse.versions().size());
+            Assert.assertTrue(listObjectVersionsResponse.versions().get(0).versionId().equals("null"));
+            // get the latest version of the object
+            return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey).blockingGet();
+        }).map(bytes -> {
+            // should be the object2
+            Assert.assertEquals(new String(object2, StandardCharsets.UTF_8), new String(bytes, StandardCharsets.UTF_8));
+            // update object -> should create a new version
+            return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey, object).blockingGet();
+        }).map(putObjectResponse -> {
+            Assert.assertNotNull(putObjectResponse.versionId());
+            versionId2.set(putObjectResponse.versionId());
+            // list object versions
+            return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey).blockingGet();
+        }).map(listObjectVersionsResponse -> {
+            // should expect 2 versions
+            // 1. versionId != null (when the object was updated after enabling versioning)
+            // 2. versionId = null (when the object was put before enabling versioning)
+            Assert.assertEquals(2, listObjectVersionsResponse.versions().size());
+            Assert.assertFalse(listObjectVersionsResponse.versions().get(0).versionId().equals("null"));
+            Assert.assertTrue(listObjectVersionsResponse.versions().get(1).versionId().equals("null"));
+            // get the v2 of the object
+            return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey,
+                    S3Options.builder().withVersionId(versionId2.get()).build()).blockingGet();
+        }).map(bytes -> {
+            // should be the object2
+            Assert.assertEquals(new String(object, StandardCharsets.UTF_8), new String(bytes, StandardCharsets.UTF_8));
+            // delete the latest version of the object -> creates a delete marker
+            return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey).blockingGet();
+        }).map(deleteObjectResponse -> {
+            Assert.assertNotNull(deleteObjectResponse);
+            deleteMarker.set(deleteObjectResponse.versionId());
+            return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey).blockingGet();
+        }).map(listObjectVersionsResponse -> {
+            Assert.assertTrue(listObjectVersionsResponse.deleteMarkers().size() > 0);
+            // get the latest version of the object -> should throw not found error internally and return empty
+            return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey).isEmpty().blockingGet();
+        }).map(isEmpty -> {
+            // should be empty
+            Assert.assertTrue(isEmpty);
+            System.out.println(s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey).blockingGet().deleteMarkers());
+            System.out.println(deleteMarker.get());
+            // delete the delete marker -> deletes the object permanently
+            return s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.STATIC, testKey,
+                    S3Options.builder().withVersionId(deleteMarker.get()).build()).blockingGet();
+        }).map(deleteObjectResponse -> {
+            // the deleted object should be a delete marker
+            Assert.assertTrue(deleteObjectResponse.deleteMarker());
+            return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, testKey).blockingGet();
+        }).map(bytes -> {
+            // should be the object2
+            Assert.assertEquals(new String(object, StandardCharsets.UTF_8), new String(bytes, StandardCharsets.UTF_8));
+            return bytes;
+        }).doOnError(Throwable::printStackTrace).doFinally(() -> {
+            // clear the contents and put back to original state
+            clearBucket(staticBucketFullName).onFailure(Throwable::printStackTrace).get();
+            boolean currentVersioningEnabledValueOnStaticBucket = isBucketVersioningEnabled(staticBucketFullName);
+            if (originalVersioningEnabledValueOnStaticBucket != currentVersioningEnabledValueOnStaticBucket) {
+                if (originalVersioningEnabledValueOnStaticBucket) {
+                    enableBucketVersioning(staticBucketFullName);
+                } else {
+                    disableBucketVersioning(staticBucketFullName);
+                }
+            }
+            PowerMockito.doCallRealMethod()
+                    .when((BaseS3Client) s3ClientRxUnderTest, "isVersioningSupported", any(S3TypeEnum.class));
+        }).test().awaitCount(1).assertNoErrors();
     }
 
 
@@ -1830,22 +1944,22 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     private void testObjectFetchedDirectlyFromS3(S3ClientRx s3ClientRx, String testKey, JsonObject jsonObject) {
 
-        s3ClientRx.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+        s3ClientRx.putModeledObject(S3TypeEnum.STATIC, testKey, jsonObject, S3Options.builder().build())
                 .map(putObjectResponse -> {
                     Assert.assertNotNull(putObjectResponse);
                     Assert.assertNotNull(putObjectResponse.versionId());
-                    return s3ClientRx.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    return s3ClientRx.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3 -> {
                     Assert.assertNotNull(getObjectFromS3);
                     Assert.assertNotNull(getObjectFromS3.getMap());
-                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
-                    return s3ClientRx.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                    Assert.assertTrue(compareModeledObjects(jsonObject, getObjectFromS3, true));
+                    return s3ClientRx.getModeledObject(S3TypeEnum.STATIC, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromS3SkipCache -> {
                     Assert.assertNotNull(getObjectFromS3SkipCache);
                     Assert.assertNotNull(getObjectFromS3SkipCache.getMap());
-                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3SkipCache.getMap());
+                    Assert.assertTrue(compareModeledObjects(jsonObject, getObjectFromS3SkipCache, true));
                     return getObjectFromS3SkipCache;
                 })
                 .doOnError(throwable -> {

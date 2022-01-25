@@ -312,7 +312,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum, keyRelative);
 
         // check if the s3TypeEnum supports versioning
-        if (!S3_ENUM_TYPES_WITH_VERSIONING.contains(s3TypeEnum)) {
+        if (!isVersioningSupported(s3TypeEnum)) {
             return Maybe.error(new BadRequestException("The provided s3Type does not support object versioning"));
         }
 

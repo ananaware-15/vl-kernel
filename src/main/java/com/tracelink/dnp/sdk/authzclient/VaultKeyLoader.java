@@ -42,12 +42,14 @@ public class VaultKeyLoader {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger, context.metric());
+                    logger,
+                    context.metric());
         } else {
             secretClient = new VaultClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger, context.metric());
+                    logger,
+                    context.metric());
         }
     }
 
@@ -65,12 +67,14 @@ public class VaultKeyLoader {
             secretClient = new VaultAdminClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger, context.metric());
+                    logger,
+                    context.metric());
         } else {
             secretClient = new VaultClient(vertx,
                     context.transport().events(),
                     context.configuration(),
-                    logger, context.metric());
+                    logger,
+                    context.metric());
         }
     }
 

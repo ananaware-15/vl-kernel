@@ -9,8 +9,9 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Maybe;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+
 public class SMClientRxFactory {
-    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     private static final Object CREATE_LOCK = new Object();

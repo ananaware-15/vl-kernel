@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.appregister.HandlerScanRecord;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
-import com.tracelink.dnp.sdk.appregister.HandlerScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -45,7 +45,7 @@ class JavaApplicationVerticleDelegateHelper {
                                        ApplicationVerticleType type,
                                        ContextLogger logger) {
         return Observable.fromIterable(scanRecords)
-                .flatMapSingle(record -> getScanRecordClass(record, logger).toSingle())
+                .flatMapSingle(record -> getScanRecordClass(record).toSingle())
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
                         .doOnSuccess(schemasForApp ->
@@ -61,7 +61,6 @@ class JavaApplicationVerticleDelegateHelper {
      * Create a new Application Module holder.
      *
      * @param scanRecord     - Scan record
-     * @param logger         - Context logger
      * @param appModuleClass - Application Module class
      * @param holderMapper   - Function to create holder
      * @param <T>            - Application Module type
@@ -69,12 +68,11 @@ class JavaApplicationVerticleDelegateHelper {
      */
     <T> Single<TLApplicationModuleHolder> createModule(
             ScanRecord scanRecord,
-            ContextLogger logger,
             Class<T> appModuleClass,
             Function<T, TLApplicationModuleHolder> holderMapper) {
 
-        return getScanRecordClass(scanRecord, logger)
-                .flatMap(clazz -> createObjectAndCast(clazz, appModuleClass, logger))
+        return getScanRecordClass(scanRecord)
+                .flatMap(clazz -> createObjectAndCast(clazz, appModuleClass))
                 .toSingle()
                 .map(holderMapper::apply);
     }
@@ -83,7 +81,6 @@ class JavaApplicationVerticleDelegateHelper {
      * Create a new Event Processor.
      *
      * @param scanRecord   - Scan record
-     * @param logger       - Context logger
      * @param handlerClass - Event handler class
      * @param procMapper   - Function to create processor
      * @param <T>          - Event handler type
@@ -91,12 +88,11 @@ class JavaApplicationVerticleDelegateHelper {
      */
     <T> Single<TLEventProcessor> createEventProcessor(
             ScanRecord scanRecord,
-            ContextLogger logger,
             Class<T> handlerClass,
             Function<T, Single<? extends TLEventProcessor>> procMapper) {
 
-        return getScanRecordClass(scanRecord, logger)
-                .flatMap(clazz -> createObjectAndCast(clazz, handlerClass, logger))
+        return getScanRecordClass(scanRecord)
+                .flatMap(clazz -> createObjectAndCast(clazz, handlerClass))
                 .toSingle()
                 .flatMap(procMapper::apply);
     }
@@ -105,17 +101,15 @@ class JavaApplicationVerticleDelegateHelper {
      * Create a new Message Processor.
      *
      * @param scanRecord - Scan record
-     * @param logger     - Context logger
      * @param procMapper - Function to create processor
      * @return New TLMessageProcessor
      */
     Single<TLMessageProcessor> createMessageProcessor(
             ScanRecord scanRecord,
-            ContextLogger logger,
             Function<Object, Single<? extends TLMessageProcessor>> procMapper) {
 
-        return getScanRecordClass(scanRecord, logger)
-                .flatMap(clazz -> createObject(clazz, logger))
+        return getScanRecordClass(scanRecord)
+                .flatMap(JavaApplicationVerticleDelegateHelper::createObject)
                 .toSingle()
                 .flatMap(procMapper::apply);
     }
@@ -128,17 +122,17 @@ class JavaApplicationVerticleDelegateHelper {
      * @return Transition Object (new instance of scan record class)
      */
     Object createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
-        return getScanRecordClass(scanRecord, logger)
-                .flatMap(clazz -> createObject(clazz, logger))
+        return getScanRecordClass(scanRecord)
+                .flatMap(JavaApplicationVerticleDelegateHelper::createObject)
                 .onFailure(ex -> logger.error("Failed to create transition object", ex))
                 .getOrElseGet(ex -> null);
     }
 
-    private Try<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord) {
         if (scanRecord instanceof HandlerScanRecord) {
-            return getScanRecordClass((HandlerScanRecord<?>) scanRecord, logger);
+            return getScanRecordClass((HandlerScanRecord<?>) scanRecord);
         } else if (scanRecord instanceof ModuleScanRecord) {
-            return getScanRecordClass((ModuleScanRecord) scanRecord, logger);
+            return getScanRecordClass((ModuleScanRecord) scanRecord);
         } else if (scanRecord instanceof JavaClassScanRecord) {
             JavaClassScanRecord javaClassScanRecord = (JavaClassScanRecord) scanRecord;
             return Try.ofNullable(javaClassScanRecord.getAnnotatedClass());
@@ -148,31 +142,34 @@ class JavaApplicationVerticleDelegateHelper {
         }
     }
 
-    private Try<? extends Class<?>> getScanRecordClass(HandlerScanRecord<?> scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(HandlerScanRecord<?> scanRecord) {
         return Try.ofNullable(scanRecord)
                 .map(HandlerScanRecord::getHandlerInfo)
                 .map(HandlerInfo::getHandler)
                 .mapTry(classLoader::loadClass)
-                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
+                .mapException(ex ->
+                        new IllegalStateException("Failed to create class from ScanRecord " + scanRecord, ex));
     }
 
-    private Try<? extends Class<?>> getScanRecordClass(ModuleScanRecord scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(ModuleScanRecord scanRecord) {
         return Try.ofNullable(scanRecord)
                 .map(ModuleScanRecord::getModuleAnnotation)
                 .map(ModuleInformation::getModuleFileName)
                 .mapTry(classLoader::loadClass)
-                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
+                .mapException(ex ->
+                        new IllegalStateException("Failed to create class from ScanRecord " + scanRecord, ex));
     }
 
-    private static <T> Try<T> createObject(Class<T> clazz, ContextLogger logger) {
+    private static <T> Try<T> createObject(Class<T> clazz) {
         return Try.of(() -> clazz.getDeclaredConstructor().newInstance())
-                .onFailure(ex -> logger.error("Failed to create new instance of class" + clazz.getSimpleName()));
+                .mapException(ex ->
+                        new InstantiationException("Failed to create new instance of class" + clazz.getSimpleName()));
     }
 
-    private static <T> Try<T> createObjectAndCast(Class<?> clazz, Class<T> cast, ContextLogger logger) {
-        return createObject(clazz, logger)
+    private static <T> Try<T> createObjectAndCast(Class<?> clazz, Class<T> cast) {
+        return createObject(clazz)
                 .flatMap(obj -> Try.of(() -> cast.cast(obj))
-                        .onFailure(ex -> logger.error("The class " + clazz.getSimpleName()
+                        .mapException(ex -> new ReflectiveOperationException("The class " + clazz.getSimpleName()
                                 + " is not a valid " + cast.getSimpleName(), ex)));
     }
 }

@@ -67,8 +67,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
-        return delegateHelper.createModule(scanRecord, defaultLogger, DnpApplicationModuleRx.class,
-                DnpApplicationModuleHolderRx::new);
+        return delegateHelper.createModule(scanRecord, DnpApplicationModuleRx.class, DnpApplicationModuleHolderRx::new);
     }
 
     @Override
@@ -89,13 +88,13 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
-        return delegateHelper.createEventProcessor(scanRecord, defaultLogger, DnpEventHandlerRx.class,
+        return delegateHelper.createEventProcessor(scanRecord, DnpEventHandlerRx.class,
                 handler -> buildEventProcessor(scanRecord, config, handler));
     }
 
     @Override
     public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return delegateHelper.createMessageProcessor(scanRecord, defaultLogger,
+        return delegateHelper.createMessageProcessor(scanRecord,
                 handler -> new DnpMessageProcessorBuilder()
                         .withMessageHandler(handler)
                         .withVertx(getVertex())

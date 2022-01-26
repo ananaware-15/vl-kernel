@@ -158,7 +158,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"));
     }
 
     @Test

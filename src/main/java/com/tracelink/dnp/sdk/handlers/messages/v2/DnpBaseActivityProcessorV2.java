@@ -107,7 +107,6 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         return getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
-                                //TODO Also remove placeholder from MPFTestBaseHelper
                                 messageService,
                                 activityReturn.getResponsePayload())
                         .andThen(RequestMessageUtils.createRequestMessage(

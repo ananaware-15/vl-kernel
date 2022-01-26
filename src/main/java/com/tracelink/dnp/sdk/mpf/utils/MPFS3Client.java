@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.netty.channel.ChannelOption;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
@@ -84,6 +85,7 @@ public class MPFS3Client {
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                        .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
                         .maxPendingConnectionAcquires(20_000))
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())

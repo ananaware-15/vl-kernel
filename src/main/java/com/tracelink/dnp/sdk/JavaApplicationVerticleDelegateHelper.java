@@ -45,7 +45,7 @@ class JavaApplicationVerticleDelegateHelper {
                                        ApplicationVerticleType type,
                                        ContextLogger logger) {
         return Observable.fromIterable(scanRecords)
-                .flatMapSingle(record -> getScanRecordClass(record, logger))
+                .flatMapSingle(record -> getScanRecordClass(record, logger).toSingle())
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
                         .doOnSuccess(schemasForApp ->
@@ -75,6 +75,7 @@ class JavaApplicationVerticleDelegateHelper {
 
         return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> createObjectAndCast(clazz, appModuleClass, logger))
+                .toSingle()
                 .map(holderMapper::apply);
     }
 
@@ -96,6 +97,7 @@ class JavaApplicationVerticleDelegateHelper {
 
         return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> createObjectAndCast(clazz, handlerClass, logger))
+                .toSingle()
                 .flatMap(procMapper::apply);
     }
 
@@ -114,6 +116,7 @@ class JavaApplicationVerticleDelegateHelper {
 
         return getScanRecordClass(scanRecord, logger)
                 .flatMap(clazz -> createObject(clazz, logger))
+                .toSingle()
                 .flatMap(procMapper::apply);
     }
 
@@ -124,53 +127,52 @@ class JavaApplicationVerticleDelegateHelper {
      * @param logger     - Context logger
      * @return Transition Object (new instance of scan record class)
      */
-    Single<Object> createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
-
+    Object createTransitionObject(ScanRecord scanRecord, ContextLogger logger) {
         return getScanRecordClass(scanRecord, logger)
-                .flatMap(clazz -> createObject(clazz, logger));
+                .flatMap(clazz -> createObject(clazz, logger))
+                .onFailure(ex -> logger.error("Failed to create transition object", ex))
+                .getOrElseGet(ex -> null);
     }
 
-    private Single<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(ScanRecord scanRecord, ContextLogger logger) {
         if (scanRecord instanceof HandlerScanRecord) {
             return getScanRecordClass((HandlerScanRecord<?>) scanRecord, logger);
         } else if (scanRecord instanceof ModuleScanRecord) {
             return getScanRecordClass((ModuleScanRecord) scanRecord, logger);
         } else if (scanRecord instanceof JavaClassScanRecord) {
             JavaClassScanRecord javaClassScanRecord = (JavaClassScanRecord) scanRecord;
-            return Single.just(javaClassScanRecord.getAnnotatedClass());
+            return Try.ofNullable(javaClassScanRecord.getAnnotatedClass());
         } else {
-            return Single.error(new IllegalArgumentException("Unknown ScanRecord type: "
+            return Try.failure(new IllegalArgumentException("Unknown ScanRecord type: "
                     + scanRecord.getClass().getName()));
         }
     }
 
-    private Single<? extends Class<?>> getScanRecordClass(HandlerScanRecord<?> scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(HandlerScanRecord<?> scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
                 .map(HandlerScanRecord::getHandlerInfo)
                 .map(HandlerInfo::getHandler)
                 .mapTry(classLoader::loadClass)
-                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))
-                .toSingle();
+                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
     }
 
-    private Single<? extends Class<?>> getScanRecordClass(ModuleScanRecord scanRecord, ContextLogger logger) {
+    private Try<? extends Class<?>> getScanRecordClass(ModuleScanRecord scanRecord, ContextLogger logger) {
         return Try.ofNullable(scanRecord)
                 .map(ModuleScanRecord::getModuleAnnotation)
                 .map(ModuleInformation::getModuleFileName)
                 .mapTry(classLoader::loadClass)
-                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex))
-                .toSingle();
+                .onFailure(ex -> logger.error("Failed to create class from ScanRecord " + scanRecord, ex));
     }
 
-    private static <T> Single<T> createObject(Class<T> clazz, ContextLogger logger) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .doOnError(ex -> logger.error("Failed to create new instance of class" + clazz.getSimpleName()));
+    private static <T> Try<T> createObject(Class<T> clazz, ContextLogger logger) {
+        return Try.of(() -> clazz.getDeclaredConstructor().newInstance())
+                .onFailure(ex -> logger.error("Failed to create new instance of class" + clazz.getSimpleName()));
     }
 
-    private static <T> Single<T> createObjectAndCast(Class<?> clazz, Class<T> cast, ContextLogger logger) {
+    private static <T> Try<T> createObjectAndCast(Class<?> clazz, Class<T> cast, ContextLogger logger) {
         return createObject(clazz, logger)
-                .flatMap(obj -> Single.fromCallable(() -> cast.cast(obj))
-                        .doOnError(ex -> logger.error("The class " + clazz.getSimpleName()
+                .flatMap(obj -> Try.of(() -> cast.cast(obj))
+                        .onFailure(ex -> logger.error("The class " + clazz.getSimpleName()
                                 + " is not a valid " + cast.getSimpleName(), ex)));
     }
 }

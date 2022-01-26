@@ -348,11 +348,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected Completable registerCommonEventHandlers(ModuleContext moduleContext,
                                                       JsonObject configMapAsJsonObject,
                                                       CommonEventHandlerHelper commonHelper) {
-        return createConditionProcessor(configMapAsJsonObject, commonHelper,
-                new CommonConditionEventHandler(moduleContext, commonHelper.getConditions(), getType()))
-                .andThen(Completable.defer(() -> createTransitionProcessor(configMapAsJsonObject, commonHelper,
-                        new CommonTransitionEventHandler(moduleContext, commonHelper.getTransitions(),
-                                getType()))));
+        CommonConditionEventHandler conditionEventHandler =
+                new CommonConditionEventHandler(moduleContext, commonHelper.getConditions(), getType());
+
+        CommonTransitionEventHandler transitionEventHandler =
+                new CommonTransitionEventHandler(moduleContext, commonHelper.getTransitions(), getType());
+
+        return createConditionProcessor(configMapAsJsonObject, commonHelper, conditionEventHandler)
+                .andThen(Completable.defer(() ->
+                        createTransitionProcessor(configMapAsJsonObject, commonHelper, transitionEventHandler)));
     }
 
     /**
@@ -366,12 +370,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected Completable createConditionProcessor(JsonObject configMapAsJsonObject,
                                                    CommonEventHandlerHelper commonHelper,
                                                    CommonConditionEventHandler commonHandler) {
-        return conditionMapsEmpty(commonHelper) ? Completable.complete()
-                                                : Single.fromCallable(() -> commonHandler)
+        return conditionMapsEmpty(commonHelper)
+                ? Completable.complete()
+                : Single.fromCallable(() -> commonHandler)
                        .map(DnpEventHandlerRx.class::cast)
-                       .doOnError(ex -> defaultLogger.error(
-                               "This not a valid condition event handler", ex))
-                       .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
+                       .doOnError(ex -> defaultLogger.error("This not a valid condition event handler", ex))
+                       .flatMap(handler ->
+                               buildEventProcessor(commonHandler.getScanRecord(), configMapAsJsonObject, handler))
                        .flatMapCompletable(this::registerCommonEventProcessor)
                        .doOnComplete(() -> defaultLogger.info("Total {} Condition Handlers registered: {}",
                                getType(), commonHelper.getConditions().size()));
@@ -388,12 +393,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected Completable createTransitionProcessor(JsonObject configMapAsJsonObject,
                                                     CommonEventHandlerHelper commonHelper,
                                                     CommonTransitionEventHandler commonHandler) {
-        return transitionMapsEmpty(commonHelper) ? Completable.complete()
-                                                 : Single.fromCallable(() -> commonHandler)
+        return transitionMapsEmpty(commonHelper)
+                ? Completable.complete()
+                : Single.fromCallable(() -> commonHandler)
                        .map(DnpEventHandlerRx.class::cast)
-                       .doOnError(ex -> defaultLogger.error(
-                               "This not a valid transition event handler", ex))
-                       .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
+                       .doOnError(ex -> defaultLogger.error("This not a valid transition event handler", ex))
+                       .flatMap(handler ->
+                               buildEventProcessor(commonHandler.getScanRecord(), configMapAsJsonObject, handler))
                        .flatMapCompletable(this::registerCommonEventProcessor)
                        .doOnComplete(() -> defaultLogger.info("Total {} Transition Handlers registered: {}",
                                getType(), commonHelper.getTransitions().size()));
@@ -557,16 +563,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * Takes a handler and registers the appropriate processor.
      *
+     * @param scanRecord            scan record
      * @param configMapAsJsonObject map of config
      * @param handler               event handler being registered
      * @return Event Processor
      */
-    @SuppressWarnings("rawtypes")
-    protected Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
-                                                              DnpEventHandlerRx handler) {
-        return buildEventProcessor(null, configMapAsJsonObject, handler);
-    }
-
     @SuppressWarnings("rawtypes")
     protected Single<DnpEventProcessorRx> buildEventProcessor(ScanRecord scanRecord,
                                                               JsonObject configMapAsJsonObject,

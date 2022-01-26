@@ -1485,38 +1485,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testDeleteObjectsOnAVersionedObject() throws Exception {
-
-        String testKey = "testDeleteObjectsOnAVersionedObject";
-
-        // try calling deleteObject on a versioned bucket
-        s3ClientRxUnderTest.deleteObject(S3TypeEnum.STATIC, testKey)
-                .map(isDeleted -> {
-                    Assert.fail("should have failed");
-                    throw new BadRequestException("should have failed");
-                })
-                .test()
-                .assertError(throwable -> {
-                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectV2 to delete objects in a versioned bucket"));
-                    return true;
-                })
-                .awaitCount(1);
-
-        // try calling deleteObjects on a versioned bucket
-        s3ClientRxUnderTest.deleteObjects(S3TypeEnum.STATIC, List.of(testKey))
-                .map(isDeleted -> {
-                    Assert.fail("should have failed");
-                    throw new BadRequestException("should have failed");
-                })
-                .test()
-                .assertError(throwable -> {
-                    Assert.assertTrue(throwable.getMessage().contains("Use deleteObjectsV2 to delete objects in a versioned bucket"));
-                    return true;
-                })
-                .awaitCount(1);
-    }
-
-    @Test
     public void testCopyObject() throws Exception {
 
         String testSrcKey = "testCopyObject";

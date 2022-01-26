@@ -22,12 +22,11 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.netty.channel.ChannelOption;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -65,8 +64,7 @@ public class MPFS3Client {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class,
-            VersionedS3.class);
+            QuarantineS3.class);
 
     /**
      * Constructor for MPFS3Client
@@ -84,6 +82,7 @@ public class MPFS3Client {
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                        .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
                         .maxPendingConnectionAcquires(20_000))
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
@@ -151,13 +150,6 @@ public class MPFS3Client {
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
-
-        // handle server side encryption
-        // TODO Is this required?
-        String bucketType = StringUtils.substringAfterLast(dynamicBucketName, "-");
-        if (bucketMap.get(bucketType).getServerSideEncryption()) {
-            builderRequest.serverSideEncryption(ServerSideEncryption.AES256);
-        }
 
         // build and execute the request
         PutObjectRequest request = builderRequest.build();

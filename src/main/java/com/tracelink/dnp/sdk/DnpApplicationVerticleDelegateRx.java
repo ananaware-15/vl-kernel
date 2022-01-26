@@ -31,6 +31,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -66,8 +67,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
-        return delegateHelper.createModule(scanRecord, defaultLogger, DnpApplicationModuleRx.class,
-                DnpApplicationModuleHolderRx::new);
+        return delegateHelper.createModule(scanRecord, DnpApplicationModuleRx.class, DnpApplicationModuleHolderRx::new);
     }
 
     @Override
@@ -88,13 +88,13 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
-        return delegateHelper.createEventProcessor(scanRecord, defaultLogger, DnpEventHandlerRx.class,
+        return delegateHelper.createEventProcessor(scanRecord, DnpEventHandlerRx.class,
                 handler -> buildEventProcessor(scanRecord, config, handler));
     }
 
     @Override
     public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return delegateHelper.createMessageProcessor(scanRecord, defaultLogger,
+        return delegateHelper.createMessageProcessor(scanRecord,
                 handler -> new DnpMessageProcessorBuilder()
                         .withMessageHandler(handler)
                         .withVertx(getVertex())
@@ -145,6 +145,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .flatMapSingle(record -> buildConditionKey(record)
                         .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger)))
                         .toSingle())
+                .filter(pair -> ObjectUtils.allNotNull(pair.getLeft(), pair.getRight()))
                 .toMap(Pair::getLeft, Pair::getRight);
     }
 
@@ -175,6 +176,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .flatMapSingle(record -> buildTransitionKey(record)
                         .map(key -> Pair.of(key, delegateHelper.createTransitionObject(record, defaultLogger)))
                         .toSingle())
+                .filter(pair -> ObjectUtils.allNotNull(pair.getLeft(), pair.getRight()))
                 .toMap(Pair::getLeft, Pair::getRight);
     }
 

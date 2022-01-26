@@ -356,7 +356,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return createConditionProcessor(configMapAsJsonObject, commonHelper, conditionEventHandler)
                 .andThen(Completable.defer(() ->
-                        createTransitionProcessor(configMapAsJsonObject, commonHelper, transitionEventHandler)));
+                        createTransitionProcessor(configMapAsJsonObject, commonHelper, transitionEventHandler)))
+                .andThen(Completable.fromAction(() -> {
+                    conditions.addAll(commonHelper.getConditions().values());
+                    transitions.addAll(commonHelper.getTransitions().values());
+                }));
     }
 
     /**

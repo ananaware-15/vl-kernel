@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -102,19 +103,17 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
+        String messageService = ActivityMessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
         return getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
-                                "Place Holder", //TODO TLNK-40165 Retrieve previous step's service.
-                                                //TODO look in ActivityMessageUtils
-                                                //TODO Also remove placeholder from MPFTestBaseHelper
-//                                activityReturn.getMessageService(),
+                                //TODO Also remove placeholder from MPFTestBaseHelper
+                                messageService,
                                 activityReturn.getResponsePayload())
                         .andThen(RequestMessageUtils.createRequestMessage(
                                 this.defaultLogger,
                                 activityReturn.getMessageType(),
-                                "Place Holder", //TODO Retrieve previous step's service. look in ActivityMessageUtils
-//                                activityReturn.getMessageService(),
+                                messageService,
                                 activityReturn.getResponsePayload(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient)

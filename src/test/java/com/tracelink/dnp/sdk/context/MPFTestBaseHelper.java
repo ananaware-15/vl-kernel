@@ -234,9 +234,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
 
-        //TODO Remove this once Activity return is completed
-        when(mpfConfigRetriever.getConfigForMessageService("Place Holder"))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
+
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));

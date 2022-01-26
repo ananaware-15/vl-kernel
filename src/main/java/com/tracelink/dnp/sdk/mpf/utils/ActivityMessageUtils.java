@@ -21,6 +21,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -110,6 +112,19 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
                     return mpfHeaderInternal;
                 });
+    }
+
+    /**
+     * Gets the message service from the top of the stack.
+     *
+     * @param message - Message
+     * @return message service from top of stack
+     */
+    public static String getMessageServiceFromStack(Message message) {
+        // Pop the latest entry from stack for the caller
+        List<MessageStackEntry> stack = message.getStack();
+        MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
+        return latestEntry.getMessageService();
     }
 
     /**

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -64,7 +65,8 @@ public class MPFS3Client {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class);
+            QuarantineS3.class,
+            VersionedS3.class);
 
     /**
      * Constructor for MPFS3Client

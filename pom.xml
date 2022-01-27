@@ -12,6 +12,7 @@
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
+        <awssdk.version>2.13.55</awssdk.version>
         <vertx.version>4.0.3</vertx.version>
         <powermock.version>2.0.0</powermock.version>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
@@ -113,6 +114,12 @@
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
             <version>3.2.0</version>
+        </dependency>
+
+        <dependency>
+            <artifactId>netty-nio-client</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awssdk.version}</version>
         </dependency>
 
         <dependency>

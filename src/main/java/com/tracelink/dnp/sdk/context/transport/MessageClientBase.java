@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -60,6 +61,7 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    private final MPFS3Client mpfs3Client;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
@@ -86,6 +88,7 @@ public class MessageClientBase {
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
+        this.mpfs3Client = new MPFS3Client(logger, moduleContext);
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -291,6 +294,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, mpfs3Client);
     }
 }

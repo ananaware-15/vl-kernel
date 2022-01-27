@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -48,6 +49,7 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
     protected MPFS3HelperImpl mpfs3Helper;
+    protected MPFS3Client mpfs3Client;
 
     protected final String sourceCodeLocation;
 
@@ -77,6 +79,7 @@ public class JsTestBase extends ContextTestHelper {
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         mpfs3Helper = mock(MPFS3HelperImpl.class);
+        mpfs3Client = mock(MPFS3Client.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();

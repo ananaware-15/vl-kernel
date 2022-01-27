@@ -398,7 +398,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(12)).getBusinessContext();
+            Mockito.verify(contextLogger, Mockito.times(15)).getBusinessContext();
             Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("ohh Wow, business context in show!!!"));
             assertThat(msgCaptor.getAllValues().get(1), is("ohh Nooo, business context gone!!!"));

@@ -695,8 +695,9 @@ public class TLDBWorkflowHelper {
                                 transition.getBaseState())
                                 && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                                 transition.getSubState()))) {
-                            condition.getData().getToState().setBaseState(transition.getBaseState());
-                            condition.getData().getToState().setSubState(transition.getSubState());
+                            condition.getData().withToState(new WorkflowState()
+                                    .withBaseState(transition.getBaseState())
+                                    .withSubState(transition.getSubState()));
                             newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
                                     condition.getData().getToState().getBaseState());
                             newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,

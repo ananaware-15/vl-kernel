@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Completable;
@@ -53,6 +54,7 @@ public class SMClientRxFactoryTest {
     public void beforeEach() throws Exception {
         when(dnpContextBuilder.getHeader()).thenReturn(headersInternalRequestHeaderV2);
         when(dnpContextBuilder.getLogger()).thenReturn(logger);
+        when(dnpContextBuilder.getModuleContext()).thenReturn(ModuleContext.builder().build());
         when(headersInternalRequestHeaderV2.getContext()).thenReturn(headerContextV2);
         when(headerContextV2.getAppName()).thenReturn("testApp");
         SMClientRxFactory.resetSecretClientRx();

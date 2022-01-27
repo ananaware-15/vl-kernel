@@ -6,7 +6,7 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>3.9.0-SNAPSHOT</version>
+    <version>3.10.0-SNAPSHOT</version>
 
     <properties>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
@@ -36,7 +36,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>3.9.0</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>3.10.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
@@ -20,11 +21,11 @@ import java.util.function.Function;
 @JsClass(displayName = "InstanceCacheClient")
 public class InstanceCacheClientJS {
 
-    private final InstanceCacheClient delegate;
+    private final InstanceCacheClientImpl delegate;
     private ReferencedObject<GraalContext> graalContextRef;
 
     public InstanceCacheClientJS(InstanceCacheClient delegate) {
-        this.delegate = delegate;
+        this.delegate = (InstanceCacheClientImpl) delegate;
     }
 
     public void init(ReferencedObject<GraalContext> graalContextRef) {
@@ -64,10 +65,14 @@ public class InstanceCacheClientJS {
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache(Function<K, V> loadFunction) {
-        checkContext();
-        graalContextRef.retain();
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
 
-        return delegate.createCache((key) -> loadValue(key, loadFunction));
+            return delegate.createCache((key) -> loadValue(key, loadFunction));
+        }
     }
 
     /**
@@ -138,11 +143,15 @@ public class InstanceCacheClientJS {
                                                  long duration,
                                                  String durationUnit,
                                                  Function<K, V> loadFunction) {
-        checkContext();
-        graalContextRef.retain();
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
 
-        return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit),
-                (key) -> loadValue(key, loadFunction));
+            return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit),
+                    (key) -> loadValue(key, loadFunction));
+        }
     }
 
     /**
@@ -230,11 +239,15 @@ public class InstanceCacheClientJS {
                                                  long duration,
                                                  String durationUnit,
                                                  Function<K, V> loadFunction) {
-        checkContext();
-        graalContextRef.retain();
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
 
-        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
-                JsTimeUnit.convert(durationUnit), (key) -> loadValue(key, loadFunction));
+            return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
+                    JsTimeUnit.convert(durationUnit), (key) -> loadValue(key, loadFunction));
+        }
     }
 
     /**

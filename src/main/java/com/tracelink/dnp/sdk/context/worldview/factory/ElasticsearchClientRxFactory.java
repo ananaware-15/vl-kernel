@@ -117,7 +117,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);
         }
-        bootstrapElasticsearchIndex.compareAndSet(true, false);
+        bootstrapElasticsearchIndex.set(false);
     }
 
     /**
@@ -138,7 +138,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 client.describeElasticsearchDomainConfig(request);
         ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
         warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        contextLogger.info("WarmEnabled=>" + warmEnabled);
         if (warmEnabled) {
             ESWarmPartitionInstanceType warmType = domainConfig.elasticsearchClusterConfig().options().warmType();
             if (warmType == ESWarmPartitionInstanceType.ULTRAWARM1_LARGE_ELASTICSEARCH
@@ -146,7 +145,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 ultrawarmAvailable = true;
             }
         }
-        contextLogger.info("Ultrawarm Available:" + ultrawarmAvailable);
+        contextLogger.info("Ultrawarm storage Available:" + ultrawarmAvailable);
         return ultrawarmAvailable;
     }
 
@@ -159,13 +158,13 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      */
     protected String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
             throws IOException {
-        contextLogger.info("Getting domain name...");
+        contextLogger.debug("Getting domain name...");
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
         var clusterName = response.getClusterName();
-        contextLogger.info("Cluster name:" + clusterName);
+        contextLogger.debug("Cluster name:" + clusterName);
         var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-        contextLogger.info("Domain name:" + domainName);
+        contextLogger.debug("Domain name:" + domainName);
         return domainName;
     }
 }

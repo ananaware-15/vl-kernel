@@ -84,7 +84,6 @@ public class ClientFactoryTest {
     private static ElasticsearchClientRxFactory elasticsearchClientRxFactory;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient mockRestHighLevelClientRx =
             PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);
-    ;
 
     @BeforeClass
     public static void startContainers() {

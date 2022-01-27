@@ -311,8 +311,8 @@ public class ElasticsearchIndexUtils {
                         .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
-                                staticLogger.info(String.format("Request successful for %s component with url %s",
-                                        componentType,componentUrl));
+                                staticLogger.debug("Request successful for {} component with url {}",
+                                        componentType,componentUrl);
                                 return httpResponse;
                             } else {
                                 throw new ElasticsearchInitializationException(String.format(
@@ -340,12 +340,12 @@ public class ElasticsearchIndexUtils {
                     .send(request, HttpResponse.BodyHandlers.ofString());
 
             if (httpResponse.statusCode() / 100 == 2) {
-                staticLogger.info(String.format("Delete request successful for %s component with url %s",
-                        componentType, componentUrl));
+                staticLogger.debug("Delete request successful for {} component with url {}",
+                        componentType, componentUrl);
             } else if (httpResponse.statusCode() == 404)    {
-                staticLogger.info(String.format("%s component with url %s not found with http status code %d. "
+                staticLogger.debug("{} component with url {} not found with http status code {}. "
                                 + "Continuing...",
-                        componentType, componentUrl, httpResponse.statusCode()));
+                        componentType, componentUrl, httpResponse.statusCode());
             } else {
                 throw new ElasticsearchInitializationException(String.format(
                         "Cannot delete Elasticsearch %s: Http Code %s: %s",

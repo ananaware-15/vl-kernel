@@ -43,7 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
+class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private final JsEntitySet jsEntities = new JsEntitySet();
     private HotReloadControllerImpl hotReloadController = null;

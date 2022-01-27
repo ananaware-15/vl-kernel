@@ -59,6 +59,7 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -216,6 +217,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static MPFConsumer spiedMpfConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
+    private static MPFS3Client mpfs3Client;
 
     private static ClassLoader classLoader;
 
@@ -412,6 +414,13 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class)))
                 .thenReturn(Single.just(messageInternal));
 
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(
+                MPFS3Client.class)))
+                .thenReturn(Single.just(kafkaMessageInternal));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                any(MPFS3Client.class), any(Timer.Sample.class)))
+                .thenReturn(Single.just(messageInternal));
+
         mockStatic(MPFS3HelperImpl.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
@@ -469,8 +478,10 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
+        mpfs3Client = mock(MPFS3Client.class);
+
         mpfConsumer = new MPFConsumer(vertx, moduleContext, handlerRegistry, contextLogger, consumerConfig,
-                contextReqs);
+                contextReqs, mpfs3Client);
         spiedMpfConsumer = spy(mpfConsumer);
     }
 
@@ -495,7 +506,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class));
+                any(MPFS3Client.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
@@ -546,7 +557,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                any(MPFContextReqsCarrier.class), any(Timer.Sample.class))).thenReturn(
+                any(MPFS3Client.class), any(Timer.Sample.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMpfConsumer.startPoll(true)
@@ -564,7 +575,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+                        any(MPFS3Client.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFContextReqsCarrier.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
@@ -578,7 +589,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void kafkaTransactionS3SaveFailureTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class))).thenReturn(
+                any(MPFS3Client.class))).thenReturn(
                 Single.error(AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMpfConsumer.startPoll(true)
@@ -598,7 +609,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class));
+                any(MPFS3Client.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
@@ -628,7 +639,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class));
+                any(MPFS3Client.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
@@ -836,7 +847,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class));
+                any(MPFS3Client.class));
         
         verify(kafkaProducer, times(2)).rxInitTransactions();
         verify(kafkaProducer, times(2)).rxBeginTransaction();
@@ -868,7 +879,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class));
+                any(MPFS3Client.class));
 
 
         verify(kafkaProducer, times(2)).rxInitTransactions();

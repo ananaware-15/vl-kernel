@@ -131,22 +131,14 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     private boolean isUltrawarmAvailable(String domainName) throws ExecutionException, InterruptedException {
         var client = ElasticsearchAsyncClient.builder().build();
         boolean warmEnabled;
-        boolean ultrawarmAvailable = false;
         DescribeElasticsearchDomainConfigRequest request = DescribeElasticsearchDomainConfigRequest.builder()
                 .domainName(domainName).build();
         var response =
                 client.describeElasticsearchDomainConfig(request);
         ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
         warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        if (warmEnabled) {
-            ESWarmPartitionInstanceType warmType = domainConfig.elasticsearchClusterConfig().options().warmType();
-            if (warmType == ESWarmPartitionInstanceType.ULTRAWARM1_LARGE_ELASTICSEARCH
-                    || warmType == ESWarmPartitionInstanceType.ULTRAWARM1_MEDIUM_ELASTICSEARCH) {
-                ultrawarmAvailable = true;
-            }
-        }
-        contextLogger.info("Ultrawarm storage Available:" + ultrawarmAvailable);
-        return ultrawarmAvailable;
+        contextLogger.info("Ultrawarm storage Available:" + warmEnabled);
+        return warmEnabled;
     }
 
     /**

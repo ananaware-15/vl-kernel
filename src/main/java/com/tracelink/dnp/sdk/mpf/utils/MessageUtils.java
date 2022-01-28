@@ -587,11 +587,13 @@ public class MessageUtils {
      * @param guid                - Randomly generated GUID for the message
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
      * @return Message object for sending an MPF request
      */
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
                                  HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
-                                 String messageProcessingId, Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+                                 String messageProcessingId, Optional<TranslateClient> translateClient,
+                                 List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
 
         stack.add(new MessageStackEntry()

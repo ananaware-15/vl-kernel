@@ -162,11 +162,13 @@ public class RequestMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
+     * @param stack           - message stack to persist
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                       Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+                                                       Optional<TranslateClient> translateClient,
+                                                       List<MessageStackEntry> stack) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();

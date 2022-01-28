@@ -115,7 +115,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 messageService,
                                 activityReturn.getResponsePayload(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                mpfIntermediateMessage.getMessage().getStack()
                         )));
     }
 

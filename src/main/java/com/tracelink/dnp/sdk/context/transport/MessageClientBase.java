@@ -230,9 +230,10 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
+        List<MessageStackEntry> stack = new ArrayList<>();
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(RequestMessageUtils.createRequestMessage(logger, messageType, messageService, payload, header,
-                        Optional.empty()))
+                        Optional.empty(), stack))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 

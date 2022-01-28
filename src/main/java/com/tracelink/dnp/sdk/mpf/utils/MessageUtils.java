@@ -591,10 +591,9 @@ public class MessageUtils {
      */
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
                                  HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
-                                 String messageProcessingId, Optional<TranslateClient> translateClient) {
+                                 String messageProcessingId, Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
 
-        List<MessageStackEntry> stack = new ArrayList<>();
         stack.add(new MessageStackEntry()
                         .withMessageId(guid)
                         .withMessageType(messageType)

@@ -164,7 +164,7 @@ public class MessageClientBase {
      */
     protected Completable publishFactBase(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
@@ -183,7 +183,7 @@ public class MessageClientBase {
      */
     protected Completable publishFactBaseUnsafe(String messageType, String payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
@@ -199,7 +199,7 @@ public class MessageClientBase {
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPTimerMessageHeader(header, factHolder),
@@ -217,7 +217,7 @@ public class MessageClientBase {
      */
     protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return DeciderMessageUtils.createStartMessageInternal(logger,
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())

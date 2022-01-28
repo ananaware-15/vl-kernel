@@ -235,7 +235,7 @@ public class ElasticsearchIndexUtils {
             HttpResponse<String> policyGetResponse = HttpClient.newBuilder()
                     .build()
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
-
+            //making these effectively final for their use in lambda below
             String finalComponentType = componentType;
             String finalPolicyUrl = policyUrl;
             skipDueToVersionConflict(() -> {

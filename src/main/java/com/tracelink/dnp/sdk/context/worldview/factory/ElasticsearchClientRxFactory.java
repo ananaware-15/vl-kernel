@@ -94,7 +94,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
 
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        contextLogger.info("Creating indices..");
+        contextLogger.debug("Creating indices..");
         if (!bootstrapElasticsearchIndex.get()) {
             return;
         }

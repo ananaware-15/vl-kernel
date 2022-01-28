@@ -48,7 +48,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -431,8 +431,7 @@ public class MessageUtils {
      */
     public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers,
                                                        String handlerClassName, ModuleContext moduleContext) {
-        return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
+        return LoggerFactory.createLogger(headers, handlerClassName, moduleContext);
     }
 
     /**
@@ -563,7 +562,6 @@ public class MessageUtils {
      * @return ContextLogger instance
      */
     public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-            GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
+        return LoggerFactory.createStartUpLogger(className, GlobalConstants.INITIAL_LP, moduleContext);
     }
 }

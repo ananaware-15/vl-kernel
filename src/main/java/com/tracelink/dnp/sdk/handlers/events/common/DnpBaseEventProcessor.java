@@ -47,9 +47,10 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -320,14 +321,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
+        return LoggerFactory.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
-        return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
-                moduleContext);
+        return LoggerFactory.createLogger(headers, getLoggerName(), moduleContext);
     }
 
     private Try<MessageConsumer<String>> registerTry() {

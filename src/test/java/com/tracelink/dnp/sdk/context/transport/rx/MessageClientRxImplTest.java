@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -87,7 +87,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFS3HelperImpl.class, MessageClientBase.class,
+@PrepareForTest({LoggerFactory.class, MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, Producer.class, JsonSchemaManager.class})
 public class MessageClientRxImplTest extends MPFTestBaseHelper {
 

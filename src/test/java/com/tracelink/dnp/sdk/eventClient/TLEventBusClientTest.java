@@ -32,9 +32,9 @@ import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -170,8 +170,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-        contextLogger =
-                Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
+        contextLogger = LoggerFactory.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
 
         VertxUtils.getInstance().init(vertx);
         TLDBDelegatorsCache.getInstance().init(vertx);
@@ -360,23 +359,23 @@ public class TLEventBusClientTest {
     }
 
     private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
-        HeadersInternalRequestHeaderV2 headerV1 = new HeadersInternalRequestHeaderV2();
-        headerV1.setEventName(eventName);
-        headerV1.setContextualOwner("contextualOwner");
-        headerV1.setIsMock(true);
-        headerV1.setLicensePlate("lis");
-        headerV1.setLocalizationCode("loc");
-        headerV1.setCorrelationId("abcc");
-        headerV1.setDataspace("default");
+        HeaderContextV2 contextV1 = new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withOwnerId(uuid())
+                .withAppName("demo")
+                .withPublisher(uuid())
+                .withTimestamp(new Date().getTime());
 
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.setAuthzToken("Authz");
-        contextV1.setOwnerId(uuid());
-        contextV1.setAppName("demo");
-        contextV1.setPublisher(uuid());
-        contextV1.setTimestamp(new Date().getTime());
-        headerV1.setContext(contextV1);
-        return headerV1;
+        return new HeadersInternalRequestHeaderV2()
+                .withEventName(eventName)
+                .withContextualOwner("co")
+                .withProcessNetworkId("pnid")
+                .withIsMock(true)
+                .withLicensePlate("lis")
+                .withLocalizationCode("loc")
+                .withCorrelationId("abcc")
+                .withDataspace("default")
+                .withContext(contextV1);
     }
 
     private DnpContextRx getContext(String eventName) {

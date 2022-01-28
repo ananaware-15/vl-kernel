@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -209,7 +209,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     private Completable setupContextPoolMonitoring(ModuleContext moduleContext) {
         LogLicensePlate logLicensePlate = new LogLicensePlate("");
 
-        ContextLogger logger = Utils.createLogger(STARTUP_DATASPACE,
+        ContextLogger logger = LoggerFactory.createLogger(STARTUP_DATASPACE,
                 "context-pool-monitor",
                 "prometheus",
                 ContextPoolConductor.class,

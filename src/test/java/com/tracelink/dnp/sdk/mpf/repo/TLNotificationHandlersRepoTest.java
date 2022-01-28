@@ -10,7 +10,6 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
-import com.tracelink.dnp.sdk.utils.Utils;
 
 import org.junit.After;
 import org.junit.AfterClass;

@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -55,7 +55,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
         TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
         parentVerticle.init(Vertx.vertx(), Mockito.mock(Context.class));
-        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, mc);
+        parentVerticle.baseLogger = LoggerFactory.createStartUpLogger(TLApplicationVerticle.class, mc);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
         parentVerticle.moduleContext = ModuleContext.builder().withModuleClassLoader(this.getClass().getClassLoader()).build();
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);

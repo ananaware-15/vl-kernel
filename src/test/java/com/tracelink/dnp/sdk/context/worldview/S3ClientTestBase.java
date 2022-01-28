@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -67,7 +67,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -217,7 +216,7 @@ public class S3ClientTestBase {
         //create the module context
         moduleContext = ModuleContext.builder(moduleContextConfig).build();
         //create ContextLogger
-        contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
+        contextLogger = LoggerFactory.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
 

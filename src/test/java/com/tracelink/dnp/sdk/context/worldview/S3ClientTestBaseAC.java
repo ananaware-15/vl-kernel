@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -162,7 +162,7 @@ public class S3ClientTestBaseAC {
         //create the module context
         moduleContext = ModuleContext.builder(moduleContextConfig).build();
         //create ContextLogger
-        contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
+        contextLogger = LoggerFactory.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
 

@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.BeforeClass;
@@ -38,7 +38,7 @@ public class WvAccessControlsTest {
     @BeforeClass
     public static void before() throws Exception {
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
-        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        contextLogger = LoggerFactory.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
         schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
 
     }

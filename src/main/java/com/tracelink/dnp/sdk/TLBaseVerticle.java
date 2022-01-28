@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -14,7 +13,7 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -121,7 +120,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         } else {
             className = getClass().getName();
         }
-        baseLogger = Utils.createStartUpLogger(className, moduleContext);
+        baseLogger = LoggerFactory.createStartUpLogger(className, moduleContext);
 
         // Display Boot banner
         TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);
@@ -153,7 +152,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             TitleBanner.logConfigChange(baseLogger, moduleContext.getConfigMap(), configMap);
 
             moduleContext.setConfigMap(configMap);
-            baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+            baseLogger = LoggerFactory.createStartUpLogger(this.getClass(), moduleContext);
         });
     }
 

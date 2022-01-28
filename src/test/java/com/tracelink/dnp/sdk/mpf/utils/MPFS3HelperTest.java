@@ -40,7 +40,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -279,7 +279,7 @@ public class MPFS3HelperTest {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.builder(config).build();
-        ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
+        ContextLogger contextLogger = LoggerFactory.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
         MessageInternal messageInternal = createMockMessageInternal();
@@ -306,7 +306,7 @@ public class MPFS3HelperTest {
         VertxOptions options = new VertxOptions().setEventLoopPoolSize(1);
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         ModuleContext moduleContext = ModuleContext.builder(config).build();
-        ContextLogger contextLogger = Utils.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
+        ContextLogger contextLogger = LoggerFactory.createStartUpLogger(MPFS3HelperTest.class, moduleContext);
         MPFS3HelperImpl mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
 
         mpfs3Helper.saveMPFMessageToS3(createMockMessageInternal(), Timer.start(), contextReqs)

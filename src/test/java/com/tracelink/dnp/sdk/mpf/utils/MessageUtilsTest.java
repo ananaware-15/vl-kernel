@@ -41,7 +41,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -97,7 +97,7 @@ import static org.hamcrest.Matchers.is;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFS3HelperImpl.class, MessageClientBase.class,
+@PrepareForTest({LoggerFactory.class, MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
@@ -141,9 +141,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void before() throws Exception {
         init();
         contextLogger = mock(ContextLogger.class);
-        PowerMockito.mockStatic(Utils.class);
-        when(Utils.createLogger(anyString(), anyString(), anyString(), anyString(),
-                anyString(), any(ModuleContext.class))).thenReturn(contextLogger);
+        PowerMockito.mockStatic(LoggerFactory.class);
+        when(LoggerFactory.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
+        when(LoggerFactory.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
 
         moduleContext = mock(ModuleContext.class);
     }
@@ -187,12 +189,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var context = new HeaderContextV2();
         context.setOwnerId("owner");
         headers.setContext(context);
-        assertNotNull(MessageUtils.createLoggerForHandler(headers,
-                "handlerclass", moduleContext));
+        String handlerClassName = "handlerclass";
+        assertNotNull(MessageUtils.createLoggerForHandler(headers, handlerClassName, moduleContext));
 
-        PowerMockito.verifyStatic(Utils.class, VerificationModeFactory.times(1));
-        Utils.createLogger("default", "event", "owner",
-                "handlerclass", "lp", moduleContext);
+        PowerMockito.verifyStatic(LoggerFactory.class, VerificationModeFactory.times(1));
+        LoggerFactory.createLogger(headers, handlerClassName, moduleContext);
     }
 
     @Test

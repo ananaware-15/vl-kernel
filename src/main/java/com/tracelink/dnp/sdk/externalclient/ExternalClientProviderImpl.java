@@ -11,7 +11,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -46,13 +46,7 @@ public class ExternalClientProviderImpl implements ExternalClientProvider {
         if (StringUtils.isEmpty(internalHeader.getLicensePlate())) {
             logger = baseContext.log();
         } else {
-            logger = Utils.createLogger(
-                    mergedHeader.getDataspace(),
-                    mergedHeader.getEventName(),
-                    mergedHeader.getContext().getOwnerId(),
-                    ExternalClient.class,
-                    mergedHeader.getLicensePlate(),
-                    moduleContext);
+            logger = LoggerFactory.createLogger(mergedHeader, ExternalClient.class, moduleContext);
         }
 
         return PrefixLookupManagerVertex.build(vertx, logger, moduleContext.getConfigMap())

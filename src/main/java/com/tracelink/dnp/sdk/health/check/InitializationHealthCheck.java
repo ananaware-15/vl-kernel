@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 
@@ -15,7 +15,7 @@ class InitializationHealthCheck extends HealthCheck<Boolean> {
         super(new HealthCheckConfigs<>()
                 .withName(NAME)
                 .withVertx(VertxUtils.getInstance().getVertx().get().getDelegate())
-                .withLogger(Utils.createStartUpLogger(InitializationHealthCheck.class, null))
+                .withLogger(LoggerFactory.createStartUpLogger(InitializationHealthCheck.class, null))
                 .withFailsLoggingPeriod(Integer.MAX_VALUE));
     }
 

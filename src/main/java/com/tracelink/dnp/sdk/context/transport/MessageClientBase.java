@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -109,14 +109,7 @@ public class MessageClientBase {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
-            var logger = Utils.createLogger(
-                    header.getDataspace(),
-                    header.getEventName(),
-                    header.getContext().getOwnerId(),
-                    MessageClientBase.class.getName(),
-                    header.getLicensePlate(),
-                    moduleContext
-            );
+            var logger = LoggerFactory.createLogger(header, MessageClientBase.class, moduleContext);
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
@@ -126,14 +119,7 @@ public class MessageClientBase {
                         .timerPublishFact(timerFactHolder);
 
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
-            var logger = Utils.createLogger(
-                    header.getDataspace(),
-                    header.getEventName(),
-                    header.getContext().getOwnerId(),
-                    MessageClientBase.class.getName(),
-                    header.getLicensePlate(),
-                    moduleContext
-            );
+            var logger = LoggerFactory.createLogger(header, MessageClientBase.class, moduleContext);
             JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
                     Json.IMPL.getMapper().readTree(factGeneratorObject.getOriginalPayload()),
                     Json.IMPL.getMapper().readTree(factGeneratorObject.getUpdatedPayload())

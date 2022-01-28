@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.LoggerFactory;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.reactivex.RxHelper;
@@ -71,7 +71,7 @@ public class JsJavaTest extends JsTestBase {
                 .withDeployedAt(".")
                 .build();
 
-        ContextLogger logger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        ContextLogger logger = LoggerFactory.createStartUpLogger(this.getClass(), moduleContext);
 
         //adding custom Computation and IO thread pools so the "then" implementation of a promise can switch to an IO thread
         var vertxEventLoopScheduler = RxHelper.scheduler(testVertx.getDelegate());

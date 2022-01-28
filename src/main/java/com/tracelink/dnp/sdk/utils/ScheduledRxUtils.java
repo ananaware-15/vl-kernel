@@ -22,9 +22,7 @@ public class ScheduledRxUtils {
     private static final ContextLogger LOGGER;
 
     static {
-        LogLicensePlate plate = new LogLicensePlate("");
-        LOGGER = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, ScheduledRxUtils.class, plate.get(), null);
+        LOGGER = LoggerFactory.createStartUpLogger(ScheduledRxUtils.class, null);
     }
 
     /**

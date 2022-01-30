@@ -32,7 +32,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
 
     @Override
     public <K, V> ContextCache<K, V> createCache() {
-        if (CacheRepo.hasCache(cacheName)) {
+        if (isCacheCreated()) {
             return getCache();
         }
 
@@ -45,7 +45,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
 
     @Override
     public <K, V> ContextCache<K, V> createCache(Function<K, V> loadFunction) {
-        if (CacheRepo.hasCache(cacheName)) {
+        if (isCacheCreated()) {
             return getCache();
         }
 
@@ -61,9 +61,10 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
                                                  CacheExpirationPolicy cacheExpirationPolicy,
                                                  long duration,
                                                  TimeUnit durationUnit) {
-        if (CacheRepo.hasCache(cacheName)) {
+        if (isCacheCreated()) {
             return getCache();
         }
+
         CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
                 duration, durationUnit);
         ContextCache<K, V> contextCache = new ContextCacheImpl<>(builder.build());
@@ -77,9 +78,10 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
                                                  long duration,
                                                  TimeUnit durationUnit,
                                                  Function<K, V> loadFunction) {
-        if (CacheRepo.hasCache(cacheName)) {
+        if (isCacheCreated()) {
             return getCache();
         }
+
         CacheBuilder<K, V> builder = getExpiryCacheBuilder(size, cacheExpirationPolicy,
                 duration, durationUnit);
         LoadingCache<K, V> loadingCache = builder.build(CacheLoader.from(loadFunction::apply));
@@ -93,6 +95,10 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
         return (ContextCache<K, V>) Optional.ofNullable(CacheRepo.getCache(cacheName))
                 .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
+    }
+
+    public boolean isCacheCreated() {
+        return CacheRepo.hasCache(cacheName);
     }
 
     private <K, V> CacheBuilder<K, V> getExpiryCacheBuilder(long size,

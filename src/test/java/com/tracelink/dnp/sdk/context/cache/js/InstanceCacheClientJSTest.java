@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -8,9 +7,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.cache.RemoveFromCacheRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -19,6 +16,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
@@ -26,16 +24,14 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-
-import java.util.List;
-import java.util.Optional;
-
 import static com.tracelink.dnp.sdk.context.cache.MockTlDBCalls.mockTldbGetOneCall;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -53,8 +49,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
     }
 
     @Before
-    public void beforeEach()
-            throws Exception {
+    public void beforeEach() throws Exception {
         super.beforeEach();
         contextSpy = Mockito.spy(dnpContext);
         tldbClient = PowerMockito.mock(TLDBClientRx.class);
@@ -216,7 +211,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
                             assertThat(secondCacheSnapshot.getInteger("size"), is(1));
                             assertThat(secondCacheSnapshot.getString("values"),
-                                    is ("1 hello-world:v2 Do Some Expensive operation"));
+                                    is("1 hello-world:v2 Do Some Expensive operation"));
 
                             JsonObject thirdCacheSnapshot = json.getJsonObject("third");
                             assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
@@ -284,7 +279,6 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
-
 
 
     @Test
@@ -369,7 +363,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
                             assertThat(secondCacheSnapshot.getInteger("size"), is(1));
                             assertThat(secondCacheSnapshot.getString("values"),
-                                    is ("1 hello-world:v2 Do Some operation"));
+                                    is("1 hello-world:v2 Do Some operation"));
 
                             JsonObject thirdCacheSnapshot = json.getJsonObject("third");
                             assertThat(thirdCacheSnapshot.getInteger("size"), is(2));
@@ -396,12 +390,42 @@ public class InstanceCacheClientJSTest extends JsTestBase {
         final String funcName = "testShouldNotCreateCacheForInvalidPolicy";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
-                .doOnSuccess(res -> JsonObject.fromJson(res))
                 .test()
                 .assertErrorMessage("Invalid CacheExpirationPolicy 'INVALID_CACHE_EXPIRATION_POLICY', "
                         + "expecting one of [NO_EXPIRY, TIME_AFTER_LAST_ACCESS, TIME_AFTER_LAST_WRITE]");
     }
 
+    @Test
+    public void testCacheLoaderFromDifferentInvocation() {
+        final String message = "MyKey";
+        HelloRequest request = new HelloRequest(message);
+
+        // Create the cache
+        String funcName = "testCacheLoaderFromDifferentInvocationCreateCache";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> assertThat(json.getInteger("size"), is(0))))
+                .test()
+                .assertNoErrors();
+
+        // Get values from the cache
+        funcName = "testCacheLoaderFromDifferentInvocationUseCache";
+        jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            assertThat(json.getString("val1"), is("ValueFor:" + message));
+                            assertThat(json.getString("val2"), is("Updated-ValueFor:" + message));
+                            assertThat(json.getString("val3"), is("Updated-ValueFor:" + message));
+                        }))
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger).info(msgCaptor.capture());
+        assertThat(msgCaptor.getValue(), is("** Loading cache value for key: " + message));
+    }
 
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");

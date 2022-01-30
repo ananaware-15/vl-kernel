@@ -6,8 +6,10 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.factory.CoreClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.InternalElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -29,7 +31,6 @@ public class AwsHub implements SchemaRepoObserver {
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
     private final Vertx vertx;
-    private SchemaValidator schemaValidator;
 
     // supported client classes
     private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
@@ -175,10 +176,25 @@ public class AwsHub implements SchemaRepoObserver {
     public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
         logger.info("New schemas detected, refreshing SchemaValidator...");
         refreshSchemas(repo, appName);
+        loadElasticsearchMappings(repo, appName);
+
     }
 
     @Override
     public void remove(SchemasRepo repo, String appName) {
+    }
+
+    private void loadElasticsearchMappings(SchemasRepo repo, String appName) {
+
+        var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
+        // Load Elasticsearch mappings when they have been loaded into SchemaRepo
+        if (awsHubMapIterator.hasNext() && repo.getESMappingsForApp(appName).size() > 0) {
+            // User whatever key of the first instance AwsHub cached in the map
+            var moduleName = awsHubMapIterator.next();
+            var client = new InternalElasticsearchClientFactory(logger, vertx,
+                    ModuleContext.builder().withModuleName(moduleName).build()).getClient();
+            ElasticsearchUtils.loadElasticsearchMapping(client, vertx, appName, logger);
+        }
     }
 
     private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
@@ -197,6 +213,8 @@ public class AwsHub implements SchemaRepoObserver {
             } else if (schemaType == SchemaType.ELASTICSEARCH) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
+
+
 
             if (schemas.size() > 0) {
                 List<String> finalSchemas = schemas;

@@ -17,7 +17,7 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -85,7 +85,7 @@ public class ExternalClientProviderImplTest {
     }
 
     private ContextLogger buildStartupLogger(ModuleContext moduleContext) {
-        return LoggerFactory.createStartUpLogger(TLApplicationVerticle.class, "startup", moduleContext);
+        return Utils.createStartUpLogger(TLApplicationVerticle.class, "startup", moduleContext);
     }
 
     private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {

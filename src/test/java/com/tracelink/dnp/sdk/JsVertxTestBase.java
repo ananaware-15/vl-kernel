@@ -33,7 +33,7 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.Context;
@@ -158,7 +158,7 @@ public class JsVertxTestBase extends JsTestBase {
         this.vertx = Vertx.vertx();
         parentVerticle.init(this.vertx, Mockito.mock(Context.class));
         parentVerticle.moduleContext = moduleContext;
-        parentVerticle.baseLogger = LoggerFactory.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
+        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());

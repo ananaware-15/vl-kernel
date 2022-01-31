@@ -16,7 +16,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_EVENTNAME;
 
-public class LoggerFactory {
+public class Utils {
 
     /**
      * Create context logger.

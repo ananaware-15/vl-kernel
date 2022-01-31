@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -162,7 +162,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
-        ContextLogger contextLogger = LoggerFactory.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        ContextLogger contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
@@ -206,7 +206,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
-        ContextLogger contextLogger = LoggerFactory.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        ContextLogger contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);

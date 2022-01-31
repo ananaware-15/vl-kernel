@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -170,7 +170,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-        contextLogger = LoggerFactory.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
 
         VertxUtils.getInstance().init(vertx);
         TLDBDelegatorsCache.getInstance().init(vertx);

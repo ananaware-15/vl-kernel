@@ -36,9 +36,8 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
@@ -379,7 +378,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {
-        return LoggerFactory.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
+        return Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     /**

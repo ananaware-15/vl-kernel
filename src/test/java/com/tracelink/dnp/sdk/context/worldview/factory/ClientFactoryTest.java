@@ -19,7 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -99,7 +99,7 @@ public class ClientFactoryTest {
         schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 
         moduleContext = Mockito.mock(ModuleContext.class);
-        contextLogger = LoggerFactory.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
         io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));

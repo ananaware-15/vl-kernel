@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.LoggerFactory;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.context.ReadContext;
@@ -87,7 +87,7 @@ public class MemcachedClientRxImplTest {
 
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);
-        contextLogger = LoggerFactory.createStartUpLogger(MemcachedClientRxImplTest.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(MemcachedClientRxImplTest.class, moduleContext);
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(defaultAppName);

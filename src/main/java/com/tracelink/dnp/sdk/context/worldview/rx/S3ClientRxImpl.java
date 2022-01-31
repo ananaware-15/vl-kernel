@@ -1383,7 +1383,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //2. Perform put operation in s3
             //3. Invalidate (delete) the cache dirty entry (release lock)
             int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
-            contextLogger.info("expiry time from configMap:" + expiryTime);
+            contextLogger.debug("expiry time from configMap:" + expiryTime);
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return lockCacheKey(cacheKey)
                     .flatMap(result -> {
@@ -1569,7 +1569,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //3. Invalidate (delete) the cache locked entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
-            contextLogger.info("expiry time from configMap:" + expiryTime);
+            contextLogger.debug("expiry time from configMap:" + expiryTime);
             return lockCacheKey(cacheKey)
                     .flatMap(result -> {
                         Throwable throwable = result.getThrowable();
@@ -1740,7 +1740,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache locked entries (release lock)
             Integer expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
-            contextLogger.info("expiry time from configMap:" + expiryTime);
+            contextLogger.debug("expiry time from configMap:" + expiryTime);
             return lockCacheKeys(cacheKeys).toList()
                     .flatMap(results -> {
                         for (var result : results) {

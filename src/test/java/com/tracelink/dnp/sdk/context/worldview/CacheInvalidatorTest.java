@@ -41,11 +41,33 @@ public class CacheInvalidatorTest {
     }
 
     /**
+     * Test a MarkAsDirty : Success case
+     */
+    @Test
+    public void testMarkAsDirty_success_withExpiryTime() {
+        Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt())).thenReturn(Completable.complete());
+        cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY, 3)
+                .doOnSuccess(result -> assertTrue(result.getSuccess()))
+                .test()
+                .assertNoErrors();
+    }
+    /**
      * Test a lockKey : Key is empty
      */
     @Test
     public void testLockKey_cacheEmptyKey() {
         cacheInvalidator.lockKey(memcachedClientRx, EMPTY_CACHE_KEY)
+                .doOnSuccess(result -> assertEquals(CacheInvalidator.Result.EMPTY, result))
+                .test()
+                .assertNoErrors();
+    }
+
+    /**
+     * Test a MarkAsDirty : Key is empty
+     */
+    @Test
+    public void testMarkAsDirty_cacheEmptyKey_withExpiryTime() {
+        cacheInvalidator.lockKey(memcachedClientRx, EMPTY_CACHE_KEY, 3)
                 .doOnSuccess(result -> assertEquals(CacheInvalidator.Result.EMPTY, result))
                 .test()
                 .assertNoErrors();
@@ -65,12 +87,40 @@ public class CacheInvalidatorTest {
     }
 
     /**
+     * Test a MarkAsDirty : Lock error
+     */
+    @Test
+    public void testMarkAsDirty_lockError_withExpiryTime() {
+        Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt()))
+                .thenReturn(Completable.error(new LockAcquisitionException(LOCK_ACQUISITION_EXCEPTION_MSG)));
+        cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY,3)
+                .doOnError(error -> assertTrue(error instanceof LockAcquisitionException))
+                .test()
+                .assertNoErrors();
+    }
+
+    /**
      * Test a lockKeys for multiple keys
      */
     @Test
     public void testLockKeys_multipleKeys() {
         Mockito.when(memcachedClientRx.lock(Mockito.anyString())).thenReturn(Completable.complete());
         cacheInvalidator.lockKeys(memcachedClientRx, CACHE_KEY_SET).toList()
+                .doOnSuccess(resultList -> {
+                    assertEquals(CACHE_KEY_SET.size(), resultList.size());
+                    resultList.forEach(result -> assertTrue(result.getSuccess()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    /**
+     * Test a MarkAsDirty for multiple keys
+     */
+    @Test
+    public void testMarkAsDirty_multipleKeys_withExpiryTime() {
+        Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt())).thenReturn(Completable.complete());
+        cacheInvalidator.lockKeys(memcachedClientRx, CACHE_KEY_SET,3).toList()
                 .doOnSuccess(resultList -> {
                     assertEquals(CACHE_KEY_SET.size(), resultList.size());
                     resultList.forEach(result -> assertTrue(result.getSuccess()));

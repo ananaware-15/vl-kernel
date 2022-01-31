@@ -22,6 +22,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private boolean enableS3DataCache = true;
     private Integer cacheMaxValueSize = 1048576;
     private List<String> excludedSchemaIds;
+    private  Integer cacheLockExpiryTimeS3 = 5;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -32,6 +33,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         enableS3DataCache = builder.enableS3Cache;
         cacheMaxValueSize = builder.cacheMaxValueSize;
         excludedSchemaIds = builder.excludedSchemaIds;
+        cacheLockExpiryTimeS3 = builder.cacheLockExpiryTimeS3;
 
     }
 
@@ -68,6 +70,10 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         return cacheMaxValueSize;
     }
 
+    public Integer getCacheLockExpiryTimeS3() {
+        return cacheLockExpiryTimeS3;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -84,6 +90,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private static final String ENABLE_TLDB_DATA_CACHE_TEST_MODE = "enableTLDBDataCacheTestMode";
         private static final String CACHE_MAX_VALUE_SIZE = "cacheMaxValueSize";
         private static final String EXCLUDED_SCHEMA_IDS = "excludedSchemaIds";
+        private static final String CACHE_LOCK_EXPIRY_TIME_S3 = "cacheLockExpiryTimeS3";
 
         private boolean enableTLDBDataCache = false;
         private Integer tldbDataCacheTTL = 86400;
@@ -93,6 +100,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private boolean cacheTestMode = false;
         private Integer cacheMaxValueSize = 1048576;
         private List<String> excludedSchemaIds = List.of();
+        private Integer cacheLockExpiryTimeS3 = 5;
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.
@@ -110,6 +118,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
             cacheMaxValueSize = configMapAsJsonObject.getInteger(CACHE_MAX_VALUE_SIZE, 1048576);
             excludedSchemaIds = configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS) == null ? List.of() :
                     (List<String>) configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS).getList();
+            cacheLockExpiryTimeS3 = configMapAsJsonObject.getInteger(CACHE_LOCK_EXPIRY_TIME_S3, 5);
             return this;
         }
 
@@ -150,6 +159,11 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
 
         public Builder withExcludedSchemaIds(List<String> excludedSchemaIds) {
             this.excludedSchemaIds = excludedSchemaIds;
+            return this;
+        }
+
+        public Builder withCacheLockExpiryTimeS3(Integer cacheLockExpiryTimeS3) {
+            this.cacheLockExpiryTimeS3 = cacheLockExpiryTimeS3;
             return this;
         }
 

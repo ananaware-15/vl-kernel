@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -153,13 +152,6 @@ public class MPFS3Client {
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
-
-        // handle server side encryption
-        // TODO Is this required?
-        String bucketType = StringUtils.substringAfterLast(dynamicBucketName, "-");
-        if (bucketMap.get(bucketType).getServerSideEncryption()) {
-            builderRequest.serverSideEncryption(ServerSideEncryption.AES256);
-        }
 
         // build and execute the request
         PutObjectRequest request = builderRequest.build();

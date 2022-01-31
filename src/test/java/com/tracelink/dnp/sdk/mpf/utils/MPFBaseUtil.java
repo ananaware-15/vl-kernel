@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -475,8 +476,11 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockActivityMessage(ContextLogger logger, MessagePayload messagePayload) {
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageId("id").withMessageType("app-name:decider:v1").withMessageService("app-name:decider-service:v1");
+        stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet();
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
     }
 
     public static Message createMockNotificationMessage(ContextLogger logger) {

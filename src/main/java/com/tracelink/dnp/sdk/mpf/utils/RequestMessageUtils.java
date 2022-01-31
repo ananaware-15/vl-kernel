@@ -16,10 +16,13 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.wv.common.util.Guid;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import io.reactivex.Completable;
@@ -165,14 +168,35 @@ public class RequestMessageUtils {
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
+        return createRequestMessage(logger, messageType, messageService, payload, header,
+                translateClient, new ArrayList<>());
+    }
+
+    /**
+     * The method to create a Message instance for send request message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param stack           - message stack to persist
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
+                                                       TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                       Optional<TranslateClient> translateClient,
+                                                       List<MessageStackEntry> stack) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, guid, messageProcessingId, translateClient)
+                                            redisMessageType, guid, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url");
                         }
                 );
     }
+
 }

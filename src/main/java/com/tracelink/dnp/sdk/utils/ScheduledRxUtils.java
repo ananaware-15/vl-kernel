@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -22,9 +21,7 @@ public class ScheduledRxUtils {
     private static final ContextLogger LOGGER;
 
     static {
-        LogLicensePlate plate = new LogLicensePlate("");
-        LOGGER = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, ScheduledRxUtils.class, plate.get(), null);
+        LOGGER = Utils.createStartUpLogger(ScheduledRxUtils.class, null);
     }
 
     /**

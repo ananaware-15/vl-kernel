@@ -46,13 +46,7 @@ public class ExternalClientProviderImpl implements ExternalClientProvider {
         if (StringUtils.isEmpty(internalHeader.getLicensePlate())) {
             logger = baseContext.log();
         } else {
-            logger = Utils.createLogger(
-                    mergedHeader.getDataspace(),
-                    mergedHeader.getEventName(),
-                    mergedHeader.getContext().getOwnerId(),
-                    ExternalClient.class,
-                    mergedHeader.getLicensePlate(),
-                    moduleContext);
+            logger = Utils.createLogger(mergedHeader, ExternalClient.class, moduleContext);
         }
 
         return PrefixLookupManagerVertex.build(vertx, logger, moduleContext.getConfigMap())

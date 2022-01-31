@@ -320,14 +320,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
+        return Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
-        return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
-                moduleContext);
+        return Utils.createLogger(headers, getLoggerName(), moduleContext);
     }
 
     private Try<MessageConsumer<String>> registerTry() {

@@ -595,7 +595,9 @@ public class MessageUtils {
                                  String messageProcessingId, Optional<TranslateClient> translateClient,
                                  List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
-
+        if(null == stack) {
+            stack = new ArrayList<>();
+        }
         stack.add(new MessageStackEntry()
                         .withMessageId(guid)
                         .withMessageType(messageType)

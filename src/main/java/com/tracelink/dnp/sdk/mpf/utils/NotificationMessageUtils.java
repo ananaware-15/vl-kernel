@@ -32,6 +32,7 @@ import org.apache.commons.lang3.StringUtils;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 
+import java.util.ArrayList;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -180,7 +181,7 @@ public class NotificationMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, guid, messageProcessingId, translateClient, null);
+                                    redisMessageType, guid, messageProcessingId, translateClient, new ArrayList<>());
                         }
                 );
     }

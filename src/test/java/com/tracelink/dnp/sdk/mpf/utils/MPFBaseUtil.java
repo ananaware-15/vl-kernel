@@ -468,7 +468,7 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), new ArrayList<>()).blockingGet();
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet();
     }
 
     public static Message createMockActivityMessage(ContextLogger logger) {
@@ -489,7 +489,7 @@ public class MPFBaseUtil {
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
         return RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), new ArrayList<>()).blockingGet();
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet();
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeader() {

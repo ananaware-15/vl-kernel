@@ -110,8 +110,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
 
         if (kernelLogger == null) {
-            kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+            kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
+                    "prometheus", TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
         DeployConfigUtil.setLogger(kernelLogger);
         LivenessManager.getInstance().setLogger(kernelLogger);
@@ -307,8 +307,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     @Override
     public Completable registerConsumers() {
         if (kernelLogger == null) {
-            kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
-                    TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+            kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
+                    "prometheus", TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
 
         }
         return Completable.complete();

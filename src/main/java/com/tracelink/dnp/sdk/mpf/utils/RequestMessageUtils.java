@@ -168,16 +168,8 @@ public class RequestMessageUtils {
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
-                            String guid = Guid.type1();
-                            String messageProcessingId = generateRequestId(messageService, guid);
-                            return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, guid, messageProcessingId, translateClient,
-                                            new ArrayList<>())
-                                    .withS3MessageFile("s3-file-url");
-                        }
-                );
+        return createRequestMessage(logger, messageType, messageService, payload, header,
+                translateClient, new ArrayList<>());
     }
 
     /**

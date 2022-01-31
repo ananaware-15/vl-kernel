@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -46,6 +47,8 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.AsyncResult;
+import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -596,7 +599,7 @@ public class MPFConsumer {
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
-                        return commitToKafka().doOnComplete(() ->
+                        return commitToKafka(consumerRecord).doOnComplete(() ->
                                 messageLogger.info("Skipping message. Successfully committed message to kafka with "
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
@@ -611,7 +614,7 @@ public class MPFConsumer {
                     messageLogger.error("Failed to process message. Something went wrong, "
                             + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
-                    return commitToKafka();
+                    return commitToKafka(consumerRecord);
                 });
     }
 
@@ -621,8 +624,14 @@ public class MPFConsumer {
      *
      * @return Completable result of committing to Kafka
      */
-    private Completable commitToKafka() {
-        return kafkaConsumer.rxCommit()
+    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
+        Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+        consumerOffsetsMap.put(
+                new io.vertx.kafka.client.common.TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                new io.vertx.kafka.client.consumer.OffsetAndMetadata().setOffset(consumerRecord.offset()));
+        //noinspection unchecked
+        return ScheduledRxUtils.completableFromFuture(
+                kafkaConsumer.getDelegate().commit(consumerOffsetsMap).toCompletionStage())
                 .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(e -> {
                     if (e instanceof CommitFailedException) {
@@ -728,12 +737,12 @@ public class MPFConsumer {
                                                KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
-            return commitToKafka();
+            return commitToKafka(consumerRecord);
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 messageLogger.warn("No dead letter has been configured, the message will be just committed");
-                return commitToKafka();
+                return commitToKafka(consumerRecord);
             }
         }
 
@@ -747,7 +756,7 @@ public class MPFConsumer {
                     return kafkaProducer.rxSend(producerRecord)
                             .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
-                .flatMapCompletable(records -> commitToKafka())
+                .flatMapCompletable(records -> commitToKafka(consumerRecord))
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 

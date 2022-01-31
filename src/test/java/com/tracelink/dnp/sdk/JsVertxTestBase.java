@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -165,12 +164,7 @@ public class JsVertxTestBase extends JsTestBase {
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
 
-        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
-        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
-            String handler = inv.getArgument(0);
-            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
-        });
+        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
         Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
 
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);

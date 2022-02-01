@@ -19,7 +19,9 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 
@@ -127,18 +129,23 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? getTranslateClient(mpfIntermediateMessage)
-                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
+                        .flatMap(translateClient -> {
+                            String messageService = MessageUtils
+                                    .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
+                            return Single.just(deciderReturn.getRequestList().get(0))
                                 //TODO TLNK-35975 Update for Scatter/Gather
-                                .flatMap(tlRequestMessage -> validateRequestListMessage(deciderReturn, tlRequestMessage)
+                                .flatMap(tlRequestMessage -> validateRequestListMessage(
+                                        deciderReturn, tlRequestMessage, messageService)
                                         .andThen(RequestMessageUtils.createRequestMessage(
                                                 this.defaultLogger,
                                                 tlRequestMessage.getMessageType(),
-                                                tlRequestMessage.getMessageService(),
+                                                messageService,
                                                 tlRequestMessage.getPayload(),
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                                 mpfIntermediateMessage.getMessage().getStack()
-                                        ))))
+                                        )));
+                        })
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
 
@@ -175,15 +182,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param deciderReturn    Decider return
      * @param tlRequestMessage Message to validate
+     * @param responseMessageService  messageService for decider response
      * @return Completable for validating
      */
     private Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
-                                                   TLRequestMessageV2 tlRequestMessage) {
+                                                   TLRequestMessageV2 tlRequestMessage,
+                                                   String responseMessageService) {
         return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 ? RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                 tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
                 : RequestMessageUtils.validateDeciderResponseMessage(tlRequestMessage.getMessageType(),
-                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload());
+                responseMessageService, tlRequestMessage.getPayload());
     }
 
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,

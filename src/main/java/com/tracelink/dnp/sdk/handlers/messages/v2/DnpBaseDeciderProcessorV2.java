@@ -129,12 +129,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? getTranslateClient(mpfIntermediateMessage)
-                        .flatMap(translateClient -> {
-                            String messageService = MessageUtils
-                                    .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
-                            return Single.just(deciderReturn.getRequestList().get(0))
+                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                 //TODO TLNK-35975 Update for Scatter/Gather
-                                .flatMap(tlRequestMessage -> validateRequestListMessage(
+                                .flatMap(tlRequestMessage -> {
+                                    String messageService = deciderReturn.getActionType()
+                                            == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                                            ? tlRequestMessage.getMessageService() : MessageUtils
+                                            .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
+                                    return validateRequestListMessage(
                                         deciderReturn, tlRequestMessage, messageService)
                                         .andThen(RequestMessageUtils.createRequestMessage(
                                                 this.defaultLogger,
@@ -144,8 +146,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                                 mpfIntermediateMessage.getMessage().getStack()
-                                        )));
-                        })
+                                        ));
+                                })
+                        )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
 

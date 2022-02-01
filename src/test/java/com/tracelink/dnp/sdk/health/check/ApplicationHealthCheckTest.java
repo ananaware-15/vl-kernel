@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -16,9 +17,13 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;
+
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -28,6 +33,8 @@ public class ApplicationHealthCheckTest {
     private final Long updateFrequency = 100L;
     private final String failureReason = "Because I want it to fail";
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+    private final List<HealthCheck<?>> healthChecksToUnregister = Lists.newArrayList();
+    private Vertx vertx;
 
     @BeforeClass
     public static void beforeAll() {
@@ -37,17 +44,27 @@ public class ApplicationHealthCheckTest {
         VertxUtils.getInstance().init(vertx);
     }
 
-    @Test
-    public void isHealthy() {
+    @Before
+    public void beforeEach() {
+        healthChecksToUnregister.clear();
+
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
                 .setEnabled(true);
         BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         VertxOptions options = new VertxOptions().setMetricsOptions(micrometerMetricsOptions);
+        vertx = Vertx.vertx(options);
+    }
 
-        Vertx vertx = Vertx.vertx(options);
+    @After
+    public void afterEach() {
+        healthChecksToUnregister.forEach(ApplicationHealthCheck::unregister);
+        vertx.close();
+    }
 
+    @Test
+    public void isHealthy() {
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
 
@@ -70,6 +87,7 @@ public class ApplicationHealthCheckTest {
 
         HealthCheck<?> badHealthCheck = createHealthCheck(vertx, false, "badHealthCheck");
         ApplicationHealthCheck.register(badHealthCheck);
+        healthChecksToUnregister.add(badHealthCheck);
 
         TestUtils.sleep(updateFrequency + 1000);
         //the ApplicationHealthCheck should not be healthy because of the badHealthCheck
@@ -93,6 +111,7 @@ public class ApplicationHealthCheckTest {
 
         HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, TldbHealthCheck.NAME);
         ApplicationHealthCheck.register(goodHealthCheck);
+        healthChecksToUnregister.add(goodHealthCheck);
 
         // Add good health check status to application statuses
         addHealthCheckStatus(expectedBadHealthCheckHealthStatus, goodHealthCheck);
@@ -115,6 +134,7 @@ public class ApplicationHealthCheckTest {
                 actualBadAndGoodHealthCheckHealthStatusSingle);
 
         ApplicationHealthCheck.unregister(badHealthCheck);
+        healthChecksToUnregister.remove(badHealthCheck);
 
         JsonObject expectedApplicationHealthyStatus = getHealthStatusesDefault(true);
         addHealthCheckStatus(expectedApplicationHealthyStatus, goodHealthCheck);
@@ -132,8 +152,6 @@ public class ApplicationHealthCheckTest {
                 actualApplicationHealthyStatusSingle);
 
         getHealthCheckStatusOfNotFound();
-
-        vertx.close();
     }
 
     private void getHealthCheckStatusOfNotFound() {

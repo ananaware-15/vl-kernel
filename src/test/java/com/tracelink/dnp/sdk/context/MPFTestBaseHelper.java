@@ -231,6 +231,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
 
+        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageServiceOne()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
 

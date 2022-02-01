@@ -623,4 +623,17 @@ public class MessageUtils {
                 //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
     }
+
+    /**
+     * Gets the message service from the top of the stack.
+     *
+     * @param message - Message
+     * @return message service from top of stack
+     */
+    public static String getMessageServiceFromStack(Message message) {
+        // Pop the latest entry from stack for the caller
+        List<MessageStackEntry> stack = message.getStack();
+        MessageStackEntry latestEntry = stack.remove(stack.size() - 2);
+        return latestEntry.getMessageService();
+    }
 }

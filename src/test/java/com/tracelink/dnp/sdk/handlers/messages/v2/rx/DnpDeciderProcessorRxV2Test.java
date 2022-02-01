@@ -158,7 +158,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"));
     }
 
     @Test
@@ -178,7 +179,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> value.size() == 1);
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service-one:v1"));
     }
 
     @Test

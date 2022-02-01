@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -103,7 +104,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
-        String messageService = ActivityMessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
+        String messageService = MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
         return getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),

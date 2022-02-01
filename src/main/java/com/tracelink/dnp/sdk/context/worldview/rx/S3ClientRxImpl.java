@@ -1381,7 +1381,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //To handle the race condition
             //1. Acquire a lock in cache
             //2. Perform put operation in s3
-            //3. Invalidate (delete) the cache locked entry (release lock)
+            //3. Invalidate (delete) the cache dirty entry (release lock)
+            Integer expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+            contextLogger.info("expiry time from configMap:" + expiryTime);
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return lockCacheKey(cacheKey)
                     .flatMap(result -> {
@@ -1411,6 +1413,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         }
                     });
         } else {
+            contextLogger.info(" Cache is disabled");
             return putObjectResponseSingle;
         }
 
@@ -1565,6 +1568,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache locked entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+            Integer expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+            contextLogger.info("expiry time from configMap:" + expiryTime);
             return lockCacheKey(cacheKey)
                     .flatMap(result -> {
                         Throwable throwable = result.getThrowable();
@@ -1578,6 +1583,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(r -> Single.just(deleteObjectResponse)));
                     });
         } else {
+            contextLogger.info(" Cache is disabled");
             return deleteObjectResponseSingle;
         }
     }
@@ -1733,7 +1739,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //1. Acquire a lock in cache for multiple keys
             //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache locked entries (release lock)
-            return lockCacheKeys(cacheKeys).toList()
+            Integer expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+            contextLogger.info("expiry time from configMap:" + expiryTime);
+            return markCacheKeysAsDirty(cacheKeys,expiryTime).toList()
                     .flatMap(results -> {
                         for (var result : results) {
                             String cacheKey = result.getEffectiveKey();
@@ -1760,6 +1768,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         }));
                     });
         } else {
+            contextLogger.info(" Cache is disabled");
             return deleteObjectResponseSingle;
         }
 

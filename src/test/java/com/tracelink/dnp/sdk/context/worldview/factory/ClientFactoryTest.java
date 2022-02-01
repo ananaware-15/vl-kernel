@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;

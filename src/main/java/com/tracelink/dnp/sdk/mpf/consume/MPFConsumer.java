@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -566,8 +565,7 @@ public class MPFConsumer {
     }
 
     private Single<MessageWrapper> retrievePayload(MessageWrapper messageWrapper) {
-        messageLogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(),
+        messageLogger = Utils.createStartUpLogger(this.getClass(),
                 messageWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(), moduleContext);
         if (messageWrapper.inputKafkaMessage.getPayload() != null
                 && messageWrapper.inputKafkaMessage.getMpfContextInternal() != null) {

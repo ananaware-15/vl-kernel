@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;

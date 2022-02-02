@@ -177,7 +177,6 @@ public class AwsHub implements SchemaRepoObserver {
         logger.info("New schemas detected, refreshing SchemaValidator...");
         refreshSchemas(repo, appName);
         loadElasticsearchMappings(repo, appName);
-
     }
 
     @Override
@@ -213,8 +212,6 @@ public class AwsHub implements SchemaRepoObserver {
             } else if (schemaType == SchemaType.ELASTICSEARCH) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
             }
-
-
 
             if (schemas.size() > 0) {
                 List<String> finalSchemas = schemas;

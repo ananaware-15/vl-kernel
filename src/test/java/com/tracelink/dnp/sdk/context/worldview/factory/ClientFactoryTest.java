@@ -185,7 +185,7 @@ public class ClientFactoryTest {
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
                     vertx, "appName", contextLogger);
         } catch (ElasticsearchInitializationException exception) {
-            assert (exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
+            assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
     }

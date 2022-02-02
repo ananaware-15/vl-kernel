@@ -92,7 +92,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 solutionClient);
     }
 
-
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
         contextLogger.debug("Creating indices..");
         if (!bootstrapElasticsearchIndex.get()) {

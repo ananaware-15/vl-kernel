@@ -192,7 +192,7 @@ public class ElasticsearchIndexUtils {
 
     /**
      * Create index and aliases for mutable and index template, initial index, policy and aliases for write_once
-     *  @param restHighLevelClient   Elasticsearch REST High Level Client
+     * @param restHighLevelClient   Elasticsearch REST High Level Client
      * @param elasticsearchEndpoint Elasticsearch Http Endpoint
      * @param ultrawarmAvailable ultrawarm Availability
      */

@@ -588,25 +588,28 @@ public class MessageUtils {
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
+     * @param isSendRequest   - true if request is for a send. false if its a response.
      * @return Message object for sending an MPF request
      */
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
                                  HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
                                  String messageProcessingId, Optional<TranslateClient> translateClient,
-                                 List<MessageStackEntry> stack) {
+                                 List<MessageStackEntry> stack, boolean isSendRequest) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        stack.add(new MessageStackEntry()
-                        .withMessageId(guid)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
-                        .withMessagePublishedTime(timeNow)
-                        .withOriginatingApplication(header.getContext().getAppName())
-                //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-        );
-
+        if (isSendRequest) {
+            // Push current information to stack if next step is activity request or sub message processing
+            stack.add(new MessageStackEntry()
+                            .withMessageId(guid)
+                            .withMessageType(messageType)
+                            .withMessageService(messageService)
+                            .withMessagePublishedTime(timeNow)
+                            .withOriginatingApplication(header.getContext().getAppName())
+                    //.withOriginatingTLRegion("region") TODO update for cross-region functionality
+            );
+        }
         return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageId(guid)
@@ -633,7 +636,7 @@ public class MessageUtils {
     public static String getMessageServiceFromStack(Message message) {
         // Pop the latest entry from stack for the caller
         List<MessageStackEntry> stack = message.getStack();
-        MessageStackEntry latestEntry = stack.remove(stack.size() - 2);
+        MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
         return latestEntry.getMessageService();
     }
 }

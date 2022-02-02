@@ -145,7 +145,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 tlRequestMessage.getPayload(),
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                                mpfIntermediateMessage.getMessage().getStack()
+                                                mpfIntermediateMessage.getMessage().getStack(),
+                                                deciderReturn.getActionType()
+                                                        == TLDeciderReturnV2.ActionType.SEND_REQUEST
                                         ));
                                 })
                         )

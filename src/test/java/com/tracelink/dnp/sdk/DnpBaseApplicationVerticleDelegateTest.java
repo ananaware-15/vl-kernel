@@ -11,8 +11,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -27,8 +25,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
-
-import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
@@ -46,20 +42,17 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
     @Test
     public void testCreateStartupHeaders() {
-        ModuleContext mc = Mockito.mock(ModuleContext.class);
-        Mockito.when(mc.getAppName()).thenReturn("testApp");
+        defaultConfig.put("initialOutboundDataSpace", "default");
+        defaultConfig.put("initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
 
-        JsonObject config = JsonObject.of(
-                Map.of("initialOutboundDataSpace", "default",
-                        "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID));
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .withAppName("testApp")
+                .build();
+        TLApplicationVerticle parentVerticle = createTLApplicationVerticle(moduleContext);
 
-        TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
-        parentVerticle.init(Vertx.vertx(), Mockito.mock(Context.class));
-        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, mc);
-        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-        parentVerticle.moduleContext = ModuleContext.builder().withModuleClassLoader(this.getClass().getClassLoader()).build();
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
-        HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(mc, config);
+        HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(moduleContext, defaultConfig);
         assertEquals("testApp", headers.getContext().getAppName());
         assertEquals("", headers.getContext().getAuthzToken());
         assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, headers.getContext().getOwnerId());
@@ -83,7 +76,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .flatMapCompletable(results -> delegateRx.registerHandlersAndAppModules(moduleContext, results))
                 .doOnComplete(() -> {
                     assertThat(delegateRx.appModuleHolders.size(), is(1));
-                    assertThat(delegateRx.eventProcessors.size(), is(5));
+                    assertThat(delegateRx.eventProcessors.size(), is(7));
                     assertThat(delegateRx.messageProcessors.size(), is(3));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
@@ -109,7 +102,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
     private TLApplicationVerticle createTLApplicationVerticle(ModuleContext moduleContext) {
         var verticle = new TLApplicationVerticle();
-        verticle.init(coreVertx, Mockito.mock(Context.class));
+        verticle.init(Vertx.vertx(), Mockito.mock(Context.class));
         verticle.moduleContext = moduleContext;
         verticle.baseLogger = contextLogger;
         verticle.config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());

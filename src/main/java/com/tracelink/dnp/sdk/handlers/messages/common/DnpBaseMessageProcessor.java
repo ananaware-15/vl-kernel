@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -379,8 +378,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
+        return Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     /**

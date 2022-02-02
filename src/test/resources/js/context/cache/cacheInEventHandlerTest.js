@@ -357,7 +357,6 @@ function testCacheOperationsWithComplexType(context, event) {
         });
  }
 
-
 /**
  * Handle incoming event.
  *
@@ -419,8 +418,6 @@ function testCreateCacheForWriteExpiry(context, event) {
     };
 }
 
-
-
 /**
  * Handle incoming event.
  *
@@ -481,8 +478,6 @@ function testCreateCacheForAccessExpiry(context, event) {
         'endingSize': endingSize
     };
 }
-
-
 
 /**
  * Handle incoming event.
@@ -571,6 +566,38 @@ function testCreateWriteExpiryCacheWithLoadFunctionAndParameters(context, event)
     };
 }
 
+function testCacheLoaderFromDifferentInvocationCreateCache(context, event) {
+
+    const cache = context.instanceCache().createCache((key) => {
+        console.log('** Loading cache value for key: ' + key);
+        return "ValueFor:" + key;
+    });
+
+    return {
+        'size': cache.size()
+    };
+}
+
+function testCacheLoaderFromDifferentInvocationUseCache(context, event) {
+    const key = event.message;
+    const cache = context.instanceCache().getCache();
+
+    // Get something from cache.  It will not exist, so the loader should kick in.
+    const val1 = cache.get(key);
+
+    // Update it and write it back to the cache.
+    const val2 = "Updated-" + val1;
+    cache.put(key, val2);
+
+    // Get it again, loader should not kick in
+    const val3 = cache.get(key);
+
+    return {
+        'val1': val1,
+        'val2': val2,
+        'val3': val3
+    };
+}
 
 /**
  * Thread.sleep() equivalent function

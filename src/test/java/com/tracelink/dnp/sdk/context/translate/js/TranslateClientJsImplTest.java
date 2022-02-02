@@ -46,13 +46,15 @@ public class TranslateClientJsImplTest extends JsTestBase {
     public TranslateClientJsImplTest() {
         super(scriptLocation);
     }
-    private TranslateClientImpl translateClient;
+
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
     private static final String detailedKey1 = "incident.welcomeMessage";
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
+    private static final String EN_LANG = "en-US";
+    private static final String DE_LANG = "de";
 
     @Before
     public void beforeEach()
@@ -61,10 +63,37 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
-                "en-US", "en-US");
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
+                EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+    }
+
+    private void initTranslateTests(String v1, String v2, String v3, String v4) {
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG,true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValues(v3, DE_LANG,false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValues(v2, EN_LANG,true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = constructLocalizedValues(v4, DE_LANG,false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, io.vertx.core.json.Json.encode(data1),
+                        detailedKey2, io.vertx.core.json.Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+    }
+
+    private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, boolean isDefault) {
+        return new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(isDefault)
+                .withValue(v1)
+                .withLanguage(language)
+                .withIsRef(false);
     }
 
     @Test
@@ -73,54 +102,11 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt";
         String v2 = "bye apt";
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("hello apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hallo apt")
-                .withLanguage("de")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("bye apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Tschüss apt")
-                .withLanguage("de")
-                .withIsRef(false);
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
-                localizedValueTypeDefinitionv2);
-
-
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
-                localizedValueTypeDefinitionv4);
-        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
-        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
-
-        Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of(detailedKey1, io.vertx.core.json.Json.encode(data1),
-                        detailedKey2, io.vertx.core.json.Json.encode(data2)));
-        doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testBasicTranslateOperations";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> {
@@ -140,13 +126,10 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
         doReturn(Single.error(new TLRedisClientException("Hash Does not exists")))
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testBasicTranslateOperations";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> {
@@ -160,59 +143,61 @@ public class TranslateClientJsImplTest extends JsTestBase {
     }
 
     @Test
-    public void testPayloadSubstitutionSuccess() {
+    public void testMissingLanguageKeyAndMissingDefault() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
-        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt";
-        String v2 = "bye apt";
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("hello apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hallo apt")
-                .withLanguage("de")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("bye apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Tschüss apt")
-                .withLanguage("de")
-                .withIsRef(false);
-
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
-                localizedValueTypeDefinitionv2);
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
-                localizedValueTypeDefinitionv4);
-
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
-        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
-
         Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of(detailedKey1, io.vertx.core.json.Json.encode(data1),
-                        detailedKey2, io.vertx.core.json.Json.encode(data2)));
+                Single.fromCallable(() -> Map.of(detailedKey1, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
+        final String funcName = "testMissingLanguageKeyAndMissingDefault";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> assertEquals(k1, x.getString(k1)))
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+    @Test
+    public void testMissingLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testMissingLanguageKey";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+    @Test
+    public void testPayloadSubstitutionSuccess() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "Hello libsdk - apt";
+        String v2 = "bye 1244 - apt";
+        initTranslateTests("Hello {{name}} - apt", "bye {{ID}} - apt", "Hallo {{name}} - apt", "Tschüss {{ID}} - apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
         final String funcName = "testPayloadSubstitutionSuccess";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> {
@@ -230,29 +215,18 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
         String lang1 = "English";
-
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testLocaleAndLanguageKeysOnlyTranslateSuccess";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1))
@@ -267,28 +241,18 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testLocaleAndLanguagePayloadSubstitutionTranslateSuccess";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1))
@@ -303,28 +267,18 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is $1.63";
         String lang1 = "English";
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 =  "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1,true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1))
@@ -339,14 +293,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is {{BADSTRINGnumberFormat unitPrice \"currency\" locale}}";
         String lang1 = "English";
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v1)
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, lang1,true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
@@ -355,10 +302,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testPayloadSubstitutionTranslateFailure";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1)))
@@ -370,15 +315,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey4);
         String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
@@ -387,10 +325,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-
         final String funcName = "testSolutionIdPayloadSubstitutionTranslateSuccess";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1))
@@ -409,31 +345,12 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String v2 = "MDM Your total is 1,63 \u20AC";
         String v3 = "Test-app Your total is 1,63 \u20AC";
         String lang1 = "English";
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v1)
-                .withLanguage(lang1)
-                .withIsRef(false);
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v2)
-                .withLanguage(lang1)
-                .withIsRef(false);
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v3)
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, lang1, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValues(v2, lang1, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValues(v3, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv3 = List.of(localizedValueTypeDefinitionv3);
-
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
         Data data3 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv3);

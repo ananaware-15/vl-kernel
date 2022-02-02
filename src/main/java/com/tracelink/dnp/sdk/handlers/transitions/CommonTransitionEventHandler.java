@@ -14,14 +14,14 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionRespo
 import com.tracelink.dnp.pojos.common.transitionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.ApplicationVerticleType;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-
-import java.util.HashMap;
-import java.util.Map;
-
 import io.reactivex.Single;
+
+import java.util.Map;
 
 /**
  * Handles delegation of transition events triggered by state changes in worldview.
@@ -33,18 +33,8 @@ import io.reactivex.Single;
 public class CommonTransitionEventHandler
         extends DnpEventHandlerRx<CommonTransitionV1, CommonTransitionResponseV1> {
 
-    private final ModuleContext moduleContext;
     private final Map<TransitionKey, Object> transitionMap;
     private final CommonTransitionEventHandlerHelper helper;
-
-    /**
-     * Instantiates a new Common transition event handler.
-     */
-    public CommonTransitionEventHandler() {
-        transitionMap = new HashMap<>();
-        moduleContext = null;
-        helper = new CommonTransitionEventHandlerHelperRx(moduleContext, transitionMap);
-    }
 
     /**
      * Instantiates a new Common transition event handler.
@@ -56,11 +46,19 @@ public class CommonTransitionEventHandler
     public CommonTransitionEventHandler(ModuleContext moduleContext,
                                         Map<TransitionKey, Object> transitionMap,
                                         ApplicationVerticleType type) {
-        this.moduleContext = moduleContext;
         this.transitionMap = transitionMap;
         this.helper = type == ApplicationVerticleType.DnpJs
                 ? new CommonTransitionEventHandlerHelperJs(moduleContext, transitionMap)
                 : new CommonTransitionEventHandlerHelperRx(moduleContext, transitionMap);
+    }
+
+    /**
+     * Get a ScanRecord to represent this class.
+     *
+     * @return ScanRecord
+     */
+    public ScanRecord getScanRecord() {
+        return new JavaClassScanRecord(getClass());
     }
 
     @Override

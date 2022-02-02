@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -45,6 +46,8 @@ import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
+import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -53,8 +56,6 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -229,8 +230,7 @@ public class MPFConsumer {
             TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
-                    .withIsLocal(PropertiesUtils.isLocal())
-                    .withTransactionalId();
+                    .withIsLocal(PropertiesUtils.isLocal());
 
             transactionalId = builder.getTransactionalId();
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
@@ -238,8 +238,8 @@ public class MPFConsumer {
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
             return kafkaProducer;
-        }).flatMapCompletable(KafkaProducer::rxInitTransactions)
-                .doOnComplete(() -> contextLogger.debug("Successfully initialized transactions for kafka producer."))
+        }).ignoreElement()
+                .doOnComplete(() -> contextLogger.debug("Successfully initialized kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 
@@ -601,7 +601,7 @@ public class MPFConsumer {
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
-                        return commitToKafka().doOnComplete(() ->
+                        return commitToKafka(consumerRecord).doOnComplete(() ->
                                 messageLogger.info("Skipping message. Successfully committed message to kafka with "
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
@@ -616,7 +616,7 @@ public class MPFConsumer {
                     messageLogger.error("Failed to process message. Something went wrong, "
                             + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
-                    return commitToKafka();
+                    return commitToKafka(consumerRecord);
                 })
                 .observeOn(Schedulers.io());
     }
@@ -625,18 +625,30 @@ public class MPFConsumer {
      * Attempt to commit to Kafka after processing a message poll.
      * If the commit fails due to the consumer timing out, the consumer will be recreated.
      *
+     * @param consumerRecord the consumer record
      * @return Completable result of committing to Kafka
      */
-    private Completable commitToKafka() {
-        return kafkaConsumer.rxCommit()
+    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
+        return Single.fromCallable(() -> {
+            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+            consumerOffsetsMap.put(
+                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
+            messageLogger.debug("Offsets added. " + consumerOffsetsMap
+                    + ", topic: " + consumerRecord.topic()
+                    + ", partition: " + consumerRecord.partition()
+                    + ", offset: " + consumerRecord.offset() + 1);
+            return consumerOffsetsMap;
+        })
+                .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
+                        kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
                 .onErrorResumeNext(e -> {
-                            if (e instanceof CommitFailedException) {
-                                stop();
-                                return startPoll(true).andThen(Completable.error(e));
-                            }
-                            return Completable.error(e);
-                        }
-                );
+                    if (e instanceof CommitFailedException) {
+                        stop();
+                        return startPoll(true).andThen(Completable.error(e));
+                    }
+                    return Completable.error(e);
+                });
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
@@ -735,17 +747,17 @@ public class MPFConsumer {
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
-            return commitToKafka();
+            return commitToKafka(consumerRecord);
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 messageLogger.warn("No dead letter has been configured, the message will be just committed");
-                return commitToKafka();
+                return commitToKafka(consumerRecord);
             }
         }
 
         return Single.just(consumerRecord)
-                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+                .ignoreElement()
                 .andThen(Observable.fromIterable(outputMessages).flatMapSingle(this::getKafkaProducerRecord))
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
@@ -753,9 +765,8 @@ public class MPFConsumer {
                     Timer.Sample sample = Timer.start();
                     return kafkaProducer.rxSend(producerRecord).doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
-                .flatMapCompletable(recordMetadataList -> sendOffsetsToTransaction(consumerRecord))
-                .retryWhen(this::recreateProducerOnInvalidPidMappingException)
-                .onErrorResumeNext(this::abortKafkaTransaction);
+                .flatMapCompletable(recordMetadataList -> commitToKafka(consumerRecord))
+                .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 
     /**
@@ -826,49 +837,6 @@ public class MPFConsumer {
 
     private boolean isErrorMessageType(String messageType) {
         return messageType != null && messageType.equals(errorMessageType);
-    }
-
-    /**
-     * The producer will send updated offsets to the given topic/partition
-     * group for this transaction based on the received consumer records from the kafka poll.
-     * It will be done atomically when the kafkaProducer calls commit.
-     *
-     * @param consumerRecord the consumed records from the consumer poll.
-     * @return Completable.
-     */
-    private Completable sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord) {
-        messageLogger.debug("Sending offsets to the given topic/partition. sdk");
-
-        Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-        consumerOffsetsMap.put(
-                new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                new OffsetAndMetadata(consumerRecord.offset()));
-
-        kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
-                consumerOffsetsMap, config.getConsumerGroupName());
-
-        messageLogger.debug("Offsets sent. " + consumerOffsetsMap
-                + ", topic: " + consumerRecord.topic()
-                + ", partition: " + consumerRecord.partition()
-                + ", offset: " + consumerRecord.offset());
-        Timer.Sample sample = Timer.start();
-        return kafkaProducerCommit()
-                .doOnEvent(throwable -> sample.stop(kafkaOffsetMetricTimer));
-    }
-
-    /**
-     * Commits the ongoing transaction from the kafka producer. Aborts the transaction on error.
-     * <p>
-     * The consumer should not commit manually unless no outgoing messages are being sent or
-     * the message is being skipped.
-     *
-     * @return Completable.
-     */
-    private Completable kafkaProducerCommit() {
-        return kafkaProducer.rxCommitTransaction()
-                .onErrorResumeNext(this::abortKafkaTransaction)
-                .andThen(commitToKafka())
-                .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."));
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {

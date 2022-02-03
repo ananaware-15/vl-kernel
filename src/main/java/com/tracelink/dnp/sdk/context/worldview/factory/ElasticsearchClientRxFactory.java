@@ -136,7 +136,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 client.describeElasticsearchDomainConfig(request);
         ElasticsearchDomainConfig domainConfig = response.get().domainConfig();
         warmEnabled = domainConfig.elasticsearchClusterConfig().options().warmEnabled();
-        contextLogger.info("Ultrawarm storage Available:" + warmEnabled);
+        contextLogger.debug("Ultrawarm storage Available:" + warmEnabled);
         return warmEnabled;
     }
 

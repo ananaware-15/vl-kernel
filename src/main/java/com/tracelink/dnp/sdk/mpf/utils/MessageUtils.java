@@ -624,16 +624,18 @@ public class MessageUtils {
     }
 
     /**
-     * Gets the message service from the top of the stack.
+     * Gets the message service from stack for decider and activity responses
+     * Removes first entry since that is current messageService and is not needed
+     * Then removes and uses previous entry that contains response messageService.
      *
      * @param message - Message
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
-        // Pop the latest entry from stack for the caller
+        // Pop the latest entry since we are done sub-processing
         List<MessageStackEntry> stack = message.getStack();
         stack.remove(stack.size() - 1);
-        // Get Service of previous call
+        // Get Service of previous call for response message
         MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
         return latestEntry.getMessageService();
     }

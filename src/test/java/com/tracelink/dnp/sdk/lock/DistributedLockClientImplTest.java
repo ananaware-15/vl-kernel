@@ -1,0 +1,148 @@
+package com.tracelink.dnp.sdk.lock;
+
+import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.lock.DistributedLockClient;
+import com.tracelink.dnp.adminutils.lock.TLLock;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.shareddata.Lock;
+import io.vertx.reactivex.core.shareddata.SharedData;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.concurrent.TimeUnit;
+
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({DistributedLockClientImpl.class})
+public class DistributedLockClientImplTest {
+
+    @Mock
+    private Vertx vertx;
+    private SharedData sharedData;
+
+    @Before
+    public void beforeEach() {
+        sharedData = mock(SharedData.class);
+        vertx = mock(Vertx.class);
+        PowerMockito.when(vertx.sharedData()).thenReturn(sharedData);
+        VertxUtils.getInstance().init(vertx);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testAcquireLockSingleFailure() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockSingle("SingleTestFailure", 10, TimeUnit.MINUTES)
+                .doOnError(ex -> fail(ex.getMessage()))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(IllegalArgumentException.class)
+                .assertNoTimeout();
+    }
+
+    @Test(expected = NullPointerException.class)
+    public void testAcquireLockSingleNullParameter() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockSingle(null, 10, TimeUnit.MILLISECONDS)
+                .doOnError(ex -> fail(ex.getMessage()))
+                .test()
+                .assertError(NullPointerException.class)
+                .assertNoTimeout();
+    }
+
+    @Test
+    public void testAcquireLockSingleSuccess() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockSingle("SingleTestSuccess", 1, TimeUnit.SECONDS)
+                .doOnSuccess(disLock -> assertThat(disLock, is(instanceOf(TLLock.class))))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testAcquireTrySuccess() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockTry("TryTestSuccess", 1, TimeUnit.SECONDS)
+                .onSuccess(tryLock -> assertThat(tryLock, is(instanceOf(TLLock.class))));
+
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testAcquireTryFailure() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockTry("TryTestFailure", 10, TimeUnit.MINUTES)
+                .onSuccess(tryLock -> assertThat(tryLock, is(instanceOf(TLLock.class))))
+                .onFailure(ex -> fail(ex.getMessage()));
+    }
+
+    @Test(expected = NullPointerException.class)
+    public void testAcquireLockTryNullParameter() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockTry(null, 10, TimeUnit.MILLISECONDS)
+                .onFailure(ex -> fail(ex.getMessage()));
+    }
+
+    @Test
+    public void testAcquireTryDefaultSuccess() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockTry("DefaultTest")
+                .onSuccess(tryLock -> assertThat(tryLock, is(instanceOf(TLLock.class))));
+
+    }
+
+    @Test
+    public void testAcquireSingleDefaultSuccess() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+        Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(mock(Lock.class)));
+
+        lock.acquireLockSingle("DefaultTest")
+                .doOnSuccess(tryLock -> assertThat(tryLock, is(instanceOf(TLLock.class))));
+
+    }
+}

@@ -1,20 +1,15 @@
 package com.tracelink.dnp.sdk.lock;
 
 import com.tracelink.dnp.adminutils.lock.TLLock;
-import io.vertx.core.shareddata.Lock;
-import org.apache.ignite.IgniteSemaphore;
+import io.vertx.reactivex.core.shareddata.Lock;
 
-import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-public class TLLockImpl implements Lock {
-    private final IgniteSemaphore semaphore;
-    private final Executor lockReleaseExec;
-    private final AtomicBoolean released = new AtomicBoolean();
+public class TLLockImpl implements TLLock {
 
-    public TLLockImpl(IgniteSemaphore semaphore, Executor lockReleaseExec) {
-        this.semaphore = semaphore;
-        this.lockReleaseExec = lockReleaseExec;
+    private final Lock lock;
+
+    public TLLockImpl(Lock lock) {
+        this.lock = lock;
     }
 
     /**
@@ -22,9 +17,8 @@ public class TLLockImpl implements Lock {
      */
     @Override
     public void release() {
-        if (released.compareAndSet(false, true)) {
-            lockReleaseExec.execute(semaphore::release);
-        }
-
+        lock.release();
     }
+
 }
+

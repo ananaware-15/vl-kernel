@@ -93,7 +93,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        contextLogger.debug("Creating indices..");
         if (!bootstrapElasticsearchIndex.get()) {
             return;
         }
@@ -103,6 +102,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 try {
                     String domainName = getDomainName(restHighLevelClient);
                     boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                    contextLogger.debug("Creating indices for domain name {} with ultrawarm {}",
+                            domainName, isUltrawarmAvailable);
                     ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint, isUltrawarmAvailable);
                 } catch (ExecutionException | InterruptedException | IOException e) {
                     var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
@@ -149,13 +150,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      */
     protected String getDomainName(org.elasticsearch.client.RestHighLevelClient restHighLevelClient)
             throws IOException {
-        contextLogger.debug("Getting domain name...");
         var response = restHighLevelClient.cluster()
                 .health(new ClusterHealthRequest(), RequestOptions.DEFAULT);
         var clusterName = response.getClusterName();
-        contextLogger.debug("Cluster name:" + clusterName);
         var domainName = clusterName.contains(":") ? clusterName.split(":")[1] : clusterName;
-        contextLogger.debug("Domain name:" + domainName);
+        contextLogger.debug("Elasticsearch domain name for cluster name:{} is :{}", clusterName, domainName);
         return domainName;
     }
 }

@@ -179,7 +179,7 @@ public class RequestMessageUtils {
      * @param messageType     - message type
      * @param messageService  - message service
      * @param payload         - payload
-     * @param header          - Headers forz the message being created
+     * @param header          - Headers for the message being created
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
      * @return Message object for sending an MPF request

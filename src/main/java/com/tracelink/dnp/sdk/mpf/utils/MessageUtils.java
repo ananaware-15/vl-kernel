@@ -606,7 +606,6 @@ public class MessageUtils {
                         .withOriginatingApplication(header.getContext().getAppName())
                 //.withOriginatingTLRegion("region") TODO update for cross-region functionality
         );
-
         return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageId(guid)
@@ -625,15 +624,20 @@ public class MessageUtils {
     }
 
     /**
-     * Gets the message service from the top of the stack.
+     * Gets the message service from stack for decider and activity responses
+     * Removes first entry since that is current messageService and is not needed
+     * Then removes and uses previous entry that contains response messageService.
      *
      * @param message - Message
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
-        // Pop the latest entry from stack for the caller
+        // Pop the latest entry since we are done sub-processing
         List<MessageStackEntry> stack = message.getStack();
-        MessageStackEntry latestEntry = stack.remove(stack.size() - 2);
+        stack.remove(stack.size() - 1);
+        // Get Service of previous call for response message
+        MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
         return latestEntry.getMessageService();
     }
+
 }

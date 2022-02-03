@@ -1413,7 +1413,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         }
                     });
         } else {
-            contextLogger.info(" Cache is disabled");
+            contextLogger.debug(" Cache is disabled");
             return putObjectResponseSingle;
         }
 
@@ -1583,7 +1583,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(r -> Single.just(deleteObjectResponse)));
                     });
         } else {
-            contextLogger.info(" Cache is disabled");
+            contextLogger.debug(" Cache is disabled");
             return deleteObjectResponseSingle;
         }
     }
@@ -1768,7 +1768,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         }));
                     });
         } else {
-            contextLogger.info(" Cache is disabled");
+            contextLogger.debug(" Cache is disabled");
             return deleteObjectResponseSingle;
         }
 
@@ -1879,13 +1879,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey) {
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        contextLogger.info("expiry time from configMap:" + expiryTime);
         return cacheAdapter.getCacheInvalidator()
-                .lockKey(cacheAdapter.getMemcachedClient(), cacheKey);
+                .lockKey(cacheAdapter.getMemcachedClient(), cacheKey, expiryTime);
     }
 
     private Observable<CacheInvalidator.Result> lockCacheKeys(List<String> cacheKeys) {
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        contextLogger.info("expiry time from configMap:" + expiryTime);
         return cacheAdapter.getCacheInvalidator()
-                .lockKeys(cacheAdapter.getMemcachedClient(), cacheKeys);
+                .lockKeys(cacheAdapter.getMemcachedClient(), cacheKeys, expiryTime);
     }
 
     private Single<CacheInvalidator.Result> invalidateCacheKey(String cacheKey) {

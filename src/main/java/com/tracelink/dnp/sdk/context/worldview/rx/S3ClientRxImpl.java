@@ -1741,7 +1741,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             //3. Invalidate (delete) the cache locked entries (release lock)
             Integer expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
             contextLogger.info("expiry time from configMap:" + expiryTime);
-            return markCacheKeysAsDirty(cacheKeys,expiryTime).toList()
+            return lockCacheKeys(cacheKeys).toList()
                     .flatMap(results -> {
                         for (var result : results) {
                             String cacheKey = result.getEffectiveKey();

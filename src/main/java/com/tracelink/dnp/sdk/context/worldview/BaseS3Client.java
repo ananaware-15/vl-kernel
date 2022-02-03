@@ -37,7 +37,6 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -151,11 +150,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class,
-            VersionedS3.class);
+            QuarantineS3.class);
 
     // type of buckets that supports versioning
-    protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
+    protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.STATIC);
     protected static final String HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION = "x-amz-server-side-encryption";
     protected static final String SCHEMA_PREFIX = "schema-";
     protected static final String HTTP_HEADER_CONTENT_TYPE = "Content-Type";
@@ -396,8 +394,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 return getBucketByType(TransferS3.class);
             case QUARANTINE:
                 return getBucketByType(QuarantineS3.class);
-            case VERSIONED:
-                return getBucketByType(VersionedS3.class);
             case DYNAMIC:
                 return getBucketByType(DynamicS3.class);
             default:

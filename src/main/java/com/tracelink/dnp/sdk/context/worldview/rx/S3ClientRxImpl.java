@@ -312,7 +312,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum, keyRelative);
 
         // check if the s3TypeEnum supports versioning
-        if (!S3_ENUM_TYPES_WITH_VERSIONING.contains(s3TypeEnum)) {
+        if (!isVersioningSupported(s3TypeEnum)) {
             return Maybe.error(new BadRequestException("The provided s3Type does not support object versioning"));
         }
 
@@ -703,11 +703,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
-        // cannot delete an object in a versioned bucket
-        if (isVersioningSupported(s3TypeEnum)) {
-            return Single.error(new BadRequestException("Use deleteObjectV2 to delete objects in a versioned bucket"));
-        }
-
         // check if object exists
         Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .flatMap(metadata -> {
@@ -731,11 +726,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
-
-        // cannot delete objects in a versioned bucket
-        if (isVersioningSupported(s3TypeEnum)) {
-            return Single.error(new BadRequestException("Use deleteObjectsV2 to delete objects in a versioned bucket"));
-        }
 
         Single<List<String>> action = getObjectsMetadata(s3TypeEnum, keyRelatives)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)

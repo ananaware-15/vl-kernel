@@ -169,7 +169,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), true);
+                translateClient, new ArrayList<>());
     }
 
     /**
@@ -179,24 +179,21 @@ public class RequestMessageUtils {
      * @param messageType     - message type
      * @param messageService  - message service
      * @param payload         - payload
-     * @param header          - Headers for the message being created
+     * @param header          - Headers forz the message being created
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
-     * @param isSendRequest   - true if request is for a send. false if its a response.
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
-                                                       List<MessageStackEntry> stack,
-                                                       boolean isSendRequest) {
+                                                       List<MessageStackEntry> stack) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, guid, messageProcessingId, translateClient,
-                                            stack, isSendRequest)
+                                            redisMessageType, guid, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url");
                         }
                 );

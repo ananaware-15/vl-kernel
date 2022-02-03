@@ -474,8 +474,11 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
-        return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE_ONE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), new ArrayList<>(), true).blockingGet();
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        stack.add(entry);
+        return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
     }
 
     public static Message createMockActivityMessage(ContextLogger logger) {
@@ -483,8 +486,11 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockActivityMessage(ContextLogger logger, MessagePayload messagePayload) {
-        return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), new ArrayList<>(), true).blockingGet();
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
+        stack.add(entry);
+        return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
     }
 
     public static Message createMockNotificationMessage(ContextLogger logger) {

@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
@@ -145,9 +146,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 tlRequestMessage.getPayload(),
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                                mpfIntermediateMessage.getMessage().getStack(),
-                                                deciderReturn.getActionType()
-                                                        == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                                                mpfIntermediateMessage.getMessage().getStack()
                                         ));
                                 })
                         )

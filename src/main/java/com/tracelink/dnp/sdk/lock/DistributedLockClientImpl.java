@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit;
 public class DistributedLockClientImpl implements DistributedLockClient {
     private static final int MIN_WAIT_TIME = 1;
     private static final int MAX_WAIT_TIME = 1000;
+    private static final String WAIT_TIME_VALIDATION_MSG = "Wait Time should be greater than 0 and less than "
+            + "1000 milliseconds";
+    private static final String LOCK_NAME_VALIDATION_MSG = "Lock name cannot be null";
     private final SharedData sharedData;
     private final Vertx vertx;
 
@@ -39,12 +42,11 @@ public class DistributedLockClientImpl implements DistributedLockClient {
      */
     @Override
     public Try<TLLock> acquireLockTry(String name, int waitTime, TimeUnit waitTimeUnit) {
-        Objects.requireNonNull(name, "Lock name cannot be null");
+        Objects.requireNonNull(name, LOCK_NAME_VALIDATION_MSG);
         if (waitTimeUnit != TimeUnit.MILLISECONDS) {
             waitTime = (int) TimeUnit.MILLISECONDS.convert(waitTime, waitTimeUnit);
         }
-        Arguments.requireInRange(waitTime, MIN_WAIT_TIME, MAX_WAIT_TIME, "Wait Time should be greater than 0 "
-                + "and less than 1000 milliseconds");
+        Arguments.requireInRange(waitTime, MIN_WAIT_TIME, MAX_WAIT_TIME, WAIT_TIME_VALIDATION_MSG);
         return ScheduledRxUtils.tryFromSingle(acquireLock(name, waitTime));
     }
 
@@ -58,12 +60,11 @@ public class DistributedLockClientImpl implements DistributedLockClient {
      */
     @Override
     public Single<TLLock> acquireLockSingle(String name, int waitTime, TimeUnit waitTimeUnit) {
-        Objects.requireNonNull(name, "Lock name cannot be null");
+        Objects.requireNonNull(name, LOCK_NAME_VALIDATION_MSG);
         if (waitTimeUnit != TimeUnit.MILLISECONDS) {
             waitTime = (int) TimeUnit.MILLISECONDS.convert(waitTime, waitTimeUnit);
         }
-        Arguments.requireInRange(waitTime, MIN_WAIT_TIME, MAX_WAIT_TIME, "Wait Time should be greater than 0 "
-                + "and less than 1000 milliseconds");
+        Arguments.requireInRange(waitTime, MIN_WAIT_TIME, MAX_WAIT_TIME, WAIT_TIME_VALIDATION_MSG);
         return acquireLock(name, waitTime);
 
     }

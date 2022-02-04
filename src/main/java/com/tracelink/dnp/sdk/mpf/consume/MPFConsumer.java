@@ -683,16 +683,16 @@ public class MPFConsumer {
      */
     private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
         return Single.fromCallable(() -> {
-                    Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-                    consumerOffsetsMap.put(
-                            new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                            new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-                    messageLogger.debug("Offsets added. " + consumerOffsetsMap
-                            + ", topic: " + consumerRecord.topic()
-                            + ", partition: " + consumerRecord.partition()
-                            + ", offset: " + consumerRecord.offset() + 1);
-                    return consumerOffsetsMap;
-                })
+            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+            consumerOffsetsMap.put(
+                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
+            messageLogger.debug("Offsets added. " + consumerOffsetsMap
+                    + ", topic: " + consumerRecord.topic()
+                    + ", partition: " + consumerRecord.partition()
+                    + ", offset: " + consumerRecord.offset() + 1);
+            return consumerOffsetsMap;
+        })
                 .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
                         kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
                 .onErrorResumeNext(e -> {

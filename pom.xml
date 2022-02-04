@@ -198,7 +198,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.6.0</version>
+            <version>1.7.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

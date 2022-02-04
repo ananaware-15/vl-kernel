@@ -142,8 +142,10 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         init();
         contextLogger = mock(ContextLogger.class);
         PowerMockito.mockStatic(Utils.class);
-        when(Utils.createLogger(anyString(), anyString(), anyString(), anyString(),
-                anyString(), any(ModuleContext.class))).thenReturn(contextLogger);
+        when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
+        when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
 
         moduleContext = mock(ModuleContext.class);
     }
@@ -187,12 +189,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var context = new HeaderContextV2();
         context.setOwnerId("owner");
         headers.setContext(context);
-        assertNotNull(MessageUtils.createLoggerForHandler(headers,
-                "handlerclass", moduleContext));
+        String handlerClassName = "handlerclass";
+        assertNotNull(MessageUtils.createLoggerForHandler(headers, handlerClassName, moduleContext));
 
         PowerMockito.verifyStatic(Utils.class, VerificationModeFactory.times(1));
-        Utils.createLogger("default", "event", "owner",
-                "handlerclass", "lp", moduleContext);
+        Utils.createLogger(headers, handlerClassName, moduleContext);
     }
 
     @Test

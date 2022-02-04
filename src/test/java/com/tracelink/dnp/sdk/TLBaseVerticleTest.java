@@ -8,20 +8,16 @@
 
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
-import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
@@ -56,7 +52,7 @@ public class TLBaseVerticleTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        baselogger = Utils.createLogger("default", "startup", "promethus", this.getClass(), null);
+        baselogger = UnitTestUtils.createUnitTestLogger(getClass());
         moduleContext = ModuleContext.builder().withModuleName("TLBaseVerticleTest").withBuildName("1").build();
     }
 

@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
@@ -91,7 +90,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+@PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class})
 public class ElasticsearchClientJsTest extends JsTestBase {
 
@@ -227,7 +226,11 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
         Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(timer);
+        Mockito.when(worldviewMetricRegistry.getSuccessTimer(Mockito.any())).thenReturn(timer);
+        Mockito.when(worldviewMetricRegistry.getFailureTimer(Mockito.any())).thenReturn(timer);
         Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(counter);
+        Mockito.when(worldviewMetricRegistry.getSuccessCounter(Mockito.any())).thenReturn(counter);
+        Mockito.when(worldviewMetricRegistry.getFailureCounter(Mockito.any())).thenReturn(counter);
 
         solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())
@@ -254,7 +257,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
-        PowerMockito.mockStatic(ClientFactory.class);
+        PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
     }

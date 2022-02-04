@@ -24,8 +24,6 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -114,8 +112,6 @@ class WvClientRx {
      */
     public Single<ReadResult> query(GenericTLObject event, String schemaId) {
         return Json.convertValue(event, Query.class)
-                .flatMap(query -> validateQuerySchemaId(query, schemaId))
-                .mapException(ex -> new BadRequestException("schemaId and the event do not match"))
                 .toSingle()
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
                 .onErrorResumeNext(ex -> Single.error(handleError(ex, schemaId)));
@@ -160,39 +156,6 @@ class WvClientRx {
                         .addPredicate(predicate)
                         .build())
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()));
-    }
-
-    private static Try<Query> validateQuerySchemaId(Query query, String schemaId) {
-        return Try.ofNullable(query)
-                .map(WvClientRx::extractAllTerms)
-                .filter(val -> validateTermsSchemaId(val, schemaId))
-                .map(terms -> query);
-    }
-
-    private static List<Term> extractAllTerms(Query query) {
-        return query.getPredicates().stream()
-                .map(WvClientRx::extractTerms)
-                .flatMap(Collection::stream)
-                .collect(Collectors.toList());
-    }
-
-    private static List<Term> extractTerms(Predicate predicate) {
-        return predicate.getClauses().stream()
-                .map(clause -> {
-                    if (clause instanceof Term) {
-                        List<Term> list = new ArrayList<>();
-                        list.add((Term) clause);
-                        return list;
-                    } else {
-                        return extractTerms((Predicate) clause);
-                    }
-                })
-                .flatMap(Collection::stream)
-                .collect(Collectors.toList());
-    }
-
-    private static boolean validateTermsSchemaId(List<Term> terms, String schemaId) {
-        return terms.stream().allMatch(term -> schemaId.equals(term.getSchemaId()));
     }
 
     private DnpException handleError(Throwable ex, String value) {

@@ -60,7 +60,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void testAcquireLockSingleFailure() {
+    public void testAcquireLockSingleExceedingTimeout() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
@@ -76,7 +76,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test(expected = NullPointerException.class)
-    public void testAcquireLockSingleNullParameter() {
+    public void testAcquireLockSingleForNullName() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
@@ -121,7 +121,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void testAcquireTryFailure() {
+    public void testAcquireTryExceedingTimeOut() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
@@ -133,7 +133,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test(expected = NullPointerException.class)
-    public void testAcquireLockTryNullParameter() {
+    public void testAcquireLockTryForNullName() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
@@ -144,7 +144,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test
-    public void testAcquireTryDefaultSuccess() {
+    public void testAcquireTryWithoutTimeout() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
@@ -156,7 +156,7 @@ public class DistributedLockClientImplTest {
     }
 
     @Test
-    public void testAcquireSingleDefaultSuccess() {
+    public void testAcquireSingleWithoutTimeout() {
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))

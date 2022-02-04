@@ -17,6 +17,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
@@ -45,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class WorldviewClientTestBase {
 
     public static WorldviewMetricRegistry worldviewMetricRegistryMock;

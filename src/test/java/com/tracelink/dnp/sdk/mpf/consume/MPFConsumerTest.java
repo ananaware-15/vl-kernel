@@ -517,10 +517,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
     }
 
     @Test
@@ -588,11 +585,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFS3Client.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFContextReqsCarrier.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -620,11 +613,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -650,11 +639,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
     @Test
     public void setKafkaOffsetsSuccessTest() throws InterruptedException {
@@ -858,12 +843,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+
         verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     @Test
@@ -892,11 +873,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFS3Client.class));
 
 
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -242,6 +243,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        long previousErrorCounts = getErrorCounts(InternalServerErrorException.class, "500");
 
         // put the object
         s3ClientRxUnderTestFailing1.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
@@ -259,6 +261,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(InternalServerErrorException.class, "500", previousErrorCounts, 1);
     }
 
     @Test
@@ -373,8 +376,8 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         // update using the same object
-        // this will result in no delta changes
-        // in such case fact message should not be generated and published
+        // this will result in no delta changes but the lastUpdatedDateTime field will be updated
+        // a fact message will be generated and published
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
@@ -384,12 +387,12 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 })
                 .test().awaitCount(1).assertNoErrors();
 
-        // expecting only one fact message generated and published during "put" object
-        int expectedFactMessagesPublishedInThisTest = 1;
+        // expecting two fact messages generated and published during "put" and "update" object
+        int expectedFactMessagesPublishedInThisTest = 2;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -402,6 +405,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        long previousErrorCounts = getErrorCounts(InternalServerErrorException.class, "500");
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -439,6 +443,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(InternalServerErrorException.class, "500", previousErrorCounts, 1);
     }
 
     @Test
@@ -557,6 +562,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUBLISH_FACT_MESSAGE);
+        long previousErrorCounts = getErrorCounts(InternalServerErrorException.class, "500");
 
         // disable fact generation for put
         PowerMockito.doReturn(false)
@@ -591,6 +597,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(InternalServerErrorException.class, "500", previousErrorCounts, 1);
     }
 
     @Test

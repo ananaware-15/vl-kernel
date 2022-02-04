@@ -1686,6 +1686,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return new InternalServerErrorException("Failed to invalidate one or more cacheKeys: " + cacheKeys, ex);
     }
 
+    protected InternalServerErrorException failedToSendFactMessageException(String message, Throwable ex) {
+        return new InternalServerErrorException(message, ex);
+    }
+
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataForAccessControl)

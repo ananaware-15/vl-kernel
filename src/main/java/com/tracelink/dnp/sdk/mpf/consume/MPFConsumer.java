@@ -46,6 +46,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -68,6 +69,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -216,8 +218,7 @@ public class MPFConsumer {
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
                         .andThen(Completable.defer(() -> {
-                            consumerRecordObservable = kafkaConsumer.toObservable()
-                                    .observeOn(MPFExecutorUtils.getConsumerThreadPool());
+                            consumerRecordObservable = kafkaConsumer.toObservable();
                             return Completable.complete();
                         }))
                         .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
@@ -257,7 +258,7 @@ public class MPFConsumer {
                 ? init()
                 .doOnComplete(() ->
                         poll().subscribe(
-                                processDisposable -> {
+                                () -> {
                                     if (shuttingDown) {
                                         stop();
                                     }
@@ -302,14 +303,71 @@ public class MPFConsumer {
         return shuttingDown;
     }
 
-    private Observable<Disposable> poll() {
+    private Observable<Object> poller() {
         return consumerRecordObservable
+                .buffer(2000, TimeUnit.MILLISECONDS, 10)
+                .doOnNext(record -> mpfStartProcess())
+                .map(records -> {
+                    var timerStart = Timer.start();
+                    return Observable.fromIterable(records)
+                            .map(record -> processConsumerRecord(record)
+                                    .doOnComplete(() -> timerStart.stop(messageProcessingTimer)))
+                            .map(completable ->
+                                    completable.doFinally(this::mpfEndProcess)
+                                            .subscribe(
+                                                    () -> contextLogger.debug("Successfully end the process"),
+                                                    err -> contextLogger.error("Failed to end the process", err)
+                                            )
+                            );
+                });
+    }
+
+    private Completable poll() {
+        return consumerRecordObservable
+                .buffer(config.getConsumerPollIntervalMs(), TimeUnit.MILLISECONDS, config.getConsumerMaxPollRecords())
+                .flatMapSingle(records -> Observable.fromIterable(records)
+                        .observeOn(Schedulers.io())
+                        .doOnEach(record -> contextLogger.info("Processing.. {}", record.getValue()))
+                        .flatMapCompletable(consumerRecord -> Single.just(Timer.start())
+                                .flatMapCompletable(sample -> processConsumerRecord(consumerRecord)
+                                        .doOnComplete(() -> sample.stop(messageProcessingTimer)))
+                                .onErrorResumeNext(throwable -> Completable.complete()))
+                        .andThen(Single.just(records)))
+                .flatMapCompletable(this::commitConsumerOffset);
+    }
+
+    private Completable commitConsumerOffset(List<KafkaConsumerRecord> kafkaConsumerRecords) {
+        return Single.fromCallable(() -> {
+            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+            kafkaConsumerRecords.forEach(consumerRecord -> {
+                long offset = consumerRecord.offset() + 1;
+                consumerOffsetsMap.put(
+                        new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                        new OffsetAndMetadata().setOffset(offset));
+                contextLogger.info("Offsets added. "
+                        + ", topic: " + consumerRecord.topic()
+                        + ", partition: " + consumerRecord.partition()
+                        + ", offset: " + offset);
+            });
+            return consumerOffsetsMap;
+        }).flatMapCompletable(consumerOffsetsMap -> {
+            contextLogger.info("Sending offsets {}", consumerOffsetsMap.toString());
+            return ScheduledRxUtils.completableFromFuture(
+                    kafkaConsumer.getDelegate().commit(consumerOffsetsMap).toCompletionStage());
+        });
+    }
+
+
+    private Observable<Disposable> pollOld() {
+        return consumerRecordObservable
+                .doOnNext(record -> mpfStartProcess())
                 .map(record -> {
                     var timerStart = Timer.start();
                     return processConsumerRecord(record)
                             .doOnComplete(() -> timerStart.stop(messageProcessingTimer));
                 })
-                .map(completable -> completable
+                .map(completable ->
+                        completable.doFinally(this::mpfEndProcess)
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
                                         err -> contextLogger.error("Failed to end the process", err)
@@ -599,7 +657,7 @@ public class MPFConsumer {
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
-                        return commitToKafka(consumerRecord).doOnComplete(() ->
+                        return Completable.complete().doOnComplete(() ->
                                 messageLogger.info("Skipping message. Successfully committed message to kafka with "
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
@@ -614,7 +672,7 @@ public class MPFConsumer {
                     messageLogger.error("Failed to process message. Something went wrong, "
                             + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
-                    return commitToKafka(consumerRecord);
+                    return Completable.complete();
                 });
     }
 
@@ -737,12 +795,12 @@ public class MPFConsumer {
                                                KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
-            return commitToKafka(consumerRecord);
+            return Completable.complete();
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 messageLogger.warn("No dead letter has been configured, the message will be just committed");
-                return commitToKafka(consumerRecord);
+                return Completable.complete();
             }
         }
 
@@ -756,7 +814,7 @@ public class MPFConsumer {
                     return kafkaProducer.rxSend(producerRecord)
                             .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
-                .flatMapCompletable(records -> commitToKafka(consumerRecord))
+                .flatMapCompletable(records -> Completable.complete())
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 

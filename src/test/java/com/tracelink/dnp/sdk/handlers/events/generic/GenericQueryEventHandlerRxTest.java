@@ -152,22 +152,6 @@ public class GenericQueryEventHandlerRxTest {
                 .assertError(BadRequestException.class);
     }
 
-    @Test
-    public void testProcessEventSchemaFailure() throws Throwable {
-        String id = uuid();
-        mockTldbClientSuccess(id);
-
-        GenericQueryEventHandlerRx handler = new GenericQueryEventHandlerRx("foo:bar");
-        handler.processEvent(context, genQuery())
-                .doOnError(err -> {
-                    assertThat(err, is(instanceOf(BadRequestException.class)));
-                    assertThat(err.getMessage(),
-                            is("Failed query operation on [foo:bar], Error: schemaId and the event do not match"));
-                })
-                .test()
-                .assertError(BadRequestException.class);
-    }
-
     private GenericTLObject genQuery() throws Throwable {
         return JsonObject.fromJson(QUERY)
                 .map(JsonObject::getMap)

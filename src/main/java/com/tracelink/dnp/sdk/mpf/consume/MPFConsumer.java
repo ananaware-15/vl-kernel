@@ -679,6 +679,7 @@ public class MPFConsumer {
      * Attempt to commit to Kafka after processing a message poll.
      * If the commit fails due to the consumer timing out, the consumer will be recreated.
      *
+     * @param consumerRecord the consumer record
      * @return Completable result of committing to Kafka
      */
     private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {

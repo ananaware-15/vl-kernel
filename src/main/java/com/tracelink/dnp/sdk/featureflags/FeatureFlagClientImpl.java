@@ -20,6 +20,31 @@ import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.R
 public class FeatureFlagClientImpl implements FeatureFlagClient {
 
     private final LDClient ldClient;
+    private static FeatureFlagClientImpl INSTANCE;
+
+    /**
+     * Helper method to save client
+     * This is needed so that JS FeatureToggle library can get the static client
+     *
+     * @return FeatureFlagClientImpl
+     */
+    @HostAccess.Export
+    public static FeatureFlagClientImpl getInstance() {
+        return INSTANCE;
+    }
+
+    /**
+     * Helper method to get client
+     * This is needed so that JS FeatureToggle library can save the client as static
+     *
+     * @param instance FeatureFlagClientImpl
+     * @return FeatureFlagClientImpl
+     */
+    @HostAccess.Export
+    public static FeatureFlagClientImpl setInstance(FeatureFlagClientImpl instance) {
+        INSTANCE = instance;
+        return INSTANCE;
+    }
 
     /**
      * Constructor for FeatureFlagClientImpl

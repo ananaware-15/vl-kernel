@@ -655,7 +655,7 @@ public class MPFConsumer {
                         messageLogger.debug(() -> "Message being skipped with object id: {}"
                                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
-                        return commitToKafka(consumerRecord).doOnComplete(() ->
+                        return Completable.complete().doOnComplete(() ->
                                 messageLogger.info("Skipping message. Successfully committed message to kafka with "
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
@@ -670,9 +670,8 @@ public class MPFConsumer {
                     messageLogger.error("Failed to process message. Something went wrong, "
                             + "committing the message with exception", err);
                     // TODO For notification handlers, only retry those failed ones
-                    return commitToKafka(consumerRecord);
-                })
-                .observeOn(Schedulers.io());
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -799,18 +798,18 @@ public class MPFConsumer {
                                                KafkaConsumerRecord<String, String> consumerRecord) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
-            return commitToKafka(consumerRecord);
+            return Completable.complete();
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 messageLogger.warn("No dead letter has been configured, the message will be just committed");
-                return commitToKafka(consumerRecord);
+                return Completable.complete();
             }
         }
 
-        return Single.just(consumerRecord)
-                .ignoreElement()
-                .andThen(Observable.fromIterable(outputMessages).flatMapSingle(this::getKafkaProducerRecord))
+        return Observable.fromIterable(outputMessages)
+                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
+                .flatMapSingle(this::getKafkaProducerRecord)
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
@@ -818,7 +817,7 @@ public class MPFConsumer {
                     return kafkaProducer.rxSend(producerRecord)
                             .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
                 }).toList()
-                .flatMapCompletable(recordMetadataList -> commitToKafka(consumerRecord))
+                .flatMapCompletable(records -> Completable.complete())
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 

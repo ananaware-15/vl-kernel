@@ -3,6 +3,12 @@
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 
+    <parent>
+        <groupId>com.tracelink.dnp.parent</groupId>
+        <artifactId>dnp-parent-pom</artifactId>
+        <version>[2.0.0,3.0.0)</version>
+    </parent>
+
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
@@ -113,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.2.0</version>
+            <version>3.3.0</version>
         </dependency>
 
         <dependency>
@@ -746,6 +752,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>${checkstyle.maven.version}</version>
             </plugin>
             <plugin>
                 <groupId>com.tracelink</groupId>
@@ -798,14 +805,6 @@
                 </executions>
             </plugin>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-            </plugin>
-            <plugin>
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-            </plugin>
-            <plugin>
                 <groupId>com.tracelink.dnp.jsdoc</groupId>
                 <artifactId>jsdocs-maven-plugin</artifactId>
                 <version>1.1.0</version>
@@ -856,7 +855,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>2.16</version>
+                    <version>2.22.2</version>
                     <executions>
                         <execution>
                             <id>default-test</id>
@@ -867,86 +866,18 @@
                             <configuration>
                                 <forkCount>1</forkCount>
                                 <reuseForks>false</reuseForks>
-                                <argLine>-Dfile.encoding=UTF-8</argLine>
-                                <!--suppress UnresolvedMavenProperty - jacoco will set this -->
-                                <argLine>${jacoco.argLine}</argLine>
+                                <excludes>
+                                    <exclude>${exclude.service.tests}</exclude>
+                                    <exclude>${exclude.resources.tests}</exclude>
+                                </excludes>
                             </configuration>
                         </execution>
                     </executions>
                     <configuration>
-                        <argLine>-XX:MaxPermSize=512m</argLine>
+                        <systemPropertyVariables>
+                            <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
+                        </systemPropertyVariables>
                     </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.jacoco</groupId>
-                    <artifactId>jacoco-maven-plugin</artifactId>
-                    <version>0.8.5</version>
-                    <configuration>
-                        <propertyName>jacoco.argLine</propertyName>
-                        <destFile>${jacoco.exec.file}</destFile>
-                        <dataFile>${jacoco.exec.file}</dataFile>
-                    </configuration>
-                    <executions>
-                        <execution>
-                            <id>default-prepare-agent</id>
-                            <goals>
-                                <goal>prepare-agent</goal>
-                            </goals>
-                        </execution>
-                        <execution>
-                            <id>default-report</id>
-                            <phase>prepare-package</phase>
-                            <goals>
-                                <goal>report</goal>
-                            </goals>
-                        </execution>
-                        <execution>
-                            <id>check</id>
-                            <goals>
-                                <goal>check</goal>
-                            </goals>
-                            <configuration>
-                                <rules>
-                                    <rule>
-                                        <element>CLASS</element>
-                                        <limits>
-                                            <limit>
-                                                <counter>INSTRUCTION</counter>
-                                                <value>COVEREDRATIO</value>
-                                                <minimum>0.00</minimum>
-                                            </limit>
-                                            <limit>
-                                                <counter>BRANCH</counter>
-                                                <value>COVEREDRATIO</value>
-                                                <minimum>0.00</minimum>
-                                            </limit>
-                                        </limits>
-                                        <excludes>
-                                            <exclude>*Test</exclude>
-                                        </excludes>
-                                    </rule>
-                                    <rule>
-                                        <element>BUNDLE</element>
-                                        <limits>
-                                            <limit>
-                                                <counter>INSTRUCTION</counter>
-                                                <value>COVEREDRATIO</value>
-                                                <minimum>0.00</minimum>
-                                            </limit>
-                                            <limit>
-                                                <counter>BRANCH</counter>
-                                                <value>COVEREDRATIO</value>
-                                                <minimum>0.00</minimum>
-                                            </limit>
-                                        </limits>
-                                        <excludes>
-                                            <exclude>*Test</exclude>
-                                        </excludes>
-                                    </rule>
-                                </rules>
-                            </configuration>
-                        </execution>
-                    </executions>
                 </plugin>
             </plugins>
         </pluginManagement>

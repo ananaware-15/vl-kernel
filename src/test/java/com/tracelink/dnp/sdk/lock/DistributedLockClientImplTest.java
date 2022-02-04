@@ -7,8 +7,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.shareddata.Lock;
 import io.vertx.reactivex.core.shareddata.SharedData;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.*;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
@@ -37,6 +36,21 @@ public class DistributedLockClientImplTest {
     private Vertx vertx;
     private SharedData sharedData;
 
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + DistributedLockClientImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + DistributedLockClientImplTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
     @Before
     public void beforeEach() {
         sharedData = mock(SharedData.class);
@@ -58,6 +72,7 @@ public class DistributedLockClientImplTest {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(IllegalArgumentException.class)
                 .assertNoTimeout();
+
     }
 
     @Test(expected = NullPointerException.class)
@@ -76,13 +91,19 @@ public class DistributedLockClientImplTest {
 
     @Test
     public void testAcquireLockSingleSuccess() {
+        Lock tlLock = mock(Lock.class);
+        Mockito.doNothing().when(tlLock).release();
 
         DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
         Mockito.when(sharedData.rxGetLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
-                .thenReturn(Single.just(mock(Lock.class)));
+                .thenReturn(Single.just(tlLock));
+
 
         lock.acquireLockSingle("SingleTestSuccess", 1, TimeUnit.SECONDS)
-                .doOnSuccess(disLock -> assertThat(disLock, is(instanceOf(TLLock.class))))
+                .doOnSuccess(disLock -> {
+                    assertThat(disLock, is(instanceOf(TLLock.class)));
+                    disLock.release();
+                })
                 .test()
                 .assertNoErrors();
     }

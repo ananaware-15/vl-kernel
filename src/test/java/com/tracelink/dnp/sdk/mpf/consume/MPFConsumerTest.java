@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -403,6 +405,14 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenAnswer(inv -> {
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
+                });
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
@@ -507,10 +517,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
     }
 
     @Test
@@ -578,11 +585,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFS3Client.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFContextReqsCarrier.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -610,11 +613,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, never()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -640,11 +639,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
-        verify(kafkaProducer, never()).rxCommitTransaction();
     }
     @Test
     public void setKafkaOffsetsSuccessTest() throws InterruptedException {
@@ -848,12 +843,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class));
-        
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+
         verify(kafkaProducer, times(3)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     @Test
@@ -882,11 +873,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFS3Client.class));
 
 
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

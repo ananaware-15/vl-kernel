@@ -112,8 +112,8 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.9-tl</version>
+            <artifactId>lib-k8sredis-cluster-manager</artifactId>
+            <version>1.0.0-SNAPSHOT-jb</version>
         </dependency>
 
         <dependency>

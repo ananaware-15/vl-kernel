@@ -113,7 +113,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.0.0-SNAPSHOT-jb</version>
+            <version>1.0.0-integration-TLNK-44041-prototype-SNAPSHOT</version>
         </dependency>
 
         <dependency>

@@ -35,10 +35,6 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @PrepareForTest({DistributedLockClientImpl.class})
 public class DistributedLockClientImplTest {
 
-    private static final String WAIT_TIME_VALIDATION_MSG = "Wait Time should be greater than 0 and less than "
-            + "30000 milliseconds";
-    private static final String LOCK_NAME_VALIDATION_MSG = "Lock name cannot be null or empty";
-
     @Mock
     private Vertx vertx;
     private SharedData sharedData;
@@ -76,7 +72,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockSingle("SingleTestFailure", 10, TimeUnit.MINUTES)
                 .doOnError(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(WAIT_TIME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
                 })
                 .test()
                 .assertError(IllegalArgumentException.class);
@@ -92,7 +88,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockSingle("SingleTestFailure", -1, TimeUnit.SECONDS)
                 .doOnError(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(WAIT_TIME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
                 })
                 .test()
                 .assertError(IllegalArgumentException.class);
@@ -108,7 +104,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockSingle(null, 10, TimeUnit.MILLISECONDS)
                 .doOnError(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(LOCK_NAME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
                 })
                 .test()
                 .assertError(IllegalArgumentException.class);
@@ -123,7 +119,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockSingle("", 10, TimeUnit.MILLISECONDS)
                 .doOnError(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(LOCK_NAME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
                 })
                 .test()
                 .assertError(IllegalArgumentException.class);
@@ -169,7 +165,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockTry("SingleTestFailure", 10, TimeUnit.MINUTES)
                 .onFailure(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(WAIT_TIME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
                 });
     }
 
@@ -183,7 +179,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockTry("SingleTestFailure", -1, TimeUnit.SECONDS)
                 .onFailure(disLock -> {
                     assertTrue(disLock instanceof IllegalArgumentException);
-                    assertTrue(disLock.getMessage().contains(WAIT_TIME_VALIDATION_MSG));
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
                 });
     }
 
@@ -196,7 +192,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockTry(null, 10, TimeUnit.MILLISECONDS)
                 .onFailure(disLock -> {
                             assertTrue(disLock instanceof IllegalArgumentException);
-                            assertTrue(disLock.getMessage().contains(LOCK_NAME_VALIDATION_MSG));
+                            assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
                         });
     }
 
@@ -209,7 +205,7 @@ public class DistributedLockClientImplTest {
         lock.acquireLockTry("", 10, TimeUnit.MILLISECONDS)
                 .onFailure(disLock -> {
                             assertTrue(disLock instanceof IllegalArgumentException);
-                            assertTrue(disLock.getMessage().contains(LOCK_NAME_VALIDATION_MSG));
+                            assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
                         });
     }
 

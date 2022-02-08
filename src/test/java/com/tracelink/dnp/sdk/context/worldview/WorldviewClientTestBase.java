@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
@@ -111,7 +112,7 @@ public class WorldviewClientTestBase {
             WorldviewMetricsEnum metricsEnum = inv.getArgument(0);
             Throwable ex = inv.getArgument(1);
             String metricName = metricsEnum + "_FAIL_COUNTER";
-            String errorTagKey = ex.getClass().getSimpleName() + getErrorCode(ex);
+            String errorTagKey = ex.getClass().getSimpleName() + ErrorHandlingUtils.getErrorCode(ex);
             errorTagCounters.put(errorTagKey, errorTagCounters.getOrDefault(errorTagKey, 0L) + 1);
             return counters.computeIfAbsent(metricName, key -> mockCounter(metricRegistry, metricName));
         }).when(worldviewMetricRegistryMock).getFailureCounter(any(WorldviewMetricsEnum.class), any(Throwable.class));
@@ -236,19 +237,6 @@ public class WorldviewClientTestBase {
     public static void verifyErrorCounts(Class errorClass, String errorCode, long previousCounts, long expectedCounts) {
         long actualCounts = getErrorCounts(errorClass, errorCode) - previousCounts;
         assertEquals(String.format("%s: expected:%d, actual:%d", errorClass.getSimpleName() + "_" + errorCode, expectedCounts, actualCounts), expectedCounts, actualCounts);
-    }
-
-    private static String getErrorCode(Throwable ex) {
-        if (NotFoundException.class.equals(ex.getClass())) {
-            return "404";
-        } else if (AccessDeniedException.class.equals(ex.getClass())) {
-            return "401";
-        } else if (WvClientException.class.equals(ex.getClass())
-                || InternalServerErrorException.class.equals(ex.getClass())) {
-            return "500";
-        } else {
-            return "400";
-        }
     }
 
 }

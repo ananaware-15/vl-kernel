@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -88,7 +86,7 @@ public class WorldviewMetricRegistry {
             throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getFailureCounter() is null");
         }
         return metricRegistry.counter(cls, metricEnum + FAILURE_COUNTER,
-                List.of(Pair.of(ERROR_CODE, getErrorCode(ex)),
+                List.of(Pair.of(ERROR_CODE, ErrorHandlingUtils.getErrorCode(ex)),
                         Pair.of(ERROR_CLASS, ex.getClass().getSimpleName()))
         );
     }
@@ -142,22 +140,9 @@ public class WorldviewMetricRegistry {
             throw new WvClientException("WorldviewMetricRegistry: metricEnum passed to getFailureTimer() is null");
         }
         return metricRegistry.timer(cls, metricEnum + FAILURE_TIMER,
-                List.of(Pair.of(ERROR_CODE, getErrorCode(ex)),
+                List.of(Pair.of(ERROR_CODE, ErrorHandlingUtils.getErrorCode(ex)),
                         Pair.of(ERROR_CLASS, ex.getClass().getSimpleName()))
         );
-    }
-
-    private String getErrorCode(Throwable ex) {
-        if (NotFoundException.class.equals(ex.getClass())) {
-            return "404";
-        } else if (AccessDeniedException.class.equals(ex.getClass())) {
-            return "401";
-        } else if (WvClientException.class.equals(ex.getClass())
-                || InternalServerErrorException.class.equals(ex.getClass())) {
-            return "500";
-        } else {
-            return "400";
-        }
     }
 
 }

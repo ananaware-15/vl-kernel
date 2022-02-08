@@ -752,7 +752,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.TRANSFER, testKey, testKey.getBytes())
                 .test().awaitCount(1).assertNoErrors();
 
-        long previousErrorCounts = getErrorCounts(AccessDeniedException.class, "403");
+        long previousErrorCounts = getErrorCounts(AccessDeniedException.class, "401");
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
@@ -766,7 +766,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 0, 1);
-        verifyErrorCounts(AccessDeniedException.class, "403", previousErrorCounts, 1);
+        verifyErrorCounts(AccessDeniedException.class, "401", previousErrorCounts, 1);
     }
 
     @Test

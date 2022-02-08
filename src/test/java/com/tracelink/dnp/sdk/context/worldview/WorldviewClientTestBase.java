@@ -242,7 +242,7 @@ public class WorldviewClientTestBase {
         if (NotFoundException.class.equals(ex.getClass())) {
             return "404";
         } else if (AccessDeniedException.class.equals(ex.getClass())) {
-            return "403";
+            return "401";
         } else if (WvClientException.class.equals(ex.getClass())
                 || InternalServerErrorException.class.equals(ex.getClass())) {
             return "500";

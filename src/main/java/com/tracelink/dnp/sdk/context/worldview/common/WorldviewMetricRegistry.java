@@ -25,8 +25,8 @@ public class WorldviewMetricRegistry {
     private static final String SUCCESS_TIMER = "_SUCCESS_TIMER";
     private static final String FAILURE_TIMER = "_FAIL_TIMER";
 
-    private static final String ERROR_CODE = "ERROR_CODE";
-    private static final String ERROR_CLASS = "ERROR_CLASS";
+    private static final String ERROR_CODE = "errorCode";
+    private static final String ERROR_CLASS = "errorClass";
 
     /**
      * Constructor
@@ -151,7 +151,7 @@ public class WorldviewMetricRegistry {
         if (NotFoundException.class.equals(ex.getClass())) {
             return "404";
         } else if (AccessDeniedException.class.equals(ex.getClass())) {
-            return "403";
+            return "401";
         } else if (WvClientException.class.equals(ex.getClass())
                 || InternalServerErrorException.class.equals(ex.getClass())) {
             return "500";

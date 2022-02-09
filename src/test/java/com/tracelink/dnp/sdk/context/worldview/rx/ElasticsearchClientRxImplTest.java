@@ -22,13 +22,15 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -42,13 +44,13 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -125,7 +127,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
 ElasticsearchUtils.class})
-public class ElasticsearchClientRxImplTest {
+public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule
     public final TestName name = new TestName();
@@ -201,7 +203,7 @@ public class ElasticsearchClientRxImplTest {
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
-        schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
+        schemaValidator = loadSchemaValidator();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
@@ -226,13 +228,8 @@ public class ElasticsearchClientRxImplTest {
                 contextLogger
         );
 
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
-
         // init metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
+        initWorldviewMetricRegistryMock(moduleContext);
 
         solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())
@@ -245,7 +242,7 @@ public class ElasticsearchClientRxImplTest {
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                worldviewMetricRegistry,
+                worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
                 solutionClient));
 
@@ -263,7 +260,7 @@ public class ElasticsearchClientRxImplTest {
                 disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                worldviewMetricRegistry,
+                worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
                 solutionClient));
 
@@ -395,6 +392,11 @@ public class ElasticsearchClientRxImplTest {
     @Test
     public void testIndexCityData() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("elasticsearch/data/ma_cities.csv");
@@ -408,11 +410,19 @@ public class ElasticsearchClientRxImplTest {
         assertFalse(bulkResponse.hasFailures());
         Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
 
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testIndexCityDataWithBadData() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
                 .getResourceAsStream("elasticsearch/data/ma_cities.csv");
@@ -428,11 +438,18 @@ public class ElasticsearchClientRxImplTest {
 
         assertException(indexAction, Exception.class, "Failed to convert string input to json object");
 
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testSearchWithLinkingOff() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
@@ -453,6 +470,9 @@ public class ElasticsearchClientRxImplTest {
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         deleteData(elasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
@@ -468,6 +488,10 @@ public class ElasticsearchClientRxImplTest {
     }
 
     public void testSearchWithLinkingOffAsPartner(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws Exception {
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
                 WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
@@ -489,11 +513,18 @@ public class ElasticsearchClientRxImplTest {
 
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         deleteData(partner1ElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchAsPartner() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
                 WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
@@ -529,11 +560,18 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(1, searchResponse.getHits().getTotalHits().value);
         deleteData(partner1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001", compartmentPrefix + "dnpPlayer_00002"));
         deleteData(partner2ElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00003"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchWithProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         String processNetworkId2 = "processNetworkId2";
 
@@ -569,11 +607,18 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(1, searchResponse.getHits().getTotalHits().value);
         deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
         deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchWithNonMatchingOwnerId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         loadData(defaultElasticsearchClientRx, defaultData);
 
@@ -596,12 +641,20 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
 
     @Test
     public void testSearchWithPagination() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -634,11 +687,19 @@ public class ElasticsearchClientRxImplTest {
         SearchResponse searchResponse3 = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject3).blockingGet();
         assertEquals(2, searchResponse3.getHits().getHits().length);
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 3, 0);
     }
 
     @Test
     public void testSearchWithIncludeFields() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -653,11 +714,19 @@ public class ElasticsearchClientRxImplTest {
         assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
         assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("phone"));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchWithExcludeFields() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -672,12 +741,19 @@ public class ElasticsearchClientRxImplTest {
         assertNotNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("lastName"));
         assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
         assertNull(((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("firstName"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
     @Test
     public void testSearchWithSearchAfter() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         loadData(defaultElasticsearchClientRx, defaultData);
 
@@ -715,11 +791,19 @@ public class ElasticsearchClientRxImplTest {
 
 
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
     public void testSearchWithTermsAggregationOnKeyword() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -734,11 +818,19 @@ public class ElasticsearchClientRxImplTest {
         Terms agg = searchResponse.getAggregations().get("country");
         assertEquals(2, agg.getBucketByKey("US").getDocCount());
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchWithMetricAggregation() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -751,11 +843,19 @@ public class ElasticsearchClientRxImplTest {
         Avg agg = searchResponse.getAggregations().get("avg_age");
         assertEquals(38.5, agg.getValue(), 0);
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testSearchWithSorting() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
@@ -770,22 +870,45 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(39, ((HashMap<String, Object>) searchResponse.getHits().getHits()[1].getSourceAsMap().get("dnpPlayer")).get("age"));
         assertEquals(44, ((HashMap<String, Object>) searchResponse.getHits().getHits()[2].getSourceAsMap().get("dnpPlayer")).get("age"));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test(expected = ElasticsearchStatusException.class)
-    public void testSearchFailedWhenWildCardDisabled() {
+    public void testSearchFailedWhenWildCardDisabled() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousErrorCounts = getErrorCounts(ElasticsearchStatusException.class, "400");
+
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
                 "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
-        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+
+        try {
+            SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        } catch (Exception e) {
+            // verify metrics
+            verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 0, 1);
+            verifyErrorCounts(ElasticsearchStatusException.class, "400", previousErrorCounts, 1);
+            throw e;
+        }
     }
 
     @Test
-    public void testSearchWithNonExistingSchema() {
+    public void testSearchWithNonExistingSchema() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         QueryObject queryObject = QueryObject.builder(
                 "random-schema",
                 "Hewitt OR Somerville")
@@ -794,13 +917,21 @@ public class ElasticsearchClientRxImplTest {
         try {
             SearchResponse dnpSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         } catch (Exception e) {
+            // verify metrics
+            verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 0, 1);
+            verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
             assertTrue(e.getCause() instanceof BadRequestException);
         }
     }
 
     @Test
-    public void testSearchWithNoMatchingQueryString() {
+    public void testSearchWithNoMatchingQueryString() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
+
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
                 "random query string")
@@ -808,6 +939,9 @@ public class ElasticsearchClientRxImplTest {
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test(expected = ClassCastException.class)
@@ -825,6 +959,10 @@ public class ElasticsearchClientRxImplTest {
     @Test
     public void testSearchNestedDataType() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
 
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                 "/elasticsearch/data/dnpUser2.data.json"));
@@ -868,11 +1006,19 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet();
         assertEquals(1, multilevelMatchesNestedQueryResponse.getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123", compartmentPrefix + "dnpUser_456"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 4, 0);
     }
 
     @Test
     public void testGet() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00002", compartmentPrefix + "dnpPlayer_00003"))
@@ -888,11 +1034,18 @@ public class ElasticsearchClientRxImplTest {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
-    public void testGetNonExistingDocument() {
+    public void testGetNonExistingDocument() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
 
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayerDummy_1", compartmentPrefix + "dnpPlayerDummy_2"))
@@ -901,52 +1054,113 @@ public class ElasticsearchClientRxImplTest {
         assertFalse(getResponse.getResponses()[0].getResponse().isExists());
         assertFalse(getResponse.getResponses()[1].getResponse().isExists());
 
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
+
     }
 
     @Test
-    public void testGetWithIncorrectKeyFormat() {
+    public void testGetWithIncorrectKeyFormat() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
+
         Try<MultiGetResponse> getResponse = Try.of(() -> defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
                 .blockingGet());
         assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
-    public void testDeleteWithIncorrectKeyFormat() {
+    public void testDeleteWithIncorrectKeyFormat() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.DELETE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.DELETE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         Try<BulkResponse> deleteResponse = Try.of(() -> defaultElasticsearchClientRx
                 .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
                 .blockingGet());
         assertException(deleteResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testDelete() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.DELETE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.DELETE);
+
         loadData(defaultElasticsearchClientRx, defaultData);
         BulkResponse deleteResponse = deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
         Assert.assertEquals(RestStatus.OK, deleteResponse.getItems()[0].status());
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
     public void testDeleteWithUnauthorizedPartnerMembership() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.DELETE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.DELETE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedPartnerMembership(ActionType.DELETE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 1, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testGetWithUnauthorizedPartnerMembership() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedPartnerMembership(ActionType.GET);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateWithUnauthorizedPartnerMembership() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedPartnerMembership(ActionType.UPDATE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     public void testActionWithUnauthorizedPartnerMembership(ActionType actionType) throws Exception {
@@ -986,19 +1200,49 @@ public class ElasticsearchClientRxImplTest {
     @Test
     public void testDeleteWithUnauthorizedProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.DELETE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.DELETE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedProcessNetworkId(ActionType.DELETE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 1, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testGetWithUnauthorizedProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedProcessNetworkId(ActionType.GET);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateWithUnauthorizedProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testActionWithUnauthorizedProcessNetworkId(ActionType.UPDATE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     public void testActionWithUnauthorizedProcessNetworkId(ActionType actionType) throws Exception {
@@ -1056,6 +1300,10 @@ public class ElasticsearchClientRxImplTest {
     public void testUpdateProcessNetworkIdWhenEmpty() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
         // create data with no processNetworkId
         loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
 
@@ -1095,20 +1343,41 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(dataMap.get(BaseWorldviewClient.PROCESS_NETWORK_ID), defaultProcessNetworkId);
         deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
 
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 1, 0);
+
     }
 
     @Test
     public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
         testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil
                 .mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
     public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyNotAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
                 defaultPartnerNetworkNodeId, null));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 2);
     }
 
     public void testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws Exception {
@@ -1150,16 +1419,27 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testDeleteNonExistingDocument() {
+    public void testDeleteNonExistingDocument() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.DELETE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.DELETE);
+
         BulkResponse deleteReponse = deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "random_id"));
         Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testIndexDocument() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
 
         // Step #1: Index documents
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
@@ -1221,11 +1501,18 @@ public class ElasticsearchClientRxImplTest {
             assertTrue(e.getCause() instanceof BadRequestException);
         }
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
-    public void testIndexDocumentWithNoMapping() {
+    public void testIndexDocumentWithNoMapping() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoMapping.data.json");
         List<String> payload = List.of(dnpUserData);
@@ -1234,11 +1521,19 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         assertTrue(indexResponse.blockingGet().getItems()[0].getFailure().getMessage()
                 .contains("dynamic introduction of [dnpNoMapping] within [_doc] is not allowed"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
-    public void testIndexDocumentWithNoSchema() {
+    public void testIndexDocumentWithNoSchema() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoSchema.data.json");
         List<String> payload = List.of(dnpUserData);
@@ -1249,11 +1544,18 @@ public class ElasticsearchClientRxImplTest {
 
         assertException(indexOperation, Exception.class, "SchemaManager: invalid input: schema is null");
 
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testIndexDocumentWithMissingId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
 
         // Step #1: Index documents
         var indexResponse = loadData(defaultElasticsearchClientRx,
@@ -1268,10 +1570,19 @@ public class ElasticsearchClientRxImplTest {
         JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
         assertEquals(docId, dnpUser.getString("_id"));
         deleteData(defaultElasticsearchClientRx, List.of(docId));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testIndexDocumentWithNoProcessNetworkMembershipShouldFail() throws Exception {
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
                 WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, null),
                 true,
@@ -1286,17 +1597,33 @@ public class ElasticsearchClientRxImplTest {
                 List.of("/elasticsearch/data/dnpHike1.data.json")));
 
         assertException(createOperation, AccessDeniedException.class, "User doesn't have permission for doc");
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateExistingDocumentWithIndex() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
         testUpdateDocument(DocWriteRequest.OpType.INDEX);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 3, 0);
     }
 
     @Test
     public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.CREATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.CREATE);
 
         // Step #1: Index documents
         String fileLocation = "/elasticsearch/data/dnpUser1.data.json";
@@ -1308,23 +1635,51 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(RestStatus.CONFLICT, createResponse.blockingGet().getItems()[0].getFailure().getStatus());
 
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.CREATE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
-    public void testIndexWithOlderSchemaVersion() {
+    public void testIndexWithOlderSchemaVersion() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.INDEX);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 1, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
-    public void testUpdateWithOlderSchemaVersion() {
+    public void testUpdateWithOlderSchemaVersion() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.UPDATE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateChangeImmutablePartnerNetworkNodeId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
 
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
 
@@ -1338,11 +1693,20 @@ public class ElasticsearchClientRxImplTest {
         assertException(updateOperation, BadRequestException.class,
                 BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set");
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateChangeImmutableProcessNetworkId() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
 
         String processNetworkId2 = "processNetworkId2";
 
@@ -1382,19 +1746,39 @@ public class ElasticsearchClientRxImplTest {
 
         assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission for doc");
         deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
 
     @Test
     public void testUpdateLinkingOnAsPartner() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
         testUpdateAsPartner(true);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     @Test
     public void testUpdateLinkingOffAsPartner() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
         testUpdateAsPartner(false);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
     public void testUpdateAsPartner(boolean isLinkingOn) throws Exception {
@@ -1447,18 +1831,34 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testIndexWithNewerSchemaVersion() {
+    public void testIndexWithNewerSchemaVersion() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
         indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType.INDEX);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.INDEX, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
-    public void testUpdateWithNewerSchemaVersion() {
+    public void testUpdateWithNewerSchemaVersion() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
         indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType.UPDATE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 1, 0);
     }
 
-    private void indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType opType) {
+    private void indexOrUpdateWithNewerSchemaVersion(DocWriteRequest.OpType opType) throws WvClientException {
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00004"));
 
         String payloadDnpPlayer4 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
@@ -1481,8 +1881,13 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testUpdateWithMissingId() {
+    public void testUpdateWithMissingId() throws WvClientException {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+        long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_id.data.json");
         List<String> payload = List.of(dnpUserData);
@@ -1492,17 +1897,33 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, NoSuchFieldException.class, "field id not found, required for elasticsearch update operation");
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 1);
     }
 
     @Test
     public void testUpdateExistingDocument() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
+
         testUpdateDocument(DocWriteRequest.OpType.UPDATE);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
     public void testUpdateNonExistingDocumentShouldReturnNotFound() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.UPDATE);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.UPDATE);
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
         List<String> payload = List.of(dnpUserData);
@@ -1510,6 +1931,9 @@ public class ElasticsearchClientRxImplTest {
         Single<BulkResponse> updateResponse = defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.UPDATE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test
@@ -1721,17 +2145,13 @@ public class ElasticsearchClientRxImplTest {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
-        // init metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
-
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControls,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                worldviewMetricRegistry,
+                worldviewMetricRegistryMock,
                 PowerMockito.mock(RedisClient.class),
                 solutionClient));
 

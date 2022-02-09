@@ -585,7 +585,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 handleEventSuccess.increment();
                             })
                             .doOnError(ex -> {
-                                logResponse(input.context().log(), replyTopic, startTime, ex);
+                                logResponse(input.context().log(), topic, startTime, ex);
                                 handleEventFailed.increment();
                             });
                 });

@@ -18,6 +18,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
@@ -205,6 +206,36 @@ public class ErrorHandlingUtils {
         }
 
         return dnpException;
+    }
+
+    /**
+     * Helper method that takes a Throwable and returns its error code.
+     *
+     * @param ex Throwable
+     * @return errorCode
+     */
+    public static String getErrorCode(Throwable ex) {
+        if (ex instanceof BadRequestException) {
+            return "400";
+        } else if (ex instanceof AccessDeniedException) {
+            return "401";
+        } else if (ex instanceof ForbiddenException) {
+            return "403";
+        } else if (ex instanceof NotFoundException) {
+            return "404";
+        } else if (ex instanceof ConflictException) {
+            return "409";
+        } else if (ex instanceof WvClientException || ex instanceof InternalServerErrorException) {
+            return "500";
+        } else if (ex instanceof BadGatewayException) {
+            return "502";
+        } else if (ex instanceof ServiceTemporaryUnavailableException) {
+            return "503";
+        } else if (ex instanceof GatewayTimeoutException) {
+            return "504";
+        } else {
+            return "400";
+        }
     }
 
     /**

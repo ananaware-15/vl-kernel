@@ -309,8 +309,8 @@ public class TLDBWorkflowHelper {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> Single.defer(() ->
                         TLDBWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
-                                        .get(JsonObject.fromJson(modifiedJson)
-                                        .get().getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
+                                        .get(JsonObject.fromJson(modifiedJson).get()
+                                                .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
                                 context, result, bulkOperationHelper.getRedisClient())
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
@@ -323,7 +323,26 @@ public class TLDBWorkflowHelper {
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(result)
                         : Single.error(new WorkflowProcessingException(String.join(", ",
-                        bulkOperationHelper.getErrorList()))))));
+                        bulkOperationHelper.getErrorList()
+                                + " The following objects were created Successfully: "
+                                + createSuccessList(result, bulkOperationHelper.getErrorList())))))));
+    }
+
+    /**
+     * Create a list of objects that were successfully created or updated.
+     *
+     * @param result        Result of bulk operation
+     * @param errorList     Errors that occurred during bulk operation
+     * @return A formatted list of ids for objects where were successfully created/updated.
+     */
+    private static List<String> createSuccessList(WriteResult result, List<String> errorList) {
+        List<String> formattedErrorList = errorList.stream()
+                .map(err -> err.split(":")[0])
+                .collect(Collectors.toList());
+        return result.documents().stream()
+                .filter(doc -> !formattedErrorList.contains(doc.primaryKey().split("#")[1]))
+                .map(doc -> doc.primaryKey().split("#")[1])
+                .collect(Collectors.toList());
     }
 
     /**

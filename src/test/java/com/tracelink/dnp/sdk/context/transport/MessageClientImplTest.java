@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -159,9 +160,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class),
                 any(DNPMessageHeaderInternal.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFS3Client.class),
-                any(Timer.Sample.class)))
-                .thenReturn(messageInternal);
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

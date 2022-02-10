@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.startup.mpf;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -141,10 +141,9 @@ public class EmMpfMetadataInitializer {
      */
     private synchronized Single<TLKafkaClient> getKafkaClient() {
         if (Objects.isNull(kafkaClient)) {
-            MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = MPFConfigRetrieverRegistry.getInstance();
+            MPFConfigRetriever mpfConfigRetrieverRegistry = MPFConfigRetriever.getInstance();
             mpfConfigRetrieverRegistry.init(vertx);
             return mpfConfigRetrieverRegistry
-                    .getTlMpfConfigRetriever()
                     .getKafkaBootstrapServerAddress()
                     .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                     .map(bootstrapServerAddress -> new TLKafkaClient(bootstrapServerAddress))

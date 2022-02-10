@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -52,6 +53,7 @@ public class MPFKafkaConsumer {
     private volatile boolean shuttingDown = false;
     private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
+    private MPFS3Client mpfs3Client;
 
     private final Timer messageProcessingTimer;
 
@@ -68,12 +70,14 @@ public class MPFKafkaConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param config                 MPFConsumerConfig
      * @param contextReqs            Required objects to create a context
+     * @param mpfs3Client            s3 client to use
      */
     public MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs) {
+                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
+        this.mpfs3Client = mpfs3Client;
 
         messageProcessingTimer = DefaultMetricRegistry.instance(moduleContext)
                 .timer(MPFKafkaConsumer.class, "message.process.latency");

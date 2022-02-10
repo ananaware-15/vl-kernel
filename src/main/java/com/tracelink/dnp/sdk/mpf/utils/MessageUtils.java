@@ -542,7 +542,6 @@ public class MessageUtils {
      */
     public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
         return Utils.createStartUpLogger(className, GlobalConstants.INITIAL_LP, moduleContext);
-                GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
     }
 
 

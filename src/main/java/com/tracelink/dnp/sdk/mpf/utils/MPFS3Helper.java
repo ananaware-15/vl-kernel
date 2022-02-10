@@ -170,18 +170,6 @@ public class MPFS3Helper {
     }
 
     /**
-     * Retrieves the MPF Message from s3.
-     *
-     * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
-     * @param mpfs3Client             the mpfs3Client
-     * @param sample                  the timer sample
-     * @return a Single message internal from s3.
-     */
-    Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                MPFS3Client mpfs3Client,
-                                                Timer.Sample sample);
-
-    /**
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.

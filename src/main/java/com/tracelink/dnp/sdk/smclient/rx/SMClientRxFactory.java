@@ -5,12 +5,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Maybe;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+
 public class SMClientRxFactory {
-    private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     private static final Object CREATE_LOCK = new Object();
@@ -44,7 +46,8 @@ public class SMClientRxFactory {
             synchronized (CREATE_LOCK) {
                 if (secretClientRx == null) {
                     VaultClient vaultClientRx = new VaultClient(builder.getVertx(),
-                            transportClientRx.events(), configurationClient, builder.getLogger());
+                            transportClientRx.events(), configurationClient, builder.getLogger(),
+                            DefaultMetricRegistry.instance(builder.getModuleContext()));
                     if (PropertiesUtils.enableSecretClient() && !isAdminApp(appName)) {
                         return vaultClientRx.initialize()
                                 .doOnComplete(() -> secretClientRx = vaultClientRx)

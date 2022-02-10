@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
@@ -52,6 +51,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
+import java.io.IOException;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
@@ -68,24 +68,29 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class})
+        ElasticsearchUtils.class, RestHighLevelClient.class})
 public class ClientFactoryTest {
 
+    private static final Vertx vertx = Vertx.vertx();
+    private static final String CLUSTER_NAME = "cluster.name";
     private static RestHighLevelClient restHighLevelClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static ClientFactory clientFactoryMock;
     private static WvAccessControls wvAccessControlsMock;
-    private static final Vertx vertx = Vertx.vertx();
     private static EventHeaders eventHeaders;
     private static SchemaValidator schemaValidator;
     private static SolutionClient solutionClient;
-
+    private static ElasticsearchClientRxFactory elasticsearchClientRxFactory;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient mockRestHighLevelClientRx =
+            PowerMockito.mock(io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class);
 
     @BeforeClass
-    public static void startContainers() throws Exception {
+    public static void startContainers() {
         ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.addEnv(CLUSTER_NAME, "devkubvir-plattest03-wv-es");
         container.start();
+
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
         credentialsProvider.setCredentials(AuthScope.ANY,
@@ -116,15 +121,12 @@ public class ClientFactoryTest {
         Mockito.when(solutionClient.id())
                 .thenReturn("defaultSolutionId");
 
-        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeaders),
-                schemaValidator,
-                wvAccessControlsMock,
-                restHighLevelClientRx,
-                restHighLevelClient,
-                worldviewMetricRegistry,
-                Mockito.mock(RedisClient.class),
-                solutionClient);
+        PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
+        PowerMockito.when(moduleContext.getAppName()).thenReturn("mockAppName");
+        elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders), moduleContext, vertx, wvAccessControlsMock,
+                Mockito.mock(RedisClient.class), solutionClient);
+
     }
 
     /**
@@ -133,7 +135,7 @@ public class ClientFactoryTest {
     @Before
     public void buildClientFactorySpy() {
         PowerMockito.mockStatic(AwsHub.class);
-        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
@@ -188,4 +190,14 @@ public class ClientFactoryTest {
         }
     }
 
+    @Test
+    public void testGetDomainName() {
+        try {
+            String domainName = elasticsearchClientRxFactory.getDomainName(restHighLevelClient);
+            contextLogger.info("Domain name = " + domainName);
+            assertEquals(domainName, "devkubvir-plattest03-wv-es");
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
 }

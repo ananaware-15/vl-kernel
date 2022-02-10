@@ -404,8 +404,7 @@ public class MessageUtils {
      */
     public static ContextLogger createLoggerForHandler(HeadersInternalRequestHeaderV2 headers,
                                                        String handlerClassName, ModuleContext moduleContext) {
-        return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), handlerClassName, headers.getLicensePlate(), moduleContext);
+        return Utils.createLogger(headers, handlerClassName, moduleContext);
     }
 
     /**
@@ -542,7 +541,7 @@ public class MessageUtils {
      * @return ContextLogger instance
      */
     public static ContextLogger createContextLogger(ModuleContext moduleContext, String className) {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+        return Utils.createStartUpLogger(className, GlobalConstants.INITIAL_LP, moduleContext);
                 GlobalConstants.LOGGER_OWNER_ID, className, moduleContext);
     }
 

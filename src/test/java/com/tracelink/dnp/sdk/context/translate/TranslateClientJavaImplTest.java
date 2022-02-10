@@ -37,13 +37,14 @@ import static org.mockito.Mockito.when;
 @PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
-    private TranslateClient translateClient;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static final String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
     private static final String detailedKey1 = "incident.welcomeMessage";
     private static final String detailedKey2 = "incident.farewellMessage";
     private static final String detailedKey3 = "incident.currency";
     private static final String detailedKey4 = "apt.incidentName";
+    private static final String EN_LANG = "en-US";
+    private static final String DE_LANG = "de";
 
     @Before
     public void beforeEach()
@@ -52,8 +53,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                dnpContext.transport().events(), "en_US", "en-US");
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }
@@ -64,54 +65,66 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt";
         String v2 = "bye apt";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        Map<String, String> translateResult = dnpContext.translate().translate(new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
+    }
 
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("hello apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
+    @Test
+    public void testMissingLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        Map<String, String> translateResult = dnpContext.translate().translate("fr", new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
+    }
 
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hallo apt")
-                .withLanguage("de")
-                .withIsRef(false);
+    @Test
+    public void testMissingLanguageKeyAndMissingDefault() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String v1 = "hello apt";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Map<String, String> translateResult = dnpContext.translate().translate("fr", new String[]{k1});
+        Assert.assertEquals(k1, translateResult.get(k1));
+    }
 
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+    private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, boolean isDefault) {
+        return new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("bye apt")
-                .withLanguage("en-US")
+                .withIsDefault(isDefault)
+                .withValue(v1)
+                .withLanguage(language)
                 .withIsRef(false);
+    }
 
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Tschüss apt")
-                .withLanguage("de")
-                .withIsRef(false);
+    private void initTranslateTests(String v1, String v2, String v3, String v4) {
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValues(v3, DE_LANG, false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValues(v2, EN_LANG, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = constructLocalizedValues(v4, DE_LANG, false);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
                 localizedValueTypeDefinitionv2);
-
-
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
                 localizedValueTypeDefinitionv4);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
-
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
                         detailedKey2, Json.encode(data2)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(new String[]{k1,
-                k2});
-        Assert.assertEquals(v1, translateResult.get(k1));
-        Assert.assertEquals(v2, translateResult.get(k2));
     }
 
     @Test
@@ -120,7 +133,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         doReturn(Single.error(new TLRedisClientException("Hash Does not exists")))
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
         Map<String, String> translateResult = dnpContext.translate()
                 .translate(new String[]{k1, k2});
         Assert.assertEquals(k1, translateResult.get(k1));
@@ -133,54 +145,10 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "Hello libsdk - apt";
         String v2 = "bye 1244 - apt";
-
+        initTranslateTests("Hello {{name}} - apt", "bye {{ID}} - apt", "Hallo {{name}} - apt", "Tschüss {{ID}} - apt");
         Map<String, Object> payload = new HashMap<>();
         payload.put("name", "libsdk");
         payload.put("ID", 1244);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hello {{name}} - apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Hallo {{name}} - apt")
-                .withLanguage("de")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("bye {{ID}} - apt")
-                .withLanguage("en-US")
-                .withIsRef(false);
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Tschüss {{ID}} - apt")
-                .withLanguage("de")
-                .withIsRef(false);
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
-                localizedValueTypeDefinitionv2);
-
-
-        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
-                localizedValueTypeDefinitionv4);
-        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
-        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
-
-        Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
-                        detailedKey2, Json.encode(data2)));
-        doReturn(allKeysAndValues)
-                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate(payload, k1, k2);
         Assert.assertEquals(v1, translateResult.get(k1));
         Assert.assertEquals(v2, translateResult.get(k2));
@@ -191,24 +159,14 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
         String lang1 = "English";
-
-
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate(lang1, new String[]{k1});
         Assert.assertEquals(v1, translateResult.get(k1));
     }
@@ -220,23 +178,15 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"de_DE",
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, "de_DE",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
     }
@@ -247,23 +197,15 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String v1 = "Your total is $1.63";
         String lang1 = "English";
         Double unitPrice = 1.63;
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GBB",
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, "en-GBB",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
     }
@@ -274,25 +216,15 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String lang1 = "English";
         String v1 = "Your total is {{BADSTRINGnumberFormat unitPrice \"currency\" locale}}";
         Double unitPrice = 1.63;
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v1)
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
-
-        Map<String, String> translateResult = dnpContext.translate().translate(lang1,"en-GB",
-                    Map.of("unitPrice", unitPrice), k1);
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, "en-GB",
+                Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(v1, translateResult.get(k1));
 
     }
@@ -303,33 +235,25 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String v1 = "Your total is 1,63 \u20AC";
         String lang1 = "English";
         Double unitPrice = 1.63;
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue("Your total is {{numberFormat unitPrice \"currency\" locale}}")
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey4, Json.encode(data1)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{solution1}", List.of(detailedKey4));
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1",
-                lang1,"de-DE",
+                lang1, "de-DE",
                 Map.of("unitPrice", unitPrice), k1);
-        Assert.assertEquals(v1,translateResult.get(k1));
+        Assert.assertEquals(v1, translateResult.get(k1));
     }
 
     @Test
     public void testAppNamePayloadSubstitutionTranslateSuccess() {
-        String k1 = String.format(APP_KEY_FORMAT, "apt" , detailedKey3);
-        String k2 = String.format(APP_KEY_FORMAT, "mdm" , detailedKey3);
-        String k3 = String.format(APP_KEY_FORMAT, "test-app" , detailedKey3);
+        String k1 = String.format(APP_KEY_FORMAT, "apt", detailedKey3);
+        String k2 = String.format(APP_KEY_FORMAT, "mdm", detailedKey3);
+        String k3 = String.format(APP_KEY_FORMAT, "test-app", detailedKey3);
         String expected_v1 = "APT Your total is 1,63 \u20AC";
         String expected_v2 = "MDM Your total is 1,63 \u20AC";
         String expected_v3 = "Test-app Your total is 1,63 \u20AC";
@@ -338,30 +262,12 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         String v3 = "Test-app Your total is {{numberFormat unitPrice \"currency\" locale}}";
         String lang1 = "English";
         Double unitPrice = 1.63;
-
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v1)
-                .withLanguage(lang1)
-                .withIsRef(false);
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v2)
-                .withLanguage(lang1)
-                .withIsRef(false);
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
-                .withRequestIdentifier("")
-                .withIsDefault(true)
-                .withValue(v3)
-                .withLanguage(lang1)
-                .withIsRef(false);
-
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, lang1, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValues(v2, lang1, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValues(v3, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv3 = List.of(localizedValueTypeDefinitionv3);
-
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
         Data data3 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv3);
@@ -372,8 +278,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
         when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
-                        dnpContext.transport().events(), contextLogger))
-        .thenReturn(Single.just("rootSolution"));
+                dnpContext.transport().events(), contextLogger))
+                .thenReturn(Single.just("rootSolution"));
         when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution2"));
@@ -389,10 +295,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         doReturn(allKeysAndValues3)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution3}",
                 List.of(detailedKey3));
-
-        System.out.println(Json.encode(dnpContextBuilder.getHeader()));
         Map<String, String> translateResult = dnpContext.translate().translate("solution1",
-                lang1,"fr-FR",
+                lang1, "fr-FR",
                 Map.of("unitPrice", unitPrice), k1, k2, k3);
         Assert.assertEquals(expected_v1, translateResult.get(k1));
         Assert.assertEquals(expected_v2, translateResult.get(k2));

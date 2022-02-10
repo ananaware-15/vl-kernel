@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -19,6 +22,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -29,6 +33,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -62,7 +67,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -81,7 +85,7 @@ public class S3ClientTestBase {
     static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
+    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
             .withServices(S3);
 
     private static URI awsEndpointOverride;
@@ -115,12 +119,15 @@ public class S3ClientTestBase {
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
 
-    public static final Vertx vertx = mock(Vertx.class);
+    public static Vertx vertx = Vertx.vertx();
 
     // these are used by each s3 client
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
+
+    public static S3ClientRxCacheAdapter cacheAdapterMock;
+    public static WvCacheConfig wvCacheConfigMock;
 
     public static WorldviewMetricRegistry worldviewMetricRegistryMock;
 
@@ -131,12 +138,11 @@ public class S3ClientTestBase {
             "devkubvir-devtest03-dnp-archive",
             "devkubvir-devtest03-dnp-static",
             "devkubvir-devtest03-dnp-transfer",
-            "devkubvir-devtest03-dnp-quarantine",
-            "devkubvir-devtest03-dnp-versioned"
+            "devkubvir-devtest03-dnp-quarantine"
     );
 
     public static List<String> bucketsWithVersioning = List.of(
-            "devkubvir-devtest03-dnp-versioned"
+            "devkubvir-devtest03-dnp-static"
     );
 
     //AWS s3 clients
@@ -172,6 +178,13 @@ public class S3ClientTestBase {
                 accessKey, secretKey
         ));
 
+        cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
+        wvCacheConfigMock = Mockito.mock(WvCacheConfig.class);
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
         //create an asynchronous AWS S3 Client that talks to LocalStack instance
         awsAsyncS3Client = S3AsyncClient
                 .builder()
@@ -189,7 +202,7 @@ public class S3ClientTestBase {
                 .build();
 
         //in the LocalStack instance, clear and delete all previously created buckets if any
-        clearAllBuckets();
+        deleteAllBuckets();
 
         //in the LocalStack instance create the bucket for these tests
         createAllBuckets(awsS3Client);
@@ -368,64 +381,96 @@ public class S3ClientTestBase {
     public static boolean compareModeledObjects(com.tracelink.dnp.utils.parser.JsonObject expected,
                                                 com.tracelink.dnp.utils.parser.JsonObject actual,
                                                 boolean skipS3ClientAddedMetadata) {
-        List<String> s3ClientAddedMetadata = List.of("ownerId", "contextualOwnerId", "createdByUserId", "lastUpdatedByUserId");
+        List<String> s3ClientAddedMetadata = List.of("ownerId", "contextualOwnerId", "createdByUserId",
+                "creationDateTime", "lastUpdatedByUserId", "lastUpdatedDateTime");
         if (skipS3ClientAddedMetadata) {
             s3ClientAddedMetadata.forEach(key -> {
-                if (actual.containsKey(key)) {
-                    actual.remove(key);
-                }
+                expected.remove(key);
+                actual.remove(key);
             });
         }
         return expected.equals(actual);
+    }
+
+    public static Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
+        var keyRelative = fullKeyWithVersion.substring(
+                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 3) + 1,
+                fullKeyWithVersion.lastIndexOf("#"));
+        var s3TypeEnum = S3TypeEnum.valueOf(
+                fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/")).toUpperCase());
+        var version = fullKeyWithVersion.substring(fullKeyWithVersion.lastIndexOf("#") + 1);
+        return Triple.of(s3TypeEnum, keyRelative, version);
     }
 
     public static void createAllBuckets(S3Client awsS3Client) {
         allBuckets.forEach(bucket -> {
             awsS3Client.createBucket(b -> b.bucket(bucket));
             if (bucketsWithVersioning.contains(bucket)) {
-                awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
-                        .versioningConfiguration(config -> {
-                            config.status(BucketVersioningStatus.ENABLED);
-                        }));
+                enableBucketVersioning(bucket);
             }
         });
     }
 
+    public static boolean doesBucketExist(String bucket) {
+        return Try.of(() -> {
+            awsS3Client.headBucket(b -> b.bucket(bucket));
+            return true;
+        }).getOrElseGet(throwable -> false);
+    }
+
+    public static void enableBucketVersioning(String bucket) {
+        awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                .versioningConfiguration(config -> {
+                    config.status(BucketVersioningStatus.ENABLED);
+                }));
+    }
+
+    public static void disableBucketVersioning(String bucket) {
+        awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                .versioningConfiguration(config -> {
+                    config.status(BucketVersioningStatus.SUSPENDED);
+                }));
+    }
+
+    public static boolean isBucketVersioningEnabled(String bucket) {
+        return awsS3Client.getBucketVersioning(b -> b.bucket(bucket)).status() == BucketVersioningStatus.ENABLED;
+    }
+
+    public static void deleteAllBuckets() {
+        allBuckets.forEach(S3ClientTestBase::deleteBucket);
+    }
+
+    public static void deleteBucket(String bucket) {
+        if (doesBucketExist(bucket)) {
+            clearBucket(bucket).map(cleared -> awsS3Client.deleteBucket(b -> b.bucket(bucket))).get();
+        }
+    }
+
     public static void clearAllBuckets() {
-        Try.run(() -> allBuckets.forEach(bucket -> {
-            Boolean doesBucketExist = Try.of(() -> {
-                awsS3Client.headBucket(b -> b.bucket(bucket));
-                return true;
-            }).getOrElseGet(throwable -> false);
-            if (doesBucketExist) {
+        allBuckets.forEach(bucket -> clearBucket(bucket).onFailure(Throwable::printStackTrace).get());
+    }
+
+    public static Try<Boolean> clearBucket(String bucket) {
+        return Try.of(() -> {
+            if (doesBucketExist(bucket)) {
                 AtomicReference<List<ObjectIdentifier>> objectIdentifiersList = new AtomicReference<>(new ArrayList<>());
                 Delete.Builder deleteBuilder = Delete.builder();
-                if (bucket.contains("versioned")) {
-                    var listObjectVersionsResponse = awsS3Client.listObjectVersions(b -> b.bucket(bucket));
-                    List<ObjectIdentifier> objectIdentifiers = listObjectVersionsResponse.versions()
-                            .stream()
-                            .map(s3ObjectVersion -> ObjectIdentifier.builder()
-                                    .key(s3ObjectVersion.key())
-                                    .versionId(s3ObjectVersion.versionId())
-                                    .build())
-                            .collect(Collectors.toList());
-                    objectIdentifiers.addAll(listObjectVersionsResponse.deleteMarkers()
-                            .stream()
-                            .map(s3ObjectVersion -> ObjectIdentifier.builder()
-                                    .key(s3ObjectVersion.key())
-                                    .versionId(s3ObjectVersion.versionId())
-                                    .build())
-                            .collect(Collectors.toList()));
-                    objectIdentifiersList.set(objectIdentifiers);
-                } else {
-                    var listObjectsV2Response = awsS3Client.listObjectsV2(b -> b.bucket(bucket));
-                    objectIdentifiersList.set(listObjectsV2Response.contents()
-                            .stream()
-                            .map(s3Object -> ObjectIdentifier.builder()
-                                    .key(s3Object.key())
-                                    .build())
-                            .collect(Collectors.toList()));
-                }
+                var listObjectVersionsResponse = awsS3Client.listObjectVersions(b -> b.bucket(bucket));
+                List<ObjectIdentifier> objectIdentifiers = listObjectVersionsResponse.versions()
+                        .stream()
+                        .map(s3ObjectVersion -> ObjectIdentifier.builder()
+                                .key(s3ObjectVersion.key())
+                                .versionId(s3ObjectVersion.versionId().equals("null") ? null : s3ObjectVersion.versionId())
+                                .build())
+                        .collect(Collectors.toList());
+                objectIdentifiers.addAll(listObjectVersionsResponse.deleteMarkers()
+                        .stream()
+                        .map(s3ObjectVersion -> ObjectIdentifier.builder()
+                                .key(s3ObjectVersion.key())
+                                .versionId(s3ObjectVersion.versionId().equals("null") ? null : s3ObjectVersion.versionId())
+                                .build())
+                        .collect(Collectors.toList()));
+                objectIdentifiersList.set(objectIdentifiers);
                 if (objectIdentifiersList.get().size() > 0) {
                     var deleteObjectsResponse = awsS3Client.deleteObjects(b -> {
                         b.bucket(bucket)
@@ -434,9 +479,9 @@ public class S3ClientTestBase {
                                         .build());
                     });
                 }
-                awsS3Client.deleteBucket(b -> b.bucket(bucket));
             }
-        })).get();
+            return true;
+        });
     }
 
 }

@@ -46,6 +46,7 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
     protected MPFS3Helper mpfs3Helper;
+    protected MPFS3Client mpfs3Client;
 
     protected final String sourceCodeLocation;
 

@@ -29,7 +29,7 @@ public class WvAccessControls {
     private boolean isLinkingOn;
     private Set<String> linkingOffObjectTypes;
     private final ContextLogger contextLogger;
-    private final boolean isAccessControlsDisabled;
+    private boolean isAccessControlsDisabled;
 
     private WvAccessControls(TLAuthzTokenClient tokenClient,
                              boolean isLinkingOn,
@@ -94,6 +94,10 @@ public class WvAccessControls {
         return isAccessControlsDisabled;
     }
 
+    public void setAccessControlsDisabled(boolean accessControlsDisabled) {
+        this.isAccessControlsDisabled = accessControlsDisabled;
+    }
+
     /**
      *
      * @param accessControlFields   record or document accessControlFields
@@ -106,6 +110,11 @@ public class WvAccessControls {
                              RequestAccessControl requestAccessControl,
                              SchemaValidator schemaValidator) throws Exception {
 
+        if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
+            contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
+                    + "WvAccessControls is set to true or the app is running locally.");
+            return true;
+        }
 
         var dataAccessControlAndSchema = prepareDataAccessControl(accessControlFields, schemaValidator);
         var dataAccessControl = dataAccessControlAndSchema.getLeft();
@@ -181,7 +190,7 @@ public class WvAccessControls {
         if (accessControlFields.get(SCHEMA_ID) == null) {
             dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
         } else {
-            var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
+            int schemaVersion = Integer.parseInt(accessControlFields.get(SCHEMA_VERSION).toString());
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
                             accessControlFields.get(SCHEMA_ID).toString());

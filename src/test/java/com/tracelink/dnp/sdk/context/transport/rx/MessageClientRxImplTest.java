@@ -104,6 +104,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3Helper mpfs3Helper;
+    private static MPFS3Client mpfs3Client;
     private static ProducerRegistry producerRegistry;
     private static KafkaProducer<Object, String> kafkaProducer;
     private static io.vertx.kafka.client.producer.KafkaProducer<Object, String> kafkaProducerDelegate;
@@ -140,6 +141,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3Helper = mock(MPFS3Helper.class);
+        mpfs3Client = mock(MPFS3Client.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),

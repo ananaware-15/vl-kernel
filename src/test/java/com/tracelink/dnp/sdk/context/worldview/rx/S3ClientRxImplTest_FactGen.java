@@ -119,7 +119,8 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 shouldFactGenerationFail ? messageClientRxFailingMock : messageClientRxMock,
                 WvFactGenerationConfig.create(false, skipFailingTxInCaseOfErrors),
                 wvAccessControls,
-                contextLogger, moduleContext);
+                contextLogger, moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = spy(client);
 
@@ -372,8 +373,8 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         // update using the same object
-        // this will result in no delta changes
-        // in such case fact message should not be generated and published
+        // this will result in no delta changes but the lastUpdatedDateTime field will be updated
+        // a fact message will be generated and published
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
@@ -383,12 +384,12 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 })
                 .test().awaitCount(1).assertNoErrors();
 
-        // expecting only one fact message generated and published during "put" object
-        int expectedFactMessagesPublishedInThisTest = 1;
+        // expecting two fact messages generated and published during "put" and "update" object
+        int expectedFactMessagesPublishedInThisTest = 2;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 1, 0);
+        verifyMetrics(S3MetricsEnum.PUBLISH_FACT_MESSAGE, previousCounterValues, previousTimerValues, 2, 0);
     }
 
     @Test

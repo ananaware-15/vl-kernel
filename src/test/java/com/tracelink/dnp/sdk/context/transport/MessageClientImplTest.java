@@ -121,6 +121,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     private static DnpContext context;
     private static TransportClient clients;
     private static EventClient eventClient;
+    private static MPFS3Client mpfs3Client;
 
 
     @BeforeClass
@@ -148,6 +149,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3Helper = mock(MPFS3Helper.class);
+        mpfs3Client = mock(MPFS3Client.class);
         Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
                 .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
@@ -157,6 +159,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class),
                 any(DNPMessageHeaderInternal.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFS3Client.class),
+                any(Timer.Sample.class)))
+                .thenReturn(messageInternal);
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

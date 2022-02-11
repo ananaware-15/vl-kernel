@@ -334,9 +334,11 @@ public class MPFConsumer2 {
     }
 
     private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
-        return wrapMetricInCompletable(
-                ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit().toCompletionStage()),
-                kafkaOffsetMetricTimer)
+        return Observable.fromIterable(pairs)
+                .toMap(Pair::getLeft, Pair::getRight)
+                .flatMapCompletable(offsets -> wrapMetricInCompletable(ScheduledRxUtils
+                                .completableFromFuture(kafkaConsumer.getDelegate().commit().toCompletionStage()),
+                        kafkaOffsetMetricTimer))
                 .doFinally(() -> contextLogger.info("Finished committing offsets"));
     }
 

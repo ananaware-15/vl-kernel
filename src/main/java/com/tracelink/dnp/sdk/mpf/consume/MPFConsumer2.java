@@ -51,18 +51,14 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +66,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -79,11 +76,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 /**
  * The class for mpf consumer
  */
-@SuppressWarnings("unchecked")
+@SuppressWarnings({"unchecked", "rawtypes"})
 public class MPFConsumer2 {
 
     private final Vertx vertx;
-    private ModuleContext moduleContext;
+    private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final MPFConsumerConfig config;
     private final PrefixLookupManagerVertex prefixLookupManager;
@@ -95,7 +92,7 @@ public class MPFConsumer2 {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
     private volatile boolean processing = false;
-    private Observable<KafkaConsumerRecord> consumerRecordObservable;
+    private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
 
@@ -200,6 +197,7 @@ public class MPFConsumer2 {
 
             //TODO Replace this with a field in TLKafkaConsumerConfig
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
+            consumerConfigs.put("fetch.max.wait.ms", String.valueOf(config.getConsumerPollIntervalMs()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             if (isConsumerPaused.get()) {
@@ -219,7 +217,7 @@ public class MPFConsumer2 {
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
                         .andThen(Completable.defer(() -> {
-                            // consumerRecordObservable = kafkaConsumer.toObservable();
+                            consumerRecordObservable = kafkaConsumer.toObservable();
                             return Completable.complete();
                         }))
                         .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
@@ -292,205 +290,54 @@ public class MPFConsumer2 {
                 .subscribe();
     }
 
-    /**
-     * Checks whether polling is shutting down for this MPFConsumer.
-     *
-     * @return true if shutting down, false otherwise.
-     */
-    public boolean isShuttingDown() {
-        return shuttingDown;
-    }
 
     private Completable poll() {
-        vertx.setPeriodic(config.getConsumerPollIntervalMs(), timerId -> {
-            kafkaConsumer.poll(Duration.ofMillis(100), pollResult -> {
-                if (pollResult.succeeded()) {
-                    KafkaConsumerRecords<String, String> records = pollResult.result();
-                    if (records.size() > 0) {
-                        Map<TopicPartition, List<Long>> uniqueOffSetsPartitionMap = getOffsetsMap(records);
-                        Map<TopicPartition, List<Long>> offsetsCompletedMapByTopicPartition =
-                                getOffsetsCompletedMapByTopicParition(records);
-                        pausePartitions(uniqueOffSetsPartitionMap.keySet(), kafkaConsumer);
+        return consumerRecordObservable
+                .buffer(100, TimeUnit.MILLISECONDS, config.getConsumerMaxPollRecords())
+                .filter(records -> records != null && !records.isEmpty())
+                .doOnNext(this::pausePartitions)
+                .concatMapCompletable(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record ->
+                                wrapMetricInCompletable(processConsumerRecord(record), messageProcessingTimer)
+                                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
+                                        .toSingle(() -> buildOffsetMap(record)))
+                        .toList()
+                        .flatMapCompletable(this::consumerCommit)
+                        .doFinally(() -> {
+                            resumePartition(records);
+                            contextLogger.info("Completed processing {}", records.size());
+                        }));
+    }
 
-                        Map<TopicPartition, List<KafkaConsumerRecord<String, String>>> recordsByPartition =
-                                getTopicPartitionListMap(records);
+    private Completable wrapMetricInCompletable(Completable handler, Timer timer) {
+        return Single.just(Timer.start())
+                .flatMapCompletable(sample -> handler.doOnComplete(() -> sample.stop(timer)));
+    }
 
-                        Flowable.fromIterable(recordsByPartition.keySet())
-                                .parallel(recordsByPartition.keySet().size())
-                                .runOn(MPFExecutorUtils.getConsumerThreadPool())
-                                .sequential()
-                                .forEach(topicPartition -> processPartitionMessages(uniqueOffSetsPartitionMap,
-                                        offsetsCompletedMapByTopicPartition, recordsByPartition, topicPartition,
-                                        kafkaConsumer));
-                    }
-                } else {
-                    // do something
-                }
-            });
+    private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
+        records.forEach(record -> {
+            contextLogger.info("Pausing consumption for topic={} partition={}", record.topic(), record.partition());
+            kafkaConsumer.pause(new TopicPartition(record.topic(), record.partition()));
         });
-        return Completable.complete();
     }
 
-    /**
-     * Process messages in partition in sequence
-     *
-     * @param uniqueOffSetsPartitionMap uniqueOffSetsPartitionMap
-     * @param offsetsCompletedMapByTopicPartition offsetsCompletedMapByTopicPartition
-     * @param recordsByPartition recordsByPartition
-     * @param topicPartition topicPartition
-     */
-    private void processPartitionMessages(Map<TopicPartition, List<Long>> uniqueOffSetsPartitionMap,
-                                          Map<TopicPartition, List<Long>> offsetsCompletedMapByTopicPartition,
-                                          Map<TopicPartition, List<KafkaConsumerRecord<String, String>>>
-                                                  recordsByPartition,
-                                          TopicPartition topicPartition,
-                                          KafkaConsumer<String, String> consumer) {
-        Observable.fromIterable(recordsByPartition.get(topicPartition))
-                .flatMapCompletable(record -> Single.just(Timer.start())
-                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
-                        .flatMapCompletable(sample -> processConsumerRecord(record)
-                                .doOnComplete(() -> sample.stop(messageProcessingTimer))
-                                .doOnComplete(() -> {
-                                    offsetsCompletedMapByTopicPartition.get(topicPartition).add(record.offset());
-                                    if (allOffSetsCompletedForPartition(uniqueOffSetsPartitionMap,
-                                            offsetsCompletedMapByTopicPartition,
-                                            topicPartition)) {
-                                        commitToKafka(uniqueOffSetsPartitionMap, topicPartition, consumer);
-                                        resumePartition(record, consumer);
-                                    }
-                                }))).subscribe();
-    }
-
-    /**
-     * Resume given partition for given topic using the consumer
-     *
-     * @param record record
-     * @param consumer consumer
-     */
-    private void resumePartition(KafkaConsumerRecord<String, String> record, KafkaConsumer<String, String> consumer) {
-        TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-        consumer.resume(topicPartition);
-    }
-
-    /**
-     * Commit partition and associated offsets to Kafka
-     *
-     * @param uniqueOffSetsPartitionMap uniqueOffSetsPartitionMap
-     * @param partition partition
-     * @param kafkaConsumer kafkaConsumer
-     * @return void
-     */
-    private void commitToKafka(Map<TopicPartition, List<Long>> uniqueOffSetsPartitionMap,
-                               TopicPartition partition,
-                               KafkaConsumer<String, String> kafkaConsumer) {
-        // System.out.println("Message committed");
-        Map<TopicPartition, OffsetAndMetadata> offsets = new HashMap<>();
-        uniqueOffSetsPartitionMap.get(partition).forEach(longVal -> {
-            OffsetAndMetadata offset = new OffsetAndMetadata(longVal + 1, "");
-            offsets.put(partition, offset);
+    private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
+        records.forEach(record -> {
+            contextLogger.info("Resuming consumption for topic={} partition={}", record.topic(), record.partition());
+            kafkaConsumer.resume(new TopicPartition(record.topic(), record.partition()));
         });
-        ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit(offsets).toCompletionStage())
-                .blockingAwait();
     }
 
-    private boolean allOffSetsCompletedForPartition(Map<TopicPartition, List<Long>> uniqueOffSetsPartitionMap,
-                                                    Map<TopicPartition, List<Long>> completedOffsetMap,
-                                                    TopicPartition topicPartition) {
-        List<Long> offsets = uniqueOffSetsPartitionMap.get(topicPartition);
-        List<Long> completedOffSets = completedOffsetMap.get(topicPartition);
-        Collections.sort(offsets);
-        Collections.sort(completedOffSets);
-        return offsets.equals(completedOffSets);
+    private Pair<TopicPartition, OffsetAndMetadata> buildOffsetMap(KafkaConsumerRecord<String, String> record) {
+        return Pair.of(new TopicPartition(record.topic(), record.partition()),
+                new OffsetAndMetadata().setOffset(record.offset() + 1));
     }
 
-    private Map<TopicPartition, List<KafkaConsumerRecord<String, String>>> getTopicPartitionListMap(
-            KafkaConsumerRecords<String, String> consumerRecords) {
-        Map<TopicPartition, List<KafkaConsumerRecord<String, String>>> recordsByPartition = new HashMap<>();
-        for (int recordIndex = 0; recordIndex < consumerRecords.size(); recordIndex++) {
-            KafkaConsumerRecord<String, String> record = consumerRecords.recordAt(recordIndex);
-            TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-            List<KafkaConsumerRecord<String, String>> offSetList = recordsByPartition.get(topicPartition);
-            if (offSetList == null) {
-                offSetList = new ArrayList();
-                recordsByPartition.put(topicPartition, offSetList);
-            }
-            offSetList.add(record);
-        }
-        return recordsByPartition;
-    }
-
-    /**
-     * Buidl offset map with key as parition and value as list of offsets
-     * @param records records
-     * @return a Map
-     */
-    private Map<TopicPartition, List<Long>> getOffsetsMap(KafkaConsumerRecords<String, String> records) {
-        Map<TopicPartition, List<Long>> partitionOffSetsMap = new HashMap<>();
-
-        for (int recordIndex = 0; recordIndex < records.size(); recordIndex++) {
-            KafkaConsumerRecord<String, String> record = records.recordAt(recordIndex);
-            TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-            List<Long> offSetList = partitionOffSetsMap.get(topicPartition);
-            if (offSetList == null) {
-                offSetList = new ArrayList();
-                partitionOffSetsMap.put(topicPartition, offSetList);
-            }
-            offSetList.add(record.offset());
-        }
-        return partitionOffSetsMap;
-    }
-
-    /**
-     * Init completed offset map with key as parition and value as list of offsets
-     * @param records records
-     * @return a Map
-     */
-    private Map<TopicPartition, List<Long>> getOffsetsCompletedMapByTopicParition(
-            KafkaConsumerRecords<String, String> records) {
-        Map<TopicPartition, List<Long>> partitionOffSetsMap = new HashMap<>();
-
-        for (int recordIndex = 0; recordIndex < records.size(); recordIndex++) {
-            KafkaConsumerRecord<String, String> record = records.recordAt(recordIndex);
-            TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-            List offSetList = partitionOffSetsMap.get(topicPartition);
-            if (offSetList == null) {
-                offSetList = new ArrayList();
-                partitionOffSetsMap.put(topicPartition, offSetList);
-            }
-        }
-        return partitionOffSetsMap;
-    }
-
-    /**
-     * Pause given partition list for given topic using the consumer
-     *
-     * @param partitions partitions
-     * @param consumer   consumer
-     */
-    private void pausePartitions(Set<TopicPartition> partitions, KafkaConsumer<String, String> consumer) {
-        partitions.forEach(consumer::pause);
-    }
-
-    private synchronized void mpfStartProcess() {
-        if (isConsumerPaused.get()) {
-            throw new IllegalStateException("Message processing should be paused");
-        } else if (!processing) {
-            processing = true;
-            kafkaConsumer.pause();
-        } else {
-            throw new IllegalStateException("old message process is not completed");
-        }
-    }
-
-    private synchronized void mpfEndProcess() {
-        if (processing) {
-            processing = false;
-            if (!shuttingDown && !isConsumerPaused.get()) {
-                kafkaConsumer.resume();
-            }
-        } else {
-            throw new IllegalStateException("message process not started");
-        }
+    private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
+        return wrapMetricInCompletable(
+                ScheduledRxUtils.completableFromFuture(kafkaConsumer.getDelegate().commit().toCompletionStage()),
+                kafkaOffsetMetricTimer)
+                .doFinally(() -> contextLogger.info("Finished committing offsets"));
     }
 
     /**
@@ -771,34 +618,6 @@ public class MPFConsumer2 {
                 });
     }
 
-    /**
-     * Attempt to commit to Kafka after processing a message poll.
-     * If the commit fails due to the consumer timing out, the consumer will be recreated.
-     *
-     * @param consumerRecord the consumer record
-     * @return Completable result of committing to Kafka
-     */
-    private Completable commitToKafka1(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.fromCallable(() -> {
-            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-            consumerOffsetsMap.put(
-                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-            messageLogger.debug("Offsets added. " + consumerOffsetsMap
-                    + ", topic: " + consumerRecord.topic()
-                    + ", partition: " + consumerRecord.partition()
-                    + ", offset: " + consumerRecord.offset() + 1);
-            return consumerOffsetsMap;
-        }).flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
-                kafkaConsumer.getDelegate().commit(map).toCompletionStage())).onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException) {
-                        stop();
-                        return startPoll(true).andThen(Completable.error(e));
-                    }
-                    return Completable.error(e);
-                });
-    }
-
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
         String messageService = messageWrapper.inputMessageInternal
                 .getMpfHeaderInternal().getDestinationMessageService();
@@ -860,7 +679,7 @@ public class MPFConsumer2 {
                     return Observable.just(List.of(errMessageInternal));
                 })
                 .flatMapSingle(this::uploadTos3)
-                .flatMapCompletable(kafkaInternalList -> handleKafkaCommit(kafkaInternalList, consumerRecord));
+                .flatMapCompletable(this::handleKafkaCommit);
     }
 
     /**
@@ -890,8 +709,7 @@ public class MPFConsumer2 {
      * @param outputMessages the list of outgoing kafka messages.
      * @return Completable.
      */
-    private Completable handleKafkaCommit(List<MPFKafkaMessageInternal> outputMessages,
-                                          KafkaConsumerRecord<String, String> consumerRecord) {
+    private Completable handleKafkaCommit(List<MPFKafkaMessageInternal> outputMessages) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
             return Completable.complete();

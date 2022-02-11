@@ -9,7 +9,7 @@ package com.tracelink.dnp.kernel.deploy;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
-import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;

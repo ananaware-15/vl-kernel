@@ -6,7 +6,7 @@
 
 package com.tracelink.dnp.kernel.awskafkalistcluster;
 
-import com.google.common.base.Strings;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Tracelink system utility wrapper class.
@@ -28,8 +28,7 @@ public class TLSystemUtils {
      * @return the system environment variable kafka cluster name, otherwise localhost.
      */
     public static String getSystemEnvKafkaClusterName() {
-        return !Strings.isNullOrEmpty(System.getenv().get(KAFKA_CLUSTER_NAME))
-                ? System.getenv().get(KAFKA_CLUSTER_NAME) : LOCALHOST;
+        return StringUtils.defaultString(System.getenv().get(KAFKA_CLUSTER_NAME), LOCALHOST);
     }
 
     /**
@@ -38,8 +37,7 @@ public class TLSystemUtils {
      * @return the system environment variable region, otherwise the default region.
      */
     public static String getSystemEnvRegion() {
-        return !Strings.isNullOrEmpty(System.getenv().get(REGION))
-                ? System.getenv().get(REGION) : DEFAULT_REGION;
+        return StringUtils.defaultString(System.getenv().get(REGION), DEFAULT_REGION);
     }
 }
 

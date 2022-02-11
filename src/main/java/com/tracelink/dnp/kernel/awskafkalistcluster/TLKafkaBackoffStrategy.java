@@ -33,33 +33,26 @@ public class TLKafkaBackoffStrategy implements BackoffStrategy {
      * If the value is greater than 30, there can be integer overflow issues during delay calculation.
      **/
     private static final int MAX_RETRIES = 30;
-    private static ContextLogger logger;
 
     private final BackoffStrategy fullJitterBackoffStrategy;
     private final BackoffStrategy equalJitterBackoffStrategy;
+    private final ContextLogger logger;
 
-    TLKafkaBackoffStrategy() {
-        fullJitterBackoffStrategy = FullJitterBackoffStrategy.builder()
-                .baseDelay(TL_DEFAULT_BASE_DELAY)
-                .maxBackoffTime(TL_DEFAULT_MAX_BACKOFF_IN_MILLISECONDS)
-                .build();
-
-        equalJitterBackoffStrategy = EqualJitterBackoffStrategy.builder()
-                .baseDelay(TL_DEFAULT_THROTTLED_BASE_DELAY)
-                .maxBackoffTime(TL_DEFAULT_MAX_BACKOFF_IN_MILLISECONDS)
-                .build();
-    }
-
-    TLKafkaBackoffStrategy(final Duration baseDelay, final Duration throttledBaseDelay, final Duration maxBackoff) {
-        fullJitterBackoffStrategy = FullJitterBackoffStrategy.builder()
+    TLKafkaBackoffStrategy(final Duration baseDelay,
+                           final Duration throttledBaseDelay,
+                           final Duration maxBackoff,
+                           final ContextLogger logger) {
+        this.fullJitterBackoffStrategy = FullJitterBackoffStrategy.builder()
                 .baseDelay(baseDelay)
                 .maxBackoffTime(maxBackoff)
                 .build();
 
-        equalJitterBackoffStrategy = EqualJitterBackoffStrategy.builder()
+        this.equalJitterBackoffStrategy = EqualJitterBackoffStrategy.builder()
                 .baseDelay(throttledBaseDelay)
                 .maxBackoffTime(maxBackoff)
                 .build();
+
+        this.logger = logger;
     }
 
     @Override

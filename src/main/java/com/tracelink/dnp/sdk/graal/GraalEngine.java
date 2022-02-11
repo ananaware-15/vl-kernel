@@ -543,11 +543,15 @@ public class GraalEngine {
                                 }
 
                                 source = builtSources.compute(tempFilePathStr, (fn, graalSource) -> {
-                                    if (Objects.isNull(graalSource) || hotReload) {
+                                    boolean exists = Objects.nonNull(graalSource);
+                                    if (!exists || hotReload) {
                                         graalSource = Try.of(() -> Source.newBuilder(JsUtils.LANG, tempFile)
                                                 .mimeType(contentType)
                                                 .name(uri.getPath())
                                                 .build())
+                                                .onFailure(ex -> loggerJs.error("Failed to build Source object for ["
+                                                        + tempFilePathStr + "] replace=" + exists
+                                                        + " hotReload=" + hotReload, ex))
                                                 .orElseThrow(RuntimeException::new);
                                     }
 

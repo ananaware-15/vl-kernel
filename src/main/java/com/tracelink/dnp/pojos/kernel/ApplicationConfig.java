@@ -1,4 +1,4 @@
-package com.tracelink.dnp.kernel.configs;
+package com.tracelink.dnp.pojos.kernel;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;

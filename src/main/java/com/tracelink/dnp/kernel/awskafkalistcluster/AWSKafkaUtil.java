@@ -31,8 +31,8 @@ import java.util.Optional;
  */
 public class AWSKafkaUtil {
 
-    private ContextLogger logger;
-    private KafkaAsyncClient awsKafkaClient;
+    private final ContextLogger logger;
+    private final KafkaAsyncClient awsKafkaClient;
 
     /**
      * Constructor.
@@ -59,7 +59,8 @@ public class AWSKafkaUtil {
         Duration buildBaseDelay = TLKafkaBackoffStrategy.TL_DEFAULT_BASE_DELAY;
         Duration buildThrottledBaseDelay = TLKafkaBackoffStrategy.TL_DEFAULT_THROTTLED_BASE_DELAY;
         Duration buildMaxBackoff = TLKafkaBackoffStrategy.TL_DEFAULT_MAX_BACKOFF_IN_MILLISECONDS;
-        var buildBackoffStrategy = new TLKafkaBackoffStrategy(buildBaseDelay, buildThrottledBaseDelay, buildMaxBackoff);
+        var buildBackoffStrategy = new TLKafkaBackoffStrategy(buildBaseDelay,
+                buildThrottledBaseDelay, buildMaxBackoff, logger);
 
         return RetryPolicy.builder()
                 .retryCondition(tlRetryCondition)

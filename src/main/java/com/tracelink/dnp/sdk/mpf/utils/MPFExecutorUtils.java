@@ -27,7 +27,7 @@ public class MPFExecutorUtils {
     public static synchronized MPFExecutorUtils init(int noOfConsumers) {
         if (INSTANCE == null) {
             INSTANCE = new MPFExecutorUtils();
-            executorService = Executors.newFixedThreadPool(noOfConsumers,
+            executorService = Executors.newFixedThreadPool(50,
                     new ThreadFactory() {
                         private final SecurityManager manager = System.getSecurityManager();
                         private final AtomicInteger poolNumber = new AtomicInteger(1);

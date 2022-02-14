@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -384,6 +384,16 @@ public class MPFConsumer {
                 }
             }
         });
+    }
+    
+    /**
+     * Checks if message consumption for any partitions of this consumer is paused when a message is not being processed
+     *
+     * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
+     */
+    public Single<Boolean> isMessageConsumptionPaused() {
+        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> !processing
+                && !((Set<TopicPartition>) pausedPartitionSet).isEmpty());
     }
 
     /**

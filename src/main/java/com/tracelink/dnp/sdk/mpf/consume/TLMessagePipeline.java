@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -124,6 +124,7 @@ public class TLMessagePipeline {
         }
 
         return startHealthCheckTimer()
+//                .andThen(resumeAllConsumers(PauseType.DEPLOYMENT))
                 .andThen(startPolls());
     }
 
@@ -204,6 +205,25 @@ public class TLMessagePipeline {
                 .collect(Collectors.toList()));
     }
 
+    /**
+     * Checks if message consumption for each consumer is properly resumed, and resumes the consumer if it is not.
+     *
+     * @return Completable
+     */
+    private Completable ensureAllConsumersAreResumed() {
+        return Completable.mergeDelayError(mpfConsumers.stream()
+                .map(mpfConsumer -> mpfConsumer.isMessageConsumptionPaused()
+                        .flatMapCompletable(isMessageConsumptionPaused -> {
+                            Completable response = Completable.complete();
+                            if (isMessageConsumptionPaused) {
+                                contextLogger.debug("Message consumer for app " + moduleContext.getAppName()
+                                        + " should not still be paused. Resuming the consumer.");
+                                response = mpfConsumer.resumeMessageConsumption();
+                            }
+                            return response;
+                        })).collect(Collectors.toList()));
+    }
+
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
                 id -> checkApplicationHealthCheck().subscribe());
@@ -222,21 +242,30 @@ public class TLMessagePipeline {
                 + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
                 + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
                 + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
+        Completable response = Completable.complete();
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
-                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+                response = resumeAllConsumers(PauseType.HEALTH_CHECK);
+            }
+            // If the consumers are still paused when they should be running, resume them.
+            else {
+                response = ensureAllConsumersAreResumed();
             }
         } else if (!getBypassHealthCheckConfigValue()) {
             if (!areConsumersPaused) {
-                return pauseAllConsumers(PauseType.HEALTH_CHECK);
+                response = pauseAllConsumers(PauseType.HEALTH_CHECK);
             }
         } else {
             contextLogger.info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
-                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+                response = resumeAllConsumers(PauseType.HEALTH_CHECK);
+            }
+            // If the consumers are still paused when they should be running, resume them.
+            else {
+                response = ensureAllConsumersAreResumed();
             }
         }
-        return Completable.complete();
+        return response;
     }
 
     private boolean getBypassHealthCheckConfigValue() {

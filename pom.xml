@@ -132,7 +132,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
-            <version>1.0.0</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>

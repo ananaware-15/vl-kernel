@@ -644,7 +644,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void resumeKafkaConsumerWhileProcessing() throws InterruptedException {
+    public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
 
         spiedMpfConsumer.startPoll(true)
@@ -660,8 +660,16 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         Thread.sleep(TIME_TO_SLEEP);
 
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, times(2)).pause();
         verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFS3Client.class));
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
     }
 
     @Test

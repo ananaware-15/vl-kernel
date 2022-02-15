@@ -245,9 +245,7 @@ public class TLMessagePipeline {
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
                 response = resumeAllConsumers(PauseType.HEALTH_CHECK);
-            }
-            // If the consumers are still paused when they should be running, resume them.
-            else {
+            } else { // If the consumers are still paused when they should be running, resume them.
                 response = ensureAllConsumersAreResumed();
             }
         } else if (!getBypassHealthCheckConfigValue()) {
@@ -258,9 +256,7 @@ public class TLMessagePipeline {
             contextLogger.info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
                 response = resumeAllConsumers(PauseType.HEALTH_CHECK);
-            }
-            // If the consumers are still paused when they should be running, resume them.
-            else {
+            } else { // If the consumers are still paused when they should be running, resume them.
                 response = ensureAllConsumersAreResumed();
             }
         }

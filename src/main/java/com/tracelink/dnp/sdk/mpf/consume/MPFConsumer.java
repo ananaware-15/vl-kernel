@@ -380,7 +380,8 @@ public class MPFConsumer {
                 } catch (Exception exception) {
                     contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
                             + "consumption without seeking to the last committed offset. Messages sent while message "
-                            + "consumption was paused might not be consumed after resuming message consumption", exception);
+                            + "consumption was paused might not be consumed after resuming message consumption",
+                            exception);
                     resumeKafkaConsumer();
                 }
             }

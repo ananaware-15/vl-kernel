@@ -260,8 +260,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Thread.sleep(TIME_TO_SLEEP);
-
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
         verify(mpfConsumer, never()).resumeMessageConsumption();
@@ -282,8 +280,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -315,8 +311,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
     }
 
     @Test
@@ -329,8 +323,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -352,8 +344,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -433,8 +423,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();

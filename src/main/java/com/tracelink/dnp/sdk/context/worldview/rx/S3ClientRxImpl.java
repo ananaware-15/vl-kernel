@@ -1505,14 +1505,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         var deleteObjectResponseSingle = getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
-            // fetch schemas, models and business rules from MDM
+            // fetch schemas, models and business rules from Redis
+            Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
                         customization.set(customizationFromRedis);
                         return customization;
                     })
-                    .onErrorResumeNext(throwable -> {
-                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                    .doOnSuccess(c -> {
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                    })
+                    .onErrorResumeNext(e -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", e);
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
                         return Single.just(customization);
                     })
                     .flatMap(c -> {
@@ -1540,7 +1547,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     s3AsyncClient.deleteObject(request)));
                                                 } else {
                                                     return Completable.fromSingle(Single.error(
-                                                            new BadRequestException("Failed to publish fact message"
+                                                            failedToSendFactMessageException("Failed to publish fact message"
                                                                     + " and hence failing the transaction", e)));
                                                 }
                                             })
@@ -1557,7 +1564,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             //To handle the race condition
             //1. Mark cache entry as dirty (lock)
-            //2. Perform put operation in s3
+            //2. Perform delete operation in s3
             //3. Invalidate (delete) the cache dirty entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
             return markCacheKeyAsDirty(cacheKey)
@@ -1568,10 +1575,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     cacheKey);
                             return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
                         }
-                        return deleteObjectResponseSingle.map(deleteObjectResponse -> {
-                            invalidateCacheKey(cacheKey).subscribe();
-                            return deleteObjectResponse;
-                        });
+                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                                invalidateCacheKey(cacheKey)
+                                        .flatMap(r -> Single.just(deleteObjectResponse)));
                     });
         } else {
             return deleteObjectResponseSingle;

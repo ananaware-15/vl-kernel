@@ -86,14 +86,13 @@ public class CacheInvalidator {
                         .toSingleDefault(result.setSuccess(true))
                         .onErrorReturn(result::setThrowable))
                 .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
-                .flatMap(result -> {
+                .doOnSuccess(result -> {
                     if (!result.isSuccess) {
                         logger.error(CACHE_MARK_AS_DIRTY_MSG, result.getSuccess(), result.effectiveKey,
                                 result.throwable);
                     } else {
                         logger.debug(CACHE_MARK_AS_DIRTY_MSG, result.getSuccess(), result.effectiveKey);
                     }
-                    return Single.just(result);
                 });
     }
 
@@ -126,14 +125,13 @@ public class CacheInvalidator {
                         .toSingleDefault(result.setSuccess(true))
                         .onErrorReturn(result::setThrowable))
                 .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
-                .flatMap(result -> {
+                .doOnSuccess(result -> {
                     if (!result.isSuccess) {
                         logger.error(CACHE_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey,
                                 result.throwable);
                     } else {
                         logger.debug(CACHE_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey);
                     }
-                    return Single.just(result);
                 });
     }
 

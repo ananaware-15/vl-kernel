@@ -96,6 +96,7 @@ public class MPFConsumer {
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
 
+    // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
 

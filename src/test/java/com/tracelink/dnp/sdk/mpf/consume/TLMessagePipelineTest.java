@@ -309,8 +309,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfConsumer.isMessageConsumptionPaused())
                 .thenReturn(Single.just(true))
                 .thenReturn(Single.just(false));
-        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
+        // Check that it retries only for the one instance that is still paused.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
         verify(mpfConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         spiedMessagePipeline.shutdown().subscribe();

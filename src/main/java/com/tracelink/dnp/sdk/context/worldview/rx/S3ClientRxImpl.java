@@ -1544,8 +1544,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                     s3AsyncClient.deleteObject(request)));
                                                 } else {
                                                     return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact message"
-                                                                    + " and hence failing the transaction", e)));
+                                                            failedToSendFactMessageException("Failed to publish fact "
+                                                                + " message and hence failing the transaction", e)));
                                                 }
                                             })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(

@@ -124,7 +124,6 @@ public class TLMessagePipeline {
         }
 
         return startHealthCheckTimer()
-//                .andThen(resumeAllConsumers(PauseType.DEPLOYMENT))
                 .andThen(startPolls());
     }
 

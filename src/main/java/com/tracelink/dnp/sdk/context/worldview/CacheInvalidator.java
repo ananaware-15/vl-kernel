@@ -15,8 +15,8 @@ import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
  * A class encapsulating the cache invalidation logic.
  */
 public class CacheInvalidator {
-    public static final String CACHE_INVALIDATION_MSG = "Cache invalidation {}. Key : {}";
-    public static final String CACHE_MARK_AS_DIRTY_MSG = "Cache markAsDirty {}. Key : {}";
+    public static final String CACHE_KEY_INVALIDATION_MSG = "Cache invalidation {}. Key : {}";
+    public static final String CACHE_KEY_LOCK_MSG = "Cache lock {}. Key : {}";
     private final ContextLogger logger;
 
     protected CacheInvalidator(ContextLogger logger) {
@@ -70,13 +70,13 @@ public class CacheInvalidator {
     }
 
     /**
-     * To mark a single cache entry as dirty (lock) using the supplied {@link MemcachedClientRx}
+     * To lock a single cache entry using the supplied {@link MemcachedClientRx}
      *
      * @param memcachedClientRx Memcached Rx Client
-     * @param key               Cache key to be marked as dirty (lock)
+     * @param key               Cache key to be locked
      * @return {@link Single} of the {@link Result}
      */
-    public Single<Result> markAsDirty(MemcachedClientRx memcachedClientRx, String key) {
+    public Single<Result> lockKey(MemcachedClientRx memcachedClientRx, String key) {
         if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
             return Single.just(Result.EMPTY);
         }
@@ -88,24 +88,24 @@ public class CacheInvalidator {
                 .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
                 .doOnSuccess(result -> {
                     if (!result.isSuccess) {
-                        logger.error(CACHE_MARK_AS_DIRTY_MSG, result.getSuccess(), result.effectiveKey,
+                        logger.error(CACHE_KEY_LOCK_MSG, result.getSuccess(), result.effectiveKey,
                                 result.throwable);
                     } else {
-                        logger.debug(CACHE_MARK_AS_DIRTY_MSG, result.getSuccess(), result.effectiveKey);
+                        logger.debug(CACHE_KEY_LOCK_MSG, result.getSuccess(), result.effectiveKey);
                     }
                 });
     }
 
     /**
-     * To mark set of cache entries as dirty (lock) using the supplied {@link MemcachedClientRx}
+     * To lock set of cache entries using the supplied {@link MemcachedClientRx}
      *
      * @param memcachedClientRx Memcached Rx Client
-     * @param effectiveKeys     Cache keys to be marked as dirty (lock)
+     * @param effectiveKeys     Cache keys to be locked
      * @return {@link Observable} of the {@link Result}
      */
-    public Observable<Result> markAsDirty(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+    public Observable<Result> lockKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
         return Observable.fromIterable(effectiveKeys)
-                .flatMapSingle(key -> markAsDirty(memcachedClientRx, key));
+                .flatMapSingle(key -> lockKey(memcachedClientRx, key));
     }
 
     /**
@@ -115,7 +115,7 @@ public class CacheInvalidator {
      * @param key               Cache key to be invalidated (delete)
      * @return {@link Single} of the {@link Result}
      */
-    public Single<Result> invalidate(MemcachedClientRx memcachedClientRx, String key) {
+    public Single<Result> invalidateKey(MemcachedClientRx memcachedClientRx, String key) {
         if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
             return Single.just(Result.EMPTY);
         }
@@ -127,10 +127,10 @@ public class CacheInvalidator {
                 .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
                 .doOnSuccess(result -> {
                     if (!result.isSuccess) {
-                        logger.error(CACHE_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey,
+                        logger.error(CACHE_KEY_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey,
                                 result.throwable);
                     } else {
-                        logger.debug(CACHE_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey);
+                        logger.debug(CACHE_KEY_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey);
                     }
                 });
     }
@@ -142,9 +142,9 @@ public class CacheInvalidator {
      * @param effectiveKeys     Cache keys to be invalidated (delete)
      * @return {@link Observable} of the {@link Result}
      */
-    public Observable<Result> invalidate(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+    public Observable<Result> invalidateKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
         return Observable.fromIterable(effectiveKeys)
-                .flatMapSingle(key -> invalidate(memcachedClientRx, key));
+                .flatMapSingle(key -> invalidateKey(memcachedClientRx, key));
     }
 
     /**

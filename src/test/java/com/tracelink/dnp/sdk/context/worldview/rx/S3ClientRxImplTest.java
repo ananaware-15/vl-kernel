@@ -473,10 +473,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
         CacheInvalidator.Result result = CacheInvalidator.Result.newInstance("key");
         result.setSuccess(true);
-        when(cacheInvalidator.markAsDirty(any(MemcachedClientRx.class), anyString()))
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString()))
                 .thenReturn(Single.just(result));
 
-        when(cacheInvalidator.invalidate(any(MemcachedClientRx.class), anyString()))
+        when(cacheInvalidator.invalidateKey(any(MemcachedClientRx.class), anyString()))
                 .thenReturn(Single.just(result));
 
         JsonObject jsonObject = new JsonObject()

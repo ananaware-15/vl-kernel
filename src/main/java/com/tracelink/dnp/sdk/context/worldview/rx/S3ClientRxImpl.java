@@ -1378,17 +1378,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             //To handle the race condition
-            //1. Mark cache entry as dirty (lock)
+            //1. Acquire a lock in cache
             //2. Perform put operation in s3
-            //3. Invalidate (delete) the cache dirty entry (release lock)
+            //3. Invalidate (delete) the cache locked entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return markCacheKeyAsDirty(cacheKey)
+            return lockCacheKey(cacheKey)
                     .flatMap(result -> {
                         Throwable throwable = result.getThrowable();
                         if (Objects.nonNull(throwable)) {
-                            contextLogger.error("Failed to markCacheKeyAsDirty. cacheKey : {}. Failing the API.",
+                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
                                     cacheKey);
-                            return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
+                            return Single.error(cacheLockException(cacheKey, throwable));
                         }
                         if (update) {
                             //This check is to ensure that only perform update operation if object is exist in s3
@@ -1560,17 +1560,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             //To handle the race condition
-            //1. Mark cache entry as dirty (lock)
+            //1. Acquire a lock in cache
             //2. Perform delete operation in s3
-            //3. Invalidate (delete) the cache dirty entry (release lock)
+            //3. Invalidate (delete) the cache locked entry (release lock)
             String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return markCacheKeyAsDirty(cacheKey)
+            return lockCacheKey(cacheKey)
                     .flatMap(result -> {
                         Throwable throwable = result.getThrowable();
                         if (Objects.nonNull(throwable)) {
-                            contextLogger.error("Failed to markCacheKeyAsDirty. cacheKey : {}. Failing the API",
+                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API",
                                     cacheKey);
-                            return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
+                            return Single.error(cacheLockException(cacheKey, throwable));
                         }
                         return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
                                 invalidateCacheKey(cacheKey)
@@ -1728,16 +1728,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, versionId));
             }
             cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
-
-            return markCacheKeysAsDirty(cacheKeys).toList()
+            //To handle the race condition
+            //1. Acquire a lock in cache for multiple keys
+            //2. Perform delete operation in s3
+            //3. Invalidate (delete) the cache locked entries (release lock)
+            return lockCacheKeys(cacheKeys).toList()
                     .flatMap(results -> {
                         for (var result : results) {
                             String cacheKey = result.getEffectiveKey();
                             Throwable throwable = result.getThrowable();
                             if (Objects.nonNull(throwable)) {
-                                contextLogger.error("Failed to markCacheKeysAsDirty. cacheKey : {}. Failing the API",
+                                contextLogger.error("Failed to lockCacheKeys. cacheKey : {}. Failing the API",
                                         cacheKey);
-                                return Single.error(cacheInvalidationMarkDirtyException(cacheKey, throwable));
+                                return Single.error(cacheLockException(cacheKey, throwable));
                             }
                         }
                         return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
@@ -1865,19 +1868,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(base64Action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BASE64_ENCODED);
     }
 
-    private Single<CacheInvalidator.Result> markCacheKeyAsDirty(String cacheKey) {
+    private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey) {
         return cacheAdapter.getCacheInvalidator()
-                .markAsDirty(cacheAdapter.getMemcachedClient(), cacheKey);
+                .lockKey(cacheAdapter.getMemcachedClient(), cacheKey);
     }
 
-    private Observable<CacheInvalidator.Result> markCacheKeysAsDirty(List<String> cacheKeys) {
+    private Observable<CacheInvalidator.Result> lockCacheKeys(List<String> cacheKeys) {
         return cacheAdapter.getCacheInvalidator()
-                .markAsDirty(cacheAdapter.getMemcachedClient(), cacheKeys);
+                .lockKeys(cacheAdapter.getMemcachedClient(), cacheKeys);
     }
 
     private Single<CacheInvalidator.Result> invalidateCacheKey(String cacheKey) {
         return cacheAdapter.getCacheInvalidator()
-                .invalidate(cacheAdapter.getMemcachedClient(), cacheKey)
+                .invalidateKey(cacheAdapter.getMemcachedClient(), cacheKey)
                 .doOnSuccess(r -> {
                     contextLogger.info("Cache invalidated at:" + new Date().getTime());
                 }).doOnError(r -> {
@@ -1887,7 +1890,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Observable<CacheInvalidator.Result> invalidateCacheKeys(List<String> cacheKeys) {
         return cacheAdapter.getCacheInvalidator()
-                .invalidate(cacheAdapter.getMemcachedClient(), cacheKeys);
+                .invalidateKeys(cacheAdapter.getMemcachedClient(), cacheKeys);
     }
 
     private S3ObjectLoader createDataLoader() {

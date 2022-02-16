@@ -15,7 +15,9 @@ import static com.tracelink.wvcache.rx.impl.MemCacheKey.MAX_KEY_STRING_LEN;
  * A class encapsulating the cache invalidation logic.
  */
 public class CacheInvalidator {
-    private ContextLogger logger;
+    public static final String CACHE_KEY_INVALIDATION_MSG = "Cache invalidation {}. Key : {}";
+    public static final String CACHE_KEY_LOCK_MSG = "Cache lock {}. Key : {}";
+    private final ContextLogger logger;
 
     protected CacheInvalidator(ContextLogger logger) {
         this.logger = logger;
@@ -65,6 +67,84 @@ public class CacheInvalidator {
     public Observable<Result> invalidateMany(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
         return Observable.fromIterable(effectiveKeys)
                          .flatMapSingle(key -> invalidateOne(memcachedClientRx, key));
+    }
+
+    /**
+     * To lock a single cache entry using the supplied {@link MemcachedClientRx}
+     *
+     * @param memcachedClientRx Memcached Rx Client
+     * @param key               Cache key to be locked
+     * @return {@link Single} of the {@link Result}
+     */
+    public Single<Result> lockKey(MemcachedClientRx memcachedClientRx, String key) {
+        if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
+            return Single.just(Result.EMPTY);
+        }
+
+        return Single.just(CacheInvalidator.Result.newInstance(key))
+                .flatMap(result -> ((MemcachedClientRxImpl) memcachedClientRx).lock(key)
+                        .toSingleDefault(result.setSuccess(true))
+                        .onErrorReturn(result::setThrowable))
+                .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
+                .doOnSuccess(result -> {
+                    if (!result.isSuccess) {
+                        logger.error(CACHE_KEY_LOCK_MSG, result.getSuccess(), result.effectiveKey,
+                                result.throwable);
+                    } else {
+                        logger.debug(CACHE_KEY_LOCK_MSG, result.getSuccess(), result.effectiveKey);
+                    }
+                });
+    }
+
+    /**
+     * To lock set of cache entries using the supplied {@link MemcachedClientRx}
+     *
+     * @param memcachedClientRx Memcached Rx Client
+     * @param effectiveKeys     Cache keys to be locked
+     * @return {@link Observable} of the {@link Result}
+     */
+    public Observable<Result> lockKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+        return Observable.fromIterable(effectiveKeys)
+                .flatMapSingle(key -> lockKey(memcachedClientRx, key));
+    }
+
+    /**
+     * To invalidate (delete) a single cache entry using the supplied {@link MemcachedClientRx}
+     *
+     * @param memcachedClientRx Memcached Rx Client
+     * @param key               Cache key to be invalidated (delete)
+     * @return {@link Single} of the {@link Result}
+     */
+    public Single<Result> invalidateKey(MemcachedClientRx memcachedClientRx, String key) {
+        if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
+            return Single.just(Result.EMPTY);
+        }
+
+        return Single.just(CacheInvalidator.Result.newInstance(key))
+                .flatMap(result -> memcachedClientRx.delete(key)
+                        .toSingleDefault(result.setSuccess(true))
+                        .onErrorReturn(result::setThrowable))
+                .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
+                .doOnSuccess(result -> {
+                    if (!result.isSuccess) {
+                        logger.error(CACHE_KEY_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey,
+                                result.throwable);
+                    } else {
+                        logger.debug(CACHE_KEY_INVALIDATION_MSG, result.getSuccess(), result.effectiveKey);
+                    }
+                });
+    }
+
+    /**
+     * To invalidate (delete) a set of cache entries using the supplied {@link MemcachedClientRx}
+     *
+     * @param memcachedClientRx Memcached Rx Client
+     * @param effectiveKeys     Cache keys to be invalidated (delete)
+     * @return {@link Observable} of the {@link Result}
+     */
+    public Observable<Result> invalidateKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+        return Observable.fromIterable(effectiveKeys)
+                .flatMapSingle(key -> invalidateKey(memcachedClientRx, key));
     }
 
     /**

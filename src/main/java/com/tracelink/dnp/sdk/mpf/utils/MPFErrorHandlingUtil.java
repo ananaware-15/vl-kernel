@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.functions.Function;
@@ -85,7 +87,9 @@ public class MPFErrorHandlingUtil {
      * A retry function to handle the retry logic for all different types of message handlers
      * @param logger    - context logger
      * @return  A Publish to control retry or not
+     * @deprecated This function has been deprecated. Please use the new mpfRetryFunctionV2
      */
+    @Deprecated
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
         AtomicInteger counter = new AtomicInteger(1);
         return errors -> errors
@@ -101,16 +105,65 @@ public class MPFErrorHandlingUtil {
                     });
     }
 
+    @Deprecated
     public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
         return isRetryAbleMpfException(throwable)
                 && count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
     }
 
+    @Deprecated
     private static boolean isRetryAbleMpfException(Throwable throwable) {
         if (throwable instanceof MessageProcessException) {
             return ((MessageProcessException)throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
         }
         return false;
+    }
+
+    /**
+     * Apply exponential backoff for encountered exceptions.
+     *
+     * @param logger ContextLogger
+     * @return Publisher to control retry
+     */
+    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger) {
+        return err -> ExponentialRetryRx.builder()
+                //TODO TLNK-42215 pull configured values
+                //.withMaximumDelayInMilliseconds()
+                .withExponentialDelay(2000, 2.0)
+                .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
+                .withFailImmediatelyCheck(MPFErrorHandlingUtil::shouldFailImmediately)
+                .build().apply(err);
+    }
+
+    /**
+     * Compare exception against configured list of exceptions that should be retried.
+     *
+     * @param throwable Encountered Exception
+     * @return true if exception is in the retry list, else false
+     */
+    public static boolean isExceptionInRetryList(Throwable throwable) {
+        var exList = EnvironmentUtils.getMpfRetryableExceptions();
+        Class clazz = throwable.getClass();
+        var failImmediately = false;
+        while (clazz != null) {
+            var name = clazz.getCanonicalName();
+            if (exList.contains(name)) {
+                failImmediately = true;
+                break;
+            }
+            clazz = clazz.getSuperclass();
+        }
+        return failImmediately;
+    }
+
+    /**
+     * Determine if the encountered exception should fail immediately or be retried.
+     *
+     * @param throwable Encountered Exception
+     * @return True if the message should NOT be retried, else false
+     */
+    private static boolean shouldFailImmediately(Throwable throwable) {
+        return !(throwable instanceof MPFRetryableException || isExceptionInRetryList(throwable));
     }
 
     /**

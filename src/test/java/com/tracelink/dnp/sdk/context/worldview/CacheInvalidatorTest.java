@@ -41,10 +41,10 @@ public class CacheInvalidatorTest {
     }
 
     /**
-     * Test a MarkAsDirty : Success case
+     * Test a LockKey : Success case
      */
     @Test
-    public void testMarkAsDirty_success_withExpiryTime() {
+    public void testLockKey_success_withExpiryTime() {
         Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt())).thenReturn(Completable.complete());
         cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY, 3)
                 .doOnSuccess(result -> assertTrue(result.getSuccess()))
@@ -63,10 +63,10 @@ public class CacheInvalidatorTest {
     }
 
     /**
-     * Test a MarkAsDirty : Key is empty
+     * Test a LockKey : Key is empty
      */
     @Test
-    public void testMarkAsDirty_cacheEmptyKey_withExpiryTime() {
+    public void testLockKey_cacheEmptyKey_withExpiryTime() {
         cacheInvalidator.lockKey(memcachedClientRx, EMPTY_CACHE_KEY, 3)
                 .doOnSuccess(result -> assertEquals(CacheInvalidator.Result.EMPTY, result))
                 .test()
@@ -87,10 +87,10 @@ public class CacheInvalidatorTest {
     }
 
     /**
-     * Test a MarkAsDirty : Lock error
+     * Test a LockKey : Lock error
      */
     @Test
-    public void testMarkAsDirty_lockError_withExpiryTime() {
+    public void testLockKey_lockError_withExpiryTime() {
         Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt()))
                 .thenReturn(Completable.error(new LockAcquisitionException(LOCK_ACQUISITION_EXCEPTION_MSG)));
         cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY,3)
@@ -115,10 +115,10 @@ public class CacheInvalidatorTest {
     }
 
     /**
-     * Test a MarkAsDirty for multiple keys
+     * Test a LockKeys for multiple keys
      */
     @Test
-    public void testMarkAsDirty_multipleKeys_withExpiryTime() {
+    public void testLockKeys_multipleKeys_withExpiryTime() {
         Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt())).thenReturn(Completable.complete());
         cacheInvalidator.lockKeys(memcachedClientRx, CACHE_KEY_SET,3).toList()
                 .doOnSuccess(resultList -> {

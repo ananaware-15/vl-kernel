@@ -19,7 +19,7 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
     @Override
     @HostAccess.Export
     public Single<FeatureFlagClient> createRx(DnpContextRx context) {
-        context.log().info("Initializing rx FeatureFlag client using rx context");
+        context.log().info("FeatureToggleClient: initializing rx client using rx context");
         return context.secret().getGlobalSecret(LD_KEY_PATH, LD_KEY)
                 .flatMap(sdkyKey -> context.secret().getGlobalSecret(LD_KEY_PATH, CLIENT_KEY)
                     .map(clientKey -> new FeatureFlagClientImpl(sdkyKey, clientKey)));
@@ -28,7 +28,7 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
     @Override
     @HostAccess.Export
     public Try<FeatureFlagClient> create(DnpContext context) {
-        context.log().info("Initializing non-rx FeatureFlag client using rx context");
+        context.log().info("FeatureToggleClient: initializing non-rx client using rx context");
         return context.secret().getGlobalSecret(LD_KEY_PATH, LD_KEY)
                 .flatMap(sdkyKey -> context.secret().getGlobalSecret(LD_KEY_PATH, CLIENT_KEY)
                         .map(clientKey -> new FeatureFlagClientImpl(sdkyKey, clientKey)));

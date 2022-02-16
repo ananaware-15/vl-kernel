@@ -100,7 +100,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0-integration-TLNK-36094-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -124,7 +124,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.41.0</version>
+            <version>1.46.0-integration-TLNK-36094-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

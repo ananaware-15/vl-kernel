@@ -45,9 +45,11 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
+import io.vertx.reactivex.CompletableHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -55,16 +57,21 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -234,6 +241,10 @@ public class MPFConsumer2 {
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            //producerConfigs.put(ProducerConfig.BATCH_SIZE_CONFIG, "51200");
+            //producerConfigs.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "gzip");
+            //producerConfigs.put(ProducerConfig.LINGER_MS_CONFIG, "5");
+            //producerConfigs.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, "10");
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
             return kafkaProducer;
         }).ignoreElement().doOnComplete(() -> contextLogger.debug("Successfully initialized kafka producer."))
@@ -293,7 +304,8 @@ public class MPFConsumer2 {
 
     private Completable poll() {
         return consumerRecordObservable
-                .buffer(100, TimeUnit.MILLISECONDS, config.getConsumerMaxPollRecords())
+                .buffer(100, TimeUnit.MILLISECONDS, MPFExecutorUtils.getConsumerThreadPool(),
+                        config.getConsumerMaxPollRecords())
                 .filter(records -> records != null && !records.isEmpty())
                 .doOnNext(this::pausePartitions)
                 .concatMapCompletable(records -> Observable.fromIterable(records)
@@ -315,17 +327,21 @@ public class MPFConsumer2 {
     }
 
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
-        records.forEach(record -> {
-            contextLogger.info("Pausing consumption for topic={} partition={}", record.topic(), record.partition());
-            kafkaConsumer.pause(new TopicPartition(record.topic(), record.partition()));
-        });
+        records.stream()
+                .map(record -> new TopicPartition(record.topic(), record.partition()))
+                .distinct().forEach(topicPartition -> {
+                    contextLogger.info("Pausing consumption for topicPartition={}", topicPartition);
+                    kafkaConsumer.pause(topicPartition);
+                });
     }
 
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
-        records.forEach(record -> {
-            contextLogger.info("Resuming consumption for topic={} partition={}", record.topic(), record.partition());
-            kafkaConsumer.resume(new TopicPartition(record.topic(), record.partition()));
-        });
+        records.stream()
+                .map(record -> new TopicPartition(record.topic(), record.partition()))
+                .distinct().forEach(topicPartition -> {
+                    contextLogger.info("Resuming consumption for topicPartition={}", topicPartition);
+                    kafkaConsumer.resume(topicPartition);
+                });
     }
 
     private Pair<TopicPartition, OffsetAndMetadata> buildOffsetMap(KafkaConsumerRecord<String, String> record) {
@@ -334,12 +350,37 @@ public class MPFConsumer2 {
     }
 
     private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
-        return Observable.fromIterable(pairs)
+        return Observable.fromIterable(sortedOffsetMap(pairs))
                 .toMap(Pair::getLeft, Pair::getRight)
-                .flatMapCompletable(offsets -> wrapMetricInCompletable(ScheduledRxUtils
-                                .completableFromFuture(kafkaConsumer.getDelegate().commit(offsets).toCompletionStage()),
-                        kafkaOffsetMetricTimer))
-                .doFinally(() -> contextLogger.info("Finished committing offsets"));
+                .flatMapCompletable(offsets -> Completable.fromAction(() -> {
+                    contextLogger.info("Adding offsets {}", offsets);
+                    wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                                    kafkaConsumer.getDelegate().commit(offsets).toCompletionStage(),
+                                    MPFExecutorUtils.getConsumerThreadPool()),
+                            kafkaOffsetMetricTimer).subscribe();
+                }))
+                .doFinally(() -> contextLogger.info("Finished committing offsets {}", pairs.toString()));
+    }
+
+/*    private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
+        return Observable.fromIterable(sortedOffsetMap(pairs))
+                .toMap(Pair::getLeft, Pair::getRight)
+                .flatMapCompletable(offsets ->
+                    wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                                    kafkaConsumer.getDelegate().commit(offsets).toCompletionStage(),
+                                    MPFExecutorUtils.getConsumerThreadPool()),
+                            kafkaOffsetMetricTimer))
+                .doFinally(() -> contextLogger.info("Finished committing offsets {}", pairs.toString()));
+    }*/
+
+    private List<Pair<TopicPartition, OffsetAndMetadata>> sortedOffsetMap(
+            List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
+        return pairs.stream()
+                .collect(Collectors.groupingBy(Pair::getLeft,
+                        Collectors.maxBy(Comparator.comparingLong(pair -> pair.getRight().getOffset()))))
+                .values().stream()
+                .map(Optional::get)
+                .collect(Collectors.toList());
     }
 
     /**

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -67,6 +68,7 @@ public class MPFController {
     private static volatile boolean initialized = false;
     private final Vertx vertx;
     private final MPFKafkaConfig config;
+    private final MPFS3Client mpfs3Client;
 
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
@@ -80,11 +82,14 @@ public class MPFController {
      * @param contextReqs            required objects for context
      * @param messageHandlerRegistry registry of all the app's message handlers
      * @param config                 kafka configuration
+     * @param mpfs3Client            s3 client for mpf processing
      */
     public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
+                                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
+                                         MPFS3Client mpfs3Client) {
         if (!initialized) {
-            controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+            controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config,
+                    mpfs3Client);
             MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
@@ -114,7 +119,8 @@ public class MPFController {
      * @param config                 kafka configuration
      */
     private MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config) {
+                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
+                          MPFS3Client mpfs3Client) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.prefixLookupManager = contextReqs.getPrefixLookupManager();
@@ -122,6 +128,7 @@ public class MPFController {
         this.contextReqs = contextReqs;
         this.vertx = vertx;
         this.config = config;
+        this.mpfs3Client = mpfs3Client;
 
         buildControllerMetrics();
     }
@@ -326,13 +333,13 @@ public class MPFController {
         contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
-                        moduleContext, contextLogger, contextReqs))
+                        moduleContext, contextLogger, contextReqs, mpfs3Client))
                 .onErrorResumeNext(ign -> {
                     contextLogger.debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
                             + " Trying to decode for version 2 Message class.");
                     return Json.decodeValue(recordValue, Message.class).toMaybe()
                             .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
-                                    moduleContext, contextLogger, contextReqs));
+                                    moduleContext, contextLogger, contextReqs, mpfs3Client));
                 })
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "

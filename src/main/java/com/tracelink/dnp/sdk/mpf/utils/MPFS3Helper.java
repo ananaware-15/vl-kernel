@@ -29,9 +29,11 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 
@@ -78,7 +80,7 @@ public class MPFS3Helper {
      * @param dnpHeaders  dnp headers object
      * @return json string of object retrieved from s3
      */
-    public Single<String> getMPFMessageFromS3(String s3ObjectId, HeadersInternalRequestHeaderV2 headersV2,
+/*    public Single<String> getMPFMessageFromS3(String s3ObjectId, HeadersInternalRequestHeaderV2 headersV2,
                                               MPFContextReqsCarrier contextReqs,
                                               DNPMessageHeaderInternal dnpHeaders) {
         Timer.Sample sample = Timer.start();
@@ -93,6 +95,23 @@ public class MPFS3Helper {
                                     .censorAuthZToken(responseString));
                             return Single.just(responseString);
                         }));
+    }*/
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<String> getMPFMessageFromS3(String s3ObjectId,
+                                              DNPMessageHeaderInternal dnpHeaders,
+                                              MPFS3Client mpfs3Client) {
+        Timer.Sample sample = Timer.start();
+        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                .map(responseBytes -> {
+                    String responseString = new String(responseBytes.asByteArray());
+                    contextLogger.debug(() -> "Response string from s3: " + MessageUtils
+                            .censorAuthZToken(responseString));
+                    return responseString;
+                });
     }
 
     /**
@@ -172,14 +191,9 @@ public class MPFS3Helper {
     /**
      * Saves the given MPF Message to s3.
      *
-     * @param messageInternal the internal s3 message to store.
-     * @param sample          the timer sample
-     * @param contextReqs     context reqs
-     * @param headerV2        headersv2
-     * @return a Single containing the put object response as a string
      */
-    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
-    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
+    // @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
+/*    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
                                                               Timer.Sample sample, MPFContextReqsCarrier contextReqs,
                                                               HeadersInternalRequestHeaderV2 headerV2) {
         MPFKafkaMessageInternal kafkaMessageInternal =
@@ -191,7 +205,7 @@ public class MPFS3Helper {
                                 Json.encode(messageInternal).getBytes())
                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                         .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal)));
-    }
+    }*/
 
     /**
      * Saves the given MPF Message to s3.
@@ -204,7 +218,7 @@ public class MPFS3Helper {
      * @param contextReqs           context reqs
      * @return s3 id of the object that was stored
      */
-    public Single<String> saveMPFMessageToS3(String messagePayloadJson,
+/*    public Single<String> saveMPFMessageToS3(String messagePayloadJson,
                                              DNPMessageHeaderInternal messageHeaderInternal,
                                              String messageProcessingId, int version,
                                              HeadersInternalRequestHeaderV2 headerV2,
@@ -215,6 +229,38 @@ public class MPFS3Helper {
                 .flatMap(s3Client -> s3Client.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId,
                                 messagePayloadJson.getBytes()).doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                         .map(ign -> s3ObjectId));
+    }*/
+
+    /**
+     * {@inheritDoc}
+     */
+    @Deprecated
+    public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal,
+                                                              Timer.Sample sample,
+                                                              MPFS3Client mpfs3Client) {
+        MPFKafkaMessageInternal kafkaMessageInternal =
+                MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal, contextLogger, moduleContext);
+        return mpfs3Client.putObjectAsBytes(kafkaMessageInternal.getS3ObjectId(),
+                        Json.encode(messageInternal).getBytes(),
+                        messageInternal.getDnpMessageHeaderInternal().getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<String> saveMPFMessageToS3(String messagePayloadJson,
+                                             DNPMessageHeaderInternal messageHeaderInternal,
+                                             String messageProcessingId, int version,
+                                             MPFS3Client mpfs3Client) {
+        String s3ObjectId = MessageUtils.generateS3ObjectId(messageProcessingId, version);
+        Timer.Sample sample = Timer.start();
+        return mpfs3Client.putObjectAsBytes(s3ObjectId,
+                        messagePayloadJson.getBytes(),
+                        messageHeaderInternal.getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                .map(ign -> s3ObjectId);
     }
 
     /**

@@ -82,7 +82,7 @@ public class MPFKafkaConsumer {
         messageProcessingTimer = DefaultMetricRegistry.instance(moduleContext)
                 .timer(MPFKafkaConsumer.class, "message.process.latency");
 
-        MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+        MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config, mpfs3Client);
     }
 
     /**

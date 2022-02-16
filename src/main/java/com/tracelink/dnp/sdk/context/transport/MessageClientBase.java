@@ -255,7 +255,7 @@ public class MessageClientBase {
     @Deprecated
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs, header);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample,mpfs3Client);
     }
 
     /**
@@ -338,7 +338,7 @@ public class MessageClientBase {
                         logger)
                 : Completable.complete())
                 .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(
-                        mpfs3Helper, moduleContext, contextReqs, logger))
+                        mpfs3Helper, moduleContext, contextReqs, logger, mpfs3Client))
                 .flatMap(adapter -> adapter.uploadMessageToS3(message)
                         .map(uploadPair -> Pair.of(adapter, uploadPair)))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(

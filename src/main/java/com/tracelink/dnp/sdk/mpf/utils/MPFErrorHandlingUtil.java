@@ -24,7 +24,9 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Scheduler;
 import io.reactivex.functions.Function;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
@@ -126,13 +128,16 @@ public class MPFErrorHandlingUtil {
      * @return Publisher to control retry
      */
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger) {
-        return err -> ExponentialRetryRx.builder()
-                //TODO TLNK-42215 pull configured values
-                //.withMaximumDelayInMilliseconds()
-                .withExponentialDelay(2000, 2.0)
-                .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
-                .withFailImmediatelyCheck(MPFErrorHandlingUtil::shouldFailImmediately)
-                .build().apply(err);
+        return errors -> {
+            ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                    //TODO TLNK-42215 pull configured values
+                    //.withMaximumDelayInMilliseconds()
+                    .withExponentialDelay(2000, 1.5)
+                    .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
+                    .withFailImmediatelyCheck(MPFErrorHandlingUtil::shouldFailImmediately)
+                    .build();
+            return backoff.apply(errors);
+        };
     }
 
     /**
@@ -144,16 +149,15 @@ public class MPFErrorHandlingUtil {
     public static boolean isExceptionInRetryList(Throwable throwable) {
         var exList = EnvironmentUtils.getMpfRetryableExceptions();
         Class clazz = throwable.getClass();
-        var failImmediately = false;
+        var isInList = false;
         while (clazz != null) {
-            var name = clazz.getCanonicalName();
-            if (exList.contains(name)) {
-                failImmediately = true;
+            if (exList.contains(clazz.getCanonicalName())) {
+                isInList = true;
                 break;
             }
             clazz = clazz.getSuperclass();
         }
-        return failImmediately;
+        return isInList;
     }
 
     /**

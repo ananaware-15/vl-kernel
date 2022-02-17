@@ -66,6 +66,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
+     * @param mpfs3Client     the mpf s3 client
      */
     private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
@@ -88,6 +89,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param mpfs3Client   the mpf s3 client
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
                                  MPFContextReqsCarrier contextReqs, ContextLogger messageLogger,

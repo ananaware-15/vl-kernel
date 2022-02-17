@@ -470,7 +470,7 @@ public class MPFKafkaConsumer {
             consumerOffsetsMap.put(
                     new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
                     new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-            contextLogger.debug("Offsets added. " + consumerOffsetsMap
+            contextLogger.debug(() -> "Offsets added. " + consumerOffsetsMap
                     + ", topic: " + consumerRecord.topic()
                     + ", partition: " + consumerRecord.partition()
                     + ", offset: " + consumerRecord.offset() + 1);

@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -117,6 +116,7 @@ public class MPFController {
      * @param contextReqs            required objects for context
      * @param messageHandlerRegistry registry of all the app's message handlers
      * @param config                 kafka configuration
+     * @param mpfs3Client            the mpf s3 client
      */
     private MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
                           TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,

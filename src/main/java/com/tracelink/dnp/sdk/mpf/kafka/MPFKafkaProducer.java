@@ -18,11 +18,8 @@ import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 
 import io.reactivex.Flowable;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.common.TopicPartition;
 
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -113,7 +110,7 @@ public class MPFKafkaProducer {
         if (null != kafkaProducer) {
             return Completable.complete();
         }
-        return Single.fromCallable(() -> {
+        return Completable.fromAction(() -> {
 
             TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
@@ -125,8 +122,7 @@ public class MPFKafkaProducer {
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
-            return kafkaProducer;
-        }).ignoreElement()
+        })
                 .doOnComplete(() -> contextLogger.debug("Successfully initialized kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
@@ -157,9 +153,9 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return Single.just(consumerRecord).ignoreElement()
-                .andThen(Observable.fromIterable(outputMessages))
-                .flatMapSingle(this::publishKafkaMessageTransactional).toList()
+        return Observable.fromIterable(outputMessages)
+                .flatMapSingle(this::publishKafkaMessageTransactional)
+                .toList()
                 .map(recordMetadata -> true)
                 .retryWhen(throwableFlowable ->
                         recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable));
@@ -234,37 +230,6 @@ public class MPFKafkaProducer {
             }
             return Flowable.error(throwable);
         });
-    }
-
-    /**
-     * The producer will send updated offsets to the given topic/partition
-     * group for this transaction based on the received consumer records from the kafka poll.
-     * It will be done atomically when the kafkaProducer calls commit.
-     *
-     * @param consumerRecord the consumed records from the consumer poll.
-     * @param messageLogger  message logger
-     * @return Single(true) if consumer has to commit the message to kafka.
-     *     Single(false) if the producer committed the message to kafka.
-     */
-    private Single<Boolean> sendOffsetsToTransaction(KafkaConsumerRecord<String, String> consumerRecord,
-                                                     ContextLogger messageLogger) {
-        messageLogger.debug("Sending offsets to the given topic/partition. sdk");
-
-        Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-        consumerOffsetsMap.put(
-                new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                new OffsetAndMetadata(consumerRecord.offset()));
-
-        kafkaProducer.getDelegate().unwrap().sendOffsetsToTransaction(
-                consumerOffsetsMap, config.getConsumerGroupName());
-
-        messageLogger.debug("Offsets sent. " + consumerOffsetsMap
-                + ", topic: " + consumerRecord.topic()
-                + ", partition: " + consumerRecord.partition()
-                + ", offset: " + consumerRecord.offset());
-        Timer.Sample sample = Timer.start();
-        return kafkaProducerCommit(messageLogger)
-                .doOnEvent((ign, throwable) -> sample.stop(kafkaOffsetMetricTimer));
     }
 
     /**

@@ -86,6 +86,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param moduleContext     module context
      * @param contextLogger     context logger
      * @param contextReqs       required objects for context
+     * @param mpfs3Client       the s3 client for mpf processing
      */
     private MessageAdapterV1Impl(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,

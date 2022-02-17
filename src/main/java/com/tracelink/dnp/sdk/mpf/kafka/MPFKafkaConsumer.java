@@ -13,8 +13,10 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 
@@ -25,12 +27,14 @@ import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
+import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -52,6 +56,7 @@ public class MPFKafkaConsumer {
     private volatile boolean shuttingDown = false;
     private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
+    private MPFS3Client mpfs3Client;
 
     private final Timer messageProcessingTimer;
 
@@ -68,17 +73,19 @@ public class MPFKafkaConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param config                 MPFConsumerConfig
      * @param contextReqs            Required objects to create a context
+     * @param mpfs3Client            s3 client to use
      */
     public MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs) {
+                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
+        this.mpfs3Client = mpfs3Client;
 
         messageProcessingTimer = DefaultMetricRegistry.instance(moduleContext)
                 .timer(MPFKafkaConsumer.class, "message.process.latency");
 
-        MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config);
+        MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config, mpfs3Client);
     }
 
     /**
@@ -225,9 +232,9 @@ public class MPFKafkaConsumer {
                 .flatMapSingle(consumerRecord -> {
                     Timer.Sample timerStart = Timer.start();
                     return MPFController.getInstance().processConsumerRecord(consumerRecord)
-                            .doOnSuccess(ign -> timerStart.stop(messageProcessingTimer));
+                            .doOnSuccess(ign -> timerStart.stop(messageProcessingTimer))
+                            .map(hasProcessed -> hasProcessed ? commitToKafka(consumerRecord) : Completable.complete());
                 })
-                .map(consumerCommit -> consumerCommit ? commitToKafka() : Completable.complete())
                 .map(completable -> completable.doFinally(this::mpfEndProcess)
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
@@ -454,17 +461,29 @@ public class MPFKafkaConsumer {
      * Attempt to commit to Kafka after processing a message poll.
      * If the commit fails due to the consumer timing out, the consumer will be recreated.
      *
+     * @param consumerRecord the consumer record
      * @return Completable result of committing to Kafka
      */
-    private Completable commitToKafka() {
-        return kafkaConsumer.rxCommit()
+    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
+        return Single.fromCallable(() -> {
+            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
+            consumerOffsetsMap.put(
+                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
+                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
+            contextLogger.debug(() -> "Offsets added. " + consumerOffsetsMap
+                    + ", topic: " + consumerRecord.topic()
+                    + ", partition: " + consumerRecord.partition()
+                    + ", offset: " + consumerRecord.offset() + 1);
+            return consumerOffsetsMap;
+        })
+                .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
+                        kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
                 .onErrorResumeNext(e -> {
-                            if (e instanceof CommitFailedException) {
-                                stop();
-                                return startPoll(true).andThen(Completable.error(e));
-                            }
-                            return Completable.error(e);
-                        }
-                );
+                    if (e instanceof CommitFailedException) {
+                        stop();
+                        return startPoll(true).andThen(Completable.error(e));
+                    }
+                    return Completable.error(e);
+                });
     }
 }

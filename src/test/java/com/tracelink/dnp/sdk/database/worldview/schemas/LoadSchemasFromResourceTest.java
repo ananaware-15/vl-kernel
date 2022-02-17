@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Maybe;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
@@ -34,7 +34,7 @@ public class LoadSchemasFromResourceTest {
         System.out.println("**** Begin Test " + LoadSchemasFromResourceTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        var contextLogger = Utils.createLogger("", "", "", LoadSchemasFromResourceTest.class, null, null);
+        var contextLogger = UnitTestUtils.createUnitTestLogger(LoadSchemasFromResourceTest.class);
         Vertx vertx = Vertx.vertx();
         schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
     }

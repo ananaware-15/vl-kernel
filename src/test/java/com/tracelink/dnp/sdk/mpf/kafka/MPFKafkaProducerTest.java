@@ -190,12 +190,12 @@ public class MPFKafkaProducerTest {
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(false);
+                .assertResult(true);
 
-        verify(kafkaProducer, times(1)).rxInitTransactions();
-        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-        verify(kafkaProducer, atLeastOnce()).rxCommitTransaction();
+        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -208,13 +208,13 @@ public class MPFKafkaProducerTest {
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(false);
+                .assertResult(true);
 
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
+        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     @Test
@@ -227,13 +227,13 @@ public class MPFKafkaProducerTest {
                         contextLogger)
                 .test()
                 .awaitCount(1)
-                .assertResult(false);
+                .assertResult(true);
 
-        verify(kafkaProducer, times(2)).rxInitTransactions();
-        verify(kafkaProducer, times(2)).rxBeginTransaction();
+        verify(kafkaProducer, never()).rxInitTransactions();
+        verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxAbortTransaction();
-        verify(kafkaProducer, times(1)).rxCommitTransaction();
+        verify(kafkaProducer, never()).rxCommitTransaction();
     }
 
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {

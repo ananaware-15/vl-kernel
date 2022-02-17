@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
@@ -97,6 +98,9 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
 
+        PowerMockito.when(cacheAdapterMock.getCacheInvalidator())
+                .thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -112,7 +116,8 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
-                contextLogger, moduleContext);
+                contextLogger, moduleContext,
+                cacheAdapterMock);
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 

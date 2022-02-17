@@ -13,7 +13,9 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -33,6 +35,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -55,7 +58,6 @@ public class TLDBClientRxCacheAdapterTest {
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
     private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
-    private TLDBDataCacheConfig dataCacheConfig;
 
     private final String READ_RESULT_ENTRY1_PK = "wv:dnp-user-schema#REPLACEe6d-3960-11eb-9a44-15ad8ad9775a";
     private final String READ_RESULT_ENTRY1 = ResourceUtils.loadResource("/data/cache/read-result-entry1.json");
@@ -91,25 +93,8 @@ public class TLDBClientRxCacheAdapterTest {
 
         //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
-
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(JsonObject.fromJson(CONFIG_MAP).get()).build();
     }
 
-
-    @Test
-    public void testBuildDataCacheConfig() {
-        JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
-        TLDBDataCacheConfig dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(800),dataCacheConfig.getTldbDataCacheTTL());
-
-        configMap = JsonObject.fromJson(CONFIG_MAP_WITH_TYPOS).get();
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-        //check that values were defaults, and no errors thrown
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(0),dataCacheConfig.getTldbDataCacheTTL());
-    }
 
     @Test
     public void testGetWithLoader() {
@@ -126,12 +111,12 @@ public class TLDBClientRxCacheAdapterTest {
         memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
 
         when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(RequestAccessControl.Builder.class)))
                .thenReturn(Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1)));
         //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
         // .get();
 
-        TLDBDataCacheConfig cacheConfig = mock(TLDBDataCacheConfig.class);
+        var cacheConfig = mock(WvCacheConfig.class);
         when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 
@@ -139,8 +124,8 @@ public class TLDBClientRxCacheAdapterTest {
         ReadContext readContext = mock(ReadContext.class);
         TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
-                return Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1));
+            public Single<LoadedData> load(Set<String> keys) {
+                return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
             }
         };
 
@@ -174,7 +159,7 @@ public class TLDBClientRxCacheAdapterTest {
 
         Assert.assertNull(err1[0]);
     }
-    
+
     private WvCacheConfig getCacheConfig(boolean dataCacheEnabled, boolean queryCacheEnabled) {
         JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
         configMap.put("enableTLDBDataCache",dataCacheEnabled);
@@ -407,7 +392,7 @@ public class TLDBClientRxCacheAdapterTest {
         }
         return impl;
     }
-    
+
     class TestRecord {
         TestRecord(String k, String v) {
             key = k;

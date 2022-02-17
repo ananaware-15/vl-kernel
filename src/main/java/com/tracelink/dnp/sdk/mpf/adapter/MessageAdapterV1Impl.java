@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -72,6 +73,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
 
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFS3Helper mpfs3Helper;
+    private final MPFS3Client mpfs3Client;
     private ContextLogger messageLogger;
     private final Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
@@ -84,13 +86,16 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param moduleContext     module context
      * @param contextLogger     context logger
      * @param contextReqs       required objects for context
+     * @param mpfs3Client       the s3 client for mpf processing
      */
     private MessageAdapterV1Impl(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage, ModuleContext moduleContext,
-                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
+                                 MPFS3Client mpfs3Client) {
         this.inputKafkaMessage = inputKafkaMessage;
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
         this.mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
+        this.mpfs3Client = mpfs3Client;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
@@ -105,13 +110,14 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @param moduleContext     module context
      * @param contextLogger     context logger
      * @param contextReqs       required objects for context
+     * @param mpfs3Client       the s3 client for mpf processing
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Vertx vertx, MPFKafkaMessageInternal inputKafkaMessage,
                                                        ModuleContext moduleContext, ContextLogger contextLogger,
-                                                       MPFContextReqsCarrier contextReqs) {
+                                                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         MessageAdapterV1Impl messageAdapter = new MessageAdapterV1Impl(vertx, inputKafkaMessage, moduleContext,
-                contextLogger, contextReqs);
+                contextLogger, contextReqs, mpfs3Client);
 
         messageAdapter.messageLogger = Utils.createLogger(
                 GlobalConstants.STARTUP_EVENTNAME,
@@ -154,9 +160,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                     messageInternal.getDnpMessageHeaderInternal(),
                     messageInternal.getMpfContextInternal().getMessageProcessingId(),
                     messageInternal.getMpfContextInternal().getVersion(),
-                    getHeaderFromMessage(messageInternal.getDnpMessageHeaderInternal(),
-                            messageInternal.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
-                    contextReqs);
+                    mpfs3Client);
         } else {
             s3Id = Single.just(MessageUtils
                     .generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
@@ -257,9 +261,8 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                 + inputKafkaMessage.getS3ObjectId());
 
         return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
-                        getHeaderFromMessage(inputKafkaMessage.getDnpMessageHeaderInternal(),
-                                inputKafkaMessage.getMpfHeaderInternal(), moduleContext, StringUtils.EMPTY),
-                        contextReqs, inputKafkaMessage.getDnpMessageHeaderInternal())
+                        inputKafkaMessage.getDnpMessageHeaderInternal(),
+                        mpfs3Client)
                 .map(responseString -> Json.decodeValue(responseString, MessageInternal.class)
                         .map(decodedValue -> inputMessageInternal = decodedValue))
                 .map(ign -> this);

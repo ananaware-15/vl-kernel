@@ -378,19 +378,37 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private String resolveRedisTranslation(String encodedResourceValue, String key, String language) {
-        return StringUtils.isEmpty(encodedResourceValue) ? key : Json.decodeValue(encodedResourceValue, Data.class)
+        return StringUtils.isEmpty(encodedResourceValue) ? key : getResourceValue(encodedResourceValue, language, key);
+    }
+
+    private String getResourceValue(String encodedResourceValue, String language, String key) {
+        List<LocalizedValueTypeDefinition> valueList = getLocalizedValues(encodedResourceValue);
+        return valueList.stream()
+                .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
+                .findFirst()
+                .map(LocalizedValueTypeDefinition::getValue)
+                .orElseGet(() -> handleDefaultLang(language, key, valueList));
+    }
+
+    private String handleDefaultLang(String language, String key, List<LocalizedValueTypeDefinition> valueList) {
+        logger.warn("language {} not present in the redis table, skipping translation for key {},"
+                + " using default language", language, key);
+        return valueList.stream()
+                .filter(LocalizedValueTypeDefinition::getIsDefault)
+                .findFirst().map(LocalizedValueTypeDefinition::getValue).orElse(handleError(key, language));
+    }
+
+    private List<LocalizedValueTypeDefinition> getLocalizedValues(String encodedResourceValue) {
+        return Json.decodeValue(encodedResourceValue, Data.class)
                 .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition", err))
                 .getOrElseGet(ign -> new Data())
-                .getLocalizedValues()
-                .stream()
-                .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
-                .map(LocalizedValueTypeDefinition::getValue)
-                .findFirst()
-                .orElseGet(() -> {
-                    logger.warn("language {} not present in the redis table, skipping translation for key {}",
-                            language, key);
-                    return key;
-                });
+                .getLocalizedValues();
+    }
+
+    private String handleError(String key, String language) {
+        logger.warn("Default language value not present in the redis table, skipping translation for key {}",
+                language, key);
+        return key;
     }
 
     private Try<String> applyTemplate(Handlebars handleBars,String value, Map<String, Object> payload) {

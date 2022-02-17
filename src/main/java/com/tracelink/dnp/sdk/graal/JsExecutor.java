@@ -191,7 +191,7 @@ public class JsExecutor {
 
         return Try.of(() -> {
             context.enter();
-            Value mainFile = context.eval(source);//this is evaluated the first time then it is used from cache.
+            Value mainFile = context.eval(source);
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
             if (jsFunction.isPresent()) {

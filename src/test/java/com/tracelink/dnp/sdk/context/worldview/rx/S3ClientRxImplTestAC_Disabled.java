@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -56,7 +57,6 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     private final String appName = "s3ClientApp-Tester";
     private final String dataspace = "default";
     static String solutionId = "solutionId";
-    private final String testKey = "testPutAndGetModeledObject_hasNoAccess_disabledAC";
 
     /**
      * Create the s3Client to be tested
@@ -104,6 +104,9 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     return Completable.complete();
                 });
 
+        PowerMockito.when(cacheAdapterMock.getCacheInvalidator())
+                .thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -120,7 +123,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = PowerMockito.spy(s3ClientRx);
 

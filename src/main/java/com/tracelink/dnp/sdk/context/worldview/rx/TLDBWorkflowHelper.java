@@ -340,8 +340,8 @@ public class TLDBWorkflowHelper {
                 .map(err -> err.split(":")[0])
                 .collect(Collectors.toList());
         return result.documents().stream()
-                .filter(doc -> !formattedErrorList.contains(doc.primaryKey().split("#")[1]))
                 .map(doc -> doc.primaryKey().split("#")[1])
+                .filter(doc -> !formattedErrorList.contains(doc))
                 .collect(Collectors.toList());
     }
 

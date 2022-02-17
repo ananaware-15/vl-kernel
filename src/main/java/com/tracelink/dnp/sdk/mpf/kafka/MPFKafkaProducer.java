@@ -233,27 +233,6 @@ public class MPFKafkaProducer {
     }
 
     /**
-     * Commits the ongoing transaction from the kafka producer. Aborts the transaction on error.
-     * <p>
-     * The consumer should not commit manually unless no outgoing messages are being sent or
-     * the message is being skipped.
-     *
-     * @return Single(false) since the producer committed the message to kafka.
-     */
-    private Single<Boolean> kafkaProducerCommit(ContextLogger messageLogger) {
-        return kafkaProducer.rxCommitTransaction()
-                .onErrorResumeNext(error -> {
-                    messageLogger.error("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
-                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."));
-                })
-                .andThen(Completable.complete())
-                .doOnComplete(() -> messageLogger.debug("rxCommitTransaction sdk completed."))
-                .toSingleDefault(false);
-    }
-
-    /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
     public synchronized void dispose() {

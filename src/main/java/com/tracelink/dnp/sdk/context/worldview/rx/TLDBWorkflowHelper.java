@@ -52,6 +52,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -309,8 +310,8 @@ public class TLDBWorkflowHelper {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> Single.defer(() ->
                         TLDBWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
-                                        .get(JsonObject.fromJson(modifiedJson)
-                                        .get().getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
+                                        .get(JsonObject.fromJson(modifiedJson).get()
+                                                .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
                                 context, result, bulkOperationHelper.getRedisClient())
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
@@ -323,7 +324,26 @@ public class TLDBWorkflowHelper {
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(result)
                         : Single.error(new WorkflowProcessingException(String.join(", ",
-                        bulkOperationHelper.getErrorList()))))));
+                        bulkOperationHelper.getErrorList()
+                                + " The following objects were created Successfully: "
+                                + createSuccessList(result, bulkOperationHelper.getErrorList())))))));
+    }
+
+    /**
+     * Create a list of objects that were successfully created or updated.
+     *
+     * @param result        Result of bulk operation
+     * @param errorList     Errors that occurred during bulk operation
+     * @return A formatted list of ids for objects where were successfully created/updated.
+     */
+    private static List<String> createSuccessList(WriteResult result, List<String> errorList) {
+        List<String> formattedErrorList = errorList.stream()
+                .map(err -> err.split(":")[0])
+                .collect(Collectors.toList());
+        return result.documents().stream()
+                .map(doc -> doc.primaryKey().split("#")[1])
+                .filter(doc -> !formattedErrorList.contains(doc))
+                .collect(Collectors.toList());
     }
 
     /**
@@ -448,8 +468,21 @@ public class TLDBWorkflowHelper {
      * @return true if transition should not be triggered.
      */
     private static boolean shouldProcessTransition(CommonConditionV1 condition, boolean bypassWorkflow) {
-        return !bypassWorkflow && !StringUtils.isEmpty(condition.getData().getToState().getBaseState())
+        return !bypassWorkflow
+                && doesToStateExist(condition)
                 && !condition.getData().getFromState().equals(condition.getData().getToState());
+    }
+
+    /**
+     * Checks that data and to state on the condition object are not null, and base state is populat4ed
+     *
+     * @param condition populated event signifies transition, blank event signifies ignore transition.
+     * @return true if data and state are not null, and to state is populated.
+     */
+    private static boolean doesToStateExist(CommonConditionV1 condition) {
+        return !(Objects.isNull(condition.getData())
+                || Objects.isNull(condition.getData().getToState())
+                || StringUtils.isEmpty(condition.getData().getToState().getBaseState()));
     }
 
     /**
@@ -726,7 +759,8 @@ public class TLDBWorkflowHelper {
                 .withData(new Data()
                         .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
                         .withPayloadRef(json)
-                        .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
+                        .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
+                        .withToState(new WorkflowState()));
 
         return getNextStateInWorkflow(context, createGetNextStateRequest(jsonObject, context, true));
     }
@@ -1028,7 +1062,11 @@ public class TLDBWorkflowHelper {
 
         private Map<String, CommonConditionV1> buildConditionMap(List<String> modifiedJsons) {
             modifiedJsons.forEach(modifiedJson -> conditionMap.put(JsonObject.fromJson(modifiedJson).get()
-                    .getString(JsonAttributes.ID), new CommonConditionV1()));
+                    .getString(JsonAttributes.ID), new CommonConditionV1()
+                    .withData(new Data()
+                            .withFromState(new WorkflowState())
+                            .withToState(new WorkflowState())
+                    )));
             return conditionMap;
         }
 

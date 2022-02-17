@@ -509,7 +509,7 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
 
-        WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext(), true).blockingGet();
         assertEquals(expectedResult, writeResult);
     }
 

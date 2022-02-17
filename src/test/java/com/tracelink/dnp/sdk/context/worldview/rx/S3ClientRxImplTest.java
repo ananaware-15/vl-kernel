@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -19,6 +20,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -81,6 +83,8 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -455,6 +459,25 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateModeledObject_WithPartnerNodeId() throws Exception {
         String testKey = "testPutAndUpdateModeledObject_WithPartnerNodeId";
+
+        //To enable the cache & to stub the required objects & methods
+        WvCacheConfig wvCacheConfig = mock(WvCacheConfig.class);
+        when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(true);
+        when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfig);
+        when(cacheAdapterMock.getWvCacheConfig().isEnableS3DataCache()).thenReturn(true);
+
+        CacheInvalidator cacheInvalidator = mock(CacheInvalidator.class);
+        when(cacheAdapterMock.getCacheInvalidator()).thenReturn(cacheInvalidator);
+
+        MemcachedClientRxImpl memcachedClientRx = mock(MemcachedClientRxImpl.class);
+        when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
+        CacheInvalidator.Result result = CacheInvalidator.Result.newInstance("key");
+        result.setSuccess(true);
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString()))
+                .thenReturn(Single.just(result));
+
+        when(cacheInvalidator.invalidateKey(any(MemcachedClientRx.class), anyString()))
+                .thenReturn(Single.just(result));
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")

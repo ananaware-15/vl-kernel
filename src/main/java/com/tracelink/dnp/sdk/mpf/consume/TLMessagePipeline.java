@@ -225,7 +225,15 @@ public class TLMessagePipeline {
 
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
-                id -> checkApplicationHealthCheck().subscribe());
+                id -> checkApplicationHealthCheck()
+                        .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
+                                        + "Consumers are " + (areConsumersPaused ? "paused." : "running.") + "Health "
+                                        + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing." : "failing.")
+                                        + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
+                                        : "not bypassed.")),
+                                err -> contextLogger.error("Failed to check application health checks for whether "
+                                        + "to pause/resume message consumption for app " + moduleContext.getAppName(),
+                                        err)));
         contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
                 healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         return checkApplicationHealthCheck();
@@ -237,10 +245,6 @@ public class TLMessagePipeline {
     }
 
     private Completable checkApplicationHealthCheck() {
-        contextLogger.debug(() -> "Checking application health checks. "
-                + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
-                + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
-                + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
         Completable response = Completable.complete();
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {

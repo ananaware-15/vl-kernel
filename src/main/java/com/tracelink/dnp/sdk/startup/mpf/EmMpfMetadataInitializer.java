@@ -141,9 +141,9 @@ public class EmMpfMetadataInitializer {
      */
     private synchronized Single<TLKafkaClient> getKafkaClient() {
         if (Objects.isNull(kafkaClient)) {
-            MPFConfigRetriever mpfConfigRetrieverRegistry = MPFConfigRetriever.getInstance();
-            mpfConfigRetrieverRegistry.init(vertx);
-            return mpfConfigRetrieverRegistry
+            MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
+            mpfConfigRetriever.init(vertx);
+            return mpfConfigRetriever
                     .getKafkaBootstrapServerAddress()
                     .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                     .map(bootstrapServerAddress -> new TLKafkaClient(bootstrapServerAddress))

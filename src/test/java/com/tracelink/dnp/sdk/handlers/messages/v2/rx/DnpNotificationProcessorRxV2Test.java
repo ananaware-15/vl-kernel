@@ -350,7 +350,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MessageProcessException.class, "Illegal State");
+                .assertFailureAndMessage(IllegalStateException.class, "Illegal State");
 
         Mockito.verify(notificationMessageHandlerRx, times(1))
                 .processMessage(any(), any());

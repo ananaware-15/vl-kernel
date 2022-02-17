@@ -118,8 +118,7 @@ public class MPFKafkaProducer {
             TLKafkaProducerConfig.TLKafkaProducerConfigBuilder builder = TLKafkaProducerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withRetries(3)
-                    .withIsLocal(PropertiesUtils.isLocal())
-                    .withTransactionalId();
+                    .withIsLocal(PropertiesUtils.isLocal());
 
             transactionalId = builder.getTransactionalId();
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
@@ -127,8 +126,8 @@ public class MPFKafkaProducer {
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
             return kafkaProducer;
-        }).flatMapCompletable(KafkaProducer::rxInitTransactions)
-                .doOnComplete(() -> contextLogger.debug("Successfully initialized transactions for kafka producer."))
+        }).ignoreElement()
+                .doOnComplete(() -> contextLogger.debug("Successfully initialized kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 
@@ -158,23 +157,12 @@ public class MPFKafkaProducer {
                                                   ContextLogger messageLogger) {
 
         messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
-        return Single.just(consumerRecord)
-                .flatMapCompletable(record -> kafkaProducer.rxBeginTransaction())
+        return Single.just(consumerRecord).ignoreElement()
                 .andThen(Observable.fromIterable(outputMessages))
                 .flatMapSingle(this::publishKafkaMessageTransactional).toList()
-                .flatMap(recordMetadataList -> sendOffsetsToTransaction(consumerRecord, messageLogger))
+                .map(recordMetadata -> true)
                 .retryWhen(throwableFlowable ->
-                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable))
-                /*  The transactional producer will handle all messages coming in between
-                    rxBeginTransaction and the rxCommitTransaction calls. Any failure in between
-                    will result in an aborted transaction. */
-                .onErrorResumeNext(error -> {
-                    messageLogger.info("Aborting the transaction due to sdk error: " + error);
-                    return kafkaProducer.rxAbortTransaction()
-                            .doOnError(th -> messageLogger.error("rxAbortTransaction error: " + th))
-                            .doOnComplete(() -> messageLogger.debug("rxAbortTransaction completed."))
-                            .toSingleDefault(true);
-                });
+                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable));
     }
 
     /**

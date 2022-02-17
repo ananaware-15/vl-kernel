@@ -64,6 +64,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.AsyncResult;
+import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.impl.future.FailedFuture;
 import io.vertx.core.impl.future.SucceededFuture;
@@ -177,6 +178,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static VaultClient vaultClient;
 
     private static KafkaConsumer kafkaConsumer;
+    private static io.vertx.kafka.client.consumer.KafkaConsumer vertxKafkaConsumer;
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
@@ -379,13 +381,17 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         controller = mock(MPFController.class);
         Mockito.when(MPFController.getInstance()).thenReturn(controller);
         PowerMockito.doNothing().when(MPFController.class, "init", any(Vertx.class), any(ModuleContext.class),
-                any(MPFContextReqsCarrier.class), any(TLMessageHandlerRegistry.class), any(MPFKafkaConfig.class));
+                any(MPFContextReqsCarrier.class), any(TLMessageHandlerRegistry.class), any(MPFKafkaConfig.class),
+                any(MPFS3Client.class));
 
         kafkaConsumer = mock(KafkaConsumer.class);
+        vertxKafkaConsumer = mock(io.vertx.kafka.client.consumer.KafkaConsumer.class);
         when(kafkaConsumer.rxSubscribe(anySet())).thenReturn(Completable.complete());
         when(kafkaConsumer.rxUnsubscribe()).thenReturn(Completable.complete());
         when(kafkaConsumer.rxCommit()).thenReturn(Completable.complete());
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+        when(kafkaConsumer.getDelegate()).thenReturn(vertxKafkaConsumer);
+        when(vertxKafkaConsumer.commit(anyMap())).thenReturn(Future.succeededFuture());
 
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.create(any(Vertx.class), anyMap())).thenReturn(kafkaConsumer);
@@ -486,7 +492,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
-        verify(kafkaConsumer).rxCommit();
+        verify(kafkaConsumer.getDelegate()).commit(anyMap());
     }
 
     @Test

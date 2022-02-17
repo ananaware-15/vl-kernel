@@ -42,6 +42,7 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
+    private static final String JAVA_LANG_EXCEPTION = "java.lang.Exception";
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
         return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
@@ -151,6 +152,8 @@ public class MPFErrorHandlingUtil {
         while (clazz != null) {
             if (exList.contains(clazz.getCanonicalName())) {
                 isInList = true;
+                break;
+            } else if (JAVA_LANG_EXCEPTION.equals(clazz.getCanonicalName())) {
                 break;
             }
             clazz = clazz.getSuperclass();

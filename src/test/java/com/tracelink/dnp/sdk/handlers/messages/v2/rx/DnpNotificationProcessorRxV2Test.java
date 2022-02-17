@@ -11,7 +11,11 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -45,9 +49,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.HashMap;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -275,72 +281,36 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailure(MPFBadRequestException.class);
     }
 
-    //TODO Uncomment after error handling is updated
-//    @Test
-//    public void transientExceptionFailureTest() {
-//        TLNotificationMessageReturnError errorReturn = new TLNotificationMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.TRANSIENT_ERROR);
-//        errorResponse.setErrorInfo("TRANSIENT_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(503);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        try {
-//            Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
-//                    .then(Single.just(errorReturn));
-//
-//            dnpNotificationProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
-//            Assert.fail("No exception thrown from a negative test");
-//        } catch (Exception e) {
-//            Mockito.verify(notificationMessageHandlerRx, times(5))
-//                    .processMessage(any(), any(), any());
-//            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
-//        }
-//    }
-//
-//    @Test
-//    public void permanentExceptionFailureTest() {
-//        TLNotificationMessageReturnError errorReturn = new TLNotificationMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
-//        errorResponse.setErrorInfo("PERMANENT_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(400);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
-//                .thenReturn(Single.just(errorReturn));
-//
-//        dnpNotificationProcessorRx
-//                .processMessage(mpfIntermediateMessage)
-//                .test()
-//                .assertFailureAndMessage(MessageProcessException.class,
-//                        "PERMANENT_ERROR_MESSAGE");
-//
-//        Mockito.verify(notificationMessageHandlerRx, times(1))
-//                .processMessage(any(), any(), any());
-//    }
-//
-//    @Test
-//    public void permanentInfrastructureExceptionFailureTest() {
-//        TLNotificationMessageReturnError errorReturn = new TLNotificationMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
-//        errorResponse.setErrorInfo("PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(500);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
-//                .thenReturn(Single.just(errorReturn));
-//
-//        dnpNotificationProcessorRx
-//                .processMessage(mpfIntermediateMessage)
-//                .test()
-//                .assertFailureAndMessage(MessageProcessException.class,
-//                        "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
-//
-//        Mockito.verify(notificationMessageHandlerRx, times(1))
-//                .processMessage(any(), any(), any());
-//    }
+    @Test
+    public void transientExceptionFailureTest() {
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+        try {
+            dnpNotificationProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(notificationMessageHandlerRx, times(6))
+                    .processMessage(any(), any());
+        }
+    }
+
+    @Test
+    public void permanentExceptionFailureTest() {
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MessageProcessException("Permanent Exception", new HashMap<>())));
+        try {
+            dnpNotificationProcessorRx
+                    .processMessage(mpfIntermediateMessage)
+                    .blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(notificationMessageHandlerRx, times(1))
+                    .processMessage(any(), any());
+        }
+    }
 
     @Test
     public void handlerThrowExceptionFailureTest() {

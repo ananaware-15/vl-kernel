@@ -373,8 +373,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     }
 
     private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
+        return Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     /**

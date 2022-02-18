@@ -22,4 +22,8 @@ public class GlobalConstants {
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String SOLUTION_ID_KEY = "solutionId";
     public static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
+    public static final String INITIAL_LP = null;
+
+    public static final String ENV_MANAGER_APP_NAME = "environment-manager";
+    public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
 }

@@ -152,7 +152,7 @@ public class NotificationMessageUtils {
      */
     public static Single<MessageType> validateFact(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Single.error(new IllegalArgumentException("messageType or payload is empty"));
         }
 
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)

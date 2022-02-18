@@ -11,17 +11,17 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 public class BaseMemcachedClient extends BaseWorldviewClient {
@@ -47,61 +47,41 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @return access control validation results
      */
     protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs,
-                                                               ReadContext readContext) {
+                                                               RequestAccessControl.Builder requestACBuilder) {
         return docs.entrySet().stream()
-            .collect(Collectors.toMap(
-                Map.Entry::getKey,
-                doc -> {
-                    try {
-                        if (WorldviewDatabaseUtils.isEnableAccessControl()) {
-                            Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                            String payload = (String) docAsMap.get("payload");
-                            var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
-                            var accessControlFields = getAccessControlFields(payloadAsMap);
-                            var requestAccessControl = prepareRequestAccessControl(doc.getKey(), readContext);
-                            validateAccessControl(doc.getKey(), requestAccessControl, accessControlFields);
-                        }
-                        return Try.of(() -> true);
-                    } catch (Throwable t) {
-                        return Try.failure(t);
-                    }
-                }
-            ));
-    }
-
-    private RequestAccessControl prepareRequestAccessControl(String key, ReadContext readContext) {
-        String ownerId = null;
-        String processNetworkId = null;
-        Optional<String> ownerIdOptional = readContext.getOwnerId();
-        if (ownerIdOptional.isPresent()) {
-            ownerId = ownerIdOptional.get();
-            contextLogger.debug("AccessControl: requestAC-read: ownerId: {}", ownerId);
-        }
-        Optional<String> processNetworkIdOptional = readContext.getProcessNetworkId();
-        if (processNetworkIdOptional.isPresent()) {
-            processNetworkId = processNetworkIdOptional.get();
-            contextLogger.debug("AccessControl: requestAC-read: processNetworkId: {}", processNetworkId);
-        }
-
-        Set<String> processNetworkMemberships = readContext.getProcessNetworkMemberships();
-        boolean isLinking = readContext.isLinking();
-        Set<String> linkingOff = readContext.getLinkingOff();
-        Set<String> requesterMembership = readContext.getRequesterMemberships();
-        contextLogger.debug("AccessControl: requestAC-read: processNetworkMemberships: {}, isLinking: {}, "
-                        + "linkingOff: {}, requesterMembership: {}",
-                processNetworkMemberships, isLinking, linkingOff, requesterMembership);
-        return RequestAccessControl.builder(key,
-                ownerId, isLinking, linkingOff, false)
-                .withAppMembershipNetworkNodeIds(requesterMembership)
-                .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships())
-                .build();
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        doc -> Try.of(() -> {
+                            if (WorldviewDatabaseUtils.isEnableAccessControl()) {
+                                //In case of s3 cached data, doc value is payload itself.
+                                Json.decodeValue(doc.getValue(), TypeReferences.MAP_STRING_OBJECT)
+                                        .map(docAsMap ->
+                                                Try.success(docAsMap)
+                                                        // In case of tldb cached data, doc value is having payload as
+                                                        // a part of payload section.
+                                                        .map(map -> MapUtils.getString(map, "payload"))
+                                                        .filter(StringUtils::isNotEmpty)
+                                                        .flatMap(payload -> Json.decodeValue(payload,
+                                                                TypeReferences.MAP_STRING_OBJECT))
+                                                        .orElse(docAsMap))
+                                        .flatMap(payloadAsMap -> Try.run(() -> {
+                                            var accessControlFields =
+                                                    getAccessControlFields(payloadAsMap);
+                                            requestACBuilder.withDataIdentifier(doc.getKey());
+                                            validateAccessControl(doc.getKey(), requestACBuilder.build(),
+                                                    accessControlFields);
+                                        })).orElseThrow(ex -> ex);
+                            }
+                            return true;
+                        })
+                ));
     }
 
     /**
      * Validate access controls based on the access control fields from an indexed document
      * These access control fields are used to check the credentials coming from authz token and {@link DnpHeaderData}
      *
-     * @param primaryKey primaryKey of the document
+     * @param primaryKey          primaryKey of the document
      * @param accessControlFields access control fields
      * @throws AccessDeniedException AccessDeniedException
      */
@@ -115,12 +95,17 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
     }
 
     private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
-        Map<String, Object> accessControlFields =
-                new HashMap<>(Map.of(OWNER_ID, cachedDoc.get(OWNER_ID).toString(),
-                        SCHEMA_ID, cachedDoc.get(SCHEMA_ID).toString(),
-                        SCHEMA_VERSION, cachedDoc.get(SCHEMA_VERSION)));
+        String ownerId = cachedDoc.get(OWNER_ID).toString();
+        String schemaId = cachedDoc.containsKey(SCHEMA_ID)
+                ? cachedDoc.get(SCHEMA_ID).toString()
+                : cachedDoc.get("schema-" + SCHEMA_ID).toString();
+        String schemaVersion = cachedDoc.containsKey(SCHEMA_VERSION)
+                ? cachedDoc.get(SCHEMA_VERSION).toString()
+                : cachedDoc.get("schema-" + SCHEMA_VERSION).toString();
 
-        var schemaId = cachedDoc.get(SCHEMA_ID).toString();
+        Map<String, Object> accessControlFields =
+                new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
         var dataMap = (HashMap<String, String>) (cachedDoc.get("data"));
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));

@@ -41,7 +41,10 @@ import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wvcache.CacheException;
+import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
@@ -56,27 +59,42 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import javax.xml.bind.ValidationException;
-import java.util.*;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
-import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({Schedulers.class, TLDBDelegator.class, TLDBClientRxCacheAdapterImpl.class})
 public class TLDBDelegatorTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBDelegatorTest");
@@ -104,7 +122,7 @@ public class TLDBDelegatorTest {
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
         when(memcachedClient.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
-                any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                any(RequestAccessControl.Builder.class)))
                 .thenReturn(Single.just(Map.of()));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
@@ -166,7 +184,7 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void getOneTest() {
+    public void getOneTest() throws Exception {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -202,10 +220,21 @@ public class TLDBDelegatorTest {
                 any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(internalTLDB).getOne(anyString(), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
+
+        // test fallback strategy when memcache is not reachable
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.getWithLoader(anyString(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
+
+        var delegatorSpy = PowerMockito.spy(delegator);
+        delegatorSpy.getOne(key1, readContextPack).test().assertNoErrors();
+        PowerMockito.verifyPrivate(delegatorSpy, times(1))
+                .invoke("getOneWithDbOnly", any(TLDatabaseRx.class), any(String.class),
+                        any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test
-    public void getManyTest() {
+    public void getManyTest() throws Exception {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -242,6 +271,17 @@ public class TLDBDelegatorTest {
                 any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(internalTLDB).getMany(any(List.class), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
+
+        // test fallback strategy when memcache is not reachable
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
+
+        var delegatorSpy = PowerMockito.spy(delegator);
+        delegatorSpy.getMany(List.of(key1, key2), readContextPack).test().assertNoErrors();
+        PowerMockito.verifyPrivate(delegatorSpy, times(1))
+                .invoke("getManyWithDbOnly", any(TLDatabaseRx.class), any(List.class),
+                        any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test
@@ -275,7 +315,7 @@ public class TLDBDelegatorTest {
 
 
     @Test
-    public void query_keysOnly_keyFormat_is_primary_key() {
+    public void query_keysOnly_keyFormat_is_primary_key() throws Exception {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -308,19 +348,31 @@ public class TLDBDelegatorTest {
         query.setMaximumResults(5);
         query.setKeyFormat(Query.KeyFormat.OBJECT_ID);
 
+        AtomicInteger queryCallCount = new AtomicInteger(0);
         Mockito.doAnswer(new Answer<Single<com.tracelink.wv.client.result.ReadResult>>() {
             @Override
             public Single<com.tracelink.wv.client.result.ReadResult> answer(final InvocationOnMock invocation) {
+                queryCallCount.getAndIncrement();
                 final Object[] args = invocation.getArguments();
                 com.tracelink.wv.common.model.query.Query q = (com.tracelink.wv.common.model.query.Query) args[0];
                 com.tracelink.wv.common.model.context.ReadContext rc =
                         (com.tracelink.wv.common.model.context.ReadContext) args[1];
                 //ensure the query is being sent to DB with
-                //  keysOnly == true and keyFormat == PRIMARY_KEY
-                assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
-                assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
-                           q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
-                return Single.just(wvClientReadResult);
+                // the 3rd call will be from fall back logic
+                if(queryCallCount.get() == 3) {
+                    //  keysOnly == false and keyFormat == OBJECT_ID
+                    assertFalse("did not expect keyOnly query, but it was", rc.isKeyOnly());
+                    assertTrue("expected keyFormat==OBJECT_ID, but it wasnt",
+                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.OBJECT_ID));
+                    return Single.just(wvClientReadResult);
+                }
+                else {
+                    //  keysOnly == true and keyFormat == PRIMARY_KEY
+                    assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
+                    assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
+                            q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
+                    return Single.just(wvClientReadResult);
+                }
             }
         }).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.Query.class),
                                          any(com.tracelink.wv.common.model.context.ReadContext.class));
@@ -340,11 +392,24 @@ public class TLDBDelegatorTest {
                                              any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class),
                 any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        // test fallback strategy when memcache is not reachable
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        when(cacheAdapter.getWithLoader(anySet(), any(TLDBDataLoader.class), any(ContextLogger.class), any(com.tracelink.wv.common.model.context.ReadContext.class)))
+                .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
+
+        var delegatorSpy = PowerMockito.spy(delegator);
+        delegatorSpy.query(query, readContextPack).test().assertNoErrors();
+        // query will internally invoke queryWithDbOnly once to get all the pks
+        // it should invoke again as fallback
+        PowerMockito.verifyPrivate(delegatorSpy, times(2))
+                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                        any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
 
     @Test
-    public void queryWithTrueQueryCacheTest() {
+    public void queryWithTrueQueryCacheTest() throws Exception {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -387,6 +452,18 @@ public class TLDBDelegatorTest {
                 any(QueryCacheRequest.class), any(TLDBQueryLoader.class), any(ContextLogger.class));
         verify(cacheAdapter, times(1)).getQueryWithLoader(
                 any(QueryCacheRequest.class), any(TLDBQueryLoader.class), any(ContextLogger.class));
+
+        // test fallback strategy when memcache is not reachable
+        when(cacheAdapter.getQueryWithLoader(any(QueryCacheRequest.class), any(QueryLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.error(new CacheException(CacheException.Code.SERVER_UNREACHABLE, "server not reachable")));
+
+        var delegatorSpy = PowerMockito.spy(delegator);
+        delegatorSpy.query(query, readContextPack).test().assertNoErrors();
+        // query will internally invoke queryWithDbOnly once to get all the pks
+        // it should invoke again as fallback
+        PowerMockito.verifyPrivate(delegatorSpy, times(1))
+                .invoke("queryWithDbOnly", any(TLDatabaseRx.class), any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                        any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test

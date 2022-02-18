@@ -18,9 +18,11 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -114,6 +116,9 @@ public class ErrorHandlingUtils {
                 .withErrArgs(handlerException.map(HandlerException::getErrorArguments)
                         .orElse(Maps.newHashMap()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
+                .withErrResourceKey(handlerException
+                        .map(HandlerException::getErrResourceKey)
+                        .orElse(StringUtils.EMPTY))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
                 .withLicensePlate(log.getLicensePlate())
@@ -181,8 +186,15 @@ public class ErrorHandlingUtils {
             }
 
             dnpException = Try.of(() -> Class.forName(exceptionClassName))
-                    .mapTry(clazz -> clazz.getConstructor(String.class))
-                    .mapTry(con -> con.newInstance(header.getErrMsg()))
+                    .mapTry(clazz -> {
+                        if (StringUtils.isNotEmpty(header.getErrResourceKey())) {
+                            var con = clazz.getConstructor(String.class, Map.class);
+                            return con.newInstance(header.getErrResourceKey(), header.getErrArgs());
+                        } else {
+                            var con = clazz.getConstructor(String.class);
+                            return con.newInstance(header.getErrMsg());
+                        }
+                    })
                     .mapTry(ex -> (DnpException) ex)
                     .getOrElseGet(ex -> {
                         String msg = String.format("Unable to convert internal header to DnpException, "
@@ -194,6 +206,36 @@ public class ErrorHandlingUtils {
         }
 
         return dnpException;
+    }
+
+    /**
+     * Helper method that takes a Throwable and returns its error code.
+     *
+     * @param ex Throwable
+     * @return errorCode
+     */
+    public static String getErrorCode(Throwable ex) {
+        if (ex instanceof BadRequestException) {
+            return "400";
+        } else if (ex instanceof AccessDeniedException) {
+            return "401";
+        } else if (ex instanceof ForbiddenException) {
+            return "403";
+        } else if (ex instanceof NotFoundException) {
+            return "404";
+        } else if (ex instanceof ConflictException) {
+            return "409";
+        } else if (ex instanceof WvClientException || ex instanceof InternalServerErrorException) {
+            return "500";
+        } else if (ex instanceof BadGatewayException) {
+            return "502";
+        } else if (ex instanceof ServiceTemporaryUnavailableException) {
+            return "503";
+        } else if (ex instanceof GatewayTimeoutException) {
+            return "504";
+        } else {
+            return "400";
+        }
     }
 
     /**

@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -118,6 +119,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3Helper mpfs3HelperImpl;
+    private static MPFS3Client mpfs3Client;
 
     private static Vertx vertx;
     private static PrefixLookupManagerVertex prefixLookupManager;
@@ -242,13 +244,14 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);
+        mpfs3Client = mock(MPFS3Client.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class)))
+                anyString(), anyInt(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class)))
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
 
         mockStatic(MPFS3Helper.class);
@@ -258,7 +261,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                moduleContext, contextLogger, contextReqs).blockingGet());
+                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
 
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
@@ -271,10 +274,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
         verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
+                anyString(), anyInt(), any(MPFS3Client.class));
     }
 
     @Test
@@ -286,10 +288,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
         verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(HeadersInternalRequestHeaderV2.class), any(MPFContextReqsCarrier.class));
+                anyString(), anyInt(), any(MPFS3Client.class));
     }
 
     @Test
@@ -316,14 +317,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testInitFromMessage() {
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs)
+                        moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
         verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
     }
 
     @Test
@@ -331,7 +331,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                moduleContext, contextLogger, contextReqs).blockingGet());
+                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
@@ -339,14 +339,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         }
 
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs)
+                        moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
         verify(mpfs3HelperImpl, atLeastOnce())
-                .getMPFMessageFromS3(anyString(), any(HeadersInternalRequestHeaderV2.class),
-                        any(MPFContextReqsCarrier.class), any(DNPMessageHeaderInternal.class));
+                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
     }
 
     /*************************

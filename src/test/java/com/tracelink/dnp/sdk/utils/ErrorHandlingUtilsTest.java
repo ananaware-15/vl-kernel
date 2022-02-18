@@ -2,9 +2,16 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadGatewayException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ConflictException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
@@ -15,12 +22,14 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -248,6 +257,37 @@ public class ErrorHandlingUtilsTest {
         assertThat(exception, is(not(nullValue())));
         assertThat(exception, is(instanceOf(InternalServerErrorException.class)));
         assertThat(exception.getMessage(), is("DEMO"));
+    }
+
+    @Test
+    public void testGetErrorCodes() {
+
+        class MyOwnException extends Exception {
+            MyOwnException(String message) {
+                super(message);
+            }
+        }
+
+        // list of exception and its expected errorCode
+        List<Pair<Exception, String>> inputs = List.of(
+                Pair.of(new BadRequestException(""), "400"),
+                Pair.of(new AccessDeniedException(""), "401"),
+                Pair.of(new ForbiddenException(""), "403"),
+                Pair.of(new NotFoundException(""), "404"),
+                Pair.of(new ConflictException(""), "409"),
+                Pair.of(new InternalServerErrorException(""), "500"),
+                Pair.of(new BadGatewayException(""), "502"),
+                Pair.of(new ServiceTemporaryUnavailableException(""), "503"),
+                Pair.of(new GatewayTimeoutException(""), "504"),
+                Pair.of(new Exception(""), "400"),
+                Pair.of(new MyOwnException(""), "400")
+        );
+
+        inputs.forEach(input -> {
+            Exception ex = input.getLeft();
+            String expectedErrorCode = input.getRight();
+            Assert.assertEquals(ErrorHandlingUtils.getErrorCode(ex), expectedErrorCode);
+        });
     }
 
     private HeadersInternalResponseHeaderV2 buildHeader(String errorCode, String exceptionName) {

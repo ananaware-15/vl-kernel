@@ -6,18 +6,21 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -80,6 +83,8 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -181,7 +186,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
@@ -453,6 +459,25 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateModeledObject_WithPartnerNodeId() throws Exception {
         String testKey = "testPutAndUpdateModeledObject_WithPartnerNodeId";
+
+        //To enable the cache & to stub the required objects & methods
+        WvCacheConfig wvCacheConfig = mock(WvCacheConfig.class);
+        when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(true);
+        when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfig);
+        when(cacheAdapterMock.getWvCacheConfig().isEnableS3DataCache()).thenReturn(true);
+
+        CacheInvalidator cacheInvalidator = mock(CacheInvalidator.class);
+        when(cacheAdapterMock.getCacheInvalidator()).thenReturn(cacheInvalidator);
+
+        MemcachedClientRxImpl memcachedClientRx = mock(MemcachedClientRxImpl.class);
+        when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
+        CacheInvalidator.Result result = CacheInvalidator.Result.newInstance("key");
+        result.setSuccess(true);
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString()))
+                .thenReturn(Single.just(result));
+
+        when(cacheInvalidator.invalidateKey(any(MemcachedClientRx.class), anyString()))
+                .thenReturn(Single.just(result));
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -750,6 +775,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.TRANSFER, testKey, testKey.getBytes())
                 .test().awaitCount(1).assertNoErrors();
 
+        long previousErrorCounts = getErrorCounts(AccessDeniedException.class, "401");
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
@@ -763,6 +789,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(AccessDeniedException.class, "401", previousErrorCounts, 1);
     }
 
     @Test
@@ -782,6 +809,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .build()).get();
 
         String fullKey = S3TypeEnum.DYNAMIC.name() + "/" + "default/" + appName + "/" + testKey;
+        long previousErrorCounts = getErrorCounts(NotFoundException.class, "404");
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .test()
                 .awaitCount(1)
@@ -790,6 +818,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.GENERATE_PRESIGNED_URL, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(NotFoundException.class, "404", previousErrorCounts, 1);
     }
 
     @Test
@@ -970,6 +999,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         var previousTimerValues = getTimerValues(S3MetricsEnum.COPY_OBJECT);
 
         // copy from source to destination
+        long previousErrorCounts = getErrorCounts(NotFoundException.class, "404");
         s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
@@ -982,6 +1012,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.COPY_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(NotFoundException.class, "404", previousErrorCounts, 1);
     }
 
     @Test
@@ -1576,6 +1607,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try to put the object -> expected to fail (schema not found)
         final Object[] out = {null};
         final Throwable[] err = {null};
+        long previousErrorCounts = getErrorCounts(NotFoundException.class, "404");
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out[0] = response;
@@ -1590,6 +1622,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+        verifyErrorCounts(NotFoundException.class, "404", previousErrorCounts, 1);
     }
 
     @Test
@@ -1906,6 +1939,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);          // expecting the result
         Assert.assertNull(err1[0]);
 
+        long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -1953,6 +1988,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 2, 2);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 2);
     }
 
     @Test
@@ -2466,6 +2502,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertEquals(((ListObjectsV2Response) out4[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err4[0]);
 
+        long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
+
         // when maxKeysToList in S3Options is set an invalid value
         S3Options s3Options5 = S3Options.builder().withMaxKeysToList(-1).build();
         final Object[] out5 = {null};
@@ -2500,6 +2538,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.LIST_OBJECTS, previousCounterValues, previousTimerValues, 3, 2);
+        verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 2);
     }
 
     @Test

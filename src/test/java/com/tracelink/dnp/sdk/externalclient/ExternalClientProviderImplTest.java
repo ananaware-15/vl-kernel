@@ -86,13 +86,7 @@ public class ExternalClientProviderImplTest {
     }
 
     private ContextLogger buildStartupLogger(ModuleContext moduleContext) {
-        return Utils.createLogger(
-                GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.STARTUP_EVENTNAME,
-                GlobalConstants.LOGGER_OWNER_ID,
-                TLApplicationVerticle.class,
-                "startup",
-                moduleContext);
+        return Utils.createStartUpLogger(TLApplicationVerticle.class, "startup", moduleContext);
     }
 
     private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {

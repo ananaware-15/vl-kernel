@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
@@ -445,15 +444,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
         List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
         List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
+        List<Object> conditions = Collections.synchronizedList(new ArrayList<>());
+        List<Object> transitions = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
             this.parent = parent;
-            this.defaultLogger = Utils.createLogger(
-                    GlobalConstants.STARTUP_DATASPACE, GlobalConstants.STARTUP_EVENTNAME,
-                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), logLicensePlate.generateChildLicensePlate(),
-                    parent.moduleContext);
+            this.defaultLogger = Utils.createStartUpLogger(this.getClass(),
+                    logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
         protected abstract ApplicationVerticleType getType();

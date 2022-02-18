@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -48,6 +49,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
+    private final MPFS3Client mpfs3Client;
 
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
@@ -64,12 +66,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
+     * @param mpfs3Client     the mpf s3 client
      */
     private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
-                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
+                                 MPFS3Client mpfs3Client) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
         this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
+        this.mpfs3Client = mpfs3Client;
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
@@ -84,10 +89,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param mpfs3Client   the mpf s3 client
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger) {
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger,
+                                 MPFS3Client mpfs3Client) {
         this.mpfS3Helper = mpfS3Helper;
+        this.mpfs3Client = mpfs3Client;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
@@ -102,13 +110,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
+     * @param mpfs3Client     the mpf s3 client
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createAdapter(Vertx vertx, Message incomingMessage,
                                                        ModuleContext moduleContext, ContextLogger contextLogger,
-                                                       MPFContextReqsCarrier contextReqs) {
+                                                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(vertx, incomingMessage, moduleContext,
-                contextLogger, contextReqs);
+                contextLogger, contextReqs, mpfs3Client);
 
         messageAdapter.messageLogger = Utils.createLogger(
                 GlobalConstants.STARTUP_EVENTNAME,
@@ -127,12 +136,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
+     * @param mpfs3Client   the mpf s3 client
      * @return this message adapter to allow processing to continue
      */
     public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
                                                                     MPFContextReqsCarrier contextReqs,
-                                                                    ContextLogger messageLogger) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
+                                                                    ContextLogger messageLogger,
+                                                                    MPFS3Client mpfs3Client) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger, mpfs3Client));
     }
 
     /**
@@ -165,7 +176,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                    uploadMessage.getMessageProcessingId(), 1, uploadMessage.getContext().getHeaders(), contextReqs);
+                    uploadMessage.getMessageProcessingId(), 1, mpfs3Client);
             //TODO Update this once S3 object version numbering is figured out for V2
         } else {
             s3Id = Single.just(MessageUtils.generateS3ObjectId(uploadMessage.getMessageProcessingId(), 1));
@@ -294,9 +305,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
-                        incomingMessage.getContext().getHeaders(), contextReqs,
                         //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()))
+                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()), mpfs3Client)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
                         .map(decodedValue -> incomingMessage = decodedValue))
                 .map(ign -> this);

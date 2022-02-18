@@ -55,8 +55,10 @@ import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -100,6 +102,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
+
+    // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
+    private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
+            CacheException.Code.SERVER_UNREACHABLE, CacheException.Code.SERVER_OTHERS, CacheException.Code.UNKNOWN);
 
     /**
      * Constructor for TLDBDelegator.
@@ -356,6 +362,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Json::encode));
     }
 
+    private Map<String,String> toKeysToSchemaIds(List<ReadResultEntry> docs) {
+        return docs.stream()
+                .map(d -> Pair.of(d, d.primaryKey().get().split("#")))
+                .filter(pair -> pair.getRight().length == 2)
+                .collect(Collectors.toMap(pair -> pair.getLeft().primaryKey().get(),
+                        pair -> DbUtils.removeSchemaVersionFromSchemaId(pair.getRight()[0]))
+                );
+    }
+
     /*
      * Creates a data-loader for use with the memcache getWithLoad.
      */
@@ -365,7 +380,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
             ReadResult readResult;
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
+            public Single<LoadedData> load(Set<String> keys) {
                 defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return db.getMany(toEffectiveKeys(List.copyOf(keys)),
                                   ContextUtils.getChildReadContext(readContext))
@@ -373,7 +388,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(WorldviewReadResultImpl::new)
                         .doOnSuccess(rr -> readResult = rr)
                         .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))
-                        .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())))
+                        .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
+                                 toKeysToSchemaIds(rr.documents()))))
                         .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
             }
         };
@@ -381,12 +397,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithCacheAndDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
-                                          loader,
-                                          defaultLogger, params.getRight())
-                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        var key = params.getLeft();
+        var readContext = params.getRight();
+        TLDBDataLoader loader = createDataLoader(db, readContext);
+
+        return cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
+                .onErrorResumeNext(throwable -> {
+                    // if memcached server has issues, fallback to DB
+                    if (shouldFallbackToTLDB(throwable)) {
+                        return getOneWithDbOnly(db, key, readContext);
+                    } else {
+                        return TLDBDelegator.toSingleDnpException(throwable);
+                    }
+                });
     }
 
     /*
@@ -436,9 +460,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getManyWithCacheAndDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+
+        var keys = params.getLeft();
+        var readContext = params.getRight();
+
         Try<Boolean> validation = Try.of(
                 () -> {
-                    validate(CollectionUtils.isNotEmpty(params.getLeft()), "keys cannot be empty");
+                    validate(CollectionUtils.isNotEmpty(keys), "keys cannot be empty");
                     return true;
                 }
         );
@@ -448,12 +476,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     "invalid getMany request", validation.getCause()));
         }
 
-        TLDBDataLoader loader = createDataLoader(db,params.getRight());
+        TLDBDataLoader loader = createDataLoader(db, readContext);
 
-        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
-                                          loader,
-                                          defaultLogger, params.getRight())
-                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(keys)),loader, defaultLogger, readContext)
+                .onErrorResumeNext(throwable -> {
+                    // if memcached server has issues, fallback to DB
+                    if (shouldFallbackToTLDB(throwable)) {
+                        return getManyWithDbOnly(db, keys, readContext);
+                    } else {
+                        return TLDBDelegator.toSingleDnpException(throwable);
+                    }
+                });
     }
 
     private static void validate(boolean isSatisfied, String errMsg) {
@@ -614,16 +647,47 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                            Triple<com.tracelink.wv.common.model.query.QueryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext,
                                                    List<String>> params) {
+        // retaining original query
+        List<String> originalIndexScopes = new ArrayList<>();
+        originalIndexScopes.addAll(params.getLeft().getIndexScopes());
+        com.tracelink.wv.common.model.query.Query originalQuery =
+                com.tracelink.wv.common.model.query.Query.fromJson(params.getLeft().toJson());
+        QueryWithScope originalQueryWithScope = new QueryWithScope(originalQuery);
+        originalQueryWithScope.setIndexScopes(originalIndexScopes);
+
+        // retaining original keyOnly value
+        boolean originalKeyOnly = params.getMiddle().isKeyOnly();
+
         if (params.getMiddle().isKeyOnly()) {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
         }
 
         if (isTrueQueryCacheEnabled(params.getRight())) {
             return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
-                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                    .onErrorResumeNext(throwable -> {
+                        // if memcached server has issues, fallback to DB
+                        if (shouldFallbackToTLDB(throwable)) {
+                            // the earlier call may have modified the query and keyOnly values
+                            // setting them back to their original values
+                            params.getMiddle().setKeyOnly(originalKeyOnly);
+                            return queryWithDbOnly(db, originalQueryWithScope, params.getMiddle());
+                        } else {
+                            return TLDBDelegator.toSingleDnpException(throwable);
+                        }
+                    });
         } else if (isDataCacheEnabled()) {
             return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
-                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                    .onErrorResumeNext(throwable -> {
+                        // if memcached server has issues, fallback to DB
+                        if (shouldFallbackToTLDB(throwable)) {
+                            // the earlier call may have modified the query and keyOnly values
+                            // setting them back to their original values
+                            params.getMiddle().setKeyOnly(originalKeyOnly);
+                            return queryWithDbOnly(db, originalQueryWithScope, params.getMiddle());
+                        } else {
+                            return TLDBDelegator.toSingleDnpException(throwable);
+                        }
+                    });
         } else {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle())
                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -682,7 +746,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                    com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext readContext) {
         TLDBDataLoader loader = this.createDataLoader(db, readContext);
-        
+
         return Single.just(new ReadResultBlender(readContext, queryWithScope))
                      .map(blender -> {
                          blender.getReadContext().setKeyOnly(true); //want keys satisfying the query
@@ -1359,6 +1423,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setKeyOnly(false);
         readContext.setLuceneFieldsOnly(false);
         return readContext;
+    }
+
+    // method to check if throwable is a CacheException and as a fallback strategy should it fetch records from DB
+    private boolean shouldFallbackToTLDB(Throwable throwable) {
+        if (throwable instanceof CacheException) {
+            return CACHE_FALLBACK_ERRORS.contains(((CacheException) throwable).getCode());
+        } else if (throwable.getCause() instanceof  CacheException) {
+            return CACHE_FALLBACK_ERRORS.contains(((CacheException) throwable.getCause()).getCode());
+        } else {
+            return false;
+        }
     }
 
     public static class Builder {

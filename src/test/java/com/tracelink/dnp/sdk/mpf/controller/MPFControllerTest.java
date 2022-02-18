@@ -57,6 +57,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -175,6 +176,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MessageAdapterV1Impl adapterV1;
     private static MessageAdapterV2Impl adapterV2;
     private static MPFKafkaConfig consumerConfig;
+    private static MPFS3Client mpfs3Client;
 
     private static ClassLoader classLoader;
 
@@ -357,7 +359,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
                 any(MPFKafkaConfig.class));
 
-        MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig);
+        mpfs3Client = mock(MPFS3Client.class);
+
+        MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig, mpfs3Client);
         mpfController = MPFController.getInstance();
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
@@ -371,13 +375,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private void mockAdapterV1(Vertx vertx, MPFKafkaMessageInternal kafkaMessageInternal,
                                Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV1Impl adapterV1Object = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx,
-                kafkaMessageInternal, moduleContext, contextLogger, contextReqs).blockingGet();
+                kafkaMessageInternal, moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet();
         adapterV1 = spy(adapterV1Object);
 
         mockStatic(MessageAdapterV1Impl.class);
         PowerMockito.when(MessageAdapterV1Impl.class, "createAdapter",
                 any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
-                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV1));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterV1));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV1)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -391,13 +395,14 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private void mockAdapterV2(Vertx vertx, Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
-                createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs).blockingGet();
+                createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+                .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
                 any(Vertx.class), any(Message.class), any(ModuleContext.class),
-                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV2));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));

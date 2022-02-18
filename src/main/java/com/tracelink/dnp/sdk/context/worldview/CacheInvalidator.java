@@ -69,20 +69,22 @@ public class CacheInvalidator {
                          .flatMapSingle(key -> invalidateOne(memcachedClientRx, key));
     }
 
+
     /**
      * To lock a single cache entry using the supplied {@link MemcachedClientRx}
      *
      * @param memcachedClientRx Memcached Rx Client
-     * @param key               Cache key to be locked
+     * @param key               Cache keys to be locked
+     * @param expiryTime        expiry time for cache lock
      * @return {@link Single} of the {@link Result}
      */
-    public Single<Result> lockKey(MemcachedClientRx memcachedClientRx, String key) {
+    public Single<Result> lockKey(MemcachedClientRx memcachedClientRx, String key, int expiryTime) {
         if (StringUtils.isEmpty(key) || key.length() > MAX_KEY_STRING_LEN) {
             return Single.just(Result.EMPTY);
         }
 
         return Single.just(CacheInvalidator.Result.newInstance(key))
-                .flatMap(result -> ((MemcachedClientRxImpl) memcachedClientRx).lock(key)
+                .flatMap(result -> ((MemcachedClientRxImpl) memcachedClientRx).lock(key, expiryTime)
                         .toSingleDefault(result.setSuccess(true))
                         .onErrorReturn(result::setThrowable))
                 .onErrorResumeNext(t -> Single.just(Result.newInstance(key).setSuccess(false).setThrowable(t)))
@@ -101,11 +103,13 @@ public class CacheInvalidator {
      *
      * @param memcachedClientRx Memcached Rx Client
      * @param effectiveKeys     Cache keys to be locked
+     * @param expiryTime        cache lock expiry time
      * @return {@link Observable} of the {@link Result}
      */
-    public Observable<Result> lockKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys) {
+    public Observable<Result> lockKeys(MemcachedClientRx memcachedClientRx, List<String> effectiveKeys,
+                                       int expiryTime) {
         return Observable.fromIterable(effectiveKeys)
-                .flatMapSingle(key -> lockKey(memcachedClientRx, key));
+                .flatMapSingle(key -> lockKey(memcachedClientRx, key, expiryTime));
     }
 
     /**

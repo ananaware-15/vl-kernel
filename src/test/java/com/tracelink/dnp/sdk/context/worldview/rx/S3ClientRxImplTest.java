@@ -83,6 +83,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -473,7 +474,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         when(cacheAdapterMock.getMemcachedClient()).thenReturn(memcachedClientRx);
         CacheInvalidator.Result result = CacheInvalidator.Result.newInstance("key");
         result.setSuccess(true);
-        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString()))
+        when(cacheInvalidator.lockKey(any(MemcachedClientRx.class), anyString(), anyInt()))
                 .thenReturn(Single.just(result));
 
         when(cacheInvalidator.invalidateKey(any(MemcachedClientRx.class), anyString()))

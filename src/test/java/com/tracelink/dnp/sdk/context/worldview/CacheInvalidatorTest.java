@@ -29,18 +29,6 @@ public class CacheInvalidatorTest {
     private final CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(LOGGER);
 
     /**
-     * Test a lockKey : Success case
-     */
-    @Test
-    public void testLockKey_success() {
-        Mockito.when(memcachedClientRx.lock(Mockito.anyString())).thenReturn(Completable.complete());
-        cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY)
-                .doOnSuccess(result -> assertTrue(result.getSuccess()))
-                .test()
-                .assertNoErrors();
-    }
-
-    /**
      * Test a LockKey : Success case
      */
     @Test
@@ -48,16 +36,6 @@ public class CacheInvalidatorTest {
         Mockito.when(memcachedClientRx.lock(Mockito.anyString(),Mockito.anyInt())).thenReturn(Completable.complete());
         cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY, 3)
                 .doOnSuccess(result -> assertTrue(result.getSuccess()))
-                .test()
-                .assertNoErrors();
-    }
-    /**
-     * Test a lockKey : Key is empty
-     */
-    @Test
-    public void testLockKey_cacheEmptyKey() {
-        cacheInvalidator.lockKey(memcachedClientRx, EMPTY_CACHE_KEY)
-                .doOnSuccess(result -> assertEquals(CacheInvalidator.Result.EMPTY, result))
                 .test()
                 .assertNoErrors();
     }
@@ -74,19 +52,6 @@ public class CacheInvalidatorTest {
     }
 
     /**
-     * Test a lockKey : Lock error
-     */
-    @Test
-    public void testLockKey_lockError() {
-        Mockito.when(memcachedClientRx.lock(Mockito.anyString()))
-                .thenReturn(Completable.error(new LockAcquisitionException(LOCK_ACQUISITION_EXCEPTION_MSG)));
-        cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY)
-                .doOnError(error -> assertTrue(error instanceof LockAcquisitionException))
-                .test()
-                .assertNoErrors();
-    }
-
-    /**
      * Test a LockKey : Lock error
      */
     @Test
@@ -95,21 +60,6 @@ public class CacheInvalidatorTest {
                 .thenReturn(Completable.error(new LockAcquisitionException(LOCK_ACQUISITION_EXCEPTION_MSG)));
         cacheInvalidator.lockKey(memcachedClientRx, CACHE_KEY,3)
                 .doOnError(error -> assertTrue(error instanceof LockAcquisitionException))
-                .test()
-                .assertNoErrors();
-    }
-
-    /**
-     * Test a lockKeys for multiple keys
-     */
-    @Test
-    public void testLockKeys_multipleKeys() {
-        Mockito.when(memcachedClientRx.lock(Mockito.anyString())).thenReturn(Completable.complete());
-        cacheInvalidator.lockKeys(memcachedClientRx, CACHE_KEY_SET).toList()
-                .doOnSuccess(resultList -> {
-                    assertEquals(CACHE_KEY_SET.size(), resultList.size());
-                    resultList.forEach(result -> assertTrue(result.getSuccess()));
-                })
                 .test()
                 .assertNoErrors();
     }

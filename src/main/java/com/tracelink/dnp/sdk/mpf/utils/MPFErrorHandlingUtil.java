@@ -25,12 +25,18 @@ import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.functions.Function;
+import io.vertx.core.impl.logging.Logger;
+import io.vertx.core.impl.logging.LoggerFactory;
+import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
@@ -38,11 +44,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_
 
 public class MPFErrorHandlingUtil {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(TLWatcher.class);
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
     private static final String JAVA_LANG_EXCEPTION = "java.lang.Exception";
+    private static final Set<Class> retryableExceptions = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
         return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
@@ -133,32 +141,10 @@ public class MPFErrorHandlingUtil {
                     //.withMaximumDelayInMilliseconds()
                     .withExponentialDelay(2000, 1.5)
                     .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
-                    .withFailImmediatelyCheck(MPFErrorHandlingUtil::shouldFailImmediately)
+                    .withFailOnExceptionCheck(Throwable.class, MPFErrorHandlingUtil::shouldFailImmediately)
                     .build();
             return backoff.apply(errors);
         };
-    }
-
-    /**
-     * Compare exception against configured list of exceptions that should be retried.
-     *
-     * @param throwable Encountered Exception
-     * @return true if exception is in the retry list, else false
-     */
-    public static boolean isExceptionInRetryList(Throwable throwable) {
-        var exList = EnvironmentUtils.getMpfRetryableExceptions();
-        Class clazz = throwable.getClass();
-        var isInList = false;
-        while (clazz != null) {
-            if (exList.contains(clazz.getCanonicalName())) {
-                isInList = true;
-                break;
-            } else if (JAVA_LANG_EXCEPTION.equals(clazz.getCanonicalName())) {
-                break;
-            }
-            clazz = clazz.getSuperclass();
-        }
-        return isInList;
     }
 
     /**
@@ -168,7 +154,7 @@ public class MPFErrorHandlingUtil {
      * @return True if the message should NOT be retried, else false
      */
     private static boolean shouldFailImmediately(Throwable throwable) {
-        return !(throwable instanceof MPFRetryableException || isExceptionInRetryList(throwable));
+        return !(throwable instanceof MPFRetryableException || retryableExceptions.contains(throwable.getClass()));
     }
 
     /**
@@ -292,5 +278,35 @@ public class MPFErrorHandlingUtil {
 
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
+    }
+
+    /**
+     * Get the set of exception Classes that will be used to determine if an exception should be retried or not.
+     *
+     * @return Set of Exception Classes that should be retried when encountered.
+     */
+    private static Set<Class> getRetryableExceptions() {
+        return EnvironmentUtils.getMpfRetryableExceptions().stream()
+                .map(MPFErrorHandlingUtil::getClassFromString)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Get a java Class from a string canonical class name.
+     *
+     * @param className Class name to get java Class from
+     * @return Optional Class
+     */
+    private static Optional<Class> getClassFromString(String className) {
+        Optional<Class> clazz = Optional.empty();
+        try {
+            clazz = Optional.of(Class.forName(className));
+        } catch (ClassNotFoundException  e) {
+            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " +
+                    "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
+        }
+        return clazz;
     }
 }

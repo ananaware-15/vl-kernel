@@ -145,6 +145,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -641,6 +642,36 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(MPFS3Client.class));
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
     }
+
+    @Test
+    public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+        spiedMpfConsumer.pauseMessageConsumption()
+                .andThen(spiedMpfConsumer.resumeMessageConsumption())
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, times(2)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFS3Client.class));
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+    }
+
     @Test
     public void setKafkaOffsetsSuccessTest() throws InterruptedException {
         resumeKafkaConsumer();

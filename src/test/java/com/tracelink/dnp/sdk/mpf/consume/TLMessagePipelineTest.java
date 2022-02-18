@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
@@ -235,6 +241,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         mpfConsumer = mock(MPFConsumer.class);
         when(mpfConsumer.startPoll(true)).thenReturn(Completable.complete());
         when(mpfConsumer.stopPoll()).thenReturn(Completable.complete());
+        when(mpfConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
         whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
 
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
@@ -252,8 +259,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -276,10 +281,36 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Thread.sleep(TIME_TO_SLEEP);
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
+    public void healthCheckFailureRetryResumeTest() throws InterruptedException {
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+
+        spiedMessagePipeline.start().subscribe();
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
+
+        when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+
+        // Test that it will try to resume the consumers again if they are still paused.
+        when(mpfConsumer.isMessageConsumptionPaused())
+                .thenReturn(Single.just(true))
+                .thenReturn(Single.just(false));
+
+        // Check that it retries only for the one instance that is still paused.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
+        verify(mpfConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        spiedMessagePipeline.shutdown().subscribe();
     }
 
     @Test
@@ -292,8 +323,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -315,8 +344,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -396,8 +423,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.shutdown().subscribe();
-
-        Thread.sleep(TIME_TO_SLEEP);
 
         verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();

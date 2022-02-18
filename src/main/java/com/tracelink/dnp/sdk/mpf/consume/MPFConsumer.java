@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -96,6 +96,7 @@ public class MPFConsumer {
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
 
+    // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
 
@@ -201,6 +202,7 @@ public class MPFConsumer {
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
+                contextLogger.debug("Kafka consumer paused on init for either a health check or deployment.");
             }
 
             pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
@@ -325,6 +327,7 @@ public class MPFConsumer {
         } else if (!processing) {
             processing = true;
             kafkaConsumer.pause();
+            contextLogger.debug("Kafka consumer paused for processing.");
         } else {
             throw new IllegalStateException("old message process is not completed");
         }
@@ -334,7 +337,7 @@ public class MPFConsumer {
         if (processing) {
             processing = false;
             if (!shuttingDown && !isConsumerPaused.get()) {
-                kafkaConsumer.resume();
+                resumeKafkaConsumer();
             }
         } else {
             throw new IllegalStateException("message process not started");
@@ -350,6 +353,7 @@ public class MPFConsumer {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
                 kafkaConsumer.pause();
+                contextLogger.debug("Kafka consumer paused for either a health check or deployment.");
             }
         });
     }
@@ -369,17 +373,29 @@ public class MPFConsumer {
         if (kafkaConsumer == null) {
             return startPoll(true);
         }
-        if (isConsumerPaused.get() && !processing) {
-            try {
-                setKafkaOffsetsAndResume();
-            } catch (Exception exception) {
-                contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
-                        + "consumption without seeking to the last committed offset. Messages sent while message "
-                        + "consumption was paused might not be consumed after resuming message consumption", exception);
-                resumeKafkaConsumer();
+        return Completable.fromAction(() -> {
+            if (isConsumerPaused.getAndSet(false) && !processing) {
+                try {
+                    setKafkaOffsetsAndResume();
+                } catch (Exception exception) {
+                    contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
+                            + "consumption without seeking to the last committed offset. Messages sent while message "
+                            + "consumption was paused might not be consumed after resuming message consumption",
+                            exception);
+                    resumeKafkaConsumer();
+                }
             }
-        }
-        return Completable.complete();
+        });
+    }
+    
+    /**
+     * Checks if message consumption for any partitions of this consumer is paused when a message is not being processed
+     *
+     * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
+     */
+    public Single<Boolean> isMessageConsumptionPaused() {
+        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> !processing
+                && !((Set<TopicPartition>) pausedPartitionSet).isEmpty());
     }
 
     /**
@@ -527,7 +543,6 @@ public class MPFConsumer {
     }
 
     private void resumeKafkaConsumer() {
-        isConsumerPaused.set(false);
         kafkaConsumer.resume();
         contextLogger.debug("Kafka consumer resumed.");
     }

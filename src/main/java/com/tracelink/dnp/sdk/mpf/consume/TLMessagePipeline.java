@@ -227,9 +227,9 @@ public class TLMessagePipeline {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
                 id -> checkApplicationHealthCheck()
                         .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
-                                        + "Consumers are " + (areConsumersPaused ? "paused." : "running.") + "Health "
-                                        + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing." : "failing.")
-                                        + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
+                                        + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". Health "
+                                        + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing")
+                                        + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
                                         : "not bypassed.")),
                                 err -> contextLogger.error("Failed to check application health checks for whether "
                                         + "to pause/resume message consumption for app " + moduleContext.getAppName(),

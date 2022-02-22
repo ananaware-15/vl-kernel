@@ -644,6 +644,42 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void isMessageConsumptionPausedNoProcessingTest() {
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfConsumer.init().test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(true);
+    }
+
+    @Test
+    public void isMessageConsumptionPausedWithProcessingTest() {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfConsumer.startPoll(true).test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
+        spiedMpfConsumer.stopPoll().test().assertResult().awaitCount(1);
+    }
+
+    @Test
     public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
         assertFalse(spiedMpfConsumer.isShuttingDown());
 

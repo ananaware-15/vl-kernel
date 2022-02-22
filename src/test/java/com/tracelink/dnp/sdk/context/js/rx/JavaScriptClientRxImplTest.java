@@ -16,6 +16,7 @@ import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -31,7 +32,9 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -46,6 +49,33 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     private final String handlerWithContext =
             ResourceUtils.loadResource("/js/context/js/rx/javaScriptClientRxImplTest.js", getClass());
     private final String errorMsg = "Expected error";
+    private final String conversionJs = "function handleEvent(context, event) {\n" +
+            "    console.log('***** Hello from handleEvent: ' + event);\n" +
+            "    const jsonObject = {\n" +
+            "        'stringValue': \"TEST\",\n" +
+            "        'intValue': 160,\n" +
+            "        'longValue': 1603245024456,\n" +
+            "        'floatValue': 16.02,\n" +
+            "        'doubleValue': 1603245.024456,\n" +
+            "        'booleanValue': true," +
+            "    };\n" +
+            //stringifying and object created from JS
+            "    console.log('***** jsonObject: ' + jsonObject);\n" +
+            "    const jsonObjectAsString = JSON.stringify(jsonObject);\n     " +
+            "    console.log('***** jsonObjectAsString : ' + jsonObjectAsString);\n" +
+            //stringifying and object created from Java and passed to the JS as a ProxyObject
+            "    const payload = JSON.stringify(event);\n" +
+            "    console.log('***** Stringify response: ' + payload);\n" +
+            "    const parsedPayload = JSON.parse(payload);" +
+            "    console.log('***** Parsed response: ' + parsedPayload);\n" +
+            "    return parsedPayload;\n" +
+            "}";
+    private final String conversionJsFunctionName = "handleEvent";
+
+    @After
+    public void afterEach() {
+        JavaScriptClientRxImpl.clearSourceCache();
+    }
 
     @Test(timeout = TIMEOUT)
     public void executeSuccess() {
@@ -103,76 +133,50 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testJavaToJsToJavaConversionTypes() {
-        Instant now = Instant.now();
-        Map<String, Object> eventInnerObject = Map.of(
-                "stringValue", "DYNAMIC",
-                "intValue", 160,
-                "longValue", 1603245024456L,
-                "floatValue", 16.02f,
-                "doubleValue", 1603245.024456,
-                "booleanValue", true,
-                "instantValue", now
-        );
-
-        Map<String, Object> event = Maps.newHashMap(eventInnerObject);
-        event.put("innerObjectValue", eventInnerObject);
-
-        String codeToExecute = "function handleEvent(context, event) {\n" +
-                "    console.log('***** Hello from handleEvent: ' + event);\n" +
-                "    const jsonObject = {\n" +
-                "        'stringValue': \"TEST\",\n" +
-                "        'intValue': 160,\n" +
-                "        'longValue': 1603245024456,\n" +
-                "        'floatValue': 16.02,\n" +
-                "        'doubleValue': 1603245.024456,\n" +
-                "        'booleanValue': true," +
-                "    };\n" +
-                //stringifying and object created from JS
-                "    console.log('***** jsonObject: ' + jsonObject);\n" +
-                "    const jsonObjectAsString = JSON.stringify(jsonObject);\n     " +
-                "    console.log('***** jsonObjectAsString : ' + jsonObjectAsString);\n" +
-                //stringifying and object created from Java and passed to the JS as a ProxyObject
-                "    const payload = JSON.stringify(event);\n" +
-                "    console.log('***** Stringify response: ' + payload);\n" +
-                "    const parsedPayload = JSON.parse(payload);" +
-                "    console.log('***** Parsed response: ' + parsedPayload);\n" +
-                "    return parsedPayload;\n" +
-                "}";
+        Map<String, Object> event = generateConversionData();
         JavaScriptClientRx jsClient = createJavaScriptClient();
-        Single<String> execute = jsClient.execute(codeToExecute, "handleEvent", dnpContext, event);
-        execute.doOnError(Throwable::printStackTrace)
+        jsClient.execute(conversionJs, conversionJsFunctionName, dnpContext, event)
+                .doOnError(Throwable::printStackTrace)
+                .doOnSuccess(res -> verifyConversionSuccess(event, res))
                 .test()
                 .assertNoErrors()
-                .assertValue(res -> {
-                    JsonObject jsonObject = JsonObject.fromJson(res).get();
-                    JsonObject jsonInnerObject = jsonObject.getJsonObject("innerObjectValue");
-                    return jsonObject.getString("stringValue").equals("DYNAMIC")
-                            && jsonObject.getInteger("intValue").equals(160)
-                            && jsonObject.getLong("longValue").equals(1603245024456L)
-                            && jsonObject.getFloat("floatValue").equals(16.02f)
-                            && jsonObject.getDouble("doubleValue").equals(1603245.024456)
-                            && jsonObject.getBoolean("booleanValue").equals(true)
-                            && jsonObject.getInstant("instantValue").equals(now)
-                            //testing the inner object values
-                            && jsonInnerObject.getString("stringValue").equals("DYNAMIC")
-                            && jsonInnerObject.getInteger("intValue").equals(160)
-                            && jsonInnerObject.getLong("longValue").equals(1603245024456L)
-                            && jsonInnerObject.getFloat("floatValue").equals(16.02f)
-                            && jsonInnerObject.getDouble("doubleValue").equals(1603245.024456)
-                            && jsonInnerObject.getBoolean("booleanValue").equals(true)
-                            && jsonInnerObject.getInstant("instantValue").equals(now);
-                })
                 // verify if JSON.parse gets serialized properly for long and float values.
                 .assertValue(res -> res.contains("1603245024456")
                         //testing if the float value was converted properly and does not have extra precision digits.
                         && res.contains(":16.02,"));
     }
 
+    @Test
+    public void testLoadSourceCode() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        String cacheId = jsClient.loadSourceCode(null, conversionJs, conversionJsFunctionName);
+        assertThat(cacheId, is(not(blankOrNullString())));
+
+        String newId = jsClient.loadSourceCode(cacheId, conversionJs, conversionJsFunctionName);
+        assertThat(newId, is(cacheId));
+
+        assertThat(JavaScriptClientRxImpl.getSourceCache().size(), is(1));
+    }
+
+    @Test
+    public void testExecuteFromCache() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        String cacheId = jsClient.loadSourceCode("", conversionJs, conversionJsFunctionName);
+        assertThat(cacheId, is(not(blankOrNullString())));
+
+        Map<String, Object> event = generateConversionData();
+        jsClient.executeFromCache(cacheId, dnpContext, event)
+                .doOnError(Throwable::printStackTrace)
+                .doOnSuccess(res -> verifyConversionSuccess(event, res))
+                .test()
+                .assertNoErrors();
+    }
+
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {
         JavaScriptClientRx jsClient = createJavaScriptClient();
         return Objects.isNull(dnpContextRx)
-               ? jsClient.execute(sourceCode, "handleEvent", new HelloRequest(msg))
-               : jsClient.execute(sourceCode, "handleEvent", dnpContextRx, new HelloRequest(msg));
+                ? jsClient.execute(sourceCode, "handleEvent", new HelloRequest(msg))
+                : jsClient.execute(sourceCode, "handleEvent", dnpContextRx, new HelloRequest(msg));
     }
 
     private JavaScriptClientRx createJavaScriptClient() {
@@ -202,5 +206,45 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                     PowerMockito.when(response.body()).thenReturn(reqJson);
                     return Single.just(response);
                 });
+    }
+
+    private Map<String, Object> generateConversionData() {
+        Instant now = Instant.now();
+        Map<String, Object> eventInnerObject = Map.of(
+                "stringValue", "DYNAMIC",
+                "intValue", 160,
+                "longValue", 1603245024456L,
+                "floatValue", 16.02f,
+                "doubleValue", 1603245.024456,
+                "booleanValue", true,
+                "instantValue", now
+        );
+
+        Map<String, Object> event = Maps.newHashMap(eventInnerObject);
+        event.put("innerObjectValue", eventInnerObject);
+        return event;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void verifyConversionSuccess(Map<String, Object> event, String res) {
+        Map<String, Object> eventInnerObject = (Map<String, Object>) event.get("innerObjectValue");
+
+        JsonObject jsonObject = JsonObject.fromJson(res).get();
+        assertThat(jsonObject.getString("stringValue"), is(event.get("stringValue")));
+        assertThat(jsonObject.getInteger("intValue"), is(event.get("intValue")));
+        assertThat(jsonObject.getLong("longValue"), is(event.get("longValue")));
+        assertThat(jsonObject.getFloat("floatValue"), is(event.get("floatValue")));
+        assertThat(jsonObject.getDouble("doubleValue"), is(event.get("doubleValue")));
+        assertThat(jsonObject.getBoolean("booleanValue"), is(event.get("booleanValue")));
+        assertThat(jsonObject.getInstant("instantValue"), is(event.get("instantValue")));
+
+        JsonObject jsonInnerObject = jsonObject.getJsonObject("innerObjectValue");
+        assertThat(jsonInnerObject.getString("stringValue"), is(eventInnerObject.get("stringValue")));
+        assertThat(jsonInnerObject.getInteger("intValue"), is(eventInnerObject.get("intValue")));
+        assertThat(jsonInnerObject.getLong("longValue"), is(eventInnerObject.get("longValue")));
+        assertThat(jsonInnerObject.getFloat("floatValue"), is(eventInnerObject.get("floatValue")));
+        assertThat(jsonInnerObject.getDouble("doubleValue"), is(eventInnerObject.get("doubleValue")));
+        assertThat(jsonInnerObject.getBoolean("booleanValue"), is(eventInnerObject.get("booleanValue")));
+        assertThat(jsonInnerObject.getInstant("instantValue"), is(eventInnerObject.get("instantValue")));
     }
 }

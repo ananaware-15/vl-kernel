@@ -1,6 +1,12 @@
 package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
+import com.tracelink.dnp.pojos.kernel.AppsConfig;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
+import com.tracelink.dnp.pojos.kernel.ManifestConfig;
+import com.tracelink.dnp.pojos.kernel.ModuleConfig;
+import com.tracelink.dnp.pojos.kernel.VersionConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;

@@ -3,7 +3,7 @@ package com.tracelink.dnp.kernel.deploy;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.TLLoaderManager;
-import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.utils.functional.Try;

@@ -57,8 +57,8 @@ public class TLLoaderManager {
         if (isolationGroup == null) {
             return null;
         } else {
-            // IMPORTANT - Isolation groups are not supported on Java 9+, because the system classloader is not an
-            //URLClassLoader
+            // IMPORTANT -
+            // Isolation groups are not supported on Java 9+, because the system classloader is not a URLClassLoader
             // anymore. Thus we can't extract the paths from the classpath and isolate the loading.
             synchronized (this) {
                 holder = classLoaders.get(isolationGroup);

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.kernel.configs;
 
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import io.vertx.core.json.JsonObject;
 import org.junit.Test;
 

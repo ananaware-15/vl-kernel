@@ -63,7 +63,7 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                            .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .getOrElseGet(Single::error)
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TLNotificationReturnV2 is empty"))
                                     : Single.just(response));

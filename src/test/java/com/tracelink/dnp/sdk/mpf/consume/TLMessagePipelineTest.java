@@ -242,8 +242,10 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
-        when(mpfKafkaConsumer.startPoll(true)).thenReturn(Completable.complete());
+        when(mpfKafkaConsumer.startPoll(anyBoolean())).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
+        when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
+        when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
         whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfKafkaConsumer);
 
@@ -280,7 +282,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
-        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
         spiedMessagePipeline.shutdown().subscribe();
 
@@ -299,7 +302,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
-        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -344,7 +348,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
-        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        // Ensure that at least one polling cycle occurs after bypass is enabled.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
         spiedMessagePipeline.shutdown().subscribe();
 

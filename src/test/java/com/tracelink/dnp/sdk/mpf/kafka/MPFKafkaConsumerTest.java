@@ -535,6 +535,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
+
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         spiedMpfKafkaConsumer.startPoll(true)
@@ -542,20 +544,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult()
                 .awaitCount(1);
         spiedMpfKafkaConsumer.pauseMessageConsumption()
+                .andThen(spiedMpfKafkaConsumer.resumeMessageConsumption())
                 .test()
                 .assertResult()
                 .awaitCount(1);
-        spiedMpfKafkaConsumer.resumeMessageConsumption()
-                .test()
-                .assertResult()
-                .await(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-//        spiedMpfKafkaConsumer.stopPoll()
-//                .test()
-//                .assertResult()
-//                .awaitCount(1);
-
-        // Need sleep to allow message processing to complete to test that it can finish resuming.
-        Thread.sleep(TIME_TO_SLEEP);
+        spiedMpfKafkaConsumer.stopPoll();
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, times(2)).pause();

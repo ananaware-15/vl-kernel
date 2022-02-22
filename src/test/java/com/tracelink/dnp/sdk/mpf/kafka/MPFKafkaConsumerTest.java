@@ -119,6 +119,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternalLargePayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -493,6 +497,71 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(kafkaConsumer.getDelegate()).commit(anyMap());
+    }
+
+    @Test
+    public void isMessageConsumptionPausedNoProcessingTest() {
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfConsumer.init().test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(true);
+    }
+
+    @Test
+    public void isMessageConsumptionPausedWithProcessingTest() {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfConsumer.startPoll(true).test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
+        spiedMpfConsumer.stopPoll().test().assertResult().awaitCount(1);
+    }
+
+    @Test
+    public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+        spiedMpfConsumer.pauseMessageConsumption()
+                .andThen(spiedMpfConsumer.resumeMessageConsumption())
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+        spiedMpfConsumer.stopPoll();
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, times(2)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(mpfs3HelperImpl, never())
+                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                        any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFS3Client.class));
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
     }
 
     @Test

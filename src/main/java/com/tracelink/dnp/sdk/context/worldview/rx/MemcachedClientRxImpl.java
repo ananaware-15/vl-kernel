@@ -149,14 +149,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
         );
     }
 
-    /**
-     * To obtains a lock on the supplied key
-     *
-     * @param key Cache key to lock
-     * @return a Completable of the result
-     */
-    public Completable lock(String key) {
-        return memcachedClientDelegate.lock(key, contextLogger);
+    public Completable lock(String key, int expiryTime) {
+        return memcachedClientDelegate.lock(key, contextLogger, expiryTime);
     }
 
     @Override

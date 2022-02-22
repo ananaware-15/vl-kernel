@@ -211,7 +211,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     private Completable ensureAllConsumersAreResumed() {
-        return Completable.mergeDelayError(mpfConsumers.stream()
+        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(mpfConsumer -> mpfConsumer.isMessageConsumptionPaused()
                         .flatMapCompletable(isMessageConsumptionPaused -> {
                             Completable response = Completable.complete();

@@ -94,7 +94,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 5000;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -296,8 +295,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.start().subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
-        verify(mpfConsumer, never()).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
@@ -306,14 +305,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         // Test that it will try to resume the consumers again if they are still paused.
-        when(mpfConsumer.isMessageConsumptionPaused())
+        when(mpfKafkaConsumer.isMessageConsumptionPaused())
                 .thenReturn(Single.just(true))
                 .thenReturn(Single.just(false));
 
         // Check that it retries only for the one instance that is still paused.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
-        verify(mpfConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
-        verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         spiedMessagePipeline.shutdown().subscribe();
     }
 

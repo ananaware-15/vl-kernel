@@ -50,7 +50,7 @@ public class MPFErrorHandlingUtil {
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
     private static final String JAVA_LANG_EXCEPTION = "java.lang.Exception";
-    private static final Set<Class> retryableExceptions = getRetryableExceptions();
+    private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
         return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
@@ -154,7 +154,7 @@ public class MPFErrorHandlingUtil {
      * @return True if the message should NOT be retried, else false
      */
     private static boolean shouldFailImmediately(Throwable throwable) {
-        return !(throwable instanceof MPFRetryableException || retryableExceptions.contains(throwable.getClass()));
+        return !(throwable instanceof MPFRetryableException || RETRYABLE_EXCEPTIONS.contains(throwable.getClass()));
     }
 
     /**
@@ -304,8 +304,8 @@ public class MPFErrorHandlingUtil {
         try {
             clazz = Optional.of(Class.forName(className));
         } catch (ClassNotFoundException  e) {
-            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " +
-                    "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
+            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " 
+                    + "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
         }
         return clazz;
     }

@@ -84,10 +84,10 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
-        this.areConsumersPaused = false;
 
-        //Set the DEPLOYMENT pause to 1 since the pipeline is created after the pause is normally invoked.
-        //This will only affect the initial startup when a pod is first started/restarted.
+        // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
+        // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
+        this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
@@ -287,6 +287,8 @@ public class TLMessagePipeline {
      */
     void clearDeploymentPause() {
         activePauseTypes.put(PauseType.DEPLOYMENT, 0);
+        areConsumersPaused = activePauseTypes.values().stream()
+                .anyMatch(count -> count > 0);
     }
 
     enum PauseType {

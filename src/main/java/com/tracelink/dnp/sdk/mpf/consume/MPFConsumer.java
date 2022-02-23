@@ -665,36 +665,6 @@ public class MPFConsumer {
                 });
     }
 
-    /**
-     * Attempt to commit to Kafka after processing a message poll.
-     * If the commit fails due to the consumer timing out, the consumer will be recreated.
-     *
-     * @param consumerRecord the consumer record
-     * @return Completable result of committing to Kafka
-     */
-    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.fromCallable(() -> {
-            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-            consumerOffsetsMap.put(
-                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-            messageLogger.debug("Offsets added. " + consumerOffsetsMap
-                    + ", topic: " + consumerRecord.topic()
-                    + ", partition: " + consumerRecord.partition()
-                    + ", offset: " + consumerRecord.offset() + 1);
-            return consumerOffsetsMap;
-        })
-                .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
-                        kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
-                .onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException) {
-                        stop();
-                        return startPoll(true).andThen(Completable.error(e));
-                    }
-                    return Completable.error(e);
-                });
-    }
-
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
         String messageService = messageWrapper.inputMessageInternal
                 .getMpfHeaderInternal().getDestinationMessageService();

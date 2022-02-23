@@ -206,7 +206,6 @@ public class MPFS3HelperTest {
 
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
-        MPFExecutorUtils.init(1);
     }
 
     @Test

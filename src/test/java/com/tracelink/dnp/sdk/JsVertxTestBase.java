@@ -184,7 +184,6 @@ public class JsVertxTestBase extends JsTestBase {
         // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
-        MPFExecutorUtils.init(1);
     }
 
     @After

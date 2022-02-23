@@ -94,8 +94,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
-    private MPFConsumerConfig createMPFConsumerConfig(
-            MessagePipeline config, String deadletterQueueTopicName) {
+    private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()
@@ -119,7 +118,6 @@ public class TLMessagePipeline {
     public Completable start() {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
-        MPFExecutorUtils.init(config.getNumberOfConsumers());
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,

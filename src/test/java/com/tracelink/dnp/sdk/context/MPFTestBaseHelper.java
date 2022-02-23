@@ -98,7 +98,6 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     @Before
     public void init() {
-        MPFExecutorUtils.init(1);
         initMocks();
         initMetricsMocks();
     }

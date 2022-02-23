@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -48,9 +47,9 @@ public class TLMessagePipeline {
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
-    private MPFConsumer2.MPFConsumerConfig consumerConfig;
+    private MPFConsumer.MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
-    private final List<MPFConsumer2> mpfConsumers;
+    private final List<MPFConsumer> mpfConsumers;
     private MPFContextReqsCarrier contextReqs;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
@@ -94,7 +93,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
-    private MPFConsumer2.MPFConsumerConfig createMPFConsumerConfig(
+    private MPFConsumer.MPFConsumerConfig createMPFConsumerConfig(
             MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
@@ -102,7 +101,7 @@ public class TLMessagePipeline {
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 .collect(Collectors.toSet());
 
-        return new MPFConsumer2.MPFConsumerConfig()
+        return new MPFConsumer.MPFConsumerConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                 .withConsumerPollIntervalMs(config.getConsumerPollIntervalMs())
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
@@ -122,7 +121,7 @@ public class TLMessagePipeline {
         MPFExecutorUtils.init(config.getNumberOfConsumers());
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfConsumers.add(new MPFConsumer2(vertx, moduleContext, messageHandlerRegistry, contextLogger,
+            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
                     consumerConfig, contextReqs, mpfs3Client));
         }
 
@@ -161,7 +160,7 @@ public class TLMessagePipeline {
     private Completable stopPolls() {
 
         List<Completable> consumerStops = mpfConsumers.stream()
-                .map(MPFConsumer2::stopPoll)
+                .map(MPFConsumer::stopPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStops);
@@ -181,7 +180,7 @@ public class TLMessagePipeline {
                 + " due to " + pauseType.name());
 
         return Completable.mergeDelayError(mpfConsumers.stream()
-                .map(MPFConsumer2::pauseMessageConsumption)
+                .map(MPFConsumer::pauseMessageConsumption)
                 .collect(Collectors.toList()));
     }
 
@@ -203,7 +202,7 @@ public class TLMessagePipeline {
         return areConsumersPaused
                 ? Completable.complete()
                 : Completable.mergeDelayError(mpfConsumers.stream()
-                .map(MPFConsumer2::resumeMessageConsumption)
+                .map(MPFConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }
 

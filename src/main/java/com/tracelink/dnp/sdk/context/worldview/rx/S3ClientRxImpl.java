@@ -42,6 +42,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -1396,17 +1397,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .flatMap(isObjectExist -> {
                                         if (!isObjectExist) {
                                             contextLogger.info("Additional Check for doesObjectExistInternal false");
-                                            return invalidateCacheKey(cacheKey)
-                                                    .flatMap(r -> Single.error(new Exception("NoSuchKeyException")));
+                                            invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io()).subscribe();
+                                            return Single.error(new Exception("NoSuchKeyException"));
                                         }
-                                        return putObjectResponseSingle.flatMap(putObjectResponse ->
-                                                invalidateCacheKey(cacheKey)
-                                                        .flatMap(r -> Single.just(putObjectResponse)));
+                                        return putObjectResponseSingle
+                                                .doFinally(() -> invalidateCacheKey(cacheKey)
+                                                        .subscribeOn(Schedulers.io())
+                                                        .subscribe());
                                     });
                         } else {
-                            return putObjectResponseSingle.flatMap(putObjectResponse ->
-                                    invalidateCacheKey(cacheKey)
-                                    .flatMap(r -> Single.just(putObjectResponse)));
+                            return putObjectResponseSingle
+                                    .doFinally(() -> invalidateCacheKey(cacheKey)
+                                            .subscribeOn(Schedulers.io())
+                                            .subscribe());
                         }
                     });
         } else {
@@ -1572,9 +1575,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     cacheKey);
                             return Single.error(cacheLockException(cacheKey, throwable));
                         }
-                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
-                                invalidateCacheKey(cacheKey)
-                                .flatMap(r -> Single.just(deleteObjectResponse)));
+                        return deleteObjectResponseSingle
+                                .doFinally(() -> invalidateCacheKey(cacheKey)
+                                        .subscribeOn(Schedulers.io())
+                                        .subscribe());
                     });
         } else {
             return deleteObjectResponseSingle;
@@ -1743,9 +1747,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return Single.error(cacheLockException(cacheKey, throwable));
                             }
                         }
-                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                        return deleteObjectResponseSingle.doFinally(() ->
                                 invalidateCacheKeys(cacheKeys).toList()
-                                        .flatMap(resultList -> {
+                                        .doOnEvent((resultList, error) -> {
                                             resultList.stream().forEach(result -> {
                                                 if (result.getSuccess()) {
                                                     contextLogger.info("Cache invalidated at {}",
@@ -1755,8 +1759,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             result.getThrowable().getMessage(), result.getThrowable());
                                                 }
                                             });
-                                            return Single.just(deleteObjectResponse);
-                                        }));
+                                        }).subscribeOn(Schedulers.io()).subscribe());
                     });
         } else {
             return deleteObjectResponseSingle;

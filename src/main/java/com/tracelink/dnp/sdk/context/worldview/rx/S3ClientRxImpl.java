@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -84,9 +85,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Date;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1217,131 +1220,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
-
-    /**
-     * internal implementation (should be used for internal calls)
-     *
-     * @param s3TypeEnum  s3TypeEnum
-     * @param keyRelative keyRelative
-     * @return {@code Single<Boolean>}
-     */
-    private Single<Boolean> deleteObjectInternal(
-            S3TypeEnum s3TypeEnum,
-            String keyRelative,
-            Map<String, String> metadata) {
-
-        boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
-        return (isModeledObject
-                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative)
-                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative))
-                .map(deleteObjectResponse -> {
-                    contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
-                    return true;
-                }).onErrorResumeNext(e -> {
-                    contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
-                    return Single.error(e);
-                });
-    }
-
-    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        DeleteObjectRequest request = DeleteObjectRequest.builder()
-                .bucket(bucket)
-                .key(fullKey)
-                .build();
-
-        AtomicReference<JsonObject> objectFromStore = new AtomicReference<>(null);
-        AtomicReference<TLCustomizationCache.Customization> customization =
-                new AtomicReference<>(null);
-
-        var deleteObjectResponseSingle = getObjectFromStore(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
-            objectFromStore.set(objectFromS3);
-            String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
-            // fetch schemas, models and business rules from Redis
-            Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
-                    .map(customizationFromRedis -> {
-                        customization.set(customizationFromRedis);
-                        return customization;
-                    })
-                    .doOnSuccess(c -> {
-                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
-                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
-                    })
-                    .onErrorResumeNext(e -> {
-                        contextLogger.error("Failed to retrieve customizations from Redis", e);
-                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
-                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                        return Single.just(customization);
-                    })
-                    .flatMap(c -> {
-                        if (isDeltaCalculationNeeded(customization.get())) {
-                            return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
-                                    FactGenerator.Action.DELETE, customization.get())
-                                    .flatMap(contextPack -> {
-                                        var factMessage = contextPack.getPipelineRequestContextList().stream()
-                                                .filter(context -> context.getDataMeshFactMessage() != null)
-                                                .findFirst()
-                                                .map(PipelineRequestContext::getDataMeshFactMessage)
-                                                .orElse(null);
-                                        if (isFactGenerationDisabled() || factMessage == null) {
-                                            contextLogger
-                                                    .info("Fact generation is disabled or fact message is null");
-                                            return ScheduledRxUtils
-                                                    .singleFromFuture(s3AsyncClient.deleteObject(request));
-                                        } else {
-                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.error("Failed to publish fact message"
-                                                        + ", error = " + e.getMessage(), e);
-                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Completable.fromSingle(
-                                                            ScheduledRxUtils.singleFromFuture(
-                                                                    s3AsyncClient.deleteObject(request)));
-                                                } else {
-                                                    return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact "
-                                                                    + "message and hence failing the transaction", e)));
-                                                }
-                                            })
-                                                    .andThen(ScheduledRxUtils.singleFromFuture(
-                                                            s3AsyncClient.deleteObject(request)));
-                                        }
-                                    });
-                        } else {
-                            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
-                        }
-                    });
-        });
-
-        // invalidate the cache key and then perform delete
-        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-        return cacheAdapter.getCacheInvalidator()
-                .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                .flatMap(result -> {
-                    Throwable throwable = result.getThrowable();
-                    if (Objects.nonNull(throwable)) {
-                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
-                        return Single.error(cacheInvalidationException(cacheKey, throwable));
-                    }
-                    return deleteObjectResponseSingle;
-                });
-
-    }
-
-    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        DeleteObjectRequest request = DeleteObjectRequest.builder()
-                .bucket(bucket)
-                .key(fullKey)
-                .build();
-
-        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
-    }
-
     /**
      * Internal method to put modeled object
      *
@@ -1499,19 +1377,43 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
 
-
-        // invalidate the cache key and then perform put
-        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-        return cacheAdapter.getCacheInvalidator()
-                .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                .flatMap(result -> {
-                    Throwable throwable = result.getThrowable();
-                    if (Objects.nonNull(throwable)) {
-                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey, throwable);
-                        return Single.error(cacheInvalidationException(cacheKey, throwable));
-                    }
-                    return putObjectResponseSingle;
-                });
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+            //To handle the race condition
+            //1. Acquire a lock in cache
+            //2. Perform put operation in s3
+            //3. Invalidate (delete) the cache locked entry (release lock)
+            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+            return lockCacheKey(cacheKey)
+                    .flatMap(result -> {
+                        Throwable throwable = result.getThrowable();
+                        if (Objects.nonNull(throwable)) {
+                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
+                                    cacheKey);
+                            return Single.error(cacheLockException(cacheKey, throwable));
+                        }
+                        if (update) {
+                            //This check is to ensure that only perform update operation if object is exist in s3
+                            return doesObjectExistInternal(s3TypeEnum, keyRelative)
+                                    .flatMap(isObjectExist -> {
+                                        if (!isObjectExist) {
+                                            contextLogger.info("Additional Check for doesObjectExistInternal false");
+                                            return invalidateCacheKey(cacheKey)
+                                                    .flatMap(r -> Single.error(new Exception("NoSuchKeyException")));
+                                        }
+                                        return putObjectResponseSingle.flatMap(putObjectResponse ->
+                                                invalidateCacheKey(cacheKey)
+                                                        .flatMap(r -> Single.just(putObjectResponse)));
+                                    });
+                        } else {
+                            return putObjectResponseSingle.flatMap(putObjectResponse ->
+                                    invalidateCacheKey(cacheKey)
+                                    .flatMap(r -> Single.just(putObjectResponse)));
+                        }
+                    });
+        } else {
+            contextLogger.debug("Cache is disabled");
+            return putObjectResponseSingle;
+        }
 
     }
 
@@ -1558,6 +1460,140 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
         return ScheduledRxUtils.singleFromFuture(response);
+    }
+
+
+    /**
+     * internal implementation (should be used for internal calls)
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return {@code Single<Boolean>}
+     */
+    private Single<Boolean> deleteObjectInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            Map<String, String> metadata) {
+
+        boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
+        return (isModeledObject
+                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative)
+                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative))
+                .map(deleteObjectResponse -> {
+                    contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
+                    return true;
+                }).onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
+                    return Single.error(e);
+                });
+    }
+
+    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        AtomicReference<JsonObject> objectFromStore = new AtomicReference<>(null);
+        AtomicReference<TLCustomizationCache.Customization> customization =
+                new AtomicReference<>(null);
+
+        var deleteObjectResponseSingle = getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
+            objectFromStore.set(objectFromS3);
+            String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
+            // fetch schemas, models and business rules from Redis
+            Timer.Sample customizationSample = Timer.start();
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+                    .map(customizationFromRedis -> {
+                        customization.set(customizationFromRedis);
+                        return customization;
+                    })
+                    .doOnSuccess(c -> {
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                    })
+                    .onErrorResumeNext(e -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", e);
+                        recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
+                        recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
+                        return Single.just(customization);
+                    })
+                    .flatMap(c -> {
+                        if (isDeltaCalculationNeeded(customization.get())) {
+                            return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
+                                    FactGenerator.Action.DELETE, customization.get())
+                                    .flatMap(contextPack -> {
+                                        var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                                .filter(context -> context.getDataMeshFactMessage() != null)
+                                                .findFirst()
+                                                .map(PipelineRequestContext::getDataMeshFactMessage)
+                                                .orElse(null);
+                                        if (isFactGenerationDisabled() || factMessage == null) {
+                                            contextLogger
+                                                    .info("Fact generation is disabled or fact message is null");
+                                            return ScheduledRxUtils
+                                                    .singleFromFuture(s3AsyncClient.deleteObject(request));
+                                        } else {
+                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
+                                                contextLogger.error("Failed to publish fact message"
+                                                        + ", error = " + e.getMessage(), e);
+                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                    return Completable.fromSingle(
+                                                            ScheduledRxUtils.singleFromFuture(
+                                                                    s3AsyncClient.deleteObject(request)));
+                                                } else {
+                                                    return Completable.fromSingle(Single.error(
+                                                            failedToSendFactMessageException("Failed to publish fact "
+                                                                + " message and hence failing the transaction", e)));
+                                                }
+                                            })
+                                                    .andThen(ScheduledRxUtils.singleFromFuture(
+                                                            s3AsyncClient.deleteObject(request)));
+                                        }
+                                    });
+                        } else {
+                            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+                        }
+                    });
+        });
+
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+            //To handle the race condition
+            //1. Acquire a lock in cache
+            //2. Perform delete operation in s3
+            //3. Invalidate (delete) the cache locked entry (release lock)
+            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+            return lockCacheKey(cacheKey)
+                    .flatMap(result -> {
+                        Throwable throwable = result.getThrowable();
+                        if (Objects.nonNull(throwable)) {
+                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API",
+                                    cacheKey);
+                            return Single.error(cacheLockException(cacheKey, throwable));
+                        }
+                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                                invalidateCacheKey(cacheKey)
+                                .flatMap(r -> Single.just(deleteObjectResponse)));
+                    });
+        } else {
+            contextLogger.debug("Cache is disabled");
+            return deleteObjectResponseSingle;
+        }
+    }
+
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
     }
 
 
@@ -1686,29 +1722,50 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     });
         });
 
-        // invalidate the cache keys and then perform delete
-        // 1. cacheKey of the versioned object if versionId is not empty and
-        // 2. cacheKey of the latest version of the object (i.e, versionId = LATEST_VERSION_GUID)
-        List<String> cacheKeys = new ArrayList<>();
-        if (StringUtils.isNotEmpty(versionId)) {
-            cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, versionId));
-        }
-        cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
-
-        return cacheAdapter.getCacheInvalidator().invalidateMany(cacheAdapter.getMemcachedClient(), cacheKeys)
-                .toList()
-                .flatMap(results -> {
-                    for (var result : results) {
-                        String cacheKey = result.getEffectiveKey();
-                        Throwable throwable = result.getThrowable();
-                        if (Objects.nonNull(throwable)) {
-                            contextLogger.debug("Failed to invalidate one or more cacheKeys: " + cacheKeys,
-                                    throwable);
-                            return Single.error(cacheInvalidationException(cacheKey, throwable));
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+            // invalidate the cache keys and then perform delete
+            // 1. cacheKey of the versioned object if versionId is not empty and
+            // 2. cacheKey of the latest version of the object (i.e, versionId = LATEST_VERSION_GUID)
+            List<String> cacheKeys = new ArrayList<>();
+            if (StringUtils.isNotEmpty(versionId)) {
+                cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, versionId));
+            }
+            cacheKeys.add(getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID));
+            //To handle the race condition
+            //1. Acquire a lock in cache for multiple keys
+            //2. Perform delete operation in s3
+            //3. Invalidate (delete) the cache locked entries (release lock)
+            return lockCacheKeys(cacheKeys).toList()
+                    .flatMap(results -> {
+                        for (var result : results) {
+                            String cacheKey = result.getEffectiveKey();
+                            Throwable throwable = result.getThrowable();
+                            if (Objects.nonNull(throwable)) {
+                                contextLogger.error("Failed to lockCacheKeys. cacheKey : {}. Failing the API",
+                                        cacheKey);
+                                return Single.error(cacheLockException(cacheKey, throwable));
+                            }
                         }
-                    }
-                    return deleteObjectResponseSingle;
-                });
+                        return deleteObjectResponseSingle.flatMap(deleteObjectResponse ->
+                                invalidateCacheKeys(cacheKeys).toList()
+                                        .flatMap(resultList -> {
+                                            resultList.stream().forEach(result -> {
+                                                if (result.getSuccess()) {
+                                                    contextLogger.info("Cache invalidated at {}",
+                                                            new Date().getTime());
+                                                } else {
+                                                    contextLogger.error("Cache invalidation failed: {}",
+                                                            result.getThrowable().getMessage(), result.getThrowable());
+                                                }
+                                            });
+                                            return Single.just(deleteObjectResponse);
+                                        }));
+                    });
+        } else {
+            contextLogger.debug("Cache is disabled");
+            return deleteObjectResponseSingle;
+        }
+
     }
 
     private Single<DeleteObjectResponse> deleteModeledObjectInternalV2(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -1813,6 +1870,35 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<byte[]> bytesAction = getPresignedObjectBytes(presignedUrl);
         Single<String> base64Action = bytesAction.map(bytes -> Base64.getEncoder().encodeToString(bytes));
         return wrapInMetricsSingle(base64Action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BASE64_ENCODED);
+    }
+
+    private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey) {
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        contextLogger.debug("expiry time from configMap:" + expiryTime);
+        return cacheAdapter.getCacheInvalidator()
+                .lockKey(cacheAdapter.getMemcachedClient(), cacheKey, expiryTime);
+    }
+
+    private Observable<CacheInvalidator.Result> lockCacheKeys(List<String> cacheKeys) {
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        contextLogger.debug("expiry time from configMap:" + expiryTime);
+        return cacheAdapter.getCacheInvalidator()
+                .lockKeys(cacheAdapter.getMemcachedClient(), cacheKeys, expiryTime);
+    }
+
+    private Single<CacheInvalidator.Result> invalidateCacheKey(String cacheKey) {
+        return cacheAdapter.getCacheInvalidator()
+                .invalidateKey(cacheAdapter.getMemcachedClient(), cacheKey)
+                .doOnSuccess(r -> {
+                    contextLogger.info("Cache invalidated at:" + new Date().getTime());
+                }).doOnError(r -> {
+                    contextLogger.error("Cache invalidation failed:" + r.getMessage(), r);
+                });
+    }
+
+    private Observable<CacheInvalidator.Result> invalidateCacheKeys(List<String> cacheKeys) {
+        return cacheAdapter.getCacheInvalidator()
+                .invalidateKeys(cacheAdapter.getMemcachedClient(), cacheKeys);
     }
 
     private S3ObjectLoader createDataLoader() {

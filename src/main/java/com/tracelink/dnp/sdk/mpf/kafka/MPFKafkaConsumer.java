@@ -325,6 +325,9 @@ public class MPFKafkaConsumer {
      */
 
     public Single<Boolean> isMessageConsumptionPaused() {
+        if (kafkaConsumer == null) {
+            return Single.just(false);
+        }
         return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!processing
                 && !pausedPartitionSet.isEmpty()));
     }

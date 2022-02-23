@@ -421,6 +421,9 @@ public class MPFConsumer {
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
     public Single<Boolean> isMessageConsumptionPaused() {
+        if (kafkaConsumer == null) {
+            return Single.just(false);
+        }
         return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!processing
                 && !((Set<TopicPartition>) pausedPartitionSet).isEmpty()));
     }

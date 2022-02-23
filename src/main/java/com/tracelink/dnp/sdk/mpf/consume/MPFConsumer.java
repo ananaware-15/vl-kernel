@@ -45,7 +45,6 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -56,7 +55,6 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -75,10 +73,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
  * The class for mpf consumer
  */
+@SuppressWarnings("unchecked")
 public class MPFConsumer {
 
     private final Vertx vertx;
@@ -322,11 +323,6 @@ public class MPFConsumer {
                             resumePartition(records);
                             contextLogger.info("Completed processing {}", records.size());
                         }));
-    }
-
-    private Completable wrapMetricInCompletable(Completable handler, Timer timer) {
-        return Single.just(Timer.start())
-                .flatMapCompletable(sample -> handler.doOnComplete(() -> sample.stop(timer)));
     }
 
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
@@ -651,7 +647,7 @@ public class MPFConsumer {
                                         + "s3 object id: {}", messageWrapper.inputKafkaMessage.getS3ObjectId()));
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        return processRecord(messageWrapper, consumerRecord)
+                        return processRecord(messageWrapper)
                                 .doOnComplete(() -> messageLogger.info("Successfully processed and committed message"
                                                 + " to kafka with s3 object id: {}",
                                         messageWrapper.inputKafkaMessage.getS3ObjectId()));
@@ -700,8 +696,7 @@ public class MPFConsumer {
         return messageWrapper;
     }
 
-    private Completable processRecord(MessageWrapper messageWrapper,
-                                      KafkaConsumerRecord<String, String> consumerRecord) {
+    private Completable processRecord(MessageWrapper messageWrapper) {
         // Clone the input message for processing,
         // if any error happens later, the original inputMessageInternal will be put to
         // the configured dead letter queue
@@ -726,7 +721,7 @@ public class MPFConsumer {
                     return Observable.just(List.of(errMessageInternal));
                 })
                 .flatMapSingle(this::uploadTos3)
-                .flatMapCompletable(kafkaInternalList -> handleKafkaCommit(kafkaInternalList, consumerRecord));
+                .flatMapCompletable(this::handleKafkaCommit);
     }
 
     /**
@@ -756,8 +751,7 @@ public class MPFConsumer {
      * @param outputMessages the list of outgoing kafka messages.
      * @return Completable.
      */
-    private Completable handleKafkaCommit(List<MPFKafkaMessageInternal> outputMessages,
-                                               KafkaConsumerRecord<String, String> consumerRecord) {
+    private Completable handleKafkaCommit(List<MPFKafkaMessageInternal> outputMessages) {
         if (outputMessages.isEmpty()) {
             messageLogger.debug("outputMessages is empty.");
             return Completable.complete();
@@ -775,9 +769,7 @@ public class MPFConsumer {
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
                             .record(producerRecord.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                    Timer.Sample sample = Timer.start();
-                    return kafkaProducer.rxSend(producerRecord)
-                            .doOnSuccess(ign -> sample.stop(kafkaMetricTimer));
+                    return wrapMetricInSingle(kafkaProducer.rxSend(producerRecord), kafkaMetricTimer);
                 }).toList()
                 .flatMapCompletable(records -> Completable.complete())
                 .retryWhen(this::recreateProducerOnInvalidPidMappingException);

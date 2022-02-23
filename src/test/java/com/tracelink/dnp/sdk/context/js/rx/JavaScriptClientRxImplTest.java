@@ -17,6 +17,7 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -29,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -48,6 +50,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
             Files.readString(Paths.get("src/test/resources/js/entity/asyncExecute.js"))).get();
     private final String handlerWithContext =
             ResourceUtils.loadResource("/js/context/js/rx/javaScriptClientRxImplTest.js", getClass());
+    private final String handlerFuncName = "handleEvent";
     private final String errorMsg = "Expected error";
     private final String conversionJs = "function handleEvent(context, event) {\n" +
             "    console.log('***** Hello from handleEvent: ' + event);\n" +
@@ -72,9 +75,15 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
             "}";
     private final String conversionJsFunctionName = "handleEvent";
 
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+        JavaScriptClientSourceCache.initializeModule(moduleContext);
+    }
+
     @After
     public void afterEach() {
-        JavaScriptClientRxImpl.clearSourceCache();
+        JavaScriptClientSourceCache.cleanupModule(moduleContext);
     }
 
     @Test(timeout = TIMEOUT)
@@ -149,19 +158,19 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     @Test
     public void testLoadSourceCode() {
         JavaScriptClientRx jsClient = createJavaScriptClient();
-        String cacheId = jsClient.loadSourceCode(null, conversionJs, conversionJsFunctionName);
+        String cacheId = jsClient.cacheSourceCode(null, conversionJs, conversionJsFunctionName);
         assertThat(cacheId, is(not(blankOrNullString())));
 
-        String newId = jsClient.loadSourceCode(cacheId, conversionJs, conversionJsFunctionName);
+        String newId = jsClient.cacheSourceCode(cacheId, conversionJs, conversionJsFunctionName);
         assertThat(newId, is(cacheId));
 
-        assertThat(JavaScriptClientRxImpl.getSourceCache().size(), is(1));
+        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(1));
     }
 
     @Test
     public void testExecuteFromCache() {
         JavaScriptClientRx jsClient = createJavaScriptClient();
-        String cacheId = jsClient.loadSourceCode("", conversionJs, conversionJsFunctionName);
+        String cacheId = jsClient.cacheSourceCode("", conversionJs, conversionJsFunctionName);
         assertThat(cacheId, is(not(blankOrNullString())));
 
         Map<String, Object> event = generateConversionData();
@@ -172,11 +181,54 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testExecuteFromCacheMissing() {
+        String cacheId = uuid();
+        Map<String, Object> event = generateConversionData();
+
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        jsClient.executeFromCache(cacheId, dnpContext, event)
+                .test()
+                .assertError(NoSuchElementException.class);
+    }
+
+    @Test
+    public void testExecuteRepeat() {
+        Map<String, Object> event = generateConversionData();
+
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        jsClient.execute(conversionJs, conversionJsFunctionName, dnpContext, event)
+                .doOnError(Throwable::printStackTrace)
+                .doOnSuccess(res -> verifyConversionSuccess(event, res))
+                .test()
+                .assertNoErrors();
+
+        // Execute the same source code again
+        jsClient.execute(conversionJs, conversionJsFunctionName, dnpContext, event)
+                .doOnError(Throwable::printStackTrace)
+                .doOnSuccess(res -> verifyConversionSuccess(event, res))
+                .test()
+                .assertNoErrors();
+
+        // Code should have been cached only once
+        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(1));
+    }
+
+    @Test
+    public void testIsCachedAndRemove() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        String cacheId = jsClient.cacheSourceCode(uuid(), handler, handlerFuncName);
+        assertThat(jsClient.isCached(cacheId), is(true));
+
+        jsClient.removeFromCache(cacheId);
+        assertThat(jsClient.isCached(cacheId), is(false));
+    }
+
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {
         JavaScriptClientRx jsClient = createJavaScriptClient();
         return Objects.isNull(dnpContextRx)
-                ? jsClient.execute(sourceCode, "handleEvent", new HelloRequest(msg))
-                : jsClient.execute(sourceCode, "handleEvent", dnpContextRx, new HelloRequest(msg));
+                ? jsClient.execute(sourceCode, handlerFuncName, new HelloRequest(msg))
+                : jsClient.execute(sourceCode, handlerFuncName, dnpContextRx, new HelloRequest(msg));
     }
 
     private JavaScriptClientRx createJavaScriptClient() {

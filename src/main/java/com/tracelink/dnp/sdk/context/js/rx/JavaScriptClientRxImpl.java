@@ -1,42 +1,31 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
-import com.google.common.collect.Maps;
+import com.google.common.hash.Hashing;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
-import static com.tracelink.dnp.sdk.utils.JsUtils.CODE_NAME;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
-
 public class JavaScriptClientRxImpl implements JavaScriptClientRx {
-    private static final ConcurrentMap<String, CacheEnty> SOURCE_CACHE = Maps.newConcurrentMap();
     private final Function<String, GenericReferencedObjectPool<GraalContext>> contextPoolSupplier;
     private final ModuleContext moduleContext;
     private final DnpContextRx context;
-    private final String cacheIdSuffix;
+    private final JavaScriptClientSourceCache sourceCache;
 
     /**
      * Construct JavaScriptClientRxImpl.
@@ -48,10 +37,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         this.contextPoolSupplier = builder.getJsContextPoolSupplier();
         this.moduleContext = builder.getModuleContext();
         this.context = context;
-        this.cacheIdSuffix = ":" + String.join(":",
-                moduleContext.getAppversionId(),
-                moduleContext.getManifestId(),
-                moduleContext.getModuleName());
+        this.sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
     }
 
     /**
@@ -63,6 +49,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param functionArguments the java script args of the function to be executed.
      * @return returns a Single with JSON String value of the execution result.
      */
+    @SuppressWarnings("UnstableApiUsage")
     @Override
     public Single<String> execute(String sourceCode, String functionName, Object... functionArguments) {
 
@@ -76,14 +63,12 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             return Single.error(new IllegalArgumentException("functionArguments cannot be null"));
         }
 
-        Pair<DnpContextJs, List<Object>> parseResult = parseFunctionArguments(functionArguments);
-        var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
-        return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
-                pool,
-                true,
-                parseResult.getLeft(),
-                functionName,
-                parseResult.getRight().toArray());
+        String hash = Hashing.murmur3_128().hashString(sourceCode, StandardCharsets.UTF_8).toString();
+        if (!sourceCache.isCached(hash)) {
+            sourceCache.cacheSourceCode(hash, sourceCode, functionName);
+        }
+
+        return executeFromCache(hash, functionArguments);
     }
 
     /**
@@ -96,7 +81,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @return The cache ID
      */
     @Override
-    public String loadSourceCode(String cacheId, String sourceCode, String functionName) {
+    public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
         if (StringUtils.isEmpty(sourceCode)) {
             throw new IllegalArgumentException("sourceCode cannot be null or empty");
         }
@@ -104,30 +89,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             throw new IllegalArgumentException("functionName cannot be null or empty");
         }
 
-        String id = StringUtils.defaultIfEmpty(cacheId, uuid());
-        String key = id + cacheIdSuffix;
-
-        SOURCE_CACHE.compute(key, (cid, existingEntry) -> {
-            var code = adaptSource(sourceCode, Collections.singletonList(functionName))
-                    .map(ESModuleIO.AdaptSourceResult::getCharacters)
-                    .orElse("");
-
-            GraalSource existingSource = Optional.ofNullable(existingEntry)
-                    .map(CacheEnty::getSource)
-                    .orElse(null);
-
-            GraalSource newSource = GraalSource.builder()
-                    .withName(CODE_NAME)
-                    .withCharacters(code)
-                    .withCached(true)
-                    .withInternal(true)
-                    .build(existingSource);
-
-            CacheEnty cacheEnty = Optional.ofNullable(existingEntry).orElse(new CacheEnty());
-            return cacheEnty.withFunctionName(functionName).withSource(newSource);
-        });
-
-        return id;
+        return sourceCache.cacheSourceCode(cacheId, sourceCode, functionName);
     }
 
     /**
@@ -147,20 +109,36 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             return Single.error(new IllegalArgumentException("functionArguments cannot be null"));
         }
 
-        String key = cacheId + cacheIdSuffix;
-        if (!SOURCE_CACHE.containsKey(key)) {
-            return Single.error(new NoSuchElementException("cacheId not found"));
-        }
-
-        CacheEnty cacheEnty = SOURCE_CACHE.get(key);
         Pair<DnpContextJs, List<Object>> parseResult = parseFunctionArguments(functionArguments);
         var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
-        return JsExecutor.asyncExecute(cacheEnty.getSource(),
-                pool,
-                true,
-                parseResult.getLeft(),
-                cacheEnty.getFunctionName(),
-                parseResult.getRight().toArray());
+        return Single.fromCallable(() -> sourceCache.getFromCache(cacheId))
+                .flatMap(pair -> JsExecutor.asyncExecute(pair.getLeft(),
+                        pool,
+                        true,
+                        parseResult.getLeft(),
+                        pair.getRight(),
+                        parseResult.getRight().toArray()));
+    }
+
+    /**
+     * Returns {@code true} if source code with the given cache ID has been cached.
+     *
+     * @param cacheId - Cache ID
+     * @return {@code true} if source code with the given cache ID has been cached; {@code false} otherwise
+     */
+    @Override
+    public boolean isCached(String cacheId) {
+        return sourceCache.isCached(cacheId);
+    }
+
+    /**
+     * Remove an item from the cache.
+     *
+     * @param cacheId - Cache ID
+     */
+    @Override
+    public void removeFromCache(String cacheId) {
+        sourceCache.removeFromCache(cacheId);
     }
 
     private Pair<DnpContextJs, List<Object>> parseFunctionArguments(Object... functionArguments) {
@@ -177,38 +155,5 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                 .orElse(new DnpContextJs(context, moduleContext));
 
         return Pair.of(dnpContextJs, args);
-    }
-
-    // For unit tests only
-    static ConcurrentMap<String, CacheEnty> getSourceCache() {
-        return SOURCE_CACHE;
-    }
-
-    // For unit tests only
-    static void clearSourceCache() {
-        SOURCE_CACHE.clear();
-    }
-
-    static class CacheEnty {
-        private GraalSource source;
-        private String functionName;
-
-        public GraalSource getSource() {
-            return source;
-        }
-
-        public CacheEnty withSource(GraalSource source) {
-            this.source = source;
-            return this;
-        }
-
-        public String getFunctionName() {
-            return functionName;
-        }
-
-        public CacheEnty withFunctionName(String functionName) {
-            this.functionName = functionName;
-            return this;
-        }
     }
 }

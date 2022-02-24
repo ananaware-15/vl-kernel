@@ -101,6 +101,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -119,6 +120,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternalLargePayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -158,6 +163,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
+    public static final int TIME_TO_SLEEP = 5000;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -167,9 +173,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
 
-    private static TLDBDelegatorsCache tldbDelegatorCache;
-    private static TLDBDelegator tldbDelegator;
-    private static S3ClientRx s3ClientRx;
     private static TLAuthzTokenFactory tlAuthzTokenFactory;
     private static TLAuthzTokenClient tlAuthzTokenClient;
     private static TimerClientRxImpl timerClientRx;
@@ -418,7 +421,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withTopicsToPoll(topicsToPoll);
 
         mpfKafkaConsumer = new MPFKafkaConsumer(vertx, moduleContext, handlerRegistry, consumerConfig,
-
                 contextReqs, mpfs3Client);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
     }
@@ -493,6 +495,70 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
         verify(kafkaConsumer.getDelegate()).commit(anyMap());
+    }
+
+    @Test
+    public void isMessageConsumptionPausedNoProcessingTest() {
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
+        spiedMpfKafkaConsumer.init().test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(true);
+    }
+
+    @Test
+    public void isMessageConsumptionPausedWithProcessingTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
+        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
+        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
+        spiedMpfKafkaConsumer.startPoll(true).test().assertResult().awaitCount(1);
+
+        when(kafkaConsumer.rxPaused())
+                .thenReturn(Single.just(noPausedPartitionResult))
+                .thenReturn(Single.just(somePausedPartitionResult));
+
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
+        spiedMpfKafkaConsumer.stopPoll().test().assertResult().awaitCount(1);
+    }
+
+    @Test
+    public void resumeKafkaConsumerWhileProcessingTest() throws InterruptedException {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        spiedMpfKafkaConsumer.pauseMessageConsumption()
+                .andThen(spiedMpfKafkaConsumer.resumeMessageConsumption())
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        spiedMpfKafkaConsumer.stopPoll();
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, times(2)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class));
     }
 
     @Test

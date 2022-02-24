@@ -54,16 +54,14 @@ public class RequestMessageUtils {
      * @return Completable
      */
     public static Completable validateRequest(String messageType, String messageService, TLObject payload) {
-        validateEmptyRequestFields(messageType, messageService, payload);
-
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType ->
-                        (null != existingMessageType.getMessageClass() && !MPFMessageClass.valueOf(
-                                existingMessageType.getMessageClass().name()).isRequest)
+        return validateEmptyRequestFields(messageType, messageService, payload)
+                .andThen(mpfConfigRetriever.getConfigForMessageType(messageType)
+                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                                && !MPFMessageClass.valueOf(existingMessageType.getMessageClass().name()).isRequest)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for sending request."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService)))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send request is not valid, "
                                 + "should be decider or activity message service"));
@@ -79,17 +77,15 @@ public class RequestMessageUtils {
      */
     public static Completable validateActivityResponseMessage(String messageType, String messageService,
                                                               TLObject payload) {
-        validateEmptyRequestFields(messageType, messageService, payload);
-
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType ->
-                        (null != existingMessageType.getMessageClass()
+        return validateEmptyRequestFields(messageType, messageService, payload)
+                .andThen(mpfConfigRetriever.getConfigForMessageType(messageType)
+                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_REQUEST)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService)))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send activity response is not valid, "
                                 + "should be decider or activity message service"));
@@ -105,17 +101,15 @@ public class RequestMessageUtils {
      */
     public static Completable validateDeciderResponseMessage(String messageType, String messageService,
                                                              TLObject payload) {
-        validateEmptyRequestFields(messageType, messageService, payload);
-
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType ->
-                        (null != existingMessageType.getMessageClass()
+        return validateEmptyRequestFields(messageType, messageService, payload)
+                .andThen(mpfConfigRetriever.getConfigForMessageType(messageType)
+                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_REQUEST)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService)))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider or activity message service"));
@@ -127,15 +121,17 @@ public class RequestMessageUtils {
      * @param messageType    Message type
      * @param messageService Message service
      * @param payload        Payload
+     * @return Completable
      */
-    private static void validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
+    private static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
-            throw new IllegalArgumentException("messageType on outgoing request is empty");
+            return Completable.error(new IllegalArgumentException("messageType on outgoing request is empty"));
         } else if (StringUtils.isEmpty(messageService)) {
-            throw new IllegalArgumentException("messageService on outgoing request is empty");
+            return Completable.error(new IllegalArgumentException("messageService on outgoing request is empty"));
         } else if (payload == null) {
-            throw new IllegalArgumentException("payload on outgoing request is empty");
+            return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
         }
+        return Completable.complete();
     }
 
     /**

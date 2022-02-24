@@ -212,8 +212,8 @@ public class MessageClientBase {
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
-                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType, messageService, payload, header,
-                        Optional.empty())))
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty())))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 

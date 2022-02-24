@@ -171,37 +171,37 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         switch (hashKey) {
             case MESSAGE_TYPE_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.info("{} {} found in cache", hashKey, field);
+                    contextLogger.debug("{} {} found in cache", hashKey, field);
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.info("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug("{} {} not found in cache", hashKey, field);
                     return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case MESSAGE_SERVICE_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.info("{} {} found in cache", hashKey, field);
+                    contextLogger.debug("{} {} found in cache", hashKey, field);
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.info("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug("{} {} not found in cache", hashKey, field);
                     return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case MESSAGE_TOPIC_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.info("{} {} found in cache", hashKey, field);
+                    contextLogger.debug("{} {} found in cache", hashKey, field);
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.info("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug("{} {} not found in cache", hashKey, field);
                     return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case APP_MESSAGE_INFO_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.info("{} {} found in cache", hashKey, field);
+                    contextLogger.debug("{} {} found in cache", hashKey, field);
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.info("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug("{} {} not found in cache", hashKey, field);
                     return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }

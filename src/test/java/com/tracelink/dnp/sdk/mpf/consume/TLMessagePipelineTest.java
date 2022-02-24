@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
@@ -68,6 +67,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -92,7 +92,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 5000;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -311,6 +310,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(false));
 
         // Check that it retries only for the one instance that is still paused.
+        verify(mpfConsumer, atLeast(numberOfConsumers)).isMessageConsumptionPaused();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
         verify(mpfConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();

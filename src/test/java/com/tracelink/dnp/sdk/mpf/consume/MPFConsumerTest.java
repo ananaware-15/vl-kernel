@@ -649,6 +649,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
         somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
 
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
+
         spiedMpfConsumer.init().test().assertResult().awaitCount(1);
 
         when(kafkaConsumer.rxPaused())
@@ -666,6 +668,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
         Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
         somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
+
+        spiedMpfConsumer.isMessageConsumptionPaused().test().assertResult(false);
 
         spiedMpfConsumer.startPoll(true).test().assertResult().awaitCount(1);
 

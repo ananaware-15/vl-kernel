@@ -1401,13 +1401,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return Single.error(new Exception("NoSuchKeyException"));
                                         }
                                         return putObjectResponseSingle
-                                                .doFinally(() -> invalidateCacheKey(cacheKey)
+                                                .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
                                                         .subscribeOn(Schedulers.io())
                                                         .subscribe());
                                     });
                         } else {
                             return putObjectResponseSingle
-                                    .doFinally(() -> invalidateCacheKey(cacheKey)
+                                    .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
                                             .subscribeOn(Schedulers.io())
                                             .subscribe());
                         }
@@ -1576,7 +1576,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Single.error(cacheLockException(cacheKey, throwable));
                         }
                         return deleteObjectResponseSingle
-                                .doFinally(() -> invalidateCacheKey(cacheKey)
+                                .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
                                         .subscribeOn(Schedulers.io())
                                         .subscribe());
                     });
@@ -1747,7 +1747,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 return Single.error(cacheLockException(cacheKey, throwable));
                             }
                         }
-                        return deleteObjectResponseSingle.doFinally(() ->
+                        return deleteObjectResponseSingle.doOnEvent((out, err) ->
                                 invalidateCacheKeys(cacheKeys).toList()
                                         .doOnEvent((resultList, error) -> {
                                             resultList.stream().forEach(result -> {

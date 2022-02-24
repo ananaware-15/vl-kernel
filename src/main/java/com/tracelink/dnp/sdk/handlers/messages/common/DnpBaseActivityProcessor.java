@@ -17,13 +17,14 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.List;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -85,18 +86,11 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermidateMessage))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(activityMessageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermidateMessage, activityMessageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                })
+                .flatMap(activityMessageReturn ->
+                    wrapMetricInSingle(postProcess(mpfIntermidateMessage, activityMessageReturn), postProcessingTimer))
                 .map(List::of);
     }
 

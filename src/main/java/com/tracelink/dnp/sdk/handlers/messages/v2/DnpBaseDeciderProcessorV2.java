@@ -137,7 +137,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                             .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
                                     return validateRequestListMessage(
                                         deciderReturn, tlRequestMessage, messageService)
-                                        .andThen(RequestMessageUtils.createRequestMessage(
+                                        .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
                                                 this.defaultLogger,
                                                 tlRequestMessage.getMessageType(),
                                                 messageService,
@@ -145,7 +145,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                                 mpfIntermediateMessage.getMessage().getStack()
-                                        ));
+                                        )));
                                 })
                         )
                         .map(Optional::of)

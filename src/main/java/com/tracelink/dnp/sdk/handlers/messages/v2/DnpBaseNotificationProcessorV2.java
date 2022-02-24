@@ -118,7 +118,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(),
                                         tlRequestMessage.getPayload())
-                                .andThen(RequestMessageUtils.createRequestMessage(
+                                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
                                         this.defaultLogger,
                                         tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(),
@@ -126,7 +126,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         mpfIntermediateMessage.getMessage().getStack()
-                                ))).toList());
+                                )))).toList());
 
         Single<List<Message>> factsInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(factMessages)

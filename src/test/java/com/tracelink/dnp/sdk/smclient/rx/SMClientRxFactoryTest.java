@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.smclient.rx;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -20,6 +21,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -68,9 +71,12 @@ public class SMClientRxFactoryTest {
         when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(true);
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 
-        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient)
+                .test()
+                .assertNoErrors();
 
         verify(vaultClient, times(1)).initialize();
+        assertNotNull(SMClientRxFactory.getSecretClientRx());
     }
 
     @Test
@@ -78,7 +84,23 @@ public class SMClientRxFactoryTest {
         when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(false);
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 
-        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient)
+                .test()
+                .assertNoErrors();
+
         verify(vaultClient, times(1)).initialize();
+        assertNotNull(SMClientRxFactory.getSecretClientRx());
+    }
+
+    @Test
+    public void testGetInstance_initializeFailure() {
+        when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(true);
+        when(vaultClient.initialize()).thenReturn(Completable.error(new BadRequestException("Test exception")));
+
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient)
+                .test()
+                .assertError(BadRequestException.class);
+
+        assertNull(SMClientRxFactory.getSecretClientRx());
     }
 }

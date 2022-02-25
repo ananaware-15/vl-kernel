@@ -326,6 +326,7 @@ public class MPFConsumer {
     }
 
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
+        processing = true;
         records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition()))
                 .distinct().forEach(topicPartition -> {
@@ -341,6 +342,7 @@ public class MPFConsumer {
                     contextLogger.info("Resuming consumption for topicPartition={}", topicPartition);
                     kafkaConsumer.resume(topicPartition);
                 });
+        processing = false;
     }
 
     private Pair<TopicPartition, OffsetAndMetadata> buildOffsetMap(KafkaConsumerRecord<String, String> record) {

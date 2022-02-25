@@ -20,8 +20,8 @@ public class MPFExecutorUtils {
      */
     private static synchronized void init() {
         if (scheduler == null) {
-            // TODO: Fixed thread pool size of 50. Use config value
-            ExecutorService service = Executors.newFixedThreadPool(50,
+            int cores = Runtime.getRuntime().availableProcessors();
+            ExecutorService service = Executors.newFixedThreadPool(cores * 2,
                     new ThreadFactoryBuilder().setNameFormat("mpf-consumer-%d").build());
             scheduler = Schedulers.from(service);
         }

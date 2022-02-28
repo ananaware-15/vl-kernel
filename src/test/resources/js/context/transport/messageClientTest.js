@@ -14,6 +14,9 @@ async function handleEvent(context, event) {
         case 'startMessageProcessing':
             return await startMessageProcessing(client, event);
 
+        case 'sendRequest':
+            return await sendRequest(client, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -60,6 +63,29 @@ async function startMessageProcessing(client, event) {
 
     return {
         type: 'startMessageProcessing',
+        success: success,
+        error: error
+    };
+}
+
+async function sendRequest(client, event) {
+    var success;
+    var error;
+
+    try {
+        await client.sendRequest(event.messageType, event.messageService, event.payload);
+        success = true;
+    } catch (ex) {
+        success = false;
+        error = {
+            name: ex.name,
+            message: ex.message,
+            stack: ex.stack
+        };
+    }
+
+    return {
+        type: 'sendRequest',
         success: success,
         error: error
     };

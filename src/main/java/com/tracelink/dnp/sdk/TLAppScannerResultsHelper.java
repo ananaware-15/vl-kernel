@@ -10,6 +10,9 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
@@ -76,7 +79,9 @@ public class TLAppScannerResultsHelper {
                 FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandlerRx.class),
                 FILTER_PROXY_HANDLERS, Collections.singletonList(Class.class),
                 FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandlerRx.class,
-                        TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class),
+                        TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class,
+                        TLDeciderMessageHandlerRxV2.class, TLActivityMessageHandlerRxV2.class,
+                        TLNotificationMessageHandlerRxV2.class),
                 FILTER_CONDITION_HANDLERS, Collections.singletonList(TLConditionHandler.class),
                 FILTER_TRANSITION_HANDLERS, Collections.singletonList(TLTransitionEventHandler.class)
         );

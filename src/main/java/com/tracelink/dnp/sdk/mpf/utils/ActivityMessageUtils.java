@@ -16,11 +16,11 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -43,16 +43,16 @@ public class ActivityMessageUtils {
      *
      * @param logger - contextlogger to log errors
      * @param translateCl - translateClient to translateKeys
-     * @param mpfIntermidateMessage - the previous MessageInternal instance
+     * @param mpfIntermediateMessage - the previous MessageInternal instance
      * @param successMsg         - TLActivityMessageReturnSuccess
      * @return a new MessageInternal instance
      */
     public static Single<MessageInternal> createActivityMessageInternal(ContextLogger logger,
                                                                         Optional<TranslateClient> translateCl,
-                                                                        MPFIntermidateMessage mpfIntermidateMessage,
+                                                                        MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                                         TLActivityMessageReturnSuccess successMsg) {
 
-        MessageInternal preMessageInternal = mpfIntermidateMessage.getMessageInternal();
+        MessageInternal preMessageInternal = mpfIntermediateMessage.getMessageInternal();
         return Single.fromCallable(() -> {
             if (StringUtils.isEmpty(successMsg.getMessageType()) || successMsg.getResponsePayload() == null) {
                 String errMsg = "Invalid TLActivityMessageReturnSuccess, message type or payload is empty";
@@ -106,7 +106,7 @@ public class ActivityMessageUtils {
                     mpfHeaderInternal.setMessageKeyId(oldHeader.getMessageKeyId());
                     mpfHeaderInternal.setDestinationMessageService(latestEntry.getReturnMessageService());
                     mpfHeaderInternal.setInputMessageType(messageType);
-                    mpfHeaderInternal.setMessageClass(MPFMessageClass.RESPONSE);
+                    mpfHeaderInternal.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
                     mpfHeaderInternal.setPublishTime(MessageUtils.getTimeNow());
                     return mpfHeaderInternal;
                 });

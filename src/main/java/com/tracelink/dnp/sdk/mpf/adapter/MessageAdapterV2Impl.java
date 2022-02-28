@@ -1,0 +1,404 @@
+/*
+ *  Copyright (C) 2021. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.adapter;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
+
+import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.List;
+import java.util.Map;
+
+import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+
+/**
+ * Message adapter for version 2 of MPF.
+ * Created by itopping on 23Nov2021
+ */
+public class MessageAdapterV2Impl implements MessageAdapter {
+    private final ModuleContext moduleContext;
+    private final MPFS3Helper mpfS3Helper;
+    private final MPFS3Client mpfs3Client;
+
+    private Message incomingMessage;
+    private DistributionSummary kafkaMetricThrottle;
+    private ContextLogger messageLogger;
+    private Vertx vertx;
+    private final MPFContextReqsCarrier contextReqs;
+    private boolean skipMessage = false;
+
+    /**
+     * Constructor for V2 message adapter.
+     *
+     * @param vertx           vertx instance
+     * @param incomingMessage Incoming message from Kafka
+     * @param moduleContext   module context
+     * @param contextLogger   context logger
+     * @param contextReqs     required objects for context
+     * @param mpfs3Client     the mpf s3 client
+     */
+    private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
+                                 MPFS3Client mpfs3Client) {
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
+        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
+        this.mpfs3Client = mpfs3Client;
+
+        this.incomingMessage = incomingMessage;
+        this.moduleContext = moduleContext;
+        this.vertx = vertx;
+        this.contextReqs = contextReqs;
+    }
+
+    /**
+     * Constructor for V2 Message Adapter, for use when just uploading a file to S3 and nothing else.
+     *
+     * @param mpfS3Helper   Existing S3 helper
+     * @param moduleContext module context
+     * @param contextReqs   contextReqs
+     * @param messageLogger logger
+     * @param mpfs3Client   the mpf s3 client
+     */
+    private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger,
+                                 MPFS3Client mpfs3Client) {
+        this.mpfS3Helper = mpfS3Helper;
+        this.mpfs3Client = mpfs3Client;
+        this.moduleContext = moduleContext;
+        this.contextReqs = contextReqs;
+        this.messageLogger = messageLogger;
+    }
+
+    /**
+     * Initialization of the message adapter. Retrieves the payload from the message if available,
+     * and from s3 if not available.
+     *
+     * @param vertx           vertx instance
+     * @param incomingMessage Incoming message from Kafka
+     * @param moduleContext   module context
+     * @param contextLogger   context logger
+     * @param contextReqs     required objects for context
+     * @param mpfs3Client     the mpf s3 client
+     * @return this message adapter to allow processing to continue
+     */
+    public static Single<MessageAdapter> createAdapter(Vertx vertx, Message incomingMessage,
+                                                       ModuleContext moduleContext, ContextLogger contextLogger,
+                                                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
+        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(vertx, incomingMessage, moduleContext,
+                contextLogger, contextReqs, mpfs3Client);
+
+        messageAdapter.messageLogger = Utils.createLogger(
+                GlobalConstants.STARTUP_EVENTNAME,
+                GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID,
+                MessageAdapterV2Impl.class,
+                incomingMessage.getContext().getHeaders().getLicensePlate(),
+                moduleContext);
+        return messageAdapter.retrievePayload();
+    }
+
+    /**
+     * Initialization of the message adapter. Only initializes bare minimum to upload messages to S3 and Kafka
+     *
+     * @param s3Helper      Existing S3 helper
+     * @param moduleContext module context
+     * @param contextReqs   contextReqs
+     * @param messageLogger logger
+     * @param mpfs3Client   the mpf s3 client
+     * @return this message adapter to allow processing to continue
+     */
+    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
+                                                                    MPFContextReqsCarrier contextReqs,
+                                                                    ContextLogger messageLogger,
+                                                                    MPFS3Client mpfs3Client) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger, mpfs3Client));
+    }
+
+    /**
+     * Uploads the list of messages to their appropriate s3 buckets. Returns the list of messages
+     * paired with the corresponding S3 Object ID's.
+     *
+     * @param mpfMessages the list of messages to upload.
+     * @return a map of s3 id and mpf message.
+     */
+    @Override
+    public Single<Map<String, MPFPayloadBase>> uploadMessagesToS3(List<MPFPayloadBase> mpfMessages) {
+        return Observable.fromIterable(mpfMessages)
+                .flatMapSingle(this::uploadMessageToS3)
+                .toMap(Pair::getLeft, Pair::getRight);
+    }
+
+    /**
+     * Uploads a single message to S3.
+     *
+     * @param message Message to upload
+     * @return Pair of the S3 ID and the message that was uploaded
+     */
+    @Override
+    public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
+        Message uploadMessage = (Message) message;
+        Single<String> s3Id;
+
+        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
+                moduleContext.getAppName())) {
+            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
+                    uploadMessage.getContext().getHeaders());
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
+                    uploadMessage.getMessageProcessingId(), 1, mpfs3Client);
+            //TODO Update this once S3 object version numbering is figured out for V2
+        } else {
+            s3Id = Single.just(MessageUtils.generateS3ObjectId(uploadMessage.getMessageProcessingId(), 1));
+            //TODO Update this once S3 object version numbering is figured out for V2
+        }
+
+        return s3Id.map(id -> Pair.of(id, message));
+    }
+
+    /**
+     * Creates the MPF Kafka Message objects given a list of MPF Payload objects
+     * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
+     *
+     * @param mpfMessages map of s3 object ID and message.
+     * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
+     * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
+     *     message type will be used to check for an error message.
+     */
+    @Override
+    public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
+                                                                         MPFKafkaConfig config) {
+        return Observable.fromIterable(mpfMessages.entrySet())
+                .flatMapSingle(entry -> createKafkaMessage(entry.getKey(), entry.getValue(), config))
+                .toList();
+    }
+
+    /**
+     * Creates the MPF Kafka Message objects given a list of MPF Payload objects
+     * paired with their corresponding S3 Object ID's. Will return the kafka message object as a json.
+     *
+     * @param s3ObjectId S3 object ID for the message
+     * @param message    Message to be published to Kafka
+     * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
+     * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
+     *     message type will be used to check for an error message.
+     */
+    @NotNull
+    @Override
+    public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
+                                                                  MPFKafkaConfig config) {
+        Message outgoingMessage = (Message) message;
+
+        outgoingMessage.setS3MessageFile(s3ObjectId);
+        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+        int payloadSize = outgoingMessage.getPayload().length();
+
+        messageLogger.debug(() -> "Payload size: " + payloadSize);
+        if (payloadSize < kafkaStoragePayloadSize) {
+            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+        } else {
+            outgoingMessage.setPayload(null);
+            outgoingMessage.setS3Details(null);
+            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
+                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+        }
+
+        return getTopicName(config, (Message) message)
+                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessage, topic));
+    }
+
+    /**
+     * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
+     * Otherwise, fetch it from the config retriever.
+     *
+     * @param config          kafka configuration
+     * @param outgoingMessage Message to fetch topic name for
+     * @return topic name
+     */
+    private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage) {
+        if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
+                moduleContext.getAppName())) {
+            messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
+                    config.getDeadletterQueueTopicName()));
+            return Single.just(config.getDeadletterQueueTopicName());
+        } else {
+            return getKafkaTopicName(outgoingMessage);
+        }
+    }
+
+    /**
+     * Fetches the kafka topic name.
+     *
+     * @param outgoingMessage - Message to fetch name for
+     * @return Single of kafka topic name
+     */
+    public static Single<String> getKafkaTopicName(Message outgoingMessage) {
+        return MessageUtils.getKafkaTopicForMessage(outgoingMessage.getMessageClass().equals(MPFMessageClass.FACT),
+                outgoingMessage.getMessageType(),
+                outgoingMessage.getMessageService());
+    }
+
+    /**
+     * Creates the kafka outbound message wrapper.
+     *
+     * @param outgoingMessage Outgoing message
+     * @param topic           topic name
+     * @return new kafka outbound message wrapper
+     */
+    private KafkaOutboundMessageWrapper getKafkaOutboundMessageWrapper(Message outgoingMessage,
+                                                                       String topic) {
+        return new KafkaOutboundMessageWrapper(topic,
+                Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
+                outgoingMessage.getMessageType());
+    }
+
+    /**
+     * Retrieves the payload and stores the value no this adapter.
+     * Retrieves the payload from the input kafka message, if it exists, or from s3.
+     *
+     * @return this message adapter to allow processing to continue
+     */
+    private Single<MessageAdapter> retrievePayload() {
+        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
+                ? Single.just(this)
+                : retrievePayloadS3();
+    }
+
+    /**
+     * Retrieves the payload from s3.
+     *
+     * @return this message adapter to allow processing to continue
+     */
+    private Single<MessageAdapter> retrievePayloadS3() {
+        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
+
+        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
+                        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
+                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()), mpfs3Client)
+                .map(responseString -> Json.decodeValue(responseString, Message.class)
+                        .map(decodedValue -> incomingMessage = decodedValue))
+                .map(ign -> this);
+    }
+
+    /**
+     * Captures the kafka throttle metric. How long it took to process the kafka message.
+     * Processing end time - processing start time.
+     *
+     * @return this message adapter to allow processing to continue
+     */
+    @Override
+    public Single<MessageAdapter> captureKafkaThrottleMetric() {
+        kafkaMetricThrottle.record(MessageUtils.getTimeNow() - incomingMessage.getMessagePublishedTime());
+        return Single.just(this);
+    }
+
+    @Override
+    public boolean shouldMessageBeSkipped() {
+        return skipMessage;
+    }
+
+    @Override
+    public void setSkipMessage(boolean skipMessage) {
+        this.skipMessage = skipMessage;
+    }
+
+    @Override
+    public String getMessageType() {
+        return incomingMessage.getMessageType();
+    }
+
+    @Override
+    public String getMessageService() {
+        return incomingMessage.getMessageService();
+    }
+
+    @Override
+    public MPFMessageClass getMessageClass() {
+        return incomingMessage.getMessageClass();
+    }
+
+    @Override
+    public ContextLogger getMessageLogger() {
+        return messageLogger;
+    }
+
+    @Override
+    public String getS3ObjectId() {
+        return incomingMessage.getS3MessageFile();
+    }
+
+    @Override
+    public void setConsumedTime() {
+        incomingMessage.getS3Details().getSubscribingApps()
+                .add(new MessageSubscribingAppEntry()
+                        .withAppName(moduleContext.getAppName())
+                        .withConsumedTime(getTimeNow()));
+    }
+
+    @Override
+    public MPFPayloadBase cloneMessage() {
+        return incomingMessage.clone();
+    }
+
+    @Override
+    public MPFPayloadBase getMessage() {
+        return incomingMessage;
+    }
+
+    @Override
+    public void setMessageTypeForError(String errorMessageType) {
+        incomingMessage.setMessageType(errorMessageType);
+    }
+
+    @Override
+    public String getContextualOwner() {
+        return incomingMessage.getContext().getHeaders().getContextualOwner();
+    }
+
+    /**
+     * Process the message. Calls processMessage on the message processor after creating the
+     * MPFIntermediateMessage object.
+     *
+     * @param payload   message payload
+     * @param processor processor to send message to
+     * @return list of mpf payload responses
+     */
+    @Override
+    public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
+        return processor.validateIntermediateMessage(payload)
+                .andThen(Single.defer(() -> processor.processMessage(new MPFIntermediateMessageV2((Message) payload,
+                        contextReqs))));
+    }
+}

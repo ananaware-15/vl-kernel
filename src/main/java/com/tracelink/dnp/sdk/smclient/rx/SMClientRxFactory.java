@@ -18,7 +18,7 @@ public class SMClientRxFactory {
     private static final Object CREATE_LOCK = new Object();
     private static SecretClientRx secretClientRx;
 
-    public static SecretClientRx getSecretClientRx() {
+    static SecretClientRx getSecretClientRx() {
         return secretClientRx;
     }
 

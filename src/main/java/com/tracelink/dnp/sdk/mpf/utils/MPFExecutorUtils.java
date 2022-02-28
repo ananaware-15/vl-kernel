@@ -9,7 +9,7 @@ import java.util.concurrent.Executors;
 
 public class MPFExecutorUtils {
 
-    private static Scheduler scheduler;
+    private static volatile Scheduler scheduler;
 
     private MPFExecutorUtils() {
     }

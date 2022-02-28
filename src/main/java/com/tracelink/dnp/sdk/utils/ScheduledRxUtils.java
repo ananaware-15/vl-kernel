@@ -105,7 +105,7 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs;
+        return cs.observeOn(scheduler);
     }
 
     /**

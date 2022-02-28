@@ -166,42 +166,49 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         return getHashFromCacheEvent(hashKey, field);
     }
 
+    /**
+     * Retrieves the cached data from instance cache. If not found, the data is retrieved from redis
+     *
+     * @param hashKey the Redis table name
+     * @param field   the field name
+     * @return a Single
+     */
     private Single<String> getHashFromCacheEvent(String hashKey, String field) {
         String key = hashKey + '~' + field;
         switch (hashKey) {
             case MESSAGE_TYPE_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug("{} {} found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.debug("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case MESSAGE_SERVICE_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug("{} {} found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.debug("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case MESSAGE_TOPIC_CONFIG_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug("{} {} found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.debug("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             case APP_MESSAGE_INFO_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug("{} {} found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(contextCache.get(key));
                 } else {
-                    contextLogger.debug("{} {} not found in cache", hashKey, field);
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
@@ -235,4 +242,8 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
+
+    private String getCacheLog(boolean isFound, String hashKey, String field) {
+        return String.format("%s %s %s found in cache", hashKey, field, isFound ? "" : "NOT");
+    }
 }

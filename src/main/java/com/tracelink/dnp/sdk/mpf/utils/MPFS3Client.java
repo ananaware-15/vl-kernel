@@ -85,7 +85,7 @@ public class MPFS3Client {
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
                         .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
-                        .connectionAcquisitionTimeout(Duration.ofSeconds(30))
+                        .connectionAcquisitionTimeout(Duration.ofSeconds(60))
                         .maxPendingConnectionAcquires(20_000))
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())

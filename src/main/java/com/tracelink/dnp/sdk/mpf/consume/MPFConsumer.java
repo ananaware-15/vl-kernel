@@ -306,9 +306,16 @@ public class MPFConsumer {
         return shuttingDown;
     }
 
+    /**
+     * This method polls for kafka records, buffers based on the size or time, and processes the
+     * kafka messages simultaneously.
+     *
+     * @return a completable
+     */
     private Completable poll() {
         return consumerRecordObservable
-                .buffer(100, TimeUnit.MILLISECONDS, MPFExecutorUtils.getConsumerThreadPool(),
+                .buffer(config.getConsumerPollIntervalMs(),
+                        TimeUnit.MILLISECONDS, MPFExecutorUtils.getConsumerThreadPool(),
                         config.getConsumerMaxPollRecords())
                 .filter(records -> records != null && !records.isEmpty())
                 .doOnNext(this::pausePartitions)
@@ -325,44 +332,79 @@ public class MPFConsumer {
                         }));
     }
 
+    /**
+     * The partitions for which the records polled are paused. The processing flag is set to true
+     *
+     * @param records the kafka records
+     */
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
         processing = true;
         records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition()))
                 .distinct().forEach(topicPartition -> {
-                    contextLogger.info("Pausing consumption for topicPartition={}", topicPartition);
+                    contextLogger.debug(() -> "Pausing consumption for topicPartition=" + topicPartition);
                     kafkaConsumer.pause(topicPartition);
                 });
     }
 
+    /**
+     * The partitions that were paused as part of the batch processing are resumed here.
+     *
+     * @param records the kafka records
+     */
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
         records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition()))
                 .distinct().forEach(topicPartition -> {
-                    contextLogger.info("Resuming consumption for topicPartition={}", topicPartition);
+                    contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartition);
                     kafkaConsumer.resume(topicPartition);
                 });
         processing = false;
     }
 
+    /**
+     * This method returns a Pair of TopicPartition and OffsetAndMetadata for a Kafka record
+     * which is used to commit offset for the record processed.
+     *
+     * @param record the kafka record
+     * @return a pair of TopicPartition and OffsetAndMetadata
+     */
     private Pair<TopicPartition, OffsetAndMetadata> buildOffsetMap(KafkaConsumerRecord<String, String> record) {
         return Pair.of(new TopicPartition(record.topic(), record.partition()),
                 new OffsetAndMetadata().setOffset(record.offset() + 1));
     }
 
+    /**
+     * Commits the records processed from the list of pairs of TopicPartition and OffsetAndMetadata.
+     * The commit is asynchronous hence the subscribe method is called instead of waiting for the
+     * commit to complete.
+     *
+     * @param pairs list of pairs of TopicPartition and OffsetAndMetadata
+     * @return a Completable
+     */
     private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
         return Observable.fromIterable(sortedOffsetMap(pairs))
                 .toMap(Pair::getLeft, Pair::getRight)
                 .flatMapCompletable(offsets -> Completable.fromAction(() -> {
-                    contextLogger.info("Adding offsets {}", offsets);
+                    contextLogger.debug(() -> "Adding offsets: " + offsets);
                     wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                     kafkaConsumer.getDelegate().commit(offsets).toCompletionStage(),
                                     MPFExecutorUtils.getConsumerThreadPool()),
                             kafkaOffsetMetricTimer).subscribe();
                 }))
-                .doFinally(() -> contextLogger.info("Finished committing offsets {}", pairs.toString()));
+                .doFinally(() -> contextLogger.debug(() -> "Finished committing offsets: " + pairs));
     }
 
+    /**
+     * This method takes a list of pairs of TopicPartition and OffsetAndMetadata and returns a
+     * list of pairs of TopicPartition and OffsetAndMetadata that has the largest value of offset
+     * for a given partition. This is to avoid multiple offset commits for the same partitions
+     * in a single call and also to prevent older offset to commit last (which caused messages
+     * to be replayed).
+     *
+     * @param pairs list of pairs of TopicPartition and OffsetAndMetadata
+     * @return a list of pairs of TopicPartition and OffsetAndMetadata
+     */
     private List<Pair<TopicPartition, OffsetAndMetadata>> sortedOffsetMap(
             List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
         return pairs.stream()

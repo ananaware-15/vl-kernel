@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.externalclient.ExternalClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -165,7 +166,8 @@ public class ExternalClientProviderImplTest {
         ModuleContext moduleContext = buildModuleContext();
         ContextLogger startupLogger = buildStartupLogger(moduleContext);
         HeadersInternalRequestHeaderV2 startupRequestHeader = buildStartupHeader(moduleContext, startupLogger);
-        Headers startupHeaders = new HeadersImpl(moduleContext, startupRequestHeader, null, null, startupLogger);
+        Headers startupHeaders = new HeadersImpl(moduleContext, startupRequestHeader, null, (MPFContext) null,
+                startupLogger);
 
         startupContext = PowerMockito.mock(DnpContextRxImpl.class);
         PowerMockito.when(startupContext.getModuleContext()).thenReturn(moduleContext);

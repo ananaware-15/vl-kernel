@@ -107,7 +107,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0</version>
         </dependency>
 
         <dependency>
@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.3.0</version>
+            <version>3.4.0</version>
         </dependency>
 
         <dependency>
@@ -137,7 +137,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.45.0</version>
+            <version>1.46.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -774,7 +774,7 @@
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>

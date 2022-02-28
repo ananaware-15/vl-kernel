@@ -74,7 +74,7 @@ public class JavaScriptClientSourceCacheTest {
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache
-        String cacheId = sourceCache.cacheSourceCode("", sourceCode, functionName);
+        String cacheId = sourceCache.cacheSourceCode(uuid(), sourceCode, functionName);
         assertThat(cacheId, is(not(blankOrNullString())));
         assertThat(sourceCache.cacheSize(), is(1));
 
@@ -90,7 +90,7 @@ public class JavaScriptClientSourceCacheTest {
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache
-        String cacheId = sourceCache.cacheSourceCode("", sourceCode, functionName);
+        String cacheId = sourceCache.cacheSourceCode(uuid(), sourceCode, functionName);
         assertThat(cacheId, is(not(blankOrNullString())));
         assertThat(sourceCache.cacheSize(), is(1));
 
@@ -115,7 +115,7 @@ public class JavaScriptClientSourceCacheTest {
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache
-        String cacheId = sourceCache.cacheSourceCode("", sourceCode, functionName);
+        String cacheId = sourceCache.cacheSourceCode(uuid(), sourceCode, functionName);
         assertThat(cacheId, is(not(blankOrNullString())));
         assertThat(sourceCache.isCached(cacheId), is(true));
 

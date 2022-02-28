@@ -74,14 +74,16 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
     /**
      * Load the given source code into cache, allowing future executions to be more efficient.
      *
-     * @param cacheId      - Cache ID; if provided an existing cache entry is overwritten, if null or empty a new
-     *                     entry is created
+     * @param cacheId      - Cache ID; if entry already exists it is overwritten
      * @param sourceCode   - The JavaScript source code to be executed
      * @param functionName - The JavaScript function name to be executed
      * @return The cache ID
      */
     @Override
     public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
+        if (StringUtils.isEmpty(cacheId)) {
+            throw new IllegalArgumentException("cacheId cannot be null or empty");
+        }
         if (StringUtils.isEmpty(sourceCode)) {
             throw new IllegalArgumentException("sourceCode cannot be null or empty");
         }

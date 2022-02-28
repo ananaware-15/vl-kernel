@@ -66,9 +66,7 @@ public class JavaScriptClientSourceCache {
      * @return The cache ID
      */
     public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
-        String id = StringUtils.defaultIfEmpty(cacheId, uuid());
-
-        sourceCache.compute(id, (cid, existingEntry) -> {
+        sourceCache.compute(cacheId, (cid, existingEntry) -> {
             var code = adaptSource(sourceCode, Collections.singletonList(functionName))
                     .map(ESModuleIO.AdaptSourceResult::getCharacters)
                     .orElse("");
@@ -88,7 +86,7 @@ public class JavaScriptClientSourceCache {
             return cacheEnty.withFunctionName(functionName).withSource(newSource);
         });
 
-        return id;
+        return cacheId;
     }
 
     /**

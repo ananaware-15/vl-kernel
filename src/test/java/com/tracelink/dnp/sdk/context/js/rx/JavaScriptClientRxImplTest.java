@@ -158,7 +158,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     @Test
     public void testLoadSourceCode() {
         JavaScriptClientRx jsClient = createJavaScriptClient();
-        String cacheId = jsClient.cacheSourceCode(null, conversionJs, conversionJsFunctionName);
+        String cacheId = jsClient.cacheSourceCode(uuid(), conversionJs, conversionJsFunctionName);
         assertThat(cacheId, is(not(blankOrNullString())));
 
         String newId = jsClient.cacheSourceCode(cacheId, conversionJs, conversionJsFunctionName);
@@ -170,7 +170,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     @Test
     public void testExecuteFromCache() {
         JavaScriptClientRx jsClient = createJavaScriptClient();
-        String cacheId = jsClient.cacheSourceCode("", conversionJs, conversionJsFunctionName);
+        String cacheId = jsClient.cacheSourceCode(uuid(), conversionJs, conversionJsFunctionName);
         assertThat(cacheId, is(not(blankOrNullString())));
 
         Map<String, Object> event = generateConversionData();

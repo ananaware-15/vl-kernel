@@ -73,7 +73,7 @@ public class VaultKeyLoaderTest {
         KeyPair pair = createECDSAKeyPair();
         String pemKey = createPEM(pair);
         when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
-        VaultKeyLoader vaultKeyLoader = new VaultKeyLoader(vaultClient, context.log());
+        VaultKeyLoader vaultKeyLoader = new VaultKeyLoaderImpl(vaultClient, context.log());
 
         vaultKeyLoader.loadSecretFromVault()
                     .doOnSuccess(publicKey -> {
@@ -99,7 +99,7 @@ public class VaultKeyLoaderTest {
         String pemKey = createPEM(pair);
         when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
 
-        VaultKeyLoader vaultKeyLoader = new VaultKeyLoader(vaultClient, context.log());
+        VaultKeyLoader vaultKeyLoader = new VaultKeyLoaderImpl(vaultClient, context.log());
         vaultKeyLoader.initialize()
                 .doOnSuccess(publicKey -> {
                     assertThat(publicKey.getAlgorithm(), is(not(emptyOrNullString())));
@@ -126,7 +126,7 @@ public class VaultKeyLoaderTest {
         String pemKey = createPEM(pair);
         when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
 
-        VaultKeyLoader vaultKeyLoader = new VaultKeyLoader(vaultClient, context.log());
+        VaultKeyLoader vaultKeyLoader = new VaultKeyLoaderImpl(vaultClient, context.log());
         vaultKeyLoader.initialize()
                 .test()
                 .assertErrorMessage(initializeError.getMessage())

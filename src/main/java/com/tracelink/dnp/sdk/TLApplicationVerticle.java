@@ -7,7 +7,9 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
+import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
@@ -64,7 +66,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
-    protected VaultKeyLoader vaultKeyLoader = null;
+    protected VaultKeyLoader vaultKeyLoader = new NoOpPublicKeyLoader();
 
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     private PolicyVerifier policyVerifier;
@@ -323,10 +325,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable loadAuthzSecretKeyFromVault() {
         baseLogger.info("Setup secret manager");
-        if (vaultKeyLoader != null) {
-            TitleBanner.logAlert(baseLogger, "NO VAULT KEY LOADED DECLARED!!");
-            return Completable.complete();
-        }
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
@@ -341,7 +339,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
@@ -354,7 +352,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
                     .doOnError(ex -> LivenessManager.getInstance()

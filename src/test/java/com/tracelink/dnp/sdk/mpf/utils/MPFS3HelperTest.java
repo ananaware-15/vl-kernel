@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -65,7 +66,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.core.BytesWrapper;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -76,9 +76,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletionException;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.S3_RETURNED_EMPTY_RESPONSE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -144,7 +142,7 @@ public class MPFS3HelperTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFS3HelperTest.class));
+        System.out.println("**** Begin Test " + MPFS3HelperTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -152,7 +150,7 @@ public class MPFS3HelperTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFS3HelperTest.class));
+        System.out.println("**** End Test " + MPFS3HelperTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -185,8 +183,8 @@ public class MPFS3HelperTest {
         EventClientRx eventMock = mock(EventClientRxImpl.class);
         when(transportMock.events()).thenReturn(eventMock);
 
-        VaultKeyLoader mockVaultLoader = PowerMockito.mock(VaultKeyLoader.class);
-        PowerMockito.whenNew(VaultKeyLoader.class).withAnyArguments().thenReturn(mockVaultLoader);
+        VaultKeyLoaderImpl mockVaultLoader = PowerMockito.mock(VaultKeyLoaderImpl.class);
+        PowerMockito.whenNew(VaultKeyLoaderImpl.class).withAnyArguments().thenReturn(mockVaultLoader);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
         Mockito.when(mockVaultLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
 

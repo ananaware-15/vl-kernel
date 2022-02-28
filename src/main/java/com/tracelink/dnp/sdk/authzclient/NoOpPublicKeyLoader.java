@@ -10,16 +10,19 @@ public class NoOpPublicKeyLoader implements VaultKeyLoader {
 
     @Override
     public Single<PublicKey> initialize() {
-        return Single.error(new NotImplementedException("NoOpPublicKeyLoader does not implement initialize"));
+        return Single.error(
+                new NotImplementedException("Attempted VaultKeyLoader initialize before loaded by verticle"));
     }
 
     @Override
     public Try<PublicKey> getPublicKey() {
-        return Try.failure(new NotImplementedException("NoOpPublicKeyLoader does not implement getPublicKey"));
+        return Try.failure(
+                new NotImplementedException("Attempted VaultKeyLoader getPublicKey before loaded by verticle"));
     }
 
     @Override
     public Single<PublicKey> loadSecretFromVault() {
-        return Single.error(new NotImplementedException("NoOpPublicKeyLoader does not implement loadSecretFromVault"));
+        return Single.error(
+                new NotImplementedException("Attempted VaultKeyLoader loadSecretFromVault before loaded by verticle"));
     }
 }

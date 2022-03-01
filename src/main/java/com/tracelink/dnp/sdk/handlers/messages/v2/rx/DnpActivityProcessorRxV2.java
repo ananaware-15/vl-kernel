@@ -63,7 +63,7 @@ public class DnpActivityProcessorRxV2 extends DnpBaseActivityProcessorV2 impleme
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                            .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .getOrElseGet(Single::error)
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TLActivityReturnV2 is empty"))
                                     : Single.just(response));

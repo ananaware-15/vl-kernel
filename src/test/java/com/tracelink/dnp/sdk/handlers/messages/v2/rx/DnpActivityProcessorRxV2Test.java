@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -43,7 +44,11 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.HashMap;
+
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -213,72 +218,34 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailure(IllegalArgumentException.class);
     }
 
-    //TODO Uncomment after error handling is updated
-//    @Test
-//    public void transientExceptionFailureTest() {
-//        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.TRANSIENT_ERROR);
-//        errorResponse.setErrorInfo("TRANSIENT_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(503);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        try {
-//            Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
-//                    .thenReturn(Single.just(errorReturn));
-//
-//            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
-//            Assert.fail("No exception thrown from a negative test");
-//        } catch (Exception e) {
-//            Mockito.verify(activityMessageHandlerRx, times(5))
-//                    .processMessage(any(), any(), any());
-//            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
-//        }
-//    }
-//
-//    @Test
-//    public void permanentExceptionFailureTest() {
-//        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
-//        errorResponse.setErrorInfo("PERMANENT_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(400);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
-//                .thenReturn(Single.just(errorReturn));
-//
-//        dnpActivityProcessorRx
-//                .processMessage(mpfIntermediateMessage)
-//                .test()
-//                .assertFailureAndMessage(MessageProcessException.class,
-//                        "PERMANENT_ERROR_MESSAGE");
-//
-//        Mockito.verify(activityMessageHandlerRx, times(1))
-//                .processMessage(any(), any(), any());
-//    }
-//
-//    @Test
-//    public void permanentInfrastructureExceptionFailureTest() {
-//        TLActivityMessageReturnError errorReturn = new TLActivityMessageReturnError();
-//        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
-//        errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
-//        errorResponse.setErrorInfo("PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
-//        errorResponse.setErrorCode(500);
-//        errorReturn.setErrorResponse(errorResponse);
-//
-//        Mockito.when(activityMessageHandlerRx.processMessage(any(), any(), any()))
-//                .thenReturn(Single.just(errorReturn));
-//
-//        dnpActivityProcessorRx
-//                .processMessage(mpfIntermediateMessage)
-//                .test()
-//                .assertFailureAndMessage(MessageProcessException.class,
-//                        "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
-//
-//        Mockito.verify(activityMessageHandlerRx, times(1))
-//                .processMessage(any(), any(), any());
-//    }
+    @Test
+    public void transientExceptionFailureTest() {
+        try {
+            Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(activityMessageHandlerRx, times(6))
+                    .processMessage(any(), any());
+            assertTrue(e.getCause() instanceof MPFRetryableException);
+        }
+    }
+
+    @Test
+    public void permanentExceptionFailureTest() {
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertFailureAndMessage(MessageProcessException.class, "PERMANENT_ERROR_MESSAGE");
+
+        Mockito.verify(activityMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
 
     @Test
     public void handlerThrowExceptionFailureTest() {
@@ -289,7 +256,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MessageProcessException.class,
+                .assertFailureAndMessage(IllegalStateException.class,
                         "Illegal State");
 
         Mockito.verify(activityMessageHandlerRx, times(1))

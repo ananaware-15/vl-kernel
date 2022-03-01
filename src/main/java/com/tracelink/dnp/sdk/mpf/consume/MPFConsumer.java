@@ -324,6 +324,7 @@ public class MPFConsumer {
                                 wrapMetricInCompletable(processConsumerRecord(record), messageProcessingTimer)
                                         .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
                                         .toSingle(() -> buildOffsetMap(record)))
+                        // TODO: Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
                         .doFinally(() -> {
@@ -405,6 +406,7 @@ public class MPFConsumer {
      * @param pairs list of pairs of TopicPartition and OffsetAndMetadata
      * @return a list of pairs of TopicPartition and OffsetAndMetadata
      */
+    //TODO : Unit test
     private List<Pair<TopicPartition, OffsetAndMetadata>> sortedOffsetMap(
             List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
         return pairs.stream()

@@ -67,7 +67,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
             contextLogger.info("Skipping creating cache for MPFConfigRetrieverImpl");
         } else {
             this.contextCache = new InstanceCacheClientImpl(moduleContext).createCache(10_000,
-                    CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, 1, TimeUnit.DAYS);
+                    CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, 1, TimeUnit.HOURS);
         }
     }
 

@@ -18,8 +18,8 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
@@ -94,9 +94,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return delegateHelper
-                .createMessageProcessor(scanRecord, defaultLogger,
-                        handler -> DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(handler)
+        return delegateHelper.createMessageProcessor(scanRecord,
+                handler -> new DnpMessageProcessorBuilder()
+                        .withMessageHandler(handler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)

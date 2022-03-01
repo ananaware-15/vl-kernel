@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.utils;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
@@ -15,8 +12,6 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
     private static final boolean PUBLISH_HEALTH_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLE", false);
-    private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
 
     /**
      * Get the current namespace (aka environment).
@@ -71,15 +66,6 @@ public class EnvironmentUtils {
      */
     public static boolean isPublishHealthEnabled() {
         return PUBLISH_HEALTH_ENABLE;
-    }
-
-    /**
-     * Gets the list of MPF Retryable exceptions
-     *
-     * @return List of canonical exception classes
-     */
-    public static List<String> getMpfRetryableExceptions() {
-        return MPF_RETRYABLE_EXCEPTIONS;
     }
 
     /**

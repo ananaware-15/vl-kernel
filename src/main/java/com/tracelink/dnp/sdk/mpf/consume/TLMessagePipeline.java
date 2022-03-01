@@ -11,8 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -48,9 +47,9 @@ public class TLMessagePipeline {
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
-    private MPFKafkaConfig consumerConfig;
+    private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
-    private final List<MPFKafkaConsumer> mpfKafkaConsumers;
+    private final List<MPFConsumer> mpfConsumers;
     private MPFContextReqsCarrier contextReqs;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
@@ -79,11 +78,11 @@ public class TLMessagePipeline {
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
         this.numberOfConsumers = config.getNumberOfConsumers();
-        this.consumerConfig = createMPFKafkaConfig(config, deadletterQueueTopicName);
+        this.consumerConfig = createMPFConsumerConfig(config, deadletterQueueTopicName);
         this.shutdownCheckMaxWaitingTime = consumerConfig.getConsumerPollIntervalMs()
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
-        this.mpfKafkaConsumers = new ArrayList<>();
+        this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
 
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
@@ -94,14 +93,14 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.DEPLOYMENT, 1);
     }
 
-    private MPFKafkaConfig createMPFKafkaConfig(MessagePipeline config, String deadletterQueueTopicName) {
+    private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 .collect(Collectors.toSet());
 
-        return new MPFKafkaConfig()
+        return new MPFConsumerConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                 .withConsumerPollIntervalMs(config.getConsumerPollIntervalMs())
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
@@ -120,7 +119,7 @@ public class TLMessagePipeline {
         contextLogger.debug("Consumer config: {}", consumerConfig);
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(new MPFKafkaConsumer(vertx, moduleContext, messageHandlerRegistry,
+            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
                     consumerConfig, contextReqs, mpfs3Client));
         }
 
@@ -148,7 +147,7 @@ public class TLMessagePipeline {
 
     private Completable startPolls() {
 
-        List<Completable> consumerStarts = mpfKafkaConsumers.stream()
+        List<Completable> consumerStarts = mpfConsumers.stream()
                 .map(consumer -> consumer.startPoll(false))
                 .collect(Collectors.toList());
 
@@ -158,8 +157,8 @@ public class TLMessagePipeline {
 
     private Completable stopPolls() {
 
-        List<Completable> consumerStops = mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::stopPoll)
+        List<Completable> consumerStops = mpfConsumers.stream()
+                .map(MPFConsumer::stopPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStops);
@@ -178,8 +177,8 @@ public class TLMessagePipeline {
         contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
                 + " due to " + pauseType.name());
 
-        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::pauseMessageConsumption)
+        return Completable.mergeDelayError(mpfConsumers.stream()
+                .map(MPFConsumer::pauseMessageConsumption)
                 .collect(Collectors.toList()));
     }
 
@@ -200,8 +199,8 @@ public class TLMessagePipeline {
 
         return areConsumersPaused
                 ? Completable.complete()
-                : Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::resumeMessageConsumption)
+                : Completable.mergeDelayError(mpfConsumers.stream()
+                .map(MPFConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }
 
@@ -211,7 +210,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     private Completable ensureAllConsumersAreResumed() {
-        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
+        return Completable.mergeDelayError(mpfConsumers.stream()
                 .map(mpfConsumer -> mpfConsumer.isMessageConsumptionPaused()
                         .flatMapCompletable(isMessageConsumptionPaused -> {
                             Completable response = Completable.complete();

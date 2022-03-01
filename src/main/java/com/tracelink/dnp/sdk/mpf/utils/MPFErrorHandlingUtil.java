@@ -13,30 +13,27 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.reactivex.functions.Function;
-import io.vertx.core.impl.logging.Logger;
-import io.vertx.core.impl.logging.LoggerFactory;
-import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
@@ -44,13 +41,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_
 
 public class MPFErrorHandlingUtil {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(TLWatcher.class);
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
-    private static final String JAVA_LANG_EXCEPTION = "java.lang.Exception";
-    private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
         return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
@@ -96,9 +90,7 @@ public class MPFErrorHandlingUtil {
      * A retry function to handle the retry logic for all different types of message handlers
      * @param logger    - context logger
      * @return  A Publish to control retry or not
-     * @deprecated This function has been deprecated. Please use the new mpfRetryFunctionV2
      */
-    @Deprecated
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
         AtomicInteger counter = new AtomicInteger(1);
         return errors -> errors
@@ -114,47 +106,16 @@ public class MPFErrorHandlingUtil {
                     });
     }
 
-    @Deprecated
     public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
         return isRetryAbleMpfException(throwable)
                 && count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
     }
 
-    @Deprecated
     private static boolean isRetryAbleMpfException(Throwable throwable) {
         if (throwable instanceof MessageProcessException) {
             return ((MessageProcessException)throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
         }
         return false;
-    }
-
-    /**
-     * Apply exponential backoff for encountered exceptions.
-     *
-     * @param logger ContextLogger
-     * @return Publisher to control retry
-     */
-    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger) {
-        return errors -> {
-            ExponentialRetryRx backoff = ExponentialRetryRx.builder()
-                    //TODO TLNK-42215 pull configured values
-                    //.withMaximumDelayInMilliseconds()
-                    .withExponentialDelay(2000, 1.5)
-                    .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
-                    .withFailOnExceptionCheck(Throwable.class, MPFErrorHandlingUtil::shouldFailImmediately)
-                    .build();
-            return backoff.apply(errors);
-        };
-    }
-
-    /**
-     * Determine if the encountered exception should fail immediately or be retried.
-     *
-     * @param throwable Encountered Exception
-     * @return True if the message should NOT be retried, else false
-     */
-    private static boolean shouldFailImmediately(Throwable throwable) {
-        return !(throwable instanceof MPFRetryableException || RETRYABLE_EXCEPTIONS.contains(throwable.getClass()));
     }
 
     /**
@@ -172,7 +133,7 @@ public class MPFErrorHandlingUtil {
         } else if (deciderMessage.getPayload() == null) {
             return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
         }
-        MPFConfigRetriever configRetriever = MPFConfigRetriever.getInstance();
+        MPFConfigRetriever configRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
 
         return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
                 .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
@@ -213,7 +174,7 @@ public class MPFErrorHandlingUtil {
             return Completable.error(new MPFBadRequestException("empty payload"));
         }
 
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
                 .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existedMessageService -> {
@@ -271,42 +232,9 @@ public class MPFErrorHandlingUtil {
             return Completable.error(new MPFBadRequestException("Empty payload"));
 
         }
-        return MPFConfigRetriever.getInstance()
+        return MPFConfigRetrieverRegistry.getInstance()
+                .getTlMpfConfigRetriever()
                 .getConfigForMessageType(messageType)
                 .ignoreElement();
-    }
-
-    public static boolean isErrorMessageType(String messageType, String appName) {
-        return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
-    }
-
-    /**
-     * Get the set of exception Classes that will be used to determine if an exception should be retried or not.
-     *
-     * @return Set of Exception Classes that should be retried when encountered.
-     */
-    private static Set<Class> getRetryableExceptions() {
-        return EnvironmentUtils.getMpfRetryableExceptions().stream()
-                .map(MPFErrorHandlingUtil::getClassFromString)
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .collect(Collectors.toSet());
-    }
-
-    /**
-     * Get a java Class from a string canonical class name.
-     *
-     * @param className Class name to get java Class from
-     * @return Optional Class
-     */
-    private static Optional<Class> getClassFromString(String className) {
-        Optional<Class> clazz = Optional.empty();
-        try {
-            clazz = Optional.of(Class.forName(className));
-        } catch (ClassNotFoundException  e) {
-            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " 
-                    + "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
-        }
-        return clazz;
     }
 }

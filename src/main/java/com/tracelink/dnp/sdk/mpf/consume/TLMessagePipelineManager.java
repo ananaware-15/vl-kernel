@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -55,7 +56,7 @@ public class TLMessagePipelineManager {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.vertx = vertx;
-        this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 

@@ -65,7 +65,9 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -74,10 +76,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
-
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -158,10 +156,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             this.tokenClient = tc;
             return this;
         }).map(dnpContextRx -> {
-            this.headers = builder.hasMessage()
-                    ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMessage(), builder.getLogger())
-                    : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                     builder.getMpfContext(), builder.getLogger());
             return this;
         })

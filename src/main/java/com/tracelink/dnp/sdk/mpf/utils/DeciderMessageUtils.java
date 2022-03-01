@@ -22,12 +22,12 @@ import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
@@ -36,6 +36,9 @@ import io.reactivex.functions.Function;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.translatePayloadAct;
 
 /**
  * Util class for decider message
@@ -63,7 +66,7 @@ public class DeciderMessageUtils {
                         .error("Error occurred during createDecisionMessageInternal encoding"
                                 + " of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new)
-                : MessageUtils.translatePayloadAct(Json.encode(deciderMessage.getPayload())
+                : translatePayloadAct(Json.encode(deciderMessage.getPayload())
                 .onFailure(error -> defaultLogger
                         .error("Error occurred during createDecisionMessageInternal encoding"
                                 + " of translated payload:", error))
@@ -79,11 +82,11 @@ public class DeciderMessageUtils {
     private static Single<MPFMessageClass> getMessageClassFromReturn(TLDeciderMessage deciderMessage) {
         return Single.fromCallable(() -> {
             if (deciderMessage instanceof TLStartProcessingMessage) {
-                return MPFMessageClass.DECIDER_REQUEST;
+                return MPFMessageClass.START_MESSAGE_PROCESSING;
             } else if (deciderMessage instanceof TLActivityRequestMessage) {
-                return MPFMessageClass.ACTIVITY_REQUEST;
+                return MPFMessageClass.REQUEST;
             } else if (deciderMessage instanceof TLEndProcessingMessage) {
-                return MPFMessageClass.DECIDER_RESPONSE;
+                return MPFMessageClass.END_MESSAGE_PROCESSING;
             } else {
                 throw new MPFBadRequestException("Invalid class type for TLDeciderMessage");
             }
@@ -140,7 +143,7 @@ public class DeciderMessageUtils {
                     mpfHeaderInternal.setInputMessageType(messageType);
                     var time = MessageUtils.getTimeNow();
                     mpfHeaderInternal.setPublishTime(time);
-                    if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.DECIDER_RESPONSE)) {
+                    if (!mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
                         // for END_MESSAGE_PROCESSING, it has been set from the stack information
                         mpfHeaderInternal.setDestinationMessageService(messageService);
                     } else {
@@ -163,8 +166,8 @@ public class DeciderMessageUtils {
         List<MPFStackEntryInternal> stack = mpfContextInternal.getMpfStackInternal().getStack();
         mpfHeaderInternal.setMessageClass(messageClass);
         // Push current information to stack if next step is activity request or sub message processing
-        if (messageClass.equals(MPFMessageClass.ACTIVITY_REQUEST)
-                || messageClass.equals(MPFMessageClass.DECIDER_REQUEST)) {
+        if (messageClass.equals(MPFMessageClass.REQUEST)
+                || messageClass.equals(MPFMessageClass.START_MESSAGE_PROCESSING)) {
 
             int stackSequenceNumber = stack.size() + 1;
             MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
@@ -173,7 +176,7 @@ public class DeciderMessageUtils {
             stackEntryInternal.setMessageClass(mpfHeaderInternal.getMessageClass());
             stackEntryInternal.setReturnMessageService(mpfHeaderInternal.getDestinationMessageService());
             stack.add(stackEntryInternal);
-        } else if (messageClass.equals(MPFMessageClass.DECIDER_RESPONSE)) {
+        } else if (messageClass.equals(MPFMessageClass.END_MESSAGE_PROCESSING)) {
             // top level processing is done
             if (stack.size() == 0) {
                 // Add history and set skip flag because the top level end won't invoke message handler anymore
@@ -203,7 +206,6 @@ public class DeciderMessageUtils {
      * @param translateClient          - translateClient
      * @return a instance of MessageInternal for start processing message
      */
-    @Deprecated
     public static Single<MessageInternal> createStartMessageInternal(ContextLogger logger,
                                                                      DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                      String messageType, String messageService,
@@ -212,24 +214,22 @@ public class DeciderMessageUtils {
         return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
-                        MPFMessageClass.DECIDER_REQUEST, processingId))
+                        MPFMessageClass.START_MESSAGE_PROCESSING, processingId))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForStartProcessing(mpfHeaderInternal));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(MessageUtils.getPayload(logger, payload,
-                            "Decider createStartMessageInternal", translateClient));
+                    messageInternal.setPayload(getPayload(logger, payload,"Decider createStartMessageInternal",
+                            translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });
     }
 
-    @Deprecated
     private static String generateMessageProcessingId(String messageService) {
         return String.format("%s-%s-%s", messageService, "PROCESS", String.valueOf(Guid.type1()));
     }
 
-    @Deprecated
     private static MPFContextInternal generateMPFContextForStartProcessing(MPFHeaderInternal mpfHeaderInternal) {
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
         mpfContextInternal.setMessageProcessingId(mpfHeaderInternal.getMessageKeyId());
@@ -239,16 +239,20 @@ public class DeciderMessageUtils {
     }
 
     /**
-     * Check whether a messageClass is for decider
+     * Check wether a messageClass is for decider
      *
      * @param messageClass - message class
      * @return whether is decider message class or not
      */
     public static boolean isDeciderMessageClass(MPFMessageClass messageClass) {
-        return MPFMessageClass.ACTIVITY_RESPONSE.equals(messageClass)
-                || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
-                || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
-                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass);
+        if (MPFMessageClass.RESPONSE.equals(messageClass)
+                || MPFMessageClass.END_MESSAGE_PROCESSING.equals(messageClass)
+                || MPFMessageClass.ERR_RESPONSE.equals(messageClass)
+                || MPFMessageClass.START_MESSAGE_PROCESSING.equals(messageClass)) {
+            return true;
+        } else {
+            return false;
+        }
     }
 
     /**

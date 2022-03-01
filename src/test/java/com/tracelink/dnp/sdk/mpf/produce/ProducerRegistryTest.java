@@ -93,7 +93,7 @@ public class ProducerRegistryTest {
         assertTrue(ProducerRegistry.getInstance().isInitialized());
 
         try {
-            Single<KafkaProducer<Object, String>> producer = ProducerRegistry.getInstance().getKafkaProducer();
+            Single<KafkaProducer> producer = ProducerRegistry.getInstance().getKafkaProducer();
             assertNotNull(producer);
         } catch(IllegalStateException ise) {
             fail();

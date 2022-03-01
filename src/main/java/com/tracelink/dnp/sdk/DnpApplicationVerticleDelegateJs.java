@@ -21,9 +21,9 @@ import com.tracelink.dnp.sdk.graal.JsEntitySet;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
-import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorJsBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpMesssageProcessorJs;
 import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
 import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
@@ -186,8 +186,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
         return Single.just(scanRecord)
                 .map(MessageScanRecord.class::cast)
                 .map(MessageScanRecord::getHandlerInfo)
-                .flatMap(messageHandlerInfo -> DnpMessageProcessorBuilderBase.createJsMessageProcessorBuilder(
-                                messageHandlerInfo)
+                .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
+                        .withJsHandlerInfo(messageHandlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
@@ -195,7 +195,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withScanRecord(scanRecord)
                         .buildJs())
-                .doOnSuccess(proc -> jsEntities.add(((DnpMessageProcessorJsBase) proc).getEntity()));
+                .doOnSuccess(proc -> jsEntities.add(((DnpMesssageProcessorJs) proc).getEntity()));
     }
 
     @Override

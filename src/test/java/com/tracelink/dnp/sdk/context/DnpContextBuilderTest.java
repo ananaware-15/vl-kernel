@@ -1,26 +1,31 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -46,12 +51,13 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
-import static org.mockito.Matchers.any;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, TLDBDelegatorsCache.class, EnvironmentUtils.class})
+@PrepareForTest({TLDBDelegator.class, TLDBDelegatorsCache.class, EnvironmentUtils.class, PropertiesUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
 
@@ -68,8 +74,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     @Test
     public void testBuildByTypeRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
-        BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                .willReturn(true);
+        BDDMockito.given(EnvironmentUtils.isWvEnabled()).willReturn(true);
+
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
@@ -77,7 +83,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         //TLDBDelegator mocks
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
-        TLDBClientRxCacheAdapterImpl cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapterImpl.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
         PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(delegator);
 
@@ -91,14 +96,12 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
-        final WorldviewClientRx[] worldviewClientRx = new WorldviewClientRx[1];
-
         builder.build()
                 .doOnSuccess(tlContext -> {
                     assertThat(tlContext, is(not(nullValue())));
                     assertThat(tlContext, is(instanceOf(DnpContextRx.class)));
                     assertThat(tlContext.log(), is(contextLogger));
-                    worldviewClientRx[0] = ((DnpContextRx) tlContext).worldview();
+                    assertThat(((DnpContextRx) tlContext).worldview(), is(not(nullValue())));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -106,21 +109,46 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         //verify that the delegator was provided with a cacheAdapter
         Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapter.class));
+    }
 
+    @Test
+    public void testBuildByTypeRxFailSecret() throws Exception {
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        BDDMockito.given(EnvironmentUtils.isWvEnabled()).willReturn(false);
+
+        PowerMockito.mockStatic(PropertiesUtils.class);
+        BDDMockito.given(PropertiesUtils.enableSecretClient()).willReturn(true);
+
+        PowerMockito.mockStatic(SMClientRxFactory.class);
+        PowerMockito.doCallRealMethod().when(SMClientRxFactory.class,
+                "getInstance",
+                any(DnpContextBuilder.class),
+                any(TransportClientRx.class),
+                any(ConfigurationClient.class));
+
+        PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
+        Exception initEx = new BadRequestException("Test exception");
+        when(vaultClient.initialize()).thenReturn(Completable.error(initEx));
+
+        DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+        builder.buildRx()
+                .test()
+                .assertError(DnpContextInitializationException.class)
+                .assertError(ex -> ex.getCause().equals(initEx));
     }
 
     @Test
     public void testBuildByTypeNonRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
-        BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                .willReturn(true);
+        BDDMockito.given(EnvironmentUtils.isWvEnabled()).willReturn(true);
+
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
         BDDMockito.given(TLDBDelegatorsCache.getInstance()).willReturn(tldbDelegatorsCache);
+
         //TLDBDelegator mocks
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
-        TLDBClientRxCacheAdapter cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapter.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
         PowerMockito.when(delegator.setCacheAdapter(any(NoOpRxCacheAdapter.class))).thenReturn(delegator);
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
@@ -133,14 +161,11 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX));
 
-        final WorldviewClientImpl[] worldviewClient = new WorldviewClientImpl[1];
-
         builder.buildNonRx()
                 .doOnSuccess(dnpContext -> {
                     assertThat(dnpContext, is(not(nullValue())));
                     assertThat(dnpContext.log(), is(contextLogger));
                     assertThat(((DnpContext) dnpContext).worldview(), is(not(nullValue())));
-                    worldviewClient[0] = (WorldviewClientImpl) ((DnpContext) dnpContext).worldview();
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -192,7 +217,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertComplete();
-
 
         builder.buildNonRx()
                 .doOnSuccess(dnpContext -> {

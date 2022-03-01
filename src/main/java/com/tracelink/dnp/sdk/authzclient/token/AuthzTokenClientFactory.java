@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
 interface AuthzTokenClientFactory {

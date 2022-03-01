@@ -8,8 +8,10 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -54,10 +56,10 @@ public class TLActivityHandlersRepoTest {
 
     @Test
     public void addRemoveAndGetTest() {
-        DnpActivityProcessorNonRxV1 activityProcessor = Mockito.mock(DnpActivityProcessorNonRxV1.class);
+        DnpActivityProcessor activityProcessor = Mockito.mock(DnpActivityProcessor.class);
         Mockito.when(activityProcessor.getFQN()).thenReturn("activity-processor");
 
-        DnpActivityProcessorRxV1 activityProcessorRx = Mockito.mock(DnpActivityProcessorRxV1.class);
+        DnpActivityProcessorRx activityProcessorRx = Mockito.mock(DnpActivityProcessorRx.class);
         Mockito.when(activityProcessorRx.getFQN()).thenReturn("activity-processor-rx");
 
         // Add and Get
@@ -67,8 +69,8 @@ public class TLActivityHandlersRepoTest {
         Assert.assertEquals(activityHandlersRepo.getSize(), 2);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor").get(), activityProcessor);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-rx").get(), activityProcessorRx);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor").get() instanceof DnpActivityProcessorNonRxV1);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRxV1);
+        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor").get() instanceof DnpActivityProcessor);
+        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRx);
         Assert.assertTrue(activityHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove

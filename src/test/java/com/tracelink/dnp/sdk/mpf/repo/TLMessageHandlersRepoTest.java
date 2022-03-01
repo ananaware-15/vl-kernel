@@ -41,7 +41,7 @@ public class TLMessageHandlersRepoTest {
 
     @Before
     public void init() {
-        messageHandlersRepo = new TLDeciderHandlersRepo();
+        messageHandlersRepo = new TLDecidersRepo();
     }
 
     @After

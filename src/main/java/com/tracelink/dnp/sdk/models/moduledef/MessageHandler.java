@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.models.moduledef;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
-import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
+import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
@@ -18,9 +18,9 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final String HANDLER_TYPE_NOTIFICATION = "notification";
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_NONRX = Map.of(
-            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_NONRX,
-            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_NONRX,
-            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_NONRX);
+            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY,
+            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER,
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION);
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,

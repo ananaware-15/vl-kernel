@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.reactivex.Single;
@@ -20,7 +20,7 @@ import org.apache.commons.lang3.StringUtils;
  * The class for ProducerRegistry
  */
 public class ProducerRegistry {
-    private volatile KafkaProducer<Object, String> kafkaProducer;
+    private volatile KafkaProducer kafkaProducer;
     private final Object kafkaProducerLock = new Object();
     private String bootstrapServerAddress;
     private Vertx vertx;
@@ -50,7 +50,7 @@ public class ProducerRegistry {
      *
      * @return a Vertx KafkaProducer
      */
-    public Single<KafkaProducer<Object, String>> getKafkaProducer() {
+    public Single<KafkaProducer> getKafkaProducer() {
         if (!initialized) {
             throw new IllegalStateException("ProducerRegistry not initialized");
         } else {
@@ -81,7 +81,8 @@ public class ProducerRegistry {
 
     private Single<String> getBootStrapServerAddress() {
         if (StringUtils.isEmpty(bootstrapServerAddress)) {
-            return MPFConfigRetriever.getInstance()
+            return MPFConfigRetrieverRegistry.getInstance()
+                    .getTlMpfConfigRetriever()
                     .getKafkaBootstrapServerAddress()
                     .map(address -> {
                         this.bootstrapServerAddress = address;

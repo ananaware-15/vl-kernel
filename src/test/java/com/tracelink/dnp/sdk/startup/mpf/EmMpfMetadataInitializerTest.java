@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
@@ -45,6 +44,7 @@ import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for EmMpfMetadataInitializer
@@ -55,7 +55,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({RedisClientHolder.class, MPFConfigRetrieverRegistry.class, EmMpfMetadataInitializer.class})
+@PrepareForTest({RedisClientHolder.class, EmMpfMetadataInitializer.class})
 public class EmMpfMetadataInitializerTest {
     private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(EmMpfMetadataInitializerTest.class);
     private static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
@@ -103,12 +103,8 @@ public class EmMpfMetadataInitializerTest {
         mockStatic(RedisClientHolder.class);
         when(RedisClientHolder.getInstance(vertx)).thenReturn(redisClient);
 
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
-
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
+        whenNew(MPFConfigRetriever.class).withNoArguments().thenReturn(mpfConfigRetriever);
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("xxx"));
 
         when(kafkaClient.createTopics(anyList())).thenReturn(Completable.complete());

@@ -66,7 +66,7 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
                                             MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
-                            .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                            .getOrElseGet(Single::error)
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TLDeciderReturnV2 is empty"))
                                     : Single.just(response));

@@ -92,7 +92,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
                 .flatMap(deciderMessageReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, deciderMessageReturn)

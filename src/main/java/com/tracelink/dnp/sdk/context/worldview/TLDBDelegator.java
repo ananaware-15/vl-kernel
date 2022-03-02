@@ -240,14 +240,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                      .map(rre -> rre.payload().get()).collect(Collectors.toList())));
     }
 
-    private Single<WriteDataWrapper> invalidateCacheKeys(WriteDataWrapper dataWrapper, ContextLogger logger) {
-        return cacheAdapter.invalidateByKeys(List.copyOf(dataWrapper.keysForUpdate))
-                .doOnError(t -> logger.error("invalidate: err", t))
-                .toList()
-                .flatMap(l -> Single.just(dataWrapper));
-    }
-
-
     private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
         return Observable.fromIterable(payloads)
                 .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, WvUtils.QUERY_SCOPE_SCHEMA_ID))

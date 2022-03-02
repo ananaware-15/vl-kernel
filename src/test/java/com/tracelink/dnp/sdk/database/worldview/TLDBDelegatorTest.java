@@ -558,7 +558,6 @@ public class TLDBDelegatorTest {
                                                                                                                 contextPack);
         writeResult.test().assertNoErrors();
 
-        //verify(cacheAdapter, times(2)).invalidateByKeys(List.of(keyToExpect));
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 

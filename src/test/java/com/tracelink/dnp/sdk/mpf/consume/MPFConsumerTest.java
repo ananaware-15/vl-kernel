@@ -155,6 +155,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anySetOf;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
@@ -517,8 +518,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, atLeastOnce()).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
+        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -585,8 +586,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, atLeastOnce()).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
+        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -613,8 +614,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, atLeastOnce()).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
+        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -640,8 +641,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, atLeastOnce()).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
+        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
@@ -708,9 +709,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, times(1)).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).pause(anySet());
         verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).resume(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -915,8 +916,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, times(1)).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).resume(anySet());
+        verify(kafkaConsumer, times(1)).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
@@ -943,8 +944,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume(any(io.vertx.kafka.client.common.TopicPartition.class));
-        verify(kafkaConsumer, times(1)).pause(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).resume(anySet());
+        verify(kafkaConsumer, times(1)).pause(anySet());
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));

@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.CompletableSubject;
@@ -86,26 +85,6 @@ public class ScheduledRxUtils {
         });
 
         return cs.observeOn(Schedulers.io());
-    }
-
-    /**
-     * Function for converting CompletableFuture to Completable using a Scheduler provided.
-     *
-     * @param future - Completable future
-     * @param scheduler - the scheduler
-     * @return Completable object
-     */
-    public static Completable completableFromFuture(CompletionStage<?> future, Scheduler scheduler) {
-        CompletableSubject cs = CompletableSubject.create();
-        future.whenComplete((variable, error) -> {
-            if (error != null) {
-                cs.onError(error);
-            } else {
-                cs.onComplete();
-            }
-        });
-
-        return cs.observeOn(scheduler);
     }
 
     /**

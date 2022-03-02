@@ -33,7 +33,6 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -162,7 +161,6 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                         .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())
                         .withJsContextPoolSupplier(intermidateMessage.getContextReqs().getPoolSupplier())
                         .build()
-                        .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                         .doOnSuccess(intermidateMessage::setContext)
                         // Throw an error if context is not built
                         .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))

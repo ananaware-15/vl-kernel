@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -74,7 +73,6 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
         return getHashFromCache(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
-                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -92,7 +90,6 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
         return getHashFromCache(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
-                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -110,7 +107,6 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
         return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -177,39 +173,15 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         String key = hashKey + '~' + field;
         switch (hashKey) {
             case MESSAGE_TYPE_CONFIG_TABLE:
-                if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
-                    return Single.just(contextCache.get(key));
-                } else {
-                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
-                    return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, field)
-                            .doOnSuccess(str -> contextCache.put(key, str));
-                }
             case MESSAGE_SERVICE_CONFIG_TABLE:
-                if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
-                    return Single.just(contextCache.get(key));
-                } else {
-                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
-                    return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, field)
-                            .doOnSuccess(str -> contextCache.put(key, str));
-                }
             case MESSAGE_TOPIC_CONFIG_TABLE:
-                if (contextCache != null && contextCache.get(key) != null) {
-                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
-                    return Single.just(contextCache.get(key));
-                } else {
-                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
-                    return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, field)
-                            .doOnSuccess(str -> contextCache.put(key, str));
-                }
             case APP_MESSAGE_INFO_TABLE:
                 if (contextCache != null && contextCache.get(key) != null) {
                     contextLogger.debug(() -> getCacheLog(true, hashKey, field));
                     return Single.just(contextCache.get(key));
                 } else {
                     contextLogger.debug(() -> getCacheLog(false, hashKey, field));
-                    return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, field)
+                    return redisClient.rxGetHashFieldValue(hashKey, field)
                             .doOnSuccess(str -> contextCache.put(key, str));
                 }
             default:

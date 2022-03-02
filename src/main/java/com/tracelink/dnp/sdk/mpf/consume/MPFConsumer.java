@@ -45,6 +45,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -315,7 +316,7 @@ public class MPFConsumer {
     private Completable poll() {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),
-                        TimeUnit.MILLISECONDS, MPFExecutorUtils.getConsumerThreadPool(),
+                        TimeUnit.MILLISECONDS, Schedulers.io(),
                         config.getConsumerMaxPollRecords())
                 .filter(records -> records != null && !records.isEmpty())
                 .doOnNext(this::pausePartitions)
@@ -340,12 +341,10 @@ public class MPFConsumer {
      */
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
         processing = true;
-        records.stream()
-                .map(record -> new TopicPartition(record.topic(), record.partition()))
-                .distinct().forEach(topicPartition -> {
-                    contextLogger.debug(() -> "Pausing consumption for topicPartition=" + topicPartition);
-                    kafkaConsumer.pause(topicPartition);
-                });
+        Set<TopicPartition> topicPartitions = records.stream()
+                .map(record -> new TopicPartition(record.topic(), record.partition())).collect(Collectors.toSet());
+        contextLogger.debug(() -> "Pausing consumption for topicPartition=" + topicPartitions);
+        kafkaConsumer.pause(topicPartitions);
     }
 
     /**
@@ -354,12 +353,11 @@ public class MPFConsumer {
      * @param records the kafka records
      */
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
-        records.stream()
+        Set<TopicPartition> topicPartitions = records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition()))
-                .distinct().forEach(topicPartition -> {
-                    contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartition);
-                    kafkaConsumer.resume(topicPartition);
-                });
+                .collect(Collectors.toSet());
+        contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartitions);
+        kafkaConsumer.resume(topicPartitions);
         processing = false;
     }
 
@@ -389,8 +387,7 @@ public class MPFConsumer {
                 .flatMapCompletable(offsets -> Completable.fromAction(() -> {
                     contextLogger.debug(() -> "Adding offsets: " + offsets);
                     wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                    kafkaConsumer.getDelegate().commit(offsets).toCompletionStage(),
-                                    MPFExecutorUtils.getConsumerThreadPool()),
+                                    kafkaConsumer.getDelegate().commit(offsets).toCompletionStage()),
                             kafkaOffsetMetricTimer).subscribe();
                 }))
                 .doFinally(() -> contextLogger.debug(() -> "Finished committing offsets: " + pairs));
@@ -680,6 +677,7 @@ public class MPFConsumer {
                                     .getPublishTime());
                     return message;
                 })
+                .observeOn(Schedulers.io())
                 .flatMap(this::retrievePayload)
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
@@ -813,7 +811,6 @@ public class MPFConsumer {
         }
 
         return Observable.fromIterable(outputMessages)
-                .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .flatMapSingle(this::getKafkaProducerRecord)
                 .flatMapSingle(producerRecord -> {
                     kafkaMetricRecordSize
@@ -865,7 +862,7 @@ public class MPFConsumer {
                         .getKafkaBootstrapServerAddress()
                         .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                         .flatMapCompletable(this::createKafkaProducer)
-                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
+                        .subscribeOn(Schedulers.io())
                         .andThen(Flowable.just(""));
             }
             return Flowable.error(throwable);

@@ -112,4 +112,5 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     public Single<TLObject> sendTransition(TLObject data) {
         return sendTransitionRx(data);
     }
+
 }

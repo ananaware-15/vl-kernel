@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -58,7 +58,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
-        MPFConfigRetriever.getInstance().init(getVertex());
+        MPFConfigRetrieverRegistry.getInstance().init(getVertex());
         parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
                 parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();

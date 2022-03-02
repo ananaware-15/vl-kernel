@@ -101,13 +101,11 @@ class JavaApplicationVerticleDelegateHelper {
      * Create a new Message Processor.
      *
      * @param scanRecord - Scan record
-     * @param logger     - Context logger
      * @param procMapper - Function to create processor
      * @return New TLMessageProcessor
      */
     Single<TLMessageProcessor> createMessageProcessor(
             ScanRecord scanRecord,
-            ContextLogger logger,
             Function<Object, Single<? extends TLMessageProcessor>> procMapper) {
 
         return getScanRecordClass(scanRecord)

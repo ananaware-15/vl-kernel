@@ -1,0 +1,75 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.js;
+
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
+
+/**
+ * The class for java script decider message processor
+ */
+public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements DnpMesssageProcessorJs {
+    private final JsMessageHandlerEntity<TLDeciderMessageReturn> messageHandler;
+
+    /**
+     * The constructor method for DnpDeciderProcessorJs
+     *
+     * @param builder       - builder
+     */
+    public DnpDeciderProcessorJs(DnpMessageProcessorBuilder builder) {
+
+        super(builder);
+        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                jsContextPoolSupplier);
+        initMessageServiceAndType();
+    }
+
+    @Override
+    public JsEntity getEntity() {
+        return messageHandler;
+    }
+
+    @Override
+    public DnpContextBuilder.BuilderType getBuilderType() {
+        return BUILDER_TYPE;
+    }
+
+    @Override
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
+    protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+                .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
+                .flatMap(handlerArgs -> {
+                    Timer.Sample sample = Timer.start();
+                    return messageHandler.processMessage(handlerArgs.getLeft(),
+                                    handlerArgs.getMiddle(),
+                                    handlerArgs.getRight(),
+                                    TLDeciderMessageReturnSuccess.class,
+                                    TLDeciderMessageReturnError.class)
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermidateMessage,
+                                    MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                            .flatMap(DeciderMessageUtils.handleDeciderMessageReturn());
+                });
+    }
+}

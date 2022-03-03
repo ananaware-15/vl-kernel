@@ -90,7 +90,7 @@ public class TLMessagePipeline {
         this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
-        activePauseTypes.put(PauseType.DEPLOYMENT, 1);
+        activePauseTypes.put(PauseType.START, 1);
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -286,13 +286,14 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.put(PauseType.DEPLOYMENT, 0);
+        activePauseTypes.put(PauseType.START, 0);
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
     }
 
     enum PauseType {
         HEALTH_CHECK,
-        DEPLOYMENT
+        DEPLOYMENT,
+        START
     }
 }

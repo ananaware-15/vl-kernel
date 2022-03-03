@@ -79,6 +79,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param functionName - The JavaScript function name to be executed
      * @return The cache ID
      */
+    @SuppressWarnings("unchecked")
     @Override
     public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
         if (StringUtils.isEmpty(cacheId)) {
@@ -91,6 +92,8 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             throw new IllegalArgumentException("functionName cannot be null or empty");
         }
 
+        context.log().info("Caching source code ID [{}], function [{}]", cacheId, functionName);
+        context.metric().counter(JavaScriptClientRx.class, "cacheSourceCode").increment();
         return sourceCache.cacheSourceCode(cacheId, sourceCode, functionName);
     }
 
@@ -101,6 +104,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param functionArguments - The arguments to be passed to the function
      * @return A Single with JSON String value of the execution result
      */
+    @SuppressWarnings("unchecked")
     @Override
     public Single<String> executeFromCache(String cacheId, Object... functionArguments) {
 
@@ -114,6 +118,9 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         Pair<DnpContextJs, List<Object>> parseResult = parseFunctionArguments(functionArguments);
         var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
         return Single.fromCallable(() -> sourceCache.getFromCache(cacheId))
+                .doOnSuccess(pair -> context.log().info("Executing cache ID [{}], function [{}]",
+                        cacheId, pair.getRight()))
+                .doOnSuccess(ign -> context.metric().counter(JavaScriptClientRx.class, "executeFromCache").increment())
                 .flatMap(pair -> JsExecutor.asyncExecute(pair.getLeft(),
                         pool,
                         true,

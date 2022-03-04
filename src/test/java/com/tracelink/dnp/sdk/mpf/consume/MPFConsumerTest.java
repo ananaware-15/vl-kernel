@@ -84,6 +84,7 @@ import io.vertx.core.impl.future.FailedFuture;
 import io.vertx.core.impl.future.SucceededFuture;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
@@ -98,6 +99,7 @@ import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -116,6 +118,7 @@ import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -955,6 +958,32 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
 
         verify(kafkaProducer, times(2)).rxSend(any(KafkaProducerRecord.class));
+    }
+
+    @Test
+    public void testOffsetMapCalculation() throws Exception {
+        KafkaConsumerRecord kafkaConsumerRecord =  new KafkaConsumerRecord(
+                new KafkaConsumerRecordImpl(
+                        new ConsumerRecord("topic-1",  1, 10, "key", "val")));
+        KafkaConsumerRecord kafkaConsumerRecord1 =  new KafkaConsumerRecord(
+                new KafkaConsumerRecordImpl(
+                        new ConsumerRecord("topic-1",  1, 1, "key", "val")));
+        KafkaConsumerRecord kafkaConsumerRecord2 =  new KafkaConsumerRecord(
+                new KafkaConsumerRecordImpl(
+                        new ConsumerRecord("topic-1",  1, 6, "key", "val")));
+        KafkaConsumerRecord kafkaConsumerRecord3 =  new KafkaConsumerRecord(
+                new KafkaConsumerRecordImpl(
+                        new ConsumerRecord("topic-1",  2, 3, "key", "val")));
+        KafkaConsumerRecord kafkaConsumerRecord4 =  new KafkaConsumerRecord(
+                new KafkaConsumerRecordImpl(
+                        new ConsumerRecord("topic-1",  2, 4, "key", "val")));
+        Map<io.vertx.kafka.client.common.TopicPartition, OffsetAndMetadata> res =
+                Whitebox.invokeMethod(mpfConsumer, "sortedOffsetMap",
+                        List.of(kafkaConsumerRecord, kafkaConsumerRecord1, kafkaConsumerRecord2, kafkaConsumerRecord3,
+                                kafkaConsumerRecord4));
+        assertEquals(2, res.size());
+        assertTrue(res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 1)).getOffset() == 11);
+        assertTrue(res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 2)).getOffset() == 5);
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

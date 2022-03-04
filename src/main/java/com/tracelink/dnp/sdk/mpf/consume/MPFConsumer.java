@@ -340,6 +340,9 @@ public class MPFConsumer {
      * @param records the kafka records
      */
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
+        if (isConsumerPaused.get()) {
+            throw new IllegalStateException("Message processing should be paused");
+        }
         processing = true;
         Set<TopicPartition> topicPartitions = records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition())).collect(Collectors.toSet());
@@ -353,12 +356,14 @@ public class MPFConsumer {
      * @param records the kafka records
      */
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
-        Set<TopicPartition> topicPartitions = records.stream()
-                .map(record -> new TopicPartition(record.topic(), record.partition()))
-                .collect(Collectors.toSet());
-        contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartitions);
-        kafkaConsumer.resume(topicPartitions);
         processing = false;
+        if (!shuttingDown && !isConsumerPaused.get()) {
+            Set<TopicPartition> topicPartitions = records.stream()
+                    .map(record -> new TopicPartition(record.topic(), record.partition()))
+                    .collect(Collectors.toSet());
+            contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartitions);
+            kafkaConsumer.resume(topicPartitions);
+        }
     }
 
     /**
@@ -385,7 +390,6 @@ public class MPFConsumer {
      * @param records list of KafkaConsumerRecord
      * @return a map of TopicPartition and OffsetAndMetadata
      */
-    //TODO : Unit test
     private Map<TopicPartition, OffsetAndMetadata> sortedOffsetMap(List<KafkaConsumerRecord<String, String>> records) {
         return records.stream()
                 .collect(Collectors.groupingBy(record -> record.topic() + "~" + record.partition(),
@@ -418,7 +422,8 @@ public class MPFConsumer {
      * This is to avoid processing messages before the app's modules are finished starting up.
      * <p>
      * If the consumer does exist, manually finds the offset of the last committed message and seeks back to it.
-     * This prevents skipped messages after resuming.
+     * This prevents skipped messages after resuming. Also this method is called only when all the consumers
+     * are paused.
      *
      * @return Completable
      */

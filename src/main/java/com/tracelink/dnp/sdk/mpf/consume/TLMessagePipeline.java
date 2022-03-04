@@ -197,6 +197,12 @@ public class TLMessagePipeline {
         contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
                 + " after pause for " + pauseType.name());
 
+        activePauseTypes.entrySet()
+                .stream()
+                .filter(e -> e.getValue() > 0)
+                .map(Map.Entry::getKey)
+                .forEach(pt -> contextLogger.info("Pause for: " + pt + " still active"));
+
         return areConsumersPaused
                 ? Completable.complete()
                 : Completable.mergeDelayError(mpfConsumers.stream()

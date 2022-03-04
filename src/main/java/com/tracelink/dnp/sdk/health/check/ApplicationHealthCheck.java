@@ -203,7 +203,9 @@ public class ApplicationHealthCheck {
         if (Objects.nonNull(INSTANCE)) {
             // Include the given health check if it is not healthy
             HealthCheck<?> customHealthCheck = INSTANCE.healthChecksMap.get(healthCheckId);
-            if (!customHealthCheck.isHealthy()) {
+            if (Objects.isNull(customHealthCheck)) {
+                unhealthy.add(NOT_INITIALIZED_HEALTH_CHECK);
+            } else if (!customHealthCheck.isHealthy()) {
                 unhealthy.add(customHealthCheck);
             }
 

@@ -391,6 +391,7 @@ public class MPFConsumer {
                 .collect(Collectors.groupingBy(record -> record.topic() + "~" + record.partition(),
                         Collectors.maxBy(Comparator.comparingLong(KafkaConsumerRecord::offset))))
                 .values().stream()
+                .filter(Optional::isPresent)
                 .map(Optional::get)
                 .collect(Collectors.toMap(record -> new TopicPartition(record.topic(), record.partition()),
                         record -> new OffsetAndMetadata().setOffset(record.offset() + 1)));

@@ -6,6 +6,8 @@ import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -57,10 +59,13 @@ public class SolutionIdCache {
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
                             .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
-                            .onFailure(exception -> {
-                                if (!checkDnpExceptionTransient(exception)) {
-                                    INSTANCE.solutionIdCache.put(cacheKey, StringUtils.EMPTY);
+                            .recoverWith(exception -> {
+                                if (exception instanceof BadRequestException) {
+                                    var emptySolutionId = StringUtils.EMPTY;
+                                    INSTANCE.solutionIdCache.put(cacheKey, emptySolutionId);
+                                    return Try.success(emptySolutionId);
                                 }
+                                return Try.failure(exception);
                             })
                     );
         }
@@ -89,10 +94,13 @@ public class SolutionIdCache {
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
                             .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
-                            .doOnError(exception -> {
-                                if (!checkDnpExceptionTransient(exception)) {
-                                    INSTANCE.solutionIdCache.put(cacheKey, StringUtils.EMPTY);
+                            .onErrorResumeNext(exception -> {
+                                if (exception instanceof BadRequestException) {
+                                    var emptySolutionId = StringUtils.EMPTY;
+                                    INSTANCE.solutionIdCache.put(cacheKey, emptySolutionId);
+                                    return Single.just(emptySolutionId);
                                 }
+                                return Single.error(exception);
                             })
                     );
         }

@@ -253,7 +253,8 @@ public class SolutionIdCacheTest { //extends JavaTestBase {
                             assertThat(cacheStats.missCount(), is(1L));
                             assertThat(SolutionIdCache.getSize(), is(1L));
                         }))
-                .test();
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -319,7 +320,7 @@ public class SolutionIdCacheTest { //extends JavaTestBase {
                                 )
                 )
                 .test()
-                .assertError(BadRequestException.class);
+                .assertNoErrors();
     }
 
     @Test

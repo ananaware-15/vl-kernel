@@ -15,7 +15,6 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.NetworkAdministrationQueryServiceAssociatesSolutionV1;
-import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -39,11 +38,10 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 
-
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class SolutionIdCacheTest { //extends JavaTestBase {
+public class SolutionIdCacheTest {
     private static final String SOLUTION_ID = "abc";
     private static final String SOLUTION_ID_1 = "solutionId";
     private static final String SERVICE_ID = "09ea9ce4-bd7d-4e95-8e1b-c98eabb7c2f2";

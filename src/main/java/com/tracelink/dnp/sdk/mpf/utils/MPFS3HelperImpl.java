@@ -130,7 +130,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .flatMap(s3Client -> s3Client
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())
-                        .observeOn(MPFExecutorUtils.getConsumerThreadPool())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal)));
     }

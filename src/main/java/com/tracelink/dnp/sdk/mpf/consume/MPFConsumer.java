@@ -324,8 +324,8 @@ public class MPFConsumer {
                         .flatMapSingle(record ->
                                 wrapMetricInCompletable(processConsumerRecord(record), messageProcessingTimer)
                                         .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
-                                        .toSingle(() -> buildOffsetMap(record)))
-                        // TODO: Optimize to process by topic-partition
+                                        .toSingle(() -> record))
+                        // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
                         .doFinally(() -> {
@@ -362,56 +362,38 @@ public class MPFConsumer {
     }
 
     /**
-     * This method returns a Pair of TopicPartition and OffsetAndMetadata for a Kafka record
-     * which is used to commit offset for the record processed.
-     *
-     * @param record the kafka record
-     * @return a pair of TopicPartition and OffsetAndMetadata
-     */
-    private Pair<TopicPartition, OffsetAndMetadata> buildOffsetMap(KafkaConsumerRecord<String, String> record) {
-        return Pair.of(new TopicPartition(record.topic(), record.partition()),
-                new OffsetAndMetadata().setOffset(record.offset() + 1));
-    }
-
-    /**
-     * Commits the records processed from the list of pairs of TopicPartition and OffsetAndMetadata.
+     * Commits the records processed from the list of KafkaConsumerRecord.
      * The commit is asynchronous hence the subscribe method is called instead of waiting for the
      * commit to complete.
      *
-     * @param pairs list of pairs of TopicPartition and OffsetAndMetadata
+     * @param records list of KafkaConsumerRecords
      * @return a Completable
      */
-    private Completable consumerCommit(List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
-        return Observable.fromIterable(sortedOffsetMap(pairs))
-                .toMap(Pair::getLeft, Pair::getRight)
-                .flatMapCompletable(offsets -> Completable.fromAction(() -> {
-                    contextLogger.debug(() -> "Adding offsets: " + offsets);
-                    wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                    kafkaConsumer.getDelegate().commit(offsets).toCompletionStage()),
-                            kafkaOffsetMetricTimer).subscribe();
-                }))
-                .doFinally(() -> contextLogger.debug(() -> "Finished committing offsets: " + pairs));
+    private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
+        return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                        kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                kafkaOffsetMetricTimer).subscribe());
     }
 
     /**
-     * This method takes a list of pairs of TopicPartition and OffsetAndMetadata and returns a
-     * list of pairs of TopicPartition and OffsetAndMetadata that has the largest value of offset
-     * for a given partition. This is to avoid multiple offset commits for the same partitions
+     * This method takes a list of records of KafkaConsumerRecord and returns a
+     * map of TopicPartition and OffsetAndMetadata that has the largest value of offset
+     * for a given topic-partition. This is to avoid multiple offset commits for the same partitions
      * in a single call and also to prevent older offset to commit last (which caused messages
      * to be replayed).
      *
-     * @param pairs list of pairs of TopicPartition and OffsetAndMetadata
-     * @return a list of pairs of TopicPartition and OffsetAndMetadata
+     * @param records list of KafkaConsumerRecord
+     * @return a map of TopicPartition and OffsetAndMetadata
      */
     //TODO : Unit test
-    private List<Pair<TopicPartition, OffsetAndMetadata>> sortedOffsetMap(
-            List<Pair<TopicPartition, OffsetAndMetadata>> pairs) {
-        return pairs.stream()
-                .collect(Collectors.groupingBy(Pair::getLeft,
-                        Collectors.maxBy(Comparator.comparingLong(pair -> pair.getRight().getOffset()))))
+    private Map<TopicPartition, OffsetAndMetadata> sortedOffsetMap(List<KafkaConsumerRecord<String, String>> records) {
+        return records.stream()
+                .collect(Collectors.groupingBy(record -> record.topic() + "~" + record.partition(),
+                        Collectors.maxBy(Comparator.comparingLong(KafkaConsumerRecord::offset))))
                 .values().stream()
                 .map(Optional::get)
-                .collect(Collectors.toList());
+                .collect(Collectors.toMap(record -> new TopicPartition(record.topic(), record.partition()),
+                        record -> new OffsetAndMetadata().setOffset(record.offset() + 1)));
     }
 
     /**

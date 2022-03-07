@@ -95,13 +95,13 @@ public class MPFConsumer {
     private final MPFS3Helper mpfs3Helper;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
-    private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
 
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+    private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
@@ -211,7 +211,7 @@ public class MPFConsumer {
 
             pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
                     (id) -> {
-                        if (isConsumerPaused.get() && !processing) {
+                        if (isConsumerPaused.get() && !isProcessing()) {
                             kafkaConsumer.poll(Duration.ZERO);
                             contextLogger.debug(
                                     () -> "Polling while paused to prevent consumer poll timeout expiration");
@@ -283,7 +283,7 @@ public class MPFConsumer {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
-            if (processing) {
+            if (isProcessing()) {
                 stop();
             }
             Try.run(shutdownLatch::await);
@@ -343,7 +343,7 @@ public class MPFConsumer {
         if (isConsumerPaused.get()) {
             throw new IllegalStateException("Message processing should be paused");
         }
-        processing = true;
+        isProcessing.incrementAndGet();
         Set<TopicPartition> topicPartitions = records.stream()
                 .map(record -> new TopicPartition(record.topic(), record.partition())).collect(Collectors.toSet());
         contextLogger.debug(() -> "Pausing consumption for topicPartition=" + topicPartitions);
@@ -356,7 +356,10 @@ public class MPFConsumer {
      * @param records the kafka records
      */
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
-        processing = false;
+        if (isProcessing.get() < 1) {
+            throw new IllegalStateException("Processing is not started to resume");
+        }
+        isProcessing.decrementAndGet();
         if (!shuttingDown && !isConsumerPaused.get()) {
             Set<TopicPartition> topicPartitions = records.stream()
                     .map(record -> new TopicPartition(record.topic(), record.partition()))
@@ -415,7 +418,11 @@ public class MPFConsumer {
         });
     }
 
-    /**
+    private boolean isProcessing() {
+        return isProcessing.get() > 0;
+    }
+
+    /**DnpApplicationVerticleDelegateJsTest
      * Allows message consumption to resume.
      * <p>
      * If the Kafka consumer has not been created yet, creates it and the producer.
@@ -427,12 +434,13 @@ public class MPFConsumer {
      *
      * @return Completable
      */
+    // TODO: TLNK-48762 don't resume consumers that were paused as part of message processing
     public Completable resumeMessageConsumption() {
         if (kafkaConsumer == null) {
             return startPoll(true);
         }
         return Completable.fromAction(() -> {
-            if (isConsumerPaused.getAndSet(false) && !processing) {
+            if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {
@@ -455,7 +463,7 @@ public class MPFConsumer {
         if (kafkaConsumer == null) {
             return Single.just(false);
         }
-        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!processing
+        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!isProcessing()
                 && !((Set<TopicPartition>) pausedPartitionSet).isEmpty()));
     }
 

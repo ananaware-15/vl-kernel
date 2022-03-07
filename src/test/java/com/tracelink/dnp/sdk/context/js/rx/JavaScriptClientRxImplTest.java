@@ -210,8 +210,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
 
-        // Code should have been cached only once
-        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(1));
+        // execute() method does not cache
+        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(0));
     }
 
     @Test

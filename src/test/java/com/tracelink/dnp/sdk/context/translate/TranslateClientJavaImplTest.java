@@ -100,7 +100,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     public void testMissingLanguageKeyAndMissingDefault() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
         String v1 = "hello apt";
-        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, null);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Single<Map<String, String>> allKeysAndValues =
@@ -111,7 +111,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Assert.assertEquals(k1, translateResult.get(k1));
     }
 
-    private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, boolean isDefault) {
+    private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, Boolean isDefault) {
         return new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")
                 .withIsDefault(isDefault)

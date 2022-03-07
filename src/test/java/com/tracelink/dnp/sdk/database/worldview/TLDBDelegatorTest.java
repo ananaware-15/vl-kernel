@@ -551,8 +551,6 @@ public class TLDBDelegatorTest {
         when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
 
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class)))
-               .thenReturn(Observable.just(cacheInvalidatorResult));
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
 
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
@@ -560,7 +558,6 @@ public class TLDBDelegatorTest {
                                                                                                                 contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(List.of(keyToExpect));
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -615,13 +612,6 @@ public class TLDBDelegatorTest {
                 delegator.saveMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -674,7 +664,6 @@ public class TLDBDelegatorTest {
                 delegator.insertOne(jsonsToSave.get(0), contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
         verify(internalTLDB, times(1)).getScopeIndexesFromPayload(anyString(), anyString());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
@@ -729,14 +718,6 @@ public class TLDBDelegatorTest {
                 delegator.insertMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
-
         verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
@@ -782,13 +763,6 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         //verify calls that were made
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                   any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -831,7 +805,6 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         //verify calls that were made
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 

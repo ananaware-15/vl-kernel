@@ -24,6 +24,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import joptsimple.internal.Strings;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -394,8 +395,10 @@ public class TranslateClientImpl implements TranslateClient {
         logger.warn("language {} not present in the redis table, skipping translation for key {},"
                 + " using default language", language, key);
         return valueList.stream()
-                .filter(LocalizedValueTypeDefinition::getIsDefault)
-                .findFirst().map(LocalizedValueTypeDefinition::getValue).orElse(handleError(key, language));
+                .filter(def -> BooleanUtils.isTrue(def.getIsDefault()))
+                .findFirst()
+                .map(LocalizedValueTypeDefinition::getValue)
+                .orElse(handleError(key, language));
     }
 
     private List<LocalizedValueTypeDefinition> getLocalizedValues(String encodedResourceValue) {

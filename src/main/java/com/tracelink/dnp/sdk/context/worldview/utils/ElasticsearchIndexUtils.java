@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -22,7 +23,9 @@ import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
 import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 
+import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -197,93 +200,21 @@ public class ElasticsearchIndexUtils {
      * @param ultrawarmAvailable ultrawarm Availability
      */
     public static void createIndices(RestHighLevelClient restHighLevelClient,
-                                     String elasticsearchEndpoint, boolean ultrawarmAvailable) {
+                                     String elasticsearchEndpoint,
+                                     boolean ultrawarmAvailable) {
         Try.run(() -> {
-            final Properties props = System.getProperties();
-            props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
+            createIndicesWithComponents(restHighLevelClient,
+                    ESIndexTypeEnum.WRITE_ONCE,
+                    elasticsearchEndpoint,
+                    ultrawarmAvailable);
 
-            String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
-            String writeOnceIndexTemplate = writeOnceIndex + "_template";
-
-            String componentType = "policy";
-            String writeOncePolicy = writeOnceIndex + "_" + componentType;
-            String policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
-
-            if (!ultrawarmAvailable) {
-
-                // if ultrawarm not existed delete the old ultrawarm policy and
-                // update the url to use the no ultrawarm policy
-                deleteElasticsearchISMComponent(componentType, policyUrl);
-                componentType = "policy_no_uw";
-                writeOncePolicy = writeOnceIndex + "_" + componentType; //updated based on uw
-                policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + writeOncePolicy;
-
-            }
-
-            String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s" ;
-            String templateUrl = elasticsearchEndpoint + "/_template/" + writeOnceIndexTemplate;
+            createIndicesWithComponents(restHighLevelClient,
+                    ESIndexTypeEnum.MAT,
+                    elasticsearchEndpoint,
+                    ultrawarmAvailable);
 
             // create mutable index
             createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-
-            // create policy for write_once
-            HttpRequest policyGetRequest = HttpRequest.newBuilder()
-                    .uri(new URI(policyUrl))
-                    .GET()
-                    .build();
-
-            HttpResponse<String> policyGetResponse = HttpClient.newBuilder()
-                    .build()
-                    .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
-            //making these effectively final for their use in lambda below
-            String finalComponentType = componentType;
-            String finalPolicyUrl = policyUrl;
-            skipDueToVersionConflict(() -> {
-                if (policyGetResponse.statusCode() == 404) {
-                    createElasticsearchISMComponent(finalComponentType, finalPolicyUrl);// update based on uw
-                } else {
-                    // if existed, always update with the latest version coming from the binary
-                    Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
-                            .filter(policy -> ((HashMap<String, Object>) policy
-                                    .get("policy")).get("ism_template") == null)
-                            .forEach(policy -> {
-                                var seqNo = policy.get("_seq_no");
-                                var primaryTerm = policy.get("_primary_term");
-                                createElasticsearchISMComponent(finalComponentType,
-                                        String.format(policyUpdateUrl, seqNo, primaryTerm));
-                            });
-
-                }
-            }, writeOncePolicy);
-
-            // delete write_once index if exists to be replaced by write_once index template
-            deleteIndex(restHighLevelClient, writeOnceIndex);
-
-            // create index template with alias & initial index for write_once
-            IndexTemplatesExistRequest indexTemplatesExistRequest =
-                    new IndexTemplatesExistRequest(writeOnceIndexTemplate);
-            boolean writeOnceTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
-                    RequestOptions.DEFAULT);
-
-            if (!writeOnceTemplateExists) {
-                createElasticsearchISMComponent("template", templateUrl);
-            } else {
-                // This section is a temporary code to handle the deprecation of
-                // index.opendistro.index_state_management.policy_id
-
-                GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(writeOnceIndexTemplate);
-                GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
-                        .indices()
-                        .getIndexTemplate(request, RequestOptions.DEFAULT);
-
-                if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                    if (getTemplatesResponse.getIndexTemplates().get(0).settings()
-                            .get("index.opendistro.index_state_management.policy_id") != null) {
-                        createElasticsearchISMComponent("template", templateUrl);
-                    }
-                }
-            }
-            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
 
         }).andFinally(() -> {
             final Properties props = System.getProperties();
@@ -294,8 +225,101 @@ public class ElasticsearchIndexUtils {
         });
     }
 
-    private static void createElasticsearchISMComponent(String componentType, String componentUrl) {
-        getElasticsearchFile(componentType)
+    private static void createIndicesWithComponents(
+            RestHighLevelClient restHighLevelClient,
+            ESIndexTypeEnum indexType,
+            String elasticsearchEndpoint,
+            boolean ultrawarmAvailable)
+            throws IOException, InterruptedException, URISyntaxException {
+
+        final Properties props = System.getProperties();
+        props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
+
+        String indexName = BaseElasticsearchClient.getIndexByType(indexType);
+        String indexTemplate = indexName + "_template";
+
+        String componentType = "policy";
+        String indexPolicy = indexName + "_" + componentType;
+        String policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+
+        if (!ultrawarmAvailable) {
+
+            // if ultrawarm not existed delete the old ultrawarm policy and
+            // update the url to use the no ultrawarm policy
+            deleteElasticsearchISMComponent(componentType, policyUrl);
+            componentType = "policy_no_uw";
+            indexPolicy = indexName + "_" + componentType; //updated based on uw
+            policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+
+        }
+
+        String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";
+        String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
+
+        // create policy for write_once
+        HttpRequest policyGetRequest = HttpRequest.newBuilder()
+                .uri(new URI(policyUrl))
+                .GET()
+                .build();
+
+        HttpResponse<String> policyGetResponse = HttpClient.newBuilder()
+                .build()
+                .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
+        //making these effectively final for their use in lambda below
+        String finalComponentType = componentType;
+        String finalPolicyUrl = policyUrl;
+        skipDueToVersionConflict(() -> {
+            if (policyGetResponse.statusCode() == 404) {
+                createElasticsearchISMComponent(indexType, finalComponentType, finalPolicyUrl);// update based on uw
+            } else {
+                // if existed, always update with the latest version coming from the binary
+                Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
+                        .filter(policy -> ((HashMap<String, Object>) policy
+                                .get("policy")).get("ism_template") == null)
+                        .forEach(policy -> {
+                            var seqNo = policy.get("_seq_no");
+                            var primaryTerm = policy.get("_primary_term");
+                            createElasticsearchISMComponent(indexType, finalComponentType,
+                                    String.format(policyUpdateUrl, seqNo, primaryTerm));
+                        });
+
+            }
+        }, indexPolicy);
+
+        // delete write_once index if exists to be replaced by write_once index template
+        deleteIndex(restHighLevelClient, indexName);
+
+        // create index template with alias & initial index for write_once
+        IndexTemplatesExistRequest indexTemplatesExistRequest =
+                new IndexTemplatesExistRequest(indexTemplate);
+        boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+                RequestOptions.DEFAULT);
+
+        if (!indexTemplateExists) {
+            createElasticsearchISMComponent(indexType, "template", templateUrl);
+        } else {
+            // This section is a temporary code to handle the deprecation of
+            // index.opendistro.index_state_management.policy_id
+
+            GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(indexTemplate);
+            GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
+                    .indices()
+                    .getIndexTemplate(request, RequestOptions.DEFAULT);
+
+            if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+                if (getTemplatesResponse.getIndexTemplates().get(0).settings()
+                        .get("index.opendistro.index_state_management.policy_id") != null) {
+                    createElasticsearchISMComponent(indexType, "template", templateUrl);
+                }
+            }
+        }
+        createIndexAndAliases(restHighLevelClient, indexType, true);
+    }
+
+    private static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
+                                                        String componentType,
+                                                        String componentUrl) {
+        getElasticsearchFile(indexType, componentType)
                 .map(componentDef ->
                         Try.of(() -> HttpRequest.newBuilder()
                                 .header("Content-Type", "application/json")
@@ -359,11 +383,11 @@ public class ElasticsearchIndexUtils {
         });
     }
 
-    private static Optional<String> getElasticsearchFile(String fileType) {
+    private static Optional<String> getElasticsearchFile(ESIndexTypeEnum esIndexTypeEnum, String fileType) {
         String filePath = fileType.contains("policy")
                 ? "/elasticsearch/policies" : String.format("/elasticsearch/%ss", fileType);
         String policyFile = BaseElasticsearchClient
-                .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + fileType + ".json";
+                .getIndexByType(esIndexTypeEnum) + "_" + fileType + ".json";
         return ElasticsearchUtils.loadFilesInDirectory(filePath, staticLogger)
                 .map(pairList -> pairList
                         .stream()

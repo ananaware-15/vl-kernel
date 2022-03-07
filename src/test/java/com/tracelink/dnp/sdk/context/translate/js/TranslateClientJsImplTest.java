@@ -202,7 +202,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-        final String funcName = "testMissingEmptyKey";
+        final String funcName = "testEmptyLanguageKey";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)

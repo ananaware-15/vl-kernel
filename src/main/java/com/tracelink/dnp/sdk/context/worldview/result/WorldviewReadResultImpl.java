@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@JsClass(displayName = "WorldviewReadResult")
+@JsClass(displayName = "TLDBReadResult")
 public class WorldviewReadResultImpl implements ReadResult {
     @JsonDeserialize(contentAs = WorldviewReadResultEntryImpl.class)
     private List<ReadResultEntry> documents;

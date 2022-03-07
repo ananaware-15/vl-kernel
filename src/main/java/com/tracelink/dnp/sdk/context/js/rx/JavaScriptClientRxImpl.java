@@ -92,7 +92,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             throw new IllegalArgumentException("functionName cannot be null or empty");
         }
 
-        context.log().info("Caching source code ID [{}], function [{}]", cacheId, functionName);
+        context.log().debug("Caching source code ID [{}], function [{}]", cacheId, functionName);
         context.metric().counter(JavaScriptClientRx.class, "cacheSourceCode").increment();
         return sourceCache.cacheSourceCode(cacheId, sourceCode, functionName);
     }
@@ -118,7 +118,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         Pair<DnpContextJs, List<Object>> parseResult = parseFunctionArguments(functionArguments);
         var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
         return Single.fromCallable(() -> sourceCache.getFromCache(cacheId))
-                .doOnSuccess(pair -> context.log().info("Executing cache ID [{}], function [{}]",
+                .doOnSuccess(pair -> context.log().debug("Executing cache ID [{}], function [{}]",
                         cacheId, pair.getRight()))
                 .doOnSuccess(ign -> context.metric().counter(JavaScriptClientRx.class, "executeFromCache").increment())
                 .flatMap(pair -> JsExecutor.asyncExecute(pair.getLeft(),

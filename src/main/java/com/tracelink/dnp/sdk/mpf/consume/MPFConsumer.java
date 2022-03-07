@@ -328,7 +328,7 @@ public class MPFConsumer {
                         // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
-                        .doFinally(() -> {
+                        .doOnEvent(throwable -> {
                             resumePartition(records);
                             contextLogger.info("Completed processing {}", records.size());
                         }));
@@ -422,7 +422,7 @@ public class MPFConsumer {
         return isProcessing.get() > 0;
     }
 
-    /**DnpApplicationVerticleDelegateJsTest
+    /**
      * Allows message consumption to resume.
      * <p>
      * If the Kafka consumer has not been created yet, creates it and the producer.

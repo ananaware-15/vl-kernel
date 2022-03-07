@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
-import com.google.common.hash.Hashing;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -10,11 +9,11 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -49,7 +48,6 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param functionArguments the java script args of the function to be executed.
      * @return returns a Single with JSON String value of the execution result.
      */
-    @SuppressWarnings("UnstableApiUsage")
     @Override
     public Single<String> execute(String sourceCode, String functionName, Object... functionArguments) {
 
@@ -63,12 +61,14 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
             return Single.error(new IllegalArgumentException("functionArguments cannot be null"));
         }
 
-        String hash = Hashing.murmur3_128().hashString(sourceCode, StandardCharsets.UTF_8).toString();
-        if (!sourceCache.isCached(hash)) {
-            sourceCache.cacheSourceCode(hash, sourceCode, functionName);
-        }
-
-        return executeFromCache(hash, functionArguments);
+        Pair<DnpContextJs, List<Object>> parseResult = parseFunctionArguments(functionArguments);
+        var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
+        return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
+                pool,
+                true,
+                parseResult.getLeft(),
+                functionName,
+                parseResult.getRight().toArray());
     }
 
     /**

@@ -6,13 +6,15 @@ import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-
+import org.apache.commons.lang3.StringUtils;
 import java.util.concurrent.TimeUnit;
+
 
 public class SolutionIdCache {
 
@@ -30,10 +32,7 @@ public class SolutionIdCache {
                 .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)
                 .recordStats()
                 .build();
-
-
     }
-
 
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
@@ -56,7 +55,16 @@ public class SolutionIdCache {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
-                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
+                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
+                            .recoverWith(exception -> {
+                                if (exception instanceof BadRequestException) {
+                                    var emptySolutionId = StringUtils.EMPTY;
+                                    INSTANCE.solutionIdCache.put(cacheKey, emptySolutionId);
+                                    return Try.success(emptySolutionId);
+                                }
+                                return Try.failure(exception);
+                            })
+                    );
         }
     }
 
@@ -82,7 +90,16 @@ public class SolutionIdCache {
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
-                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
+                            .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
+                            .onErrorResumeNext(exception -> {
+                                if (exception instanceof BadRequestException) {
+                                    var emptySolutionId = StringUtils.EMPTY;
+                                    INSTANCE.solutionIdCache.put(cacheKey, emptySolutionId);
+                                    return Single.just(emptySolutionId);
+                                }
+                                return Single.error(exception);
+                            })
+                    );
         }
     }
 

@@ -116,6 +116,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> logRegisterError("message handlers", err))
+                .andThen(Completable.defer(() -> registerMPFErrorHandlers(config,
+                        scannerResults.getErrorMessageHandlers())))
+                .doOnError(err -> logRegisterError("error message handlers", err))
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
@@ -279,6 +282,31 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
+                .ignoreElements();
+    }
+
+    private Completable registerMPFErrorHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS");
+        return Flowable.fromIterable(scanRecords)
+                .parallel(4)
+                .runOn(Schedulers.io())
+                .flatMap(record -> createMessageProcessor(record, config)
+                        .doOnSuccess(errorMessageProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} error message handler [{}]",
+                                getType(), proc.getName()))
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " error message handler", ex))
+                        .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Registered {} error message handler [{}]",
+                                        getType(), proc.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " error message handler [" + proc.getName() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
+                        .toFlowable())
+                .sequential()
+                .doOnComplete(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
+                        getType(), errorMessageProcessors.size()))
                 .ignoreElements();
     }
 

@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -75,6 +76,11 @@ class JavaAnnotationScanner implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findTransitionHandlers() {
         return findAnnotatedClasses(TLTransitionEventHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findErrorMessageHandlers() {
+        return findAnnotatedClasses(TLMPFDeciderErrorHandler.class).map(this::toScanRecords);
     }
 
     private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> clazz) {

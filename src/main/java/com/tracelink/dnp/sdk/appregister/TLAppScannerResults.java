@@ -12,6 +12,7 @@ public class TLAppScannerResults {
     private List<ScanRecord> messageHandlers = Lists.newArrayList();
     private List<ScanRecord> conditionHandlers = Lists.newArrayList();
     private List<ScanRecord> transitionHandlers = Lists.newArrayList();
+    private List<ScanRecord> errorMessageHandlers = Lists.newArrayList();
 
     public int getModelDefinitionVersion() {
         return modelDefinitionVersion;
@@ -73,6 +74,15 @@ public class TLAppScannerResults {
 
     public TLAppScannerResults withTransitionHandlers(List<ScanRecord> transitionHandlers) {
         this.transitionHandlers = transitionHandlers;
+        return this;
+    }
+
+    public List<ScanRecord> getErrorMessageHandlers() {
+        return errorMessageHandlers;
+    }
+
+    public TLAppScannerResults withErrorMessageHandlers(List<ScanRecord> errorMessageHandlers) {
+        this.errorMessageHandlers = errorMessageHandlers;
         return this;
     }
 

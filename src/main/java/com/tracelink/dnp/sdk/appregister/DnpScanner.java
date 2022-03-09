@@ -19,4 +19,6 @@ interface DnpScanner {
     Single<List<ScanRecord>> findConditionHandlers();
 
     Single<List<ScanRecord>> findTransitionHandlers();
+
+    Single<List<ScanRecord>> findErrorMessageHandlers();
 }

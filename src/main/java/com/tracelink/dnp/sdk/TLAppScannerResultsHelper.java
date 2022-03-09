@@ -48,6 +48,7 @@ public class TLAppScannerResultsHelper {
     private static final String FILTER_EVENT_HANDLERS = "eventHandlers";
     private static final String FILTER_PROXY_HANDLERS = "proxyHandlers";
     private static final String FILTER_MESSAGE_HANDLERS = "messageHandlers";
+    private static final String FILTER_ERROR_MESSAGE_HANDLERS = "errorMessageHandlers";
     private static final String FILTER_CONDITION_HANDLERS = "conditionHandlers";
     private static final String FILTER_TRANSITION_HANDLERS = "transitionHandlers";
     private static final Map<Class<?>, Map<String, List<Class<?>>>> SCAN_FILTER_MAP;
@@ -113,7 +114,8 @@ public class TLAppScannerResultsHelper {
                         filterMap.getOrDefault(FILTER_PROXY_HANDLERS, emptyList()),
                         filterMap.getOrDefault(FILTER_MESSAGE_HANDLERS, emptyList()),
                         filterMap.getOrDefault(FILTER_CONDITION_HANDLERS, emptyList()),
-                        filterMap.getOrDefault(FILTER_TRANSITION_HANDLERS, emptyList()));
+                        filterMap.getOrDefault(FILTER_TRANSITION_HANDLERS, emptyList()),
+                        filterMap.getOrDefault(FILTER_ERROR_MESSAGE_HANDLERS, emptyList()));
             }
         } else {
             // opus-module-def results
@@ -134,6 +136,7 @@ public class TLAppScannerResultsHelper {
                 .withAppModules(filterAppModules(masterResults.getAppModules(), moduleStyle))
                 .withEventHandlers(filterEventHandlers(masterResults.getEventHandlers(), handlerStyle))
                 .withMessageHandlers(filterMessageHandlers(masterResults.getMessageHandlers(), handlerStyle))
+                .withErrorMessageHandlers(filterMessageHandlers(masterResults.getErrorMessageHandlers(), handlerStyle))
                 .withConditionHandlers(filterConditionHandlers(masterResults.getConditionHandlers(), handlerStyle))
                 .withTransitionHandlers(filterTransitionHandlers(masterResults.getTransitionHandlers(), handlerStyle));
 
@@ -225,13 +228,16 @@ public class TLAppScannerResultsHelper {
                                                            List<Class<?>> proxyHandlerClasses,
                                                            List<Class<?>> messageHandlerClasses,
                                                            List<Class<?>> conditionClasses,
-                                                           List<Class<?>> transitionClasses) {
+                                                           List<Class<?>> transitionClasses,
+                                                           List<Class<?>> errorMessageHandlers) {
 
         return new TLAppScannerResults()
                 .withAppModules(filterRecordsAssignable(masterResults.getAppModules(), appModuleClasses))
                 .withEventHandlers(filterRecordsAssignable(masterResults.getEventHandlers(), eventHandlerClasses))
                 .withProxyHandlers(proxyHandlerClasses.size() > 0 ? masterResults.getProxyHandlers() : emptyList())
                 .withMessageHandlers(filterRecordsAssignable(masterResults.getMessageHandlers(), messageHandlerClasses))
+                .withErrorMessageHandlers(filterRecordsAssignable(masterResults.getErrorMessageHandlers(),
+                        errorMessageHandlers))
                 .withConditionHandlers(filterRecordsAnnotated(masterResults.getConditionHandlers(), conditionClasses))
                 .withTransitionHandlers(filterRecordsAnnotated(masterResults.getTransitionHandlers(),
                         transitionClasses));

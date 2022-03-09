@@ -45,17 +45,23 @@ public class TLAppScanner {
         Single<List<ScanRecord>> messageHandlers = dnpScanner.findMessageHandlers();
         Single<List<ScanRecord>> conditionHandlers = dnpScanner.findConditionHandlers();
         Single<List<ScanRecord>> transitionHandlers = dnpScanner.findTransitionHandlers();
+        Single<List<ScanRecord>> errorMessageHandlers = dnpScanner.findErrorMessageHandlers();
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
-                conditionHandlers, transitionHandlers,
-                (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
-                        .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
-                        .withAppModules(modules)
-                        .withEventHandlers(events)
-                        .withProxyHandlers(proxies)
-                        .withMessageHandlers(messages)
-                        .withConditionHandlers(conditions)
-                        .withTransitionHandlers(transitions))
+                conditionHandlers, transitionHandlers, errorMessageHandlers,
+                (modules, events, proxies, messages, conditions, transitions, errorMessages)
+                        -> {
+                    System.out.println("Found " + errorMessages.size() + " error message handlers");
+            return new TLAppScannerResults()
+                            .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
+                            .withAppModules(modules)
+                            .withEventHandlers(events)
+                            .withProxyHandlers(proxies)
+                            .withMessageHandlers(messages)
+                            .withConditionHandlers(conditions)
+                            .withTransitionHandlers(transitions)
+                            .withErrorMessageHandlers(errorMessages);
+                })
                 .subscribeOn(Schedulers.io());
     }
 }

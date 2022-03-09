@@ -444,6 +444,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
         List<Object> conditions = Collections.synchronizedList(new ArrayList<>());
         List<Object> transitions = Collections.synchronizedList(new ArrayList<>());
+        List<TLMessageProcessor> errorMessageProcessors = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());

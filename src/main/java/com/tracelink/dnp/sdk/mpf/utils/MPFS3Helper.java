@@ -18,6 +18,12 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.util.Date;
+import java.util.TimeZone;
+
 /**
  * Mpf s3 helper class handles retrieving and storing mpf messages to and from s3.
  * <p>
@@ -28,6 +34,7 @@ import io.vertx.reactivex.core.Vertx;
 public class MPFS3Helper {
     public static final String S3_RETURNED_EMPTY_RESPONSE =
             "MPFS3Helper returned an empty response.";
+    public static final String UTC_TIMEZONE_ID = "Etc/UTC";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
     private final Vertx vertx;
@@ -117,6 +124,36 @@ public class MPFS3Helper {
                         messageHeaderInternal.getDataSpace())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> s3ObjectId);
+    }
+
+    /**
+     * Saves the given MPF Message to s3.
+     *
+     * @param messagePayloadJson    message payload json to store in s3
+     * @param messageHeaderInternal dnp header object
+     * @param messageProcessingId   message processing ID
+     * @param messagePublishedTime  UTC time that the message was published.
+     * @param mpfs3Client           the mpf s3 client
+     * @return s3 id of the object that was stored
+     */
+    public Single<String> saveMPFMessageToS3(String messagePayloadJson,
+                                             DNPMessageHeaderInternal messageHeaderInternal,
+                                             String messageProcessingId,
+                                             long messagePublishedTime,
+                                             MPFS3Client mpfs3Client) {
+        Timer.Sample sample = Timer.start();
+        String publishedDate = getDateFromEpochTime(messagePublishedTime);
+        return mpfs3Client.putObjectAsBytes(messageProcessingId, messageHeaderInternal.getContextualOwner(),
+                        publishedDate, false, messagePayloadJson.getBytes(), messageHeaderInternal.getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                .map(ign -> messageProcessingId);
+    }
+
+    private String getDateFromEpochTime(long epochTime) {
+        Date publishedDate = Date.from(Instant.ofEpochMilli(epochTime));
+        DateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
+        dateFormat.setTimeZone(TimeZone.getTimeZone(UTC_TIMEZONE_ID));
+        return dateFormat.format(publishedDate);
     }
 
 }

@@ -176,11 +176,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                    uploadMessage.getMessageProcessingId(), 1, mpfs3Client);
-            //TODO Update this once S3 object version numbering is figured out for V2
+                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessagePublishedTime(), mpfs3Client);
         } else {
-            s3Id = Single.just(MessageUtils.generateS3ObjectId(uploadMessage.getMessageProcessingId(), 1));
-            //TODO Update this once S3 object version numbering is figured out for V2
+            s3Id = Single.just(uploadMessage.getMessageProcessingId());
         }
 
         return s3Id.map(id -> Pair.of(id, message));

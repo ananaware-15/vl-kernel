@@ -58,6 +58,7 @@ public class MPFS3Client {
     private final S3Configuration s3Configuration;
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
+    private final String staticBucketName;
 
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -77,7 +78,8 @@ public class MPFS3Client {
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
-        this.dynamicBucketName = getDynamicBucketName();
+        this.dynamicBucketName = getBucketName(DynamicS3.class);
+        this.staticBucketName = getBucketName(StaticS3.class);
 
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
@@ -90,9 +92,9 @@ public class MPFS3Client {
                 .build();
     }
 
-    private String getDynamicBucketName() {
+    private String getBucketName(Class<? extends IS3Category> s3BucketClass) {
         return getBucketNamesForS3TypeMap()
-                .getOrDefault(DynamicS3.class, Lists.newArrayList())
+                .getOrDefault(s3BucketClass, Lists.newArrayList())
                 .stream()
                 .map(bucketName -> bucketMap.getOrDefault(bucketName, null))
                 .filter(Objects::nonNull)
@@ -134,6 +136,18 @@ public class MPFS3Client {
         );
     }
 
+    protected String generateKey(String keyRelative, String contextualOwnerId, String publishedDate, String dataspace) {
+        String delimiter = "/";
+        return String.join(delimiter,
+                S3TypeEnum.STATIC.toString().toLowerCase(),
+                dataspace,
+                GlobalConstants.MPF_SYSTEM_NAME,
+                contextualOwnerId,
+                publishedDate,
+                keyRelative
+        );
+    }
+
     /**
      * Writes an object to S3
      *
@@ -151,6 +165,34 @@ public class MPFS3Client {
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
 
+        // build and execute the request
+        PutObjectRequest request = builderRequest.build();
+        CompletableFuture<PutObjectResponse> response =
+                s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
+        return ScheduledRxUtils.singleFromFuture(response);
+    }
+
+    /**
+     * Writes a versioned message object to S3
+     *
+     * @param keyRelative       the key
+     * @param contextualOwnerId the contextualOwnerId of the message
+     * @param publishedDate     the UTC date of the message's published time
+     * @param isUpdate          true if the object exists in s3 and needs to be updated, false if the object is new
+     * @param bytes             the object in bytes
+     * @param dataspace         the dataspace
+     * @return the result of the PutObject operation
+     */
+    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, String contextualOwnerId, String publishedDate,
+                                                      boolean isUpdate, byte[] bytes, String dataspace) {
+        String fullKey = generateKey(keyRelative, contextualOwnerId, publishedDate, dataspace);
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .bucket(staticBucketName)
+                .key(fullKey)
+                .contentLength((long) bytes.length)
+                .contentEncoding("application/octet-stream");
+        // TODO: Update instead of put based on isUpdate flag.
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
         CompletableFuture<PutObjectResponse> response =

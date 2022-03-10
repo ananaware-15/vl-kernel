@@ -116,7 +116,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> logRegisterError("message handlers", err))
-                .andThen(Completable.defer(() -> registerMPFErrorHandlers(config,
+                .andThen(Completable.defer(() -> registerErrorMessageHandlers(config,
                         scannerResults.getErrorMessageHandlers())))
                 .doOnError(err -> logRegisterError("error message handlers", err))
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
@@ -285,7 +285,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .ignoreElements();
     }
 
-    private Completable registerMPFErrorHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+    private Completable registerErrorMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS");
         return Flowable.fromIterable(scanRecords)
                 .parallel(4)

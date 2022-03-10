@@ -9,6 +9,7 @@ public class TLMessageHandlerRegistry {
     private TLDeciderHandlersRepo deciderHandlers;
     private TLNotificationHandlersRepo notificationHandlers;
     private TLActivityHandlersRepo activityHandlers;
+    private TLErrorHandlersRepo errorHandlers;
 
 
     /**
@@ -18,6 +19,7 @@ public class TLMessageHandlerRegistry {
         deciderHandlers = new TLDeciderHandlersRepo();
         notificationHandlers = new TLNotificationHandlersRepo();
         activityHandlers = new TLActivityHandlersRepo();
+        errorHandlers = new TLErrorHandlersRepo();
     }
 
     /**
@@ -45,5 +47,14 @@ public class TLMessageHandlerRegistry {
      */
     public TLActivityHandlersRepo getActivityHandlers() {
         return activityHandlers;
+    }
+
+    /**
+     * Getter for errorHandlers
+     *
+     * @return Value of errorHandlers
+     */
+    public TLErrorHandlersRepo getErrorHandlers() {
+        return errorHandlers;
     }
 }

@@ -92,6 +92,7 @@ public class TLAppScannerResults {
         appendRecords(sb, "  EVENT HANDLERS FOUND: ", eventHandlers);
         appendRecords(sb, "  PROXY HANDLERS FOUND: ", proxyHandlers);
         appendRecords(sb, "  MESSAGE HANDLERS FOUND: ", messageHandlers);
+        appendRecords(sb, "  ERROR MESSAGE HANDLERS FOUND: ", errorMessageHandlers);
         appendRecords(sb, "  CONDITION HANDLERS FOUND: ", conditionHandlers);
         appendRecords(sb, "  TRANSITION HANDLERS FOUND: ", transitionHandlers);
         return sb.toString();

@@ -47,5 +47,13 @@ public enum MessageHandlerType {
     /**
      * TLNotificationMessageHandlerJs
      */
-    NOTIFICATION_JS
+    NOTIFICATION_JS,
+    /**
+     * TLErrorMessageHandlerRx
+     */
+    ERROR_RX,
+    /**
+     * TLErrorMessageHandlerJs
+     */
+    ERROR_JS;
 }

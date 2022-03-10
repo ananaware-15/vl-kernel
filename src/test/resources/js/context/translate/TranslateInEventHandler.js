@@ -68,6 +68,28 @@ function testMissingLanguageKey(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
+function testEmptyLanguageKey(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    const k1 = "i18n.solution.incident.welcomeMessage.i18n";
+    const k2 = "i18n.solution.incident.farewellMessage.i18n";
+    console.log('** Performing Translation: ');
+    keys = [k1, k2];
+    const translationResult = context.translate().translate("", keys);
+    console.log('* translationResult * ' + translationResult);
+    return {
+        [k1]: translationResult[k1],
+        [k2]: translationResult[k2],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
 function testPayloadSubstitutionSuccess(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);

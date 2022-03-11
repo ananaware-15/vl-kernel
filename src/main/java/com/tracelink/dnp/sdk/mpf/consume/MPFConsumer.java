@@ -440,7 +440,7 @@ public class MPFConsumer {
             return startPoll(true);
         }
         return Completable.fromAction(() -> {
-            if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
+            if (isConsumerPaused.getAndSet(false)) {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {

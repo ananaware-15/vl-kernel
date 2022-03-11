@@ -111,6 +111,20 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Assert.assertEquals(k1, translateResult.get(k1));
     }
 
+
+    @Test
+    public void testEmptyLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        Map<String, String> translateResult = dnpContext.translate().translate("", new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
+    }
+
     private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, Boolean isDefault) {
         return new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")

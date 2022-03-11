@@ -156,7 +156,6 @@ public class MPFTestBaseHelper {
         if (context instanceof DnpContextRx) {
         EventClientRx events = PowerMockito.mock(EventClientRx.class);
         TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                headers,
                 "xyz"
                 ,logger
                 ,events ,"en_US","en-US");
@@ -164,7 +163,6 @@ public class MPFTestBaseHelper {
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                    headers,
                     "xyz"
                     ,logger
                     ,events ,"en_US","en-US");
@@ -172,7 +170,6 @@ public class MPFTestBaseHelper {
         } else {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                    headers,
                     "xyz"
                     ,logger
                     ,events,"en_US","en-US");

@@ -401,6 +401,7 @@ public class ContextTestHelper {
         config.put("buildName", "build1");
         config.put("appName", "test");
         config.put("applicationId", uuid());
+        config.put("manifestId", uuid());
         config.put("deployedAt", ".");
         config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
 

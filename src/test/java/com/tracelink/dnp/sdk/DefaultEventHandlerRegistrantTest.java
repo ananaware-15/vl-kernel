@@ -5,7 +5,7 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -125,7 +125,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Whitebox.setInternalState(vertical, "config", verticleConfig);
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
-        Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
+        Whitebox.setInternalState(vertical, "vaultKeyLoader", TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
         Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());

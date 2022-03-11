@@ -1,17 +1,25 @@
 package com.tracelink.dnp.sdk.context.translate;
 
+import com.github.jknack.handlebars.Handlebars;
+import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
+import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -24,8 +32,11 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -98,6 +109,20 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         Map<String, String> translateResult = dnpContext.translate().translate("fr", new String[]{k1});
         Assert.assertEquals(k1, translateResult.get(k1));
+    }
+
+
+    @Test
+    public void testEmptyLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        Map<String, String> translateResult = dnpContext.translate().translate("", new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
     }
 
     private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, Boolean isDefault) {
@@ -194,10 +219,17 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
-        String v1 = "Your total is $1.63";
         String lang1 = "English";
         Double unitPrice = 1.63;
         String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        Handlebars handleBars = new Handlebars();
+        StringHelpers.register(handleBars);
+        Map<String, Object> defaultPayload = Maps.newHashMap();
+        defaultPayload.put("locale", Locale.getDefault().toString());
+        defaultPayload.put("unitPrice", 1.63);
+        String expectedValue = Try.of(() -> handleBars.compileInline(t1))
+                .mapTry(template -> template.apply(defaultPayload))
+                .orElse(t1);
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1, true);
         List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
@@ -207,7 +239,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         Map<String, String> translateResult = dnpContext.translate().translate(lang1, "en-GBB",
                 Map.of("unitPrice", unitPrice), k1);
-        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(expectedValue, translateResult.get(k1));
     }
 
     @Test

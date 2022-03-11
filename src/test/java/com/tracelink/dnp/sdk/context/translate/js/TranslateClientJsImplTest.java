@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.translate.js;
 
+import com.github.jknack.handlebars.Handlebars;
+import com.github.jknack.handlebars.helper.StringHelpers;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -10,6 +13,7 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -26,6 +30,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -187,6 +192,30 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
+
+    @Test
+    public void testEmptyLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testEmptyLanguageKey";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
     @Test
     public void testPayloadSubstitutionSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -265,7 +294,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
     @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
-        String v1 = "Your total is $1.63";
         String lang1 = "English";
         String t1 =  "Your total is {{numberFormat unitPrice \"currency\" locale}}";
         LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(t1, lang1,true);
@@ -279,9 +307,16 @@ public class TranslateClientJsImplTest extends JsTestBase {
         HelloRequest request = new HelloRequest(message);
         final String funcName = "testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        Handlebars handleBars = new Handlebars();
+        StringHelpers.register(handleBars);
+        Map<String, Object> defaultPayload = Maps.newHashMap();
+        defaultPayload.put("locale", Locale.getDefault().toString());
+        defaultPayload.put("unitPrice", 1.63);
+        String expectedValue = Try.of(() -> handleBars.compileInline(t1))
+                .mapTry(template -> template.apply(defaultPayload)).orElse(t1);
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
-                        .onSuccess(x -> assertEquals(x.getString(k1), v1))
+                        .onSuccess(x -> assertEquals(x.getString(k1), expectedValue))
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()

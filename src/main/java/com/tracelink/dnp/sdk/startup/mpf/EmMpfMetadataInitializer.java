@@ -142,7 +142,7 @@ public class EmMpfMetadataInitializer {
     private synchronized Single<TLKafkaClient> getKafkaClient() {
         if (Objects.isNull(kafkaClient)) {
             MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = MPFConfigRetrieverRegistry.getInstance();
-            mpfConfigRetrieverRegistry.init(vertx);
+            mpfConfigRetrieverRegistry.init(vertx, null);
             return mpfConfigRetrieverRegistry
                     .getTlMpfConfigRetriever()
                     .getKafkaBootstrapServerAddress()

@@ -194,7 +194,8 @@ public class TLAuthzTokenClient {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException
                             && keyMismatchRetried.compareAndSet(false, true)) {
-                        return validateAndDecodeTokenRetry(jwtAuthzToken);
+                        return validateAndDecodeTokenRetry(jwtAuthzToken)
+                                .doOnSuccess(ign -> keyMismatchRetried.set(false));
                     } else {
                         return Single.error(ex);
                     }

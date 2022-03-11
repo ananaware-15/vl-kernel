@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -234,7 +234,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+        contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfConsumer = mock(MPFConsumer.class);

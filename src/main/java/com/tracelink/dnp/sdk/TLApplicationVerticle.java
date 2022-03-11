@@ -332,7 +332,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (propertiesUtils.debugVaultInst()) {
             TitleBanner.logAlert(baseLogger, "DEBUG VAULT INST: [ENABLED]");
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
-            return vaultKeyLoader.loadSecretFromVault()
+            return vaultKeyLoader.reload()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
             return rxDelegate.createStartupContext(moduleContext, config)

@@ -192,6 +192,30 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
     }
+
+    @Test
+    public void testEmptyLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testEmptyLanguageKey";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
     @Test
     public void testPayloadSubstitutionSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);

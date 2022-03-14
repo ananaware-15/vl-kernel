@@ -177,7 +177,7 @@ public class MPFS3Client {
      *
      * @param keyRelative           the key
      * @param contextualOwnerId     the contextualOwnerId of the message
-     * @param processingStartedDate the UTC date of the message's published time
+     * @param processingStartedDate the UTC date when message processing started for this message.
      * @param bytes                 the object in bytes
      * @param dataspace             the dataspace
      * @return the result of the PutObject operation
@@ -225,8 +225,10 @@ public class MPFS3Client {
     /**
      * Reads a v2 message file from S3
      *
-     * @param keyRelative the key
-     * @param dataspace   the dataspace
+     * @param keyRelative           the key
+     * @param contextualOwnerId     the contextualOwnerId of the message
+     * @param processingStartedDate the UTC date when message processing started for this message.
+     * @param dataspace             the dataspace
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String contextualOwnerId,

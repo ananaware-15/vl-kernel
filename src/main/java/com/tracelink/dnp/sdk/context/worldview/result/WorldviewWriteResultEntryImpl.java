@@ -9,7 +9,7 @@ import org.graalvm.polyglot.HostAccess;
 
 import java.util.Objects;
 
-@JsClass(displayName = "WorldviewWriteResultEntry")
+@JsClass(displayName = "TLDBWriteResultEntry")
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
     private final String primaryKey;

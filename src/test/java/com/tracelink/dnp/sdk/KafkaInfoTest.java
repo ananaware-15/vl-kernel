@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverImpl;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
@@ -51,7 +52,7 @@ public class KafkaInfoTest {
         mockStatic(MPFConfigRetrieverRegistry.class);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
-        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
+        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx, ModuleContext.builder().build());
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()

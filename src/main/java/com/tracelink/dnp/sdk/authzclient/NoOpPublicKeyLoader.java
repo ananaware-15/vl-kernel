@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.utils.functional.Try;
+import io.jsonwebtoken.JwtParser;
 import io.reactivex.Single;
 import org.apache.commons.lang3.NotImplementedException;
 
@@ -15,14 +16,14 @@ public class NoOpPublicKeyLoader implements VaultKeyLoader {
     }
 
     @Override
-    public Try<PublicKey> getPublicKey() {
-        return Try.failure(
-                new NotImplementedException("Attempted VaultKeyLoader getPublicKey before loaded by verticle"));
+    public Single<JwtParser> getTokenParser() {
+        return Single.error(
+                new NotImplementedException("Attempted VaultKeyLoader getTokenParser before loaded by verticle"));
     }
 
     @Override
-    public Single<PublicKey> loadSecretFromVault() {
+    public Single<JwtParser> reload() {
         return Single.error(
-                new NotImplementedException("Attempted VaultKeyLoader loadSecretFromVault before loaded by verticle"));
+                new NotImplementedException("Attempted VaultKeyLoader reload before loaded by verticle"));
     }
 }

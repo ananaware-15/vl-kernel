@@ -15,7 +15,6 @@ import java.util.Map;
  * Created by alyman on 18Nov2021
  */
 public abstract class BaseMessageDetail {
-    String messageId;
     String messageType;
     String messageService;
     String stepName;
@@ -28,35 +27,6 @@ public abstract class BaseMessageDetail {
     String payloadSchemaName;
     String payloadFile;
     String payload;
-
-    /**
-     * Gets message id.
-     *
-     * @return the message id
-     */
-    public String getMessageId() {
-        return messageId;
-    }
-
-    /**
-     * Sets message id.
-     *
-     * @param messageId the message id
-     */
-    public void setMessageId(String messageId) {
-        this.messageId = messageId;
-    }
-
-    /**
-     * With message id base message detail.
-     *
-     * @param messageId the message id
-     * @return the base message detail
-     */
-    public BaseMessageDetail withMessageId(String messageId) {
-        this.messageId = messageId;
-        return this;
-    }
 
     /**
      * Gets message type.
@@ -429,7 +399,6 @@ public abstract class BaseMessageDetail {
      */
     public static BaseMessageDetail clone(BaseMessageDetail message, BaseMessageDetail cloneMessage) {
         return cloneMessage
-                .withMessageId(message.getMessageId())
                 .withMessageType(message.getMessageType())
                 .withMessageService(message.getMessageService())
                 .withStepName(message.getStepName())

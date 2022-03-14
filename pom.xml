@@ -175,7 +175,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.32.0-integration-TLNK-47840-SchemaValidator-SNAPSHOT</version>
+            <version>1.32.0</version>
         </dependency>
 
         <dependency>

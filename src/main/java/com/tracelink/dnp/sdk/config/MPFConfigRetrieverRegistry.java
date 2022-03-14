@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.config;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
 
@@ -47,10 +48,11 @@ public class MPFConfigRetrieverRegistry {
      * The method to initialize MPFConfigRetrieverRegistry
      *
      * @param vertx - vertx
+     * @param moduleContext the module context
      */
-    public synchronized void init(Vertx vertx) {
+    public synchronized void init(Vertx vertx, ModuleContext moduleContext) {
         if (!initialized) {
-            tlMpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
+            tlMpfConfigRetriever = new MPFConfigRetrieverImpl(vertx, moduleContext);
             initialized = true;
         }
     }

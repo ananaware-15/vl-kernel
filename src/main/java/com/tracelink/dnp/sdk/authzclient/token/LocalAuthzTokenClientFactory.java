@@ -10,11 +10,10 @@ import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.joda.time.DateTime;
 
 import java.security.KeyPair;
-import java.security.PrivateKey;
-import java.security.PublicKey;
 import java.util.Map;
 import java.util.stream.IntStream;
 
@@ -23,20 +22,18 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 /**
  * The local authz client factory.
  */
-class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
+public class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
 
     private static final String LOCAL_AUTHZ_TOKEN = "localAuthZToken";
     private static final String LOCAL_USER_ID = "localUserId";
     private static final String LOCAL_USER_EMAIL = "localUserEmail";
     private static final String LOCAL_COMPANY_ID = "localCompanyId";
     private static final String SUB_UUID = "$UUID$";
-    private final KeyPair keyPair;
+    public static final Pair<KeyPair, SignatureAlgorithm> KEYS_AND_SIGNATURE = Pair.of(
+            Keys.keyPairFor(SignatureAlgorithm.RS256), SignatureAlgorithm.RS256);
     private final String generatedAuthToken;
 
     LocalAuthzTokenClientFactory() {
-        SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.RS256;
-        keyPair = Keys.keyPairFor(signatureAlgorithm);
-
         String data = ResourceUtils.loadResource("/localAuthData.json")
                 .replace("$USER_ID$", System.getProperty(LOCAL_USER_ID, uuid()))
                 .replace("$USER_EMAIL$", System.getProperty(LOCAL_USER_EMAIL, "test@tracelink.com"))
@@ -47,35 +44,25 @@ class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
         String[] replacementList = IntStream.range(0, count).mapToObj(i -> uuid()).toArray(String[]::new);
         String authzClaims = StringUtils.replaceEach(data, searchList, replacementList);
 
-        generatedAuthToken = generateToken(keyPair.getPrivate(), signatureAlgorithm, authzClaims);
+        generatedAuthToken = generateToken(authzClaims);
     }
 
     /**
      * Returns an instance of TLAuthzTokenClient configured for local development.
      *
-     * @param logger     - Context logger
-     * @param authzToken - AuthZ token
+     * @param logger         - Context logger
+     * @param authzToken     - AuthZ token
      * @param vaultKeyLoader - The vaultKey loader
      * @return An initialized TLAuthzTokenClient instance
      */
     public Single<TLAuthzTokenClient> getInstance(ContextLogger logger, String authzToken,
-                VaultKeyLoader vaultKeyLoader) {
-        return new TLAuthzTokenClient(this::getCachedKeyFactory, this::getRefreshKeyFactory, vaultKeyLoader, logger)
+                                                  VaultKeyLoader vaultKeyLoader) {
+        return new TLAuthzTokenClient(vaultKeyLoader, logger)
                 .initialize(generatedAuthToken);
     }
 
-    private Single<PublicKey> getCachedKeyFactory(VaultKeyLoader vaultKeyLoader) {
-        return Single.just(keyPair.getPublic());
-    }
-
-    private Single<PublicKey> getRefreshKeyFactory(VaultKeyLoader vaultKeyLoader) {
-        return Single.just(keyPair.getPublic());
-    }
-
     @SuppressWarnings("unchecked")
-    private String generateToken(PrivateKey privateKey,
-                                 SignatureAlgorithm signatureAlgorithm,
-                                 String authzClaims) {
+    private String generateToken(String authzClaims) {
         String token = System.getProperty(LOCAL_AUTHZ_TOKEN);
         if (StringUtils.isEmpty(token)) {
             Claims claims = Jwts.claims();
@@ -84,7 +71,7 @@ class LocalAuthzTokenClientFactory implements AuthzTokenClientFactory {
             token = Jwts.builder()
                     .setExpiration(DateTime.now().plusHours(8).toDate())
                     .setIssuedAt(DateTime.now().toDate())
-                    .signWith(privateKey, signatureAlgorithm)
+                    .signWith(KEYS_AND_SIGNATURE.getLeft().getPrivate(), KEYS_AND_SIGNATURE.getRight())
                     .setClaims(claims)
                     .compact();
         }

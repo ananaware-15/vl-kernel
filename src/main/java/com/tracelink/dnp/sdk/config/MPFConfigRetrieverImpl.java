@@ -9,6 +9,8 @@
 package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
+import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -16,6 +18,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -47,20 +51,28 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetrieverImpl.class);
     private final RedisClient redisClient;
     private final BootstrapServerCache bootstrapServerCache;
+    private ContextCache<String, String> contextCache = null;
 
 
     /**
      * The constructure for MPFConfigRetrieverImpl
      * @param vertx - vertx
+     * @param moduleContext the module context
      */
-    public MPFConfigRetrieverImpl(Vertx vertx) {
+    public MPFConfigRetrieverImpl(Vertx vertx, ModuleContext moduleContext) {
         this.redisClient = RedisClientHolder.getInstance(vertx);
         bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
+        if (moduleContext == null) {
+            contextLogger.info("Skipping creating cache for MPFConfigRetrieverImpl");
+        } else {
+            this.contextCache = new InstanceCacheClientImpl(moduleContext).createCache(10_000,
+                    CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, 1, TimeUnit.HOURS);
+        }
     }
 
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
+        return getHashFromCache(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -77,7 +89,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
+        return getHashFromCache(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -94,7 +106,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+        return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -111,7 +123,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
-        return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
+        return getHashFromCache(APP_MESSAGE_INFO_TABLE, appName)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -146,6 +158,37 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         }
     }
 
+    private Single<String> getHashFromCache(String hashKey, String field) {
+        return getHashFromCacheEvent(hashKey, field);
+    }
+
+    /**
+     * Retrieves the cached data from instance cache. If not found, the data is retrieved from redis
+     *
+     * @param hashKey the Redis table name
+     * @param field   the field name
+     * @return a Single
+     */
+    private Single<String> getHashFromCacheEvent(String hashKey, String field) {
+        String key = hashKey + '~' + field;
+        switch (hashKey) {
+            case MESSAGE_TYPE_CONFIG_TABLE:
+            case MESSAGE_SERVICE_CONFIG_TABLE:
+            case MESSAGE_TOPIC_CONFIG_TABLE:
+            case APP_MESSAGE_INFO_TABLE:
+                if (contextCache != null && contextCache.get(key) != null) {
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
+                    return Single.just(contextCache.get(key));
+                } else {
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
+                    return redisClient.rxGetHashFieldValue(hashKey, field)
+                            .doOnSuccess(str -> contextCache.put(key, str));
+                }
+            default:
+                throw new RuntimeException("Invalid Redis cache entry");
+        }
+    }
+
     private Single<String> getBootstrapFromRedis() {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
@@ -171,4 +214,8 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
+
+    private String getCacheLog(boolean isFound, String hashKey, String field) {
+        return String.format("%s %s %s found in cache", hashKey, field, isFound ? "" : "NOT");
+    }
 }

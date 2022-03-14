@@ -142,14 +142,14 @@ public class MPFS3Client {
                 S3TypeEnum.STATIC.toString().toLowerCase(),
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
-                contextualOwnerId,
                 publishedDate,
+                contextualOwnerId,
                 keyRelative
         );
     }
 
     /**
-     * Writes an object to S3
+     * Writes an v1 message object to S3
      *
      * @param keyRelative the key
      * @param bytes       the object in bytes
@@ -173,26 +173,26 @@ public class MPFS3Client {
     }
 
     /**
-     * Writes a versioned message object to S3
+     * Writes a v2 message object to S3
      *
-     * @param keyRelative       the key
-     * @param contextualOwnerId the contextualOwnerId of the message
-     * @param publishedDate     the UTC date of the message's published time
-     * @param isUpdate          true if the object exists in s3 and needs to be updated, false if the object is new
-     * @param bytes             the object in bytes
-     * @param dataspace         the dataspace
+     * @param keyRelative           the key
+     * @param contextualOwnerId     the contextualOwnerId of the message
+     * @param processingStartedDate the UTC date of the message's published time
+     * @param bytes                 the object in bytes
+     * @param dataspace             the dataspace
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, String contextualOwnerId, String publishedDate,
-                                                      boolean isUpdate, byte[] bytes, String dataspace) {
-        String fullKey = generateKey(keyRelative, contextualOwnerId, publishedDate, dataspace);
+    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, String contextualOwnerId,
+                                                      String processingStartedDate, byte[] bytes,
+                                                      String dataspace) {
+        String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
-        // TODO: Update instead of put based on isUpdate flag.
+        // TODO: Check if update needs to be distinguished
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
         CompletableFuture<PutObjectResponse> response =
@@ -201,7 +201,7 @@ public class MPFS3Client {
     }
 
     /**
-     * Reads a file from S3
+     * Reads a v1 message file from S3
      *
      * @param keyRelative the key
      * @param dataspace   the dataspace
@@ -215,6 +215,36 @@ public class MPFS3Client {
         String fullKey = generateKey(keyRelative, dataspace);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(dynamicBucketName)
+                .key(fullKey);
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Reads a v2 message file from S3
+     *
+     * @param keyRelative the key
+     * @param dataspace   the dataspace
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String contextualOwnerId,
+                                                               String processingStartedDate, String dataspace) {
+        // handle empty relativeKey, contextualOwnerId, or processingStartedDate
+        if (isEmpty(keyRelative)) {
+            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+        }
+        if (isEmpty(contextualOwnerId)) {
+            return Single.error(new IllegalArgumentException("contextualOwnerId cannot be empty"));
+        }
+        if (isEmpty(processingStartedDate)) {
+            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
+        }
+        String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(staticBucketName)
                 .key(fullKey);
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =

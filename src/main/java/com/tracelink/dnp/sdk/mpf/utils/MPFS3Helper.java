@@ -82,6 +82,31 @@ public class MPFS3Helper {
     }
 
     /**
+     * Retrieves the MPF Message from s3.
+     *
+     * @param s3ObjectId  s3 id of object to get
+     * @param dnpHeaders  dnp headers object
+     * @param mpfs3Client the mpf s3 client
+     * @return json string of object retrieved from s3
+     */
+    public Single<String> getMPFMessageFromS3(String s3ObjectId,
+                                              DNPMessageHeaderInternal dnpHeaders,
+                                              long messageProcessingStartedTime,
+                                              MPFS3Client mpfs3Client) {
+        Timer.Sample sample = Timer.start();
+        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate,
+                        dnpHeaders.getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                .map(responseBytes -> {
+                    String responseString = new String(responseBytes.asByteArray());
+                    contextLogger.debug(() -> "Response string from s3: " + MessageUtils
+                            .censorAuthZToken(responseString));
+                    return responseString;
+                });
+    }
+
+    /**
      * Saves the given MPF Message to s3.
      *
      * @param messageInternal the internal s3 message to store.
@@ -129,22 +154,22 @@ public class MPFS3Helper {
     /**
      * Saves the given MPF Message to s3.
      *
-     * @param messagePayloadJson    message payload json to store in s3
-     * @param messageHeaderInternal dnp header object
-     * @param messageProcessingId   message processing ID
-     * @param messagePublishedTime  UTC time that the message was published.
-     * @param mpfs3Client           the mpf s3 client
+     * @param messagePayloadJson            message payload json to store in s3
+     * @param messageHeaderInternal         dnp header object
+     * @param messageProcessingId           message processing ID
+     * @param messageProcessingStartedTime  UTC time that the message was published.
+     * @param mpfs3Client                   the mpf s3 client
      * @return s3 id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,
                                              DNPMessageHeaderInternal messageHeaderInternal,
                                              String messageProcessingId,
-                                             long messagePublishedTime,
+                                             long messageProcessingStartedTime,
                                              MPFS3Client mpfs3Client) {
         Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messagePublishedTime);
+        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
         return mpfs3Client.putObjectAsBytes(messageProcessingId, messageHeaderInternal.getContextualOwner(),
-                        publishedDate, false, messagePayloadJson.getBytes(), messageHeaderInternal.getDataSpace())
+                        publishedDate, messagePayloadJson.getBytes(), messageHeaderInternal.getDataSpace())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> messageProcessingId);
     }

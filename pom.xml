@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.12.0-integration-TLNK-48862-fix-read-lock-ttl-too-short-SNAPSHOT</version>
+            <version>1.12.0-CB-PR-50-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

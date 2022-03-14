@@ -236,7 +236,7 @@ public class MessageUtils {
             String inputMessageType,
             ModuleContext moduleContext,
             String messageService) {
-        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);;
+        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -606,7 +606,6 @@ public class MessageUtils {
         );
         return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
                 //All BaseMessageDetail setters below this line
-                .withMessageId(guid)
                 .withMessageType(messageType)
                 .withMessageService(messageService)
                 .withStepName(null)

@@ -192,7 +192,6 @@ public class MPFS3Client {
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
-        // TODO: Check if update needs to be distinguished
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
         CompletableFuture<PutObjectResponse> response =

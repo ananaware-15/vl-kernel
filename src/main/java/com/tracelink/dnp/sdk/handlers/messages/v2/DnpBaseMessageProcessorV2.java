@@ -39,6 +39,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -82,6 +84,8 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
+    protected final MPFS3Helper mpfS3Helper;
+    protected final MPFS3Client mpfS3Client;
     protected final TLMessageHandlerRxV2 messageHandlerRx;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
@@ -106,6 +110,8 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
+        this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
+        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext);
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();

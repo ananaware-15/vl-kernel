@@ -75,7 +75,8 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
      */
     public Single<PublicKey> initialize() {
         return secretClient.initialize()
-                .andThen(loadSecretFromVault());
+                .toSingleDefault("")
+                .flatMap(ign -> loadSecretFromVault());
     }
 
     /**

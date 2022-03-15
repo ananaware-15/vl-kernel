@@ -283,8 +283,6 @@ public class TLAuthzTokenClient {
                                 com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership[].class);
 
                         applicationMemberships = Arrays.stream(appMemberships)
-                                .filter(membership ->
-                                        BooleanUtils.toBooleanDefaultIfNull(membership.getActive(), false))
                                 .peek(membership -> {
                                     String appOwnerId = membership.getApplicationOwnerNetworkNodeId();
                                     String appName = membership.getApplicationName();

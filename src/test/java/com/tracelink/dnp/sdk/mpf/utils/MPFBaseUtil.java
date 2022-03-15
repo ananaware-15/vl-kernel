@@ -430,8 +430,8 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withMessageProcessingId(messageProcessingId)
-                .withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
+        message.withMessageProcessingId(messageProcessingId);
+        message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName(
                         MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
@@ -475,7 +475,7 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                 messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
@@ -487,7 +487,7 @@ public class MPFBaseUtil {
 
     public static Message createMockActivityMessage(ContextLogger logger, MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();

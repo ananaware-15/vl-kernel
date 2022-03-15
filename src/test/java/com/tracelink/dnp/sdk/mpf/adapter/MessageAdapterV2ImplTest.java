@@ -76,7 +76,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -248,9 +248,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage = createMockDeciderMessage(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(MPFS3Client.class)))
+                anyString(), anyLong(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
 
@@ -273,10 +273,10 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(MPFS3Client.class));
+                anyString(), anyLong(), any(MPFS3Client.class));
     }
 
     @Test
@@ -287,10 +287,10 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyInt(), any(MPFS3Client.class));
+                anyString(), anyLong(), any(MPFS3Client.class));
     }
 
     @Test
@@ -322,8 +322,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never())
-                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
     }
 
     @Test
@@ -344,8 +344,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, atLeastOnce())
-                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
     }
 
     /*************************
@@ -353,6 +353,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
      *************************/
 
     private String getS3IdForMessage() {
-        return MessageUtils.generateS3ObjectId(outgoingMessage.getMessageProcessingId(), 1);
+        return outgoingMessage.getMessageProcessingId();
     }
 }

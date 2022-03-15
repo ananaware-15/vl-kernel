@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
@@ -226,6 +227,7 @@ public class TLMessagePipeline {
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
                 id -> checkApplicationHealthCheck()
+                        .subscribeOn(Schedulers.io())
                         .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
                                         + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". Health "
                                         + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing")

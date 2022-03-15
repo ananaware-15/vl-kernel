@@ -18,42 +18,12 @@ import java.util.List;
  * Created by alyman on 18Nov2021
  */
 public class Message extends BaseMessageDetail implements MPFPayloadBase {
-    private String messageProcessingId;
     private String s3MessageFile;
     private MessageS3Detail s3Details;
     private MessageFlowState messageFlow;
     private MessageContext context;
     private List<MessageStackEntry> stack;
     private String schemaVersion;
-
-    /**
-     * Gets message processing id.
-     *
-     * @return the message processing id
-     */
-    public String getMessageProcessingId() {
-        return messageProcessingId;
-    }
-
-    /**
-     * Sets message processing id.
-     *
-     * @param messageProcessingId the message processing id
-     */
-    public void setMessageProcessingId(String messageProcessingId) {
-        this.messageProcessingId = messageProcessingId;
-    }
-
-    /**
-     * With message processing id message.
-     *
-     * @param messageProcessingId the message processing id
-     * @return the message
-     */
-    public Message withMessageProcessingId(String messageProcessingId) {
-        this.messageProcessingId = messageProcessingId;
-        return this;
-    }
 
     /**
      * Gets s3 message file.

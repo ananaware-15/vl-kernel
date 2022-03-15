@@ -15,6 +15,7 @@ import java.util.Map;
  * Created by alyman on 18Nov2021
  */
 public abstract class BaseMessageDetail {
+    String messageProcessingId;
     String messageType;
     String messageService;
     String stepName;
@@ -27,6 +28,35 @@ public abstract class BaseMessageDetail {
     String payloadSchemaName;
     String payloadFile;
     String payload;
+
+    /**
+     * Gets message processing id.
+     *
+     * @return the message processing id
+     */
+    public String getMessageProcessingId() {
+        return messageProcessingId;
+    }
+
+    /**
+     * Sets message processing id.
+     *
+     * @param messageProcessingId the message processing id
+     */
+    public void setMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
+    }
+
+    /**
+     * With message processing id message.
+     *
+     * @param messageProcessingId the message processing id
+     * @return the message
+     */
+    public BaseMessageDetail withMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
+        return this;
+    }
 
     /**
      * Gets message type.

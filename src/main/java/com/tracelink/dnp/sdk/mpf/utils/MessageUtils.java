@@ -553,16 +553,13 @@ public class MessageUtils {
     /**
      * Create a new Message with minimum values
      *
-     * @param messageProcessingId MessageProcessingId for the new message
      * @param stack               Stack for the new message
      * @param header              Headers for the message being created
      * @return The new Message
      */
-    public static Message createNewMessage(String messageProcessingId, List<MessageStackEntry> stack,
-                                           HeadersInternalRequestHeaderV2 header) {
+    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
         return new Message()
                 .withSchemaVersion("2")
-                .withMessageProcessingId(messageProcessingId)
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
                 .withContext(new MessageContext().withHeaders(header))
@@ -597,15 +594,16 @@ public class MessageUtils {
             stack = new ArrayList<>();
         }
         stack.add(new MessageStackEntry()
-                        .withMessageId(guid)
+                        .withMessageProcessingId(messageProcessingId)
                         .withMessageType(messageType)
                         .withMessageService(messageService)
                         .withMessagePublishedTime(timeNow)
                         .withOriginatingApplication(header.getContext().getAppName())
                 //.withOriginatingTLRegion("region") TODO update for cross-region functionality
         );
-        return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
+        return (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
+                .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
                 .withMessageService(messageService)
                 .withStepName(null)

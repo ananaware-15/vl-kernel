@@ -1,0 +1,30 @@
+{
+  "modelDefinitionVersion": 1,
+  "handlersInformation": {
+    "eventHandlers": [],
+    "messageHandlers": [],
+    "conditionEventHandlers": [],
+    "transitionEventHandlers": [],
+    "errorMessageHandlers" : [ {
+      "handlerStyle" : "RX",
+      "handler" : "com.tracelink.mpftest.handlers.messages.v2.rx.DeciderErrorHandler",
+      "enforcementPoints" : [ ],
+      "messageService" : "mpf-test:create-compliance-report-messageService",
+      "extendedTypeNames" : [ ],
+      "implementedTypeNames" : [ "com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2" ],
+      "disableTranslation" : false
+    },
+      {
+        "handlerStyle" : "RX",
+        "handler" : "com.tracelink.mpftest.handlers.messages.v2.rx.DeciderErrorHandler2",
+        "enforcementPoints" : [ ],
+        "messageService" : "mpf-test:create-compliance-report-messageService2",
+        "extendedTypeNames" : [ ],
+        "implementedTypeNames" : [ "com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2" ],
+        "disableTranslation" : false
+      }]
+  },
+  "moduleInformation": {
+    "moduleFileName": ""
+  }
+}

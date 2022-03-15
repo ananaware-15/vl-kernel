@@ -136,7 +136,7 @@ public class TLAppScannerResultsHelper {
                 .withAppModules(filterAppModules(masterResults.getAppModules(), moduleStyle))
                 .withEventHandlers(filterEventHandlers(masterResults.getEventHandlers(), handlerStyle))
                 .withMessageHandlers(filterMessageHandlers(masterResults.getMessageHandlers(), handlerStyle))
-                .withErrorMessageHandlers(filterMessageHandlers(masterResults.getErrorMessageHandlers(), handlerStyle))
+                //.withErrorMessageHandlers((masterResults.getErrorMessageHandlers(), handlerStyle))
                 .withConditionHandlers(filterConditionHandlers(masterResults.getConditionHandlers(), handlerStyle))
                 .withTransitionHandlers(filterTransitionHandlers(masterResults.getTransitionHandlers(), handlerStyle));
 
@@ -184,6 +184,21 @@ public class TLAppScannerResultsHelper {
     }
 
     private static Boolean filterMessageHandler(ScanRecord record, HandlerStyle style) {
+        return Try.ofNullable(record)
+                .mapTry(MessageScanRecord.class::cast)
+                .map(MessageScanRecord::getHandlerInfo)
+                .filter(Objects::nonNull)
+                .map(info -> info.getHandlerStyle() == style)
+                .orElse(false);
+    }
+
+    private static List<ScanRecord> filterErrorMessageHandlers(List<ScanRecord> records, HandlerStyle style) {
+        return records.stream()
+                .filter(rec -> filterErrorMessageHandler(rec, style))
+                .collect(Collectors.toList());
+    }
+
+    private static Boolean filterErrorMessageHandler(ScanRecord record, HandlerStyle style) {
         return Try.ofNullable(record)
                 .mapTry(MessageScanRecord.class::cast)
                 .map(MessageScanRecord::getHandlerInfo)

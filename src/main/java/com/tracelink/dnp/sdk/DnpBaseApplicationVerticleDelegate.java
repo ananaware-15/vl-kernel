@@ -506,7 +506,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
-        return Completable.merge(List.of(unregisterEventProcessors(), unregisterMessageProcessors()));
+        return Completable.merge(List.of(unregisterEventProcessors(),
+                unregisterMessageProcessors(),
+                unregisterErrorMessageProcessors()));
     }
 
     private Completable unregisterMessageProcessors() {
@@ -521,6 +523,23 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} message handlers and processors",
+                            messageProcessors.size(), getType());
+                    messageProcessors.clear();
+                });
+    }
+
+    private Completable unregisterErrorMessageProcessors() {
+        return Single.just(errorMessageProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor ->
+                                processor.unregister(startupContext, parent.getMessageHandlerRegistry())
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} error message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " error message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
+                .doOnComplete(() -> {
+                    defaultLogger.info("Unregistered ({}) {} error message handlers and processors",
                             messageProcessors.size(), getType());
                     messageProcessors.clear();
                 });

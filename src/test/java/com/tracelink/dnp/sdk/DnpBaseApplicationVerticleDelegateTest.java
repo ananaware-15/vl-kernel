@@ -80,6 +80,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     assertThat(delegateRx.messageProcessors.size(), is(3));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
+                    assertThat(delegateRx.errorMessageProcessors.size(), is(1));
                 })
                 .test()
                 .assertNoErrors();

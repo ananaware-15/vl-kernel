@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
@@ -33,18 +32,18 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -54,6 +53,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -61,13 +61,13 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -410,5 +410,67 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                 + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
                 .getInputMessageType()))
                 : Completable.complete();
+    }
+
+
+    /**
+     * Placeholder method for updating the history and S3 object for the current processed message.
+     *
+     * @param mpfIntermediateMessage    Message to update the history and s3 object for.
+     * @return Completable
+     */
+    // TODO TLNK-39503, TLNK-39504 Update the history and child list of the s3 object.
+    protected Completable updateHistoryForProcessedMessage(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
+        DNPMessageHeaderInternal messageHeaderInternal =
+                MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader());
+        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
+        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessagePublishedTime();
+        return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, messageHeaderInternal,
+                        messageProcessingStartedTime, mpfS3Client)
+                .map(s3Object -> mpfS3Helper.saveMPFMessageToS3(s3Object, messageHeaderInternal,
+                        messageProcessingId, messageProcessingStartedTime, mpfS3Client))
+                .doOnSuccess(s3Id -> defaultLogger.debug("Successfully updated message with s3 object id {}", s3Id))
+                .doOnError(err -> defaultLogger.error("Failed to update message with s3 object id "
+                        + messageProcessingId, err))
+                .ignoreElement()
+                .onErrorComplete()
+                .subscribeOn(Schedulers.io());
+    }
+
+    /**
+     * Placeholder method for updating the history and S3 object for the parent of the processed message, if one exists.
+     *
+     * @param mpfIntermediateMessage    Message to update the parent's history and s3 object for.
+     * @return Completable
+     */
+    // TODO TLNK-39504 TLNK-39505 Update the history and child list of the s3 object.
+    protected Completable updateHistoryForParentMessage(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        List<MessageStackEntry> messageStackEntries = mpfIntermediateMessage.getMessage().getStack();
+        Completable historyUpdateResponse;
+        if (messageStackEntries.size() >= 2) {
+            MessageStackEntry parentMessage = messageStackEntries.get(messageStackEntries.size() - 2);
+            //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
+            DNPMessageHeaderInternal messageHeaderInternal =
+                    MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader());
+            String messageProcessingId = parentMessage.getMessageProcessingId();
+            // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
+            long messageProcessingStartedTime = parentMessage.getMessagePublishedTime();
+            historyUpdateResponse = mpfS3Helper.getMPFMessageFromS3(messageProcessingId, messageHeaderInternal,
+                            messageProcessingStartedTime, mpfS3Client)
+                    .map(s3Object -> mpfS3Helper.saveMPFMessageToS3(s3Object, messageHeaderInternal,
+                            messageProcessingId, messageProcessingStartedTime, mpfS3Client))
+                    .doOnSuccess(s3Id -> defaultLogger.debug("Successfully updated message with s3 object id {}", s3Id))
+                    .doOnError(err -> defaultLogger.error("Failed to update message with s3 object id "
+                            + messageProcessingId, err))
+                    .ignoreElement()
+                    .onErrorComplete()
+                    .subscribeOn(Schedulers.io());
+        } else {
+            historyUpdateResponse = Completable.fromAction(() ->
+                    defaultLogger.debug("No parent message to update the history for."));
+        }
+        return historyUpdateResponse;
     }
 }

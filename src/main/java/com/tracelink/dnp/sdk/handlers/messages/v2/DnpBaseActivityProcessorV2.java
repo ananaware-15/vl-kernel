@@ -17,13 +17,12 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-
-import java.util.List;
-import java.util.Optional;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+
+import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -83,6 +82,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                // TODO TLNK-39505 Update the history and child list of the s3 object.
+                .doOnError(err -> updateHistoryForParentMessage(messageV2).subscribe())
                 .flatMap(activityReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, activityReturn)
@@ -102,16 +103,19 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         String messageService = MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
-        return getTranslateClient(mpfIntermediateMessage)
+        // TODO TLNK-39505 Update the history and child list of the s3 object.
+        return updateHistoryForParentMessage(mpfIntermediateMessage)
+                .andThen(getTranslateClient(mpfIntermediateMessage))
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
                                 messageService,
                                 activityReturn.getResponsePayload())
-                        .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
+                        .andThen(Single.defer(() -> RequestMessageUtils.createResponseMessage(
                                 this.defaultLogger,
                                 activityReturn.getMessageType(),
                                 messageService,
                                 activityReturn.getResponsePayload(),
+                                mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack()

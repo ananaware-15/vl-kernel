@@ -189,10 +189,34 @@ public class RequestMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, guid, messageProcessingId, translateClient, stack)
+                                            redisMessageType, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url");
                         }
                 );
+    }
+
+    /**
+     * The method to create a Message instance for response from a request message.
+     *
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param messageService        - message service
+     * @param payload               - payload
+     * @param messageProcessingId   - Message processing id for the request message this response is for
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param stack                 - message stack to persist
+     * @return Message object for sending an MPF response
+     */
+    public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
+                                                        TLObject payload, String messageProcessingId,
+                                                        HeadersInternalRequestHeaderV2 header,
+                                                        Optional<TranslateClient> translateClient,
+                                                        List<MessageStackEntry> stack) {
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> MessageUtils.createMessage(logger, messageType, messageService, payload,
+                                header, redisMessageType, messageProcessingId, translateClient, stack)
+                        .withS3MessageFile("s3-file-url"));
     }
 
 }

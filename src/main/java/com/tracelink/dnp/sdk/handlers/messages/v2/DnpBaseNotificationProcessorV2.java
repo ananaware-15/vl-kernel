@@ -11,14 +11,12 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 
@@ -92,6 +90,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                // TODO TLNK-39503 Update the history and child list of the s3 object.
+                .doOnError(err -> updateHistoryForProcessedMessage(messageV2).subscribe())
                 .flatMap(notificationReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, notificationReturn)
@@ -143,21 +143,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
-        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-        DNPMessageHeaderInternal messageHeaderInternal =
-                MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader());
-        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
-        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessagePublishedTime();
         // TODO TLNK-39503 Update the history and child list of the s3 object.
-        return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, messageHeaderInternal,
-                        messageProcessingStartedTime, mpfS3Client)
-                .map(s3Object -> mpfS3Helper.saveMPFMessageToS3(s3Object, messageHeaderInternal,
-                        messageProcessingId, messageProcessingStartedTime, mpfS3Client))
-                .doOnSuccess(s3Id -> defaultLogger.info("Successfully updated message with s3 object id {}", s3Id))
-                .doOnError(err -> defaultLogger.error("Failed to update message {}", messageProcessingId, err))
-                .ignoreElement()
-                .onErrorComplete()
+        return updateHistoryForProcessedMessage(mpfIntermediateMessage)
                 .andThen(startsInternal.zipWith(factsInternal, (starts, facts) -> {
                     List<MPFPayloadBase> messageInternals = new ArrayList<>();
                     messageInternals.addAll(starts);

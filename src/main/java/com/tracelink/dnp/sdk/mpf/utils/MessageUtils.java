@@ -579,14 +579,13 @@ public class MessageUtils {
      * @param payload             - payload
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
-     * @param guid                - Randomly generated GUID for the message
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @return Message object for sending an MPF request
      */
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
-                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
+                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType,
                                  String messageProcessingId, Optional<TranslateClient> translateClient,
                                  List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();

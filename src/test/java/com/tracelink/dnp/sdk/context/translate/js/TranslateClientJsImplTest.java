@@ -3,12 +3,10 @@ package com.tracelink.dnp.sdk.context.translate.js;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -259,6 +257,29 @@ public class TranslateClientJsImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1))
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testInvalidIETFLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testInvalidIETFLanguageKey";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()

@@ -4,6 +4,7 @@ import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
+import com.ibm.icu.impl.locale.LanguageTag;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -342,5 +343,19 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 "es_PR", "es_ES", "es_US");
         Assert.assertTrue(localeList.stream().allMatch(locale -> LocaleUtils
                 .isAvailableLocale(LocaleUtils.toLocale(locale))));
+    }
+
+
+    @Test
+    public void testInvalidIETFLanguageKey() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        Map<String, String> translateResult = dnpContext.translate().translate("invalid-key", new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
     }
 }

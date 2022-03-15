@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.translate;
 
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
+import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -301,6 +302,8 @@ public class TranslateClientImpl implements TranslateClient {
                 : appNames.stream().filter(StringUtils::isNotEmpty)
                 .map(this::getRootSolutionsNonRx)
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+        // validate language string and if null, empty or invalid IETF, use default language
+        language = isValidLanguage(language) ? language : DEFAULT_LANG;
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
@@ -319,6 +322,14 @@ public class TranslateClientImpl implements TranslateClient {
         return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, rootSolnResourceKeyValueMap,
                 language, payload))
                 .getOrElseGet(ign -> new HashMap<>());
+    }
+
+    // private function to validate IETF code
+    private boolean isValidLanguage(String language) {
+        StringUtils.replace(language,"-", "_");
+        return Try.of(() -> LocaleUtils
+                .isAvailableLocale(LocaleUtils.toLocale(language))).orElse(false)
+                && StringUtils.isNotEmpty(language);
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {

@@ -314,9 +314,10 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
-        logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={} ",
+        logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={},"
+                        + "cacheReadLockExpiryTime={}",
                      wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
-                     cacheCfg.isCacheTestMode());
+                     cacheCfg.isCacheTestMode(), cacheCfg.getCacheReadLockExpiryTime());
 
 
         if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {

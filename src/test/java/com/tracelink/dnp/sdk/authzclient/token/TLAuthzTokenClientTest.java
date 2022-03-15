@@ -12,8 +12,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.util.TLCollection;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -354,7 +354,7 @@ public class TLAuthzTokenClientTest {
         // membership 5 - partner 2 of app 2
         Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles);
         // membership 6 - inactive owner for app 2
-        Map<String, Object> m6 = generateAppMembership(app2, app2, false, appName2, serviceId, roles);
+        Map<String, Object> m6 = generateAppMembership(app2, app2, appName2, serviceId, roles);
 
         // user 1 - owner of app 1, 2 partner of app 2
         String jwt1 = Jwts.builder()
@@ -450,13 +450,10 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m4, m6))
                 .compact();
         createTokenClient().initialize(jwt6)
-                .doOnSuccess(cl -> System.out.println(cl.getMembershipNetworkNodeId(app1, appName1)))
-                .doOnSuccess(cl -> System.out.println(cl.getMembershipNetworkNodeId(app2, appName2)))
-                .doOnSuccess(cl -> System.out.println(networkNodeId1))
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet())
-                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1))
+                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1, app2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
     }

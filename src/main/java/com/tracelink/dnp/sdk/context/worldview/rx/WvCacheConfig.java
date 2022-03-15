@@ -73,7 +73,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     }
 
     public Integer getCacheReadLockExpiryTime() {
-        return cacheWriteLockExpiryTimeS3;
+        return cacheReadLockExpiryTime;
     }
 
     public static Builder builder() {
@@ -104,7 +104,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private Integer cacheMaxValueSize = 1048576;
         private List<String> excludedSchemaIds = List.of();
         private Integer cacheWriteLockExpiryTimeS3 = 5;
-        private Integer cacheReadLockExpiryTime = 20;
+        private Integer cacheReadLockExpiryTime = 10;
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.

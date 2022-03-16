@@ -8,9 +8,8 @@
 
 package com.tracelink.dnp.sdk.config;
 
+import com.google.common.cache.Cache;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
-import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -18,8 +17,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
+import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -39,7 +37,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TA
 /**
  * The implementation class for mpfConfigRetriever
  */
-public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
+public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
 
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
@@ -51,23 +49,16 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetrieverImpl.class);
     private final RedisClient redisClient;
     private final BootstrapServerCache bootstrapServerCache;
-    private ContextCache<String, String> contextCache = null;
-
+    private Cache<String, String> redisCache;
 
     /**
      * The constructure for MPFConfigRetrieverImpl
      * @param vertx - vertx
-     * @param moduleContext the module context
      */
-    public MPFConfigRetrieverImpl(Vertx vertx, ModuleContext moduleContext) {
+    public MPFConfigRetrieverImpl(Vertx vertx) {
         this.redisClient = RedisClientHolder.getInstance(vertx);
         bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
-        if (moduleContext == null) {
-            contextLogger.info("Skipping creating cache for MPFConfigRetrieverImpl");
-        } else {
-            this.contextCache = new InstanceCacheClientImpl(moduleContext).createCache(10_000,
-                    CacheExpirationPolicy.TIME_AFTER_LAST_WRITE, 1, TimeUnit.HOURS);
-        }
+        this.redisCache = getCache(10_000, 1, TimeUnit.HOURS);
     }
 
     @Override
@@ -77,10 +68,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
@@ -94,10 +85,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
@@ -111,10 +102,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
@@ -128,10 +119,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
@@ -176,13 +167,14 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
             case MESSAGE_SERVICE_CONFIG_TABLE:
             case MESSAGE_TOPIC_CONFIG_TABLE:
             case APP_MESSAGE_INFO_TABLE:
-                if (contextCache != null && contextCache.get(key) != null) {
+                String val = redisCache.getIfPresent(key);
+                if (val != null) {
                     contextLogger.debug(() -> getCacheLog(true, hashKey, field));
-                    return Single.just(contextCache.get(key));
+                    return Single.just(val);
                 } else {
                     contextLogger.debug(() -> getCacheLog(false, hashKey, field));
                     return redisClient.rxGetHashFieldValue(hashKey, field)
-                            .doOnSuccess(str -> contextCache.put(key, str));
+                            .doOnSuccess(str -> redisCache.put(key, str));
                 }
             default:
                 throw new RuntimeException("Invalid Redis cache entry");

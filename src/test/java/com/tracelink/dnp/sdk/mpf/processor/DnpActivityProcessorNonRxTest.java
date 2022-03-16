@@ -202,6 +202,50 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
+
+    @Test
+    public void activityTranslatePositiveTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpActivityProcessorRx
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+    }
+
     @Test
     public void emptyMessageFailureTest() {
         TLActivityMessageReturnSuccess returnSuccess = new TLActivityMessageReturnSuccess();

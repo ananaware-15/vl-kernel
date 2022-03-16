@@ -15,8 +15,10 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 
@@ -91,7 +93,14 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
                 // TODO TLNK-39503 Update the history and child list of the s3 object.
-                .doOnError(err -> updateHistoryForProcessedMessage(messageV2).subscribe())
+                .doOnError(err -> {
+                    Optional<MessageStackEntry> currentMessageOptional =
+                            MessageUtils.getCurrentMessageFromStack(messageV2.getMessage());
+                    (currentMessageOptional.isPresent()
+                            ? updateHistoryForMessage(currentMessageOptional.get(), messageV2.getUpdatedHeader())
+                            : Completable.complete())
+                            .subscribe();
+                })
                 .flatMap(notificationReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, notificationReturn)
@@ -110,6 +119,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLNotificationReturnV2 notificationReturn) {
+        Optional<MessageStackEntry> currentMessageOptional =
+                MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
         List<TLRequestMessageV2> requestMessages = notificationReturn.getRequestList();
         List<TLFactMessageV2> factMessages = notificationReturn.getFactList();
 
@@ -144,7 +155,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
         // TODO TLNK-39503 Update the history and child list of the s3 object.
-        return updateHistoryForProcessedMessage(mpfIntermediateMessage)
+        return (currentMessageOptional.isPresent()
+                ? updateHistoryForMessage(currentMessageOptional.get(), mpfIntermediateMessage.getUpdatedHeader())
+                : Completable.complete())
                 .andThen(startsInternal.zipWith(factsInternal, (starts, facts) -> {
                     List<MPFPayloadBase> messageInternals = new ArrayList<>();
                     messageInternals.addAll(starts);

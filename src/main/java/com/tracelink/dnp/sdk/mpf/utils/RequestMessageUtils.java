@@ -210,12 +210,14 @@ public class RequestMessageUtils {
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                         TLObject payload, String messageProcessingId,
+                                                        String stackMessageProcessingId,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createMessage(logger, messageType, messageService, payload,
-                                header, redisMessageType, messageProcessingId, translateClient, stack)
+                                header, redisMessageType, messageProcessingId, stackMessageProcessingId,
+                                translateClient, stack)
                         .withS3MessageFile("s3-file-url"));
     }
 

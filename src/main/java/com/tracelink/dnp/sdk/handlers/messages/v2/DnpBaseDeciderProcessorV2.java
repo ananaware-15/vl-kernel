@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -95,8 +96,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
                 // TODO TLNK-39504 Update the history and child list of the s3 object.
-                .doOnError(err -> updateHistoryForProcessedMessage(messageV2)
-                        .andThen(updateHistoryForParentMessage(messageV2)).subscribe())
+                .doOnError(err -> {
+                    Optional<MessageStackEntry> parentMessageOptional =
+                            MessageUtils.getParentMessageFromStack(messageV2.getMessage());
+                    Optional<MessageStackEntry> currentMessageOptional =
+                            MessageUtils.getCurrentMessageFromStack(messageV2.getMessage());
+                    (currentMessageOptional.isPresent()
+                            ? updateHistoryForMessage(currentMessageOptional.get(), messageV2.getUpdatedHeader())
+                            .andThen(parentMessageOptional.isPresent()
+                                    ? updateHistoryForParentMessage(messageV2, parentMessageOptional.get())
+                                    : Completable.fromAction(() -> defaultLogger.debug(() ->
+                                    "No parent message found to update for message with s3 object id "
+                                            + messageV2.getMessage().getMessageProcessingId())))
+                            : Completable.complete())
+                            .subscribe();
+                })
                 .flatMap(deciderMessageReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, deciderMessageReturn)
@@ -115,6 +129,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
+        Optional<MessageStackEntry> parentMessageOptional =
+                MessageUtils.getParentMessageFromStack(mpfIntermediateMessage.getMessage());
+        Optional<MessageStackEntry> currentMessageOptional =
+                MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
+        String stackMessageProcessingId = parentMessageOptional.isPresent()
+                ? parentMessageOptional.get().getMessageProcessingId()
+                : mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        String responseMessageProcessingId = currentMessageOptional.isPresent()
+                ? currentMessageOptional.get().getMessageProcessingId()
+                : mpfIntermediateMessage.getMessage().getMessageProcessingId();
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -142,20 +166,29 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     return validateRequestListMessage(
                                         deciderReturn, tlRequestMessage, messageService)
                                         .andThen(Single.defer(() -> createDeciderResponseMessage(mpfIntermediateMessage,
-                                                tlRequestMessage, messageService, deciderReturn.getActionType(),
-                                                translateClient)));
+                                                tlRequestMessage, messageService, responseMessageProcessingId,
+                                                stackMessageProcessingId,
+                                                deciderReturn.getActionType(), translateClient)));
                                 })
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
         // TODO TLNK-39504 Update the history and child list of the s3 object.
-        return updateHistoryForProcessedMessage(mpfIntermediateMessage)
-                .andThen(updateHistoryForParentMessage(mpfIntermediateMessage))
+        return (currentMessageOptional.isPresent()
+                ? updateHistoryForMessage(currentMessageOptional.get(), mpfIntermediateMessage.getUpdatedHeader())
+                .andThen(parentMessageOptional.isPresent()
+                        && deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                        ? updateHistoryForMessage(parentMessageOptional.get(),
+                        mpfIntermediateMessage.getUpdatedHeader())
+                        : Completable.fromAction(() -> defaultLogger.info(() -> // TODO: debug
+                        "No parent message found to update for message with s3 object id "
+                                + mpfIntermediateMessage.getMessage().getMessageProcessingId())))
+                : Completable.complete())
                 .andThen(requestMessage).zipWith(factList, (requestOptional, facts) -> {
                     List<MPFPayloadBase> messageList = new ArrayList<>(facts);
                     requestOptional.ifPresent(messageList::add);
                     return messageList;
-        });
+                });
     }
 
     private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
@@ -203,6 +236,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage    Decider message for which the request/response is being sent as its response.
      * @param tlRequestMessage          Message to send from decider response.
      * @param messageService            Message service for decider response.
+     * @param messageProcessingId       Message processing id for response message.
+     * @param stackMessageProcessingId  Message processing id for message stack entry of response message.
      * @param deciderReturnActionType   Type of message to send from decider response. Request or response.
      * @param translateClient           Translate client.
      * @return Message object created for the outgoing request/response message.
@@ -210,6 +245,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     private Single<Message> createDeciderResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                          TLRequestMessageV2 tlRequestMessage,
                                                          String messageService,
+                                                         String messageProcessingId,
+                                                         String stackMessageProcessingId,
                                                          TLDeciderReturnV2.ActionType deciderReturnActionType,
                                                          TranslateClient translateClient) {
         Single<Message> deciderResponseMessage;
@@ -227,7 +264,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     tlRequestMessage.getMessageType(),
                     messageService,
                     tlRequestMessage.getPayload(),
-                    mpfIntermediateMessage.getMessage().getMessageProcessingId(),
+                    messageProcessingId,
+                    stackMessageProcessingId,
                     mpfIntermediateMessage.getUpdatedHeader(),
                     disableTranslate
                             ? Optional.empty()

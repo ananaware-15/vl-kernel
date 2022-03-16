@@ -77,10 +77,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Type: %s doesn't exist.", messageTypeFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Type: %s", messageTypeFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
@@ -94,10 +94,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Service: %s doesn't exist.", messageServiceFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Service: %s", messageServiceFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
@@ -111,10 +111,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
@@ -128,10 +128,10 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
-                        return Single.error(new MPFBadRequestException(errMsg));
+                        return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                        return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)

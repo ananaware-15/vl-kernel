@@ -21,7 +21,6 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -33,7 +32,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -218,9 +216,8 @@ public class TLAuthzTokenClient {
                 .flatMap(this::parseUserInfo)
                 .flatMap(this::parseAppMembershipInfo)
                 .flatMap(this::parseProcessNetworkMembershipsInfo)
-                .map((Function<Claims, JsonObject>) JsonObject::new)
+                .flatMap(JsonObject::mapFrom)
                 .toSingle();
-
     }
 
     private Try<Claims> parseUserInfo(Claims authzToken) {

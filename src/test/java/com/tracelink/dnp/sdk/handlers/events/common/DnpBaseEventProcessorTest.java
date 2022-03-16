@@ -110,6 +110,122 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     }
 
     @Test(timeout = TIMEOUT)
+    public void testTranslateSuccessV2() {
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance(vertx))
+                .thenReturn(redisClient);
+        String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
+        String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
+        String k2 = String.format(APP_KEY_FORMAT, "foo" , "currency");
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        String v1 = "hello apt";
+        String v2 = "bye apt";
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v1)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Hallo apt")
+                .withLanguage("de");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v2)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new com.tracelink.dnp
+                .pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Tschüss apt")
+                .withLanguage("de");
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data2 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of("incident.welcomeMessage", Json.encode(data1),
+                        "currency", Json.encode(data2)));
+        Mockito.doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        String eventName = "foo:bar:v1";
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
+        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
+
+        DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), configObj);
+        assertThat(processor, is(not(nullValue())));
+
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+        header.setLocalizationCode("en");
+        DnpContextRx context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(configObj)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
+
+        Message<String> event = buildMockEvent(eventName, StringUtils.joinWith(" ",k1, k2));
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json
+                .encode(new HelloRequest(StringUtils.joinWith(" ", k1, k2))))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withHeaders(header)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test response
+        Try<Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createAndValidateResponse",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        // Check response
+        Pair<DeliveryOptions, DnpIntermediateRequest<String>> helloResponse = result.blockingGet();
+        MatcherAssert.assertThat(helloResponse, is(not(nullValue())));
+        MatcherAssert.assertThat(helloResponse.getRight().payload(), is(not(nullValue())));
+        HelloRequest resp = Json.decodeValue(helloResponse.getRight().payload(), HelloRequest.class);
+        resp = Json.decodeValue(resp.getMessage(), HelloRequest.class);
+        MatcherAssert.assertThat(resp.getMessage(), is(StringUtils.joinWith(" ", v1, v2)));
+    }
+
+    @Test(timeout = TIMEOUT)
     public void testTranslateSuccess() {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))

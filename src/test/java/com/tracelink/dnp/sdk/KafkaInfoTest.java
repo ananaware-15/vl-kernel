@@ -52,7 +52,7 @@ public class KafkaInfoTest {
         mockStatic(MPFConfigRetrieverRegistry.class);
         when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
 
-        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx, ModuleContext.builder().build());
+        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()

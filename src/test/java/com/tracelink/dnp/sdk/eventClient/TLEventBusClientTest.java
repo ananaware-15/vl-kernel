@@ -176,7 +176,7 @@ public class TLEventBusClientTest {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetrieverRegistry.class, "INSTANCE", null, true));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
 
-        MPFConfigRetrieverRegistry.getInstance().init(vertx, null);
+        MPFConfigRetrieverRegistry.getInstance().init(vertx);
         ProducerRegistry.getInstance().init(vertx);
         ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
 

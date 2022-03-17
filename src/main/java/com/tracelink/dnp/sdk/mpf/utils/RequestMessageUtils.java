@@ -198,27 +198,31 @@ public class RequestMessageUtils {
     /**
      * The method to create a Message instance for response from a request message.
      *
-     * @param logger                    - contextLogger to log errors
-     * @param messageType               - message type
-     * @param messageService            - message service
-     * @param payload                   - payload
-     * @param messageProcessingId       - Message processing id for the request message this response is for
-     * @param stackMessageProcessingId  - Message processing id to populate in the stack entry for the created message
-     * @param header                    - Headers for the message being created
-     * @param translateClient           - translateClient
-     * @param stack                     - message stack to persist
+     * @param logger                            - contextLogger to log errors
+     * @param messageType                       - message type
+     * @param messageService                    - message service
+     * @param payload                           - payload
+     * @param messageProcessingId               - Message processing id for the request message this response is for
+     * @param stackMessageProcessingId          - Message processing id to populate in the stack entry
+     * @param messageProcessingStartedTime      - UTC Time that message processing started for the message to create
+     * @param stackMessageProcessingStartedTime - Message processing started time to populate in stack entry
+     * @param header                            - Headers for the message being created
+     * @param translateClient                   - translateClient
+     * @param stack                             - message stack to persist
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                         TLObject payload, String messageProcessingId,
                                                         String stackMessageProcessingId,
+                                                        long messageProcessingStartedTime,
+                                                        long stackMessageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createMessage(logger, messageType, messageService, payload,
                                 header, redisMessageType, messageProcessingId, stackMessageProcessingId,
-                                translateClient, stack)
+                                messageProcessingStartedTime, stackMessageProcessingStartedTime, translateClient, stack)
                         .withS3MessageFile("s3-file-url"));
     }
 

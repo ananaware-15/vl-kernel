@@ -113,16 +113,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
-        Optional<MessageStackEntry> parentMessageOptional =
-                MessageUtils.getParentMessageFromStack(mpfIntermediateMessage.getMessage());
         Optional<MessageStackEntry> currentMessageOptional =
                 MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
-        String stackMessageProcessingId = parentMessageOptional.isPresent()
-                ? parentMessageOptional.get().getMessageProcessingId()
-                : mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        String responseMessageProcessingId = currentMessageOptional.isPresent()
-                ? currentMessageOptional.get().getMessageProcessingId()
-                : mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        String responseMessageProcessingId = currentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
+                .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
+        long messageProcessingStartedTime =
+                currentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
+                        .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
+
+        Optional<MessageStackEntry> parentMessageOptional =
+                MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
+        String stackMessageProcessingId = parentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
+                .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
+        long stackMessageProcessingStartedTime =
+                parentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
+                        .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -151,8 +156,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         deciderReturn, tlRequestMessage, messageService)
                                         .andThen(Single.defer(() -> createDeciderResponseMessage(mpfIntermediateMessage,
                                                 tlRequestMessage, messageService, responseMessageProcessingId,
-                                                stackMessageProcessingId,
-                                                deciderReturn.getActionType(), translateClient)));
+                                                stackMessageProcessingId, messageProcessingStartedTime,
+                                                stackMessageProcessingStartedTime, deciderReturn.getActionType(),
+                                                translateClient)));
                                 })
                         )
                         .map(Optional::of)
@@ -212,13 +218,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Creates the outgoing Request message, depending on if it is a Response or Request.
      *
-     * @param mpfIntermediateMessage    Decider message for which the request/response is being sent as its response.
-     * @param tlRequestMessage          Message to send from decider response.
-     * @param messageService            Message service for decider response.
-     * @param messageProcessingId       Message processing id for response message.
-     * @param stackMessageProcessingId  Message processing id for message stack entry of response message.
-     * @param deciderReturnActionType   Type of message to send from decider response. Request or response.
-     * @param translateClient           Translate client.
+     * @param mpfIntermediateMessage            Decider message for which the request/response is being sent.
+     * @param tlRequestMessage                  Message to send from decider response.
+     * @param messageService                    Message service for decider response.
+     * @param messageProcessingId               Message processing id for response message.
+     * @param stackMessageProcessingId          Message processing id for message stack entry of response message.
+     * @param messageProcessingStartedTime      Message processing start time for response message.
+     * @param stackMessageProcessingStartedTime Message processing start time for stack entry of response message.
+     * @param deciderReturnActionType           Type of message to send from decider response. Request or response.
+     * @param translateClient                   Translate client.
      * @return Message object created for the outgoing request/response message.
      */
     private Single<Message> createDeciderResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -226,6 +234,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          String messageService,
                                                          String messageProcessingId,
                                                          String stackMessageProcessingId,
+                                                         long messageProcessingStartedTime,
+                                                         long stackMessageProcessingStartedTime,
                                                          TLDeciderReturnV2.ActionType deciderReturnActionType,
                                                          TranslateClient translateClient) {
         Single<Message> deciderResponseMessage;
@@ -245,6 +255,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     tlRequestMessage.getPayload(),
                     messageProcessingId,
                     stackMessageProcessingId,
+                    messageProcessingStartedTime,
+                    stackMessageProcessingStartedTime,
                     mpfIntermediateMessage.getUpdatedHeader(),
                     disableTranslate
                             ? Optional.empty()

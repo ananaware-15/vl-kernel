@@ -427,8 +427,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
         DNPMessageHeaderInternal messageHeaderInternal = MessageUtils.createDNPMessageHeader(updatedHeader);
         String messageProcessingId = messageToUpdate.getMessageProcessingId();
-        // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
-        long messageProcessingStartedTime = messageToUpdate.getMessagePublishedTime();
+        long messageProcessingStartedTime = messageToUpdate.getMessageProcessingStartedTime();
         return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, messageHeaderInternal,
                         messageProcessingStartedTime, mpfS3Client)
                 .map(s3Object -> mpfS3Helper.saveMPFMessageToS3(s3Object, messageHeaderInternal,

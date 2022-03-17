@@ -15,6 +15,7 @@ public class MessageStackEntry {
     private String messageType;
     private String messageService;
     private long messagePublishedTime;
+    private long messageProcessingStartedTime;
     private String originatingTLRegion;
     private String originatingApplication;
 
@@ -132,6 +133,35 @@ public class MessageStackEntry {
      */
     public MessageStackEntry withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Gets message processing started time.
+     *
+     * @return the UTC time that message processing started.
+     */
+    public long getMessageProcessingStartedTime() {
+        return messageProcessingStartedTime;
+    }
+
+    /**
+     * Sets message processing started time
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started.
+     */
+    public void setMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
+    }
+
+    /**
+     * With message processing started time message stack entry.
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started.
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
         return this;
     }
 

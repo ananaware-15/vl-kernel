@@ -598,6 +598,7 @@ public class MessageUtils {
                         .withMessageType(messageType)
                         .withMessageService(messageService)
                         .withMessagePublishedTime(timeNow)
+                        .withMessageProcessingStartedTime(timeNow)
                         .withOriginatingApplication(header.getContext().getAppName())
                 //.withOriginatingTLRegion("region") TODO update for cross-region functionality
         );
@@ -608,6 +609,7 @@ public class MessageUtils {
                 .withMessageService(messageService)
                 .withStepName(null)
                 .withMessagePublishedTime(timeNow)
+                .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
                 //.withDestinationTLRegion(null) //TODO update for cross-region functionality
                 //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
@@ -636,7 +638,9 @@ public class MessageUtils {
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
                                  HeadersInternalRequestHeaderV2 header, MessageType redisMessageType,
                                  String messageProcessingId, String stackMessageProcessingId,
-                                 Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+                                 long messageProcessingStartedTime, long stackMessageProcessingStartedTime,
+                                 Optional<TranslateClient> translateClient,
+                                 List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -646,6 +650,7 @@ public class MessageUtils {
                         .withMessageType(messageType)
                         .withMessageService(messageService)
                         .withMessagePublishedTime(timeNow)
+                        .withMessageProcessingStartedTime(stackMessageProcessingStartedTime)
                         .withOriginatingApplication(header.getContext().getAppName())
                 //.withOriginatingTLRegion("region") TODO update for cross-region functionality
         );
@@ -656,6 +661,7 @@ public class MessageUtils {
                 .withMessageService(messageService)
                 .withStepName(null)
                 .withMessagePublishedTime(timeNow)
+                .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
                 //.withDestinationTLRegion(null) //TODO update for cross-region functionality
                 //.withOriginatingTLRegion(null) //TODO update for cross-region functionality

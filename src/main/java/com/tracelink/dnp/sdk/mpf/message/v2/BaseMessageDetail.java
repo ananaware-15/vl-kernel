@@ -20,6 +20,7 @@ public abstract class BaseMessageDetail {
     String messageService;
     String stepName;
     long messagePublishedTime;
+    long messageProcessingStartedTime;
     boolean isPaused;
     String destinationTLRegion;
     String originatingTLRegion;
@@ -171,6 +172,35 @@ public abstract class BaseMessageDetail {
      */
     public BaseMessageDetail withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Gets the UTC time that message processing started.
+     *
+     * @return the UTC time that message processing started
+     */
+    public long getMessageProcessingStartedTime() {
+        return messageProcessingStartedTime;
+    }
+
+    /**
+     * Sets the UTC time that message processing started
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started
+     */
+    public void setMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
+    }
+
+    /**
+     * With message processing started time base message detail.
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
         return this;
     }
 
@@ -433,6 +463,7 @@ public abstract class BaseMessageDetail {
                 .withMessageService(message.getMessageService())
                 .withStepName(message.getStepName())
                 .withMessagePublishedTime(message.getMessagePublishedTime())
+                .withMessageProcessingStartedTime(message.getMessageProcessingStartedTime())
                 .withPaused(message.isPaused())
                 .withDestinationTLRegion(message.getDestinationTLRegion())
                 .withOriginatingTLRegion(message.getOriginatingTLRegion())

@@ -176,8 +176,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                    // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessagePublishedTime(), mpfs3Client);
+                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                    mpfs3Client);
         } else {
             s3Id = Single.just(uploadMessage.getMessageProcessingId());
         }
@@ -306,8 +306,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
                         //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
                         MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()),
-                        // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
-                        incomingMessage.getMessagePublishedTime(), mpfs3Client)
+                        incomingMessage.getMessageProcessingStartedTime(), mpfs3Client)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
                         .map(decodedValue -> incomingMessage = decodedValue))
                 .map(ign -> this);

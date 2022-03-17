@@ -58,7 +58,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
     public MPFConfigRetrieverImpl(Vertx vertx) {
         this.redisClient = RedisClientHolder.getInstance(vertx);
         bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
-        this.redisCache = getCache(10_000, 1, TimeUnit.HOURS);
+        this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
     }
 
     @Override

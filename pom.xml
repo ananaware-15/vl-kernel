@@ -175,7 +175,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.31.0</version>
+            <version>1.32.0</version>
         </dependency>
 
         <dependency>
@@ -763,6 +763,7 @@
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
                         <param>schemas/types/resource-manager:resource:v1</param>
+                        <param>schemas/types/resource-manager:resource:v2</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>

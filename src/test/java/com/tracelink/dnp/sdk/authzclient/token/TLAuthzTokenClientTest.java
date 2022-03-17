@@ -12,8 +12,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.util.TLCollection;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -36,7 +38,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
@@ -354,7 +355,7 @@ public class TLAuthzTokenClientTest {
         // membership 5 - partner 2 of app 2
         Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles);
         // membership 6 - inactive owner for app 2
-        Map<String, Object> m6 = generateAppMembership(app2, app2, false, appName2, serviceId, roles);
+        Map<String, Object> m6 = generateAppMembership(app2, app2, appName2, serviceId, roles);
 
         // user 1 - owner of app 1, 2 partner of app 2
         String jwt1 = Jwts.builder()
@@ -450,13 +451,10 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m4, m6))
                 .compact();
         createTokenClient().initialize(jwt6)
-                .doOnSuccess(cl -> System.out.println(cl.getMembershipNetworkNodeId(app1, appName1)))
-                .doOnSuccess(cl -> System.out.println(cl.getMembershipNetworkNodeId(app2, appName2)))
-                .doOnSuccess(cl -> System.out.println(networkNodeId1))
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet())
-                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1))
+                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1, app2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
     }
@@ -597,7 +595,6 @@ public class TLAuthzTokenClientTest {
     // NOTE: Authz Token V2
     public void testProcessNetworkMembership() {
         Map<String, Object> user = generateUser();
-        Map<String, Object> company = generateCompany();
         String processNetworkId1 = uuid();
         String processNetworkId2 = uuid();
         String networkNodeId1 = uuid();
@@ -618,6 +615,8 @@ public class TLAuthzTokenClientTest {
         Map<String, Object> m3 = generateProcessNetworkMembership(
                 processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles);
 
+        Map<String, Object> company = generateCompanyMembership(networkNodeId1, RandomStringUtils.randomAlphabetic(10));
+
         // processNetworkId 1 - link to two networkNodeId (networkNodeId1, networkNodeId2)
         // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
         List<Map<String, Object>> processNetworkMemberships = List.of(m1, m2, m3);
@@ -631,34 +630,22 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships)
                 .compact();
 
-        Single.just("")
-                .flatMap(t -> {
-
-                    var client = createTokenClient();
-                    var time = new AtomicLong();
-                    return Single.just(client)
-                            .doOnSuccess(dd -> time.set(System.currentTimeMillis()))
-                            .flatMap(cl -> cl.initialize(jwt1))
-                            //.initialize(jwt1)
-                            .doOnSuccess(pair -> {
-                                long duration = System.currentTimeMillis() - time.get();
-                                System.out.println("TokenClientTime: " + duration);
-                            });
-                })
-//        createTokenClient(vaultKeyLoader)
-//                .initialize(jwt1)
-//                .doOnSuccess((tlAuthzTokenClient) -> time.getAndUpdate(oldTime -> {
-//                    long duration = System.currentTimeMillis() - oldTime;
-//                    System.out.println("TokenClientTime: " + duration);
-//                    return duration;
-//                }))
+        createTokenClient()
+                .initialize(jwt1)
                 .doOnSuccess(client -> verifyProcessNetworkMemberships(client, processNetworkMemberships))
-                //.repeat(100)
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyProcessNetworkMembershipIds(client, processNetworkId1, Sets.newHashSet(networkNodeId1, networkNodeId2)))
                 .assertValue(client -> verifyProcessNetworkMembershipIds(client, processNetworkId2, Sets.newHashSet(networkNodeId2)))
                 .awaitDone(10, TimeUnit.SECONDS);
+
+        //verify if the opa input can be generated
+        createTokenClient()
+                .initialize(jwt1)
+                .map(cl -> DnpOpaInput.generate(cl.getAuthzClaims(), new HeadersInternalRequestHeaderV2(), Map.of(), logger))
+                .test()
+                .assertValue(dnpOpaInput -> !dnpOpaInput.userBelongsToPrometheusCompany())
+                .assertNoErrors();
     }
 
     private boolean verifyMembershipIds(TLAuthzTokenClient client,

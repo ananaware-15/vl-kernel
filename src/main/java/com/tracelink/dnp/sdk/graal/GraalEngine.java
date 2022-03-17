@@ -542,21 +542,20 @@ public class GraalEngine {
                                             StandardOpenOption.TRUNCATE_EXISTING);
                                 }
 
-                                source = builtSources.compute(tempFilePathStr, (fn, graalSource) -> {
-                                    boolean exists = Objects.nonNull(graalSource);
-                                    if (!exists || hotReload) {
-                                        graalSource = Try.of(() -> Source.newBuilder(JsUtils.LANG, tempFile)
-                                                .mimeType(contentType)
-                                                .name(uri.getPath())
-                                                .build())
-                                                .onFailure(ex -> loggerJs.error("Failed to build Source object for ["
-                                                        + tempFilePathStr + "] replace=" + exists
-                                                        + " hotReload=" + hotReload, ex))
-                                                .orElseThrow(RuntimeException::new);
-                                    }
-
-                                    return graalSource;
-                                });
+                                boolean exists = builtSources.containsKey(tempFilePathStr);
+                                if (exists && !hotReload) {
+                                    source = builtSources.get(tempFilePathStr);
+                                } else {
+                                    source = Try.of(() -> Source.newBuilder(JsUtils.LANG, tempFile)
+                                            .mimeType(contentType)
+                                            .name(uri.getPath())
+                                            .build())
+                                            .onFailure(ex -> loggerJs.error("Failed to build Source object for ["
+                                                    + tempFilePathStr + "] replace=" + exists
+                                                    + " hotReload=" + hotReload, ex))
+                                            .orElseThrow(RuntimeException::new);
+                                    builtSources.put(tempFilePathStr, source);
+                                }
                             }
                         }
                     } else {

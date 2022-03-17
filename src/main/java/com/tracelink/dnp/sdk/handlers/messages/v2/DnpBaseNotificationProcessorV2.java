@@ -92,15 +92,6 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                // TODO TLNK-39503 Update the history and child list of the s3 object.
-                .doOnError(err -> {
-                    Optional<MessageStackEntry> currentMessageOptional =
-                            MessageUtils.getCurrentMessageFromStack(messageV2.getMessage());
-                    (currentMessageOptional.isPresent()
-                            ? updateHistoryForMessage(currentMessageOptional.get(), messageV2.getUpdatedHeader())
-                            : Completable.complete())
-                            .subscribe();
-                })
                 .flatMap(notificationReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, notificationReturn)
@@ -157,7 +148,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         // TODO TLNK-39503 Update the history and child list of the s3 object.
         return (currentMessageOptional.isPresent()
                 ? updateHistoryForMessage(currentMessageOptional.get(), mpfIntermediateMessage.getUpdatedHeader())
-                : Completable.complete())
+                : Completable.fromAction(() -> defaultLogger.debug(() ->
+                "No current message found in stack to update for message with s3 object id "
+                        + mpfIntermediateMessage.getMessage().getMessageProcessingId())))
                 .andThen(startsInternal.zipWith(factsInternal, (starts, facts) -> {
                     List<MPFPayloadBase> messageInternals = new ArrayList<>();
                     messageInternals.addAll(starts);

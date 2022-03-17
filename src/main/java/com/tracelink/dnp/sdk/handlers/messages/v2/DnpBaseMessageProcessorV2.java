@@ -415,13 +415,13 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
 
 
     /**
-     * Placeholder method for updating the history and S3 object for the current processed message.
+     * Placeholder method for updating the history and S3 object for the message specified in the given stack entry.
      *
      * @param messageToUpdate   Message to update the history and s3 object for.
      * @param updatedHeader     Updated headers to use for retrieving the s3 object to update.
      * @return Completable
      */
-    // TODO TLNK-39503, TLNK-39504 Update the history and child list of the s3 object.
+    // TODO TLNK-39503, TLNK-39504, TLNK-39505 Update the history and child list of the s3 object.
     protected Completable updateHistoryForMessage(MessageStackEntry messageToUpdate,
                                                   HeadersInternalRequestHeaderV2 updatedHeader) {
         //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
@@ -436,35 +436,6 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                 .doOnSuccess(ign -> defaultLogger.info(() -> // TODO: change to debug
                         "Successfully updated message with s3 object id " + messageProcessingId))
                 .doOnError(err -> defaultLogger.error("Failed to update message with s3 object id "
-                        + messageProcessingId, err))
-                .ignoreElement()
-                .onErrorComplete()
-                .subscribeOn(Schedulers.io());
-    }
-
-    /**
-     * Placeholder method for updating the history and S3 object for the parent of the processed message, if one exists.
-     *
-     * @param mpfIntermediateMessage    Message to update the parent's history and s3 object for.
-     * @param parentMessage             Stack entry for parent message to update history and s3 object for.
-     * @return Completable
-     */
-    // TODO TLNK-39504 TLNK-39505 Update the history and child list of the s3 object.
-    protected Completable updateHistoryForParentMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        MessageStackEntry parentMessage) {
-        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-        DNPMessageHeaderInternal messageHeaderInternal =
-                MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader());
-        String messageProcessingId = parentMessage.getMessageProcessingId();
-        // TODO TLNK-49090 Replace getMessagePublishedTime with messageProcessingStartedTime
-        long messageProcessingStartedTime = parentMessage.getMessagePublishedTime();
-        return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, messageHeaderInternal,
-                        messageProcessingStartedTime, mpfS3Client)
-                .map(s3Object -> mpfS3Helper.saveMPFMessageToS3(s3Object, messageHeaderInternal,
-                        messageProcessingId, messageProcessingStartedTime, mpfS3Client))
-                .doOnSuccess(ign -> defaultLogger.debug(() ->
-                        "Successfully updated parent message with s3 object id " + messageProcessingId))
-                .doOnError(err -> defaultLogger.error("Failed to update parent message with s3 object id "
                         + messageProcessingId, err))
                 .ignoreElement()
                 .onErrorComplete()

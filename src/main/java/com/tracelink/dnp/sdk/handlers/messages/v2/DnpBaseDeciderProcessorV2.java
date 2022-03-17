@@ -95,22 +95,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                // TODO TLNK-39504 Update the history and child list of the s3 object.
-                .doOnError(err -> {
-                    Optional<MessageStackEntry> parentMessageOptional =
-                            MessageUtils.getParentMessageFromStack(messageV2.getMessage());
-                    Optional<MessageStackEntry> currentMessageOptional =
-                            MessageUtils.getCurrentMessageFromStack(messageV2.getMessage());
-                    (currentMessageOptional.isPresent()
-                            ? updateHistoryForMessage(currentMessageOptional.get(), messageV2.getUpdatedHeader())
-                            .andThen(parentMessageOptional.isPresent()
-                                    ? updateHistoryForParentMessage(messageV2, parentMessageOptional.get())
-                                    : Completable.fromAction(() -> defaultLogger.debug(() ->
-                                    "No parent message found to update for message with s3 object id "
-                                            + messageV2.getMessage().getMessageProcessingId())))
-                            : Completable.complete())
-                            .subscribe();
-                })
                 .flatMap(deciderMessageReturn -> {
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, deciderMessageReturn)
@@ -176,14 +160,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         // TODO TLNK-39504 Update the history and child list of the s3 object.
         return (currentMessageOptional.isPresent()
                 ? updateHistoryForMessage(currentMessageOptional.get(), mpfIntermediateMessage.getUpdatedHeader())
-                .andThen(parentMessageOptional.isPresent()
-                        && deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                        ? updateHistoryForMessage(parentMessageOptional.get(),
-                        mpfIntermediateMessage.getUpdatedHeader())
-                        : Completable.fromAction(() -> defaultLogger.info(() -> // TODO: debug
-                        "No parent message found to update for message with s3 object id "
-                                + mpfIntermediateMessage.getMessage().getMessageProcessingId())))
-                : Completable.complete())
+                : Completable.fromAction(() -> defaultLogger.debug(() ->
+                "No current message found in stack to update for message with s3 object id "
+                        + mpfIntermediateMessage.getMessage().getMessageProcessingId())))
                 .andThen(requestMessage).zipWith(factList, (requestOptional, facts) -> {
                     List<MPFPayloadBase> messageList = new ArrayList<>(facts);
                     requestOptional.ifPresent(messageList::add);

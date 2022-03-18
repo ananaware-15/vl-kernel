@@ -521,7 +521,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.onStart(startupContext);
+        return moduleHolder.onStart(startupContext)
+                .doOnError(e -> this.moduleHealthChecks.stream()
+                        .filter(h -> h.getModuleHash() == parent.moduleContext.moduleHash())
+                        // TLNK-48965 permanently set module health check to failed
+                        .findFirst().ifPresentOrElse(h -> h.setHealthCheckPermanently("Module start failed", e),
+                                () -> defaultLogger.error("Module start failed and no module healthcheck registered")));
     }
 
     private Completable createAndRegisterModuleHealthCheck(TLApplicationModuleHolder moduleHolder) {

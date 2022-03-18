@@ -707,16 +707,15 @@ public class MessageUtils {
 
 
     /**
-     * Gets the parent message stack entry for decider and activity responses. Does not mutate stack.
+     * Gets the current message stack entry for decider and activity responses. Does not mutate stack.
      *
-     * @param message   Message to get parent message stack entry for.
-     * @return Optional of parent message stack entry for the given message.
+     * @param message   Message to get current message stack entry for.
+     * @return Optional of current message stack entry for the given message.
      */
     public static Optional<MessageStackEntry> getCurrentMessageFromStack(Message message) {
         List<MessageStackEntry> stack = message.getStack();
         Optional<MessageStackEntry> currentMessage = Optional.empty();
         if (stack.size() >= 1) {
-            // Latest entry is current message, so retrieve the second-latest entry for its parent.
             currentMessage = Optional.of(stack.get(stack.size() - 1));
         }
         return currentMessage;

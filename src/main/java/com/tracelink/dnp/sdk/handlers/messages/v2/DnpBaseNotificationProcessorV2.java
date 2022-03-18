@@ -142,9 +142,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
-                    List<MPFPayloadBase> messageInternals = new ArrayList<>();
-                    messageInternals.addAll(starts);
-                    return messageInternals;
-                });
+            List<MPFPayloadBase> messageInternals = new ArrayList<>();
+            messageInternals.addAll(starts);
+            return messageInternals;
+        });
     }
 }

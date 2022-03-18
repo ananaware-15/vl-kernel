@@ -25,17 +25,15 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -128,6 +126,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long stackMessageProcessingStartedTime =
                 parentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
                         .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
+        Single<List<MessageStackEntry>> stackSingle = (mpfIntermediateMessage.getMessage().getMessageClass().isResponse
+                ? mpfS3Helper.getAndDecodeMPFMessageFromS3(stackMessageProcessingId,
+                MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader()),
+                stackMessageProcessingStartedTime, mpfS3Client)
+                : Single.just(mpfIntermediateMessage.getMessage()))
+                .map(Message::getStack);
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -153,21 +157,24 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                             ? tlRequestMessage.getMessageService() : MessageUtils
                                             .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
                                     return validateRequestListMessage(
-                                        deciderReturn, tlRequestMessage, messageService)
-                                        .andThen(Single.defer(() -> createDeciderResponseMessage(mpfIntermediateMessage,
-                                                tlRequestMessage, messageService, responseMessageProcessingId,
-                                                stackMessageProcessingId, messageProcessingStartedTime,
-                                                stackMessageProcessingStartedTime, deciderReturn.getActionType(),
-                                                translateClient)));
+                                            deciderReturn, tlRequestMessage, messageService)
+                                            .andThen(stackSingle)
+                                            .flatMap(stack -> Single.defer(() ->
+                                                    createDeciderResponseMessage(mpfIntermediateMessage,
+                                                            tlRequestMessage, messageService,
+                                                            responseMessageProcessingId, stackMessageProcessingId,
+                                                            messageProcessingStartedTime,
+                                                            stackMessageProcessingStartedTime, stack,
+                                                            deciderReturn.getActionType(), translateClient)));
                                 })
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
         return requestMessage.zipWith(factList, (requestOptional, facts) -> {
-                    List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-                    requestOptional.ifPresent(messageList::add);
-                    return messageList;
-                });
+            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
+            requestOptional.ifPresent(messageList::add);
+            return messageList;
+        });
     }
 
     private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
@@ -194,9 +201,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Validates an outgoing Request message, depending on if it is a Response or Request
      *
-     * @param deciderReturn    Decider return
-     * @param tlRequestMessage Message to validate
-     * @param responseMessageService  messageService for decider response
+     * @param deciderReturn          Decider return
+     * @param tlRequestMessage       Message to validate
+     * @param responseMessageService messageService for decider response
      * @return Completable for validating
      */
     private Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
@@ -219,6 +226,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param stackMessageProcessingId          Message processing id for message stack entry of response message.
      * @param messageProcessingStartedTime      Message processing start time for response message.
      * @param stackMessageProcessingStartedTime Message processing start time for stack entry of response message.
+     * @param stack                             Base message stack for outgoing message to add to.
      * @param deciderReturnActionType           Type of message to send from decider response. Request or response.
      * @param translateClient                   Translate client.
      * @return Message object created for the outgoing request/response message.
@@ -230,6 +238,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          String stackMessageProcessingId,
                                                          long messageProcessingStartedTime,
                                                          long stackMessageProcessingStartedTime,
+                                                         List<MessageStackEntry> stack,
                                                          TLDeciderReturnV2.ActionType deciderReturnActionType,
                                                          TranslateClient translateClient) {
         Single<Message> deciderResponseMessage;
@@ -241,7 +250,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     disableTranslate
                             ? Optional.empty()
                             : Optional.of(translateClient),
-                    mpfIntermediateMessage.getMessage().getStack());
+                    stack);
         } else {
             deciderResponseMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(),
@@ -255,7 +264,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     disableTranslate
                             ? Optional.empty()
                             : Optional.of(translateClient),
-                    mpfIntermediateMessage.getMessage().getStack());
+                    stack);
         }
         return deciderResponseMessage;
     }

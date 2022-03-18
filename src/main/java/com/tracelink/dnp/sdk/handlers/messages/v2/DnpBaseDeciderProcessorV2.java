@@ -170,6 +170,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
+
         return requestMessage.zipWith(factList, (requestOptional, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
             requestOptional.ifPresent(messageList::add);

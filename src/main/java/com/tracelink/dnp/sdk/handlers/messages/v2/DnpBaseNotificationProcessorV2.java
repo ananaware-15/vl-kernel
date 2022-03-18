@@ -141,9 +141,11 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
+
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
             List<MPFPayloadBase> messageInternals = new ArrayList<>();
             messageInternals.addAll(starts);
+            messageInternals.addAll(facts);
             return messageInternals;
         });
     }

@@ -163,13 +163,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
-        // TODO TLNK-39504 Update the history and child list of the s3 object.
-        return (currentMessageOptional.isPresent()
-                ? updateHistoryForMessage(currentMessageOptional.get(), mpfIntermediateMessage.getUpdatedHeader())
-                : Completable.fromAction(() -> defaultLogger.debug(() ->
-                "No current message found in stack to update for message with s3 object id "
-                        + mpfIntermediateMessage.getMessage().getMessageProcessingId())))
-                .andThen(requestMessage).zipWith(factList, (requestOptional, facts) -> {
+        return requestMessage.zipWith(factList, (requestOptional, facts) -> {
                     List<MPFPayloadBase> messageList = new ArrayList<>(facts);
                     requestOptional.ifPresent(messageList::add);
                     return messageList;

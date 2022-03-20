@@ -120,16 +120,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
 
         Optional<MessageStackEntry> parentMessageOptional =
-                MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
+                MessageUtils.getParentMessageFromStack(mpfIntermediateMessage.getMessage());
         String stackMessageProcessingId = parentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
                 .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
         long stackMessageProcessingStartedTime =
                 parentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
                         .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
         Single<List<MessageStackEntry>> stackSingle = (mpfIntermediateMessage.getMessage().getMessageClass().isResponse
-                ? mpfS3Helper.getAndDecodeMPFMessageFromS3(stackMessageProcessingId,
+                && deciderReturn.getActionType()
+                == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                ? mpfS3Helper.getAndDecodeMPFMessageFromS3(responseMessageProcessingId,
                 MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader()),
-                stackMessageProcessingStartedTime, mpfS3Client)
+                messageProcessingStartedTime, mpfS3Client)
                 : Single.just(mpfIntermediateMessage.getMessage()))
                 .map(Message::getStack);
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)

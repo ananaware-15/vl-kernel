@@ -345,7 +345,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String circuitBreakerName = String.format("cb-%s", eventTopic);
                     CircuitBreakerConfig circuitBreakerConfig =
-                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"))
+                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getMap())
                             .toResilience4jConfigBuilder()
                             .recordExceptions(TLDBServerBusyException.class,
                                     InternalServerErrorException.class,

@@ -130,7 +130,7 @@ public class TLEventBusClientTest {
         vertx.close();
     }
 
-    @SuppressWarnings({"ConstantConditions", "unchecked"})
+    @SuppressWarnings({"ConstantConditions"})
     @Before
     public void setUp() throws MalformedURLException {
 
@@ -150,11 +150,7 @@ public class TLEventBusClientTest {
                 .withDeployedAt(deployConfig.getString("deployedAt"))
                 .build();
 
-        com.tracelink.dnp.utils.parser.JsonObject jo =
-                new com.tracelink.dnp.utils.parser.JsonObject(
-                        (Map<String, Object>) moduleContext.getConfigMap().get("eventCircuitBreakerConfig"));
-
-        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(jo);
+        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap());
 
         ApplicationContext.init(moduleContext);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()

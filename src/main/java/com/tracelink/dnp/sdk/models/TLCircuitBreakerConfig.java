@@ -42,8 +42,7 @@ public class TLCircuitBreakerConfig {
 
             return Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class)
                     .orElse(new TLCircuitBreakerConfig());
-        }
-        else {
+        } else {
             return new TLCircuitBreakerConfig();
         }
     }

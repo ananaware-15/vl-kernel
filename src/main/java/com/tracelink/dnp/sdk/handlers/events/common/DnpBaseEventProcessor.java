@@ -100,7 +100,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> implements TLEventProcessor {
 
     private static final ParseContext PARSE_CONTEXT;
-    private static final ConcurrentMap<Integer, Boolean> loggedCircuitBreakerConfig = Maps.newConcurrentMap();
+    private static final ConcurrentMap<Integer, Boolean> LOGGED_CIRCUIT_BREAKER_CONFIG = Maps.newConcurrentMap();
 
     static {
         Configuration jpConfig = Configuration.builder()
@@ -355,7 +355,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     TimeoutException.class)
                             .build();
 
-                    loggedCircuitBreakerConfig.computeIfAbsent(moduleContext.moduleHash(), hash -> {
+                    LOGGED_CIRCUIT_BREAKER_CONFIG.computeIfAbsent(moduleContext.moduleHash(), hash -> {
                         defaultLogger.info(() -> "CircuitBreakerConfig: " + Json.encode(circuitBreakerConfig));
                         return true;
                     });

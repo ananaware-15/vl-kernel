@@ -187,6 +187,56 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void notificationTranslatePositiveTestV2() {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
+        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        startProcessingMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        startProcessingMessage.setPayload(messagePayload);
+        returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
+        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        startProcessingMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        startProcessingMessage.setPayload(messagePayload);
+        returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
+        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        disableTranslateDnpNotificationProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+
+    }
+
+    @Test
     public void notificationTranslatePositiveTest() {
         TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
 

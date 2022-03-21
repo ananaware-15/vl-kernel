@@ -8,8 +8,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
-import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev2.Data;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev2.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -386,29 +385,45 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private String getResourceValue(String encodedResourceValue, String language, String key) {
-        List<LocalizedValueTypeDefinition> valueList = getLocalizedValues(encodedResourceValue);
+        return findValueV2(getLocalizedValuesV2(encodedResourceValue), key, language);
+    }
+
+    private String findValueV2(Data resource, String key, String language) {
+        List<LocalizedValueTypeDefinition> valueList = resource.getLocalizedValues();
         return valueList.stream()
                 .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
                 .findFirst()
                 .map(LocalizedValueTypeDefinition::getValue)
-                .orElseGet(() -> handleDefaultLang(language, key, valueList));
+                .orElse(handleDefaultLangV2(language, resource.getDefaultLanguage(), key, valueList));
     }
 
-    private String handleDefaultLang(String language, String key, List<LocalizedValueTypeDefinition> valueList) {
+    private String handleDefaultLangV1(String language, String key,
+                                       List<LocalizedValueTypeDefinition> valueList) {
         logger.warn("language {} not present in the redis table, skipping translation for key {},"
                 + " using default language", language, key);
         return valueList.stream()
-                .filter(def -> BooleanUtils.isTrue(def.getIsDefault()))
+                .filter(valueTypeDef -> Objects.nonNull(valueTypeDef.getAdditionalProperties().get("isDefault"))
+                        && (Boolean) valueTypeDef.getAdditionalProperties().get("isDefault"))
                 .findFirst()
                 .map(LocalizedValueTypeDefinition::getValue)
                 .orElse(handleError(key, language));
     }
 
-    private List<LocalizedValueTypeDefinition> getLocalizedValues(String encodedResourceValue) {
+    private String handleDefaultLangV2(String language, String defaultLanguage,
+                                     String key, List<LocalizedValueTypeDefinition> valueList) {
+        logger.warn("language {} not present in the redis table, skipping translation for key {},"
+                + " using default language {}", language, key, defaultLanguage);
+        return valueList.stream()
+                .filter(def -> def.getLanguage().equals(defaultLanguage))
+                .findFirst()
+                .map(LocalizedValueTypeDefinition::getValue)
+                .orElse(handleDefaultLangV1(language, key, valueList));
+    }
+
+    private Data getLocalizedValuesV2(String encodedResourceValue) {
         return Json.decodeValue(encodedResourceValue, Data.class)
                 .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition", err))
-                .getOrElseGet(ign -> new Data())
-                .getLocalizedValues();
+                .orElse(new Data());
     }
 
     private String handleError(String key, String language) {

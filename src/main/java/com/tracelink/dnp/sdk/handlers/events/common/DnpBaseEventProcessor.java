@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -23,8 +24,8 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -89,6 +90,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -98,6 +100,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> implements TLEventProcessor {
 
     private static final ParseContext PARSE_CONTEXT;
+    private static final ConcurrentMap<Integer, Boolean> LOGGED_CIRCUIT_BREAKER_CONFIG = Maps.newConcurrentMap();
 
     static {
         Configuration jpConfig = Configuration.builder()
@@ -345,12 +348,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String circuitBreakerName = String.format("cb-%s", eventTopic);
                     CircuitBreakerConfig circuitBreakerConfig =
-                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"))
+                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getMap())
                             .toResilience4jConfigBuilder()
                             .recordExceptions(TLDBServerBusyException.class,
                                     InternalServerErrorException.class,
                                     TimeoutException.class)
                             .build();
+
+                    LOGGED_CIRCUIT_BREAKER_CONFIG.computeIfAbsent(moduleContext.moduleHash(), hash -> {
+                        defaultLogger.info(() -> "CircuitBreakerConfig: " + Json.encode(circuitBreakerConfig));
+                        return true;
+                    });
 
                     circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
                     circuitBreaker.getEventPublisher()

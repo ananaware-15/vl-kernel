@@ -203,6 +203,31 @@ public class EventUtilsTest extends JavaTestBase {
 
     }
 
+    @Test
+    public void testTranslatePayloadSuccessV2() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        String v1 = "resourceValueForEn1";
+        String v2 = "resourceValueForEn2";
+        initResourceKeysV2(v1,v2);
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"resourceValueForEn1\",\n" +
+                "\t\t\t\"resourceValueForEn2\"\n" +
+                "\t\t]\n" +
+                "\t}";
+        String resultMaybe = eventUtils.translatePayload(payload,dnpContext);
+
+        assertThat(resultMaybe, is(expectedResponse));
+
+    }
+
 
     @Test
     public void testTranslatePayloadEscapeSuccess() {
@@ -210,6 +235,33 @@ public class EventUtilsTest extends JavaTestBase {
         String v1 = "No UiScreen(s) found matching Route: {{route}}.";
         String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
         initResourceKeys(v1,v2);
+
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v1) + "\",\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v2) + "\"\n" +
+                "\t\t]\n" +
+                "\t}";
+
+        String resultMaybe = eventUtils.translatePayload(payload,dnpContext);
+
+        assertThat(resultMaybe, is(expectedResponse));
+
+    }
+
+    @Test
+    public void testTranslatePayloadEscapeSuccessV2() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+        initResourceKeysV2(v1,v2);
 
         String payload = "\"payload\": {\n" +
                 "\t\t\"translatedResult\": [\n" +
@@ -253,6 +305,44 @@ public class EventUtilsTest extends JavaTestBase {
 
         Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
         Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+    }
+
+    private void initResourceKeysV2(String v1, String v2) {
+        String detailedKey1 = "incident.welcomeMessage";
+        String detailedKey2 = "incident.farewellMessage";
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v1)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v2)
+                .withLanguage("en-US");
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data2 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv2);
 
         Single<Map<String, String>> allKeysAndValues =
                 Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),

@@ -242,7 +242,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
                         .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                                 .getAppName()));
-            } else if (stack.size() > 0){
+            } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type
                 stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
             }

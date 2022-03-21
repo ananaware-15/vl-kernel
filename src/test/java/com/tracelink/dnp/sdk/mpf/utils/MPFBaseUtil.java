@@ -481,6 +481,25 @@ public class MPFBaseUtil {
                 messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
     }
 
+    public static Message createMockDeciderResponseMessage(ContextLogger logger) {
+        return createMockDeciderResponseMessage(logger, new MessagePayload());
+    }
+
+    public static Message createMockDeciderResponseMessage(ContextLogger logger, MessagePayload messagePayload) {
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        stack.add(entry);
+        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
+        String messageProcessingId = "child-id";
+        long messageProcessingStartedTime = MessageUtils.getTimeNow();
+        return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                messagePayload, messageProcessingId, messageProcessingStartedTime,
+                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack)
+                .blockingGet();
+    }
+
     public static Message createMockActivityMessage(ContextLogger logger) {
         return createMockActivityMessage(logger, new MessagePayload());
     }

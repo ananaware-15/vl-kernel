@@ -101,13 +101,6 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
-        Optional<MessageStackEntry> parentMessageOptional =
-                MessageUtils.getParentMessageFromStack(mpfIntermediateMessage.getMessage());
-        String stackMessageProcessingId = parentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
-                .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
-        long stackMessageProcessingStartedTime =
-                parentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
-                        .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
         String messageService = MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
         return getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
@@ -120,9 +113,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 messageService,
                                 activityReturn.getResponsePayload(),
                                 mpfIntermediateMessage.getMessage().getMessageProcessingId(),
-                                stackMessageProcessingId,
                                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(),
-                                stackMessageProcessingStartedTime,
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack()

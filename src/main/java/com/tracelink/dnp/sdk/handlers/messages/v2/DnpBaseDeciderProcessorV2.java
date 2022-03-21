@@ -111,29 +111,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
-        Optional<MessageStackEntry> currentMessageOptional =
-                MessageUtils.getCurrentMessageFromStack(mpfIntermediateMessage.getMessage());
-        String responseMessageProcessingId = currentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
-                .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
-        long messageProcessingStartedTime =
-                currentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
-                        .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
 
-        Optional<MessageStackEntry> parentMessageOptional =
-                MessageUtils.getParentMessageFromStack(mpfIntermediateMessage.getMessage());
-        String stackMessageProcessingId = parentMessageOptional.map(MessageStackEntry::getMessageProcessingId)
-                .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingId());
-        long stackMessageProcessingStartedTime =
-                parentMessageOptional.map(MessageStackEntry::getMessageProcessingStartedTime)
-                        .orElseGet(() -> mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime());
-        Single<List<MessageStackEntry>> stackSingle = (mpfIntermediateMessage.getMessage().getMessageClass().isResponse
-                && deciderReturn.getActionType()
-                == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                ? mpfS3Helper.getAndDecodeMPFMessageFromS3(responseMessageProcessingId,
-                MessageUtils.createDNPMessageHeader(mpfIntermediateMessage.getUpdatedHeader()),
-                messageProcessingStartedTime, mpfS3Client)
-                : Single.just(mpfIntermediateMessage.getMessage()))
-                .map(Message::getStack);
+        List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
+        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
+        // If sending a response, pop latest entry if its service matches the incoming message to prevent infinite loops
+        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && stack.size() > 0
+                && stack.get(stack.size() - 1).getMessageService()
+                .equals(mpfIntermediateMessage.getMessage().getMessageService())) {
+            MessageStackEntry requestMessage = stack.remove(stack.size() - 1);
+            messageProcessingId = requestMessage.getMessageProcessingId();
+            messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
+        }
+        String finalMessageProcessingId = messageProcessingId;
+        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -160,13 +151,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                             .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
                                     return validateRequestListMessage(
                                             deciderReturn, tlRequestMessage, messageService)
-                                            .andThen(stackSingle)
-                                            .flatMap(stack -> Single.defer(() ->
+                                            .andThen(Single.defer(() ->
                                                     createDeciderResponseMessage(mpfIntermediateMessage,
-                                                            tlRequestMessage, messageService,
-                                                            responseMessageProcessingId, stackMessageProcessingId,
-                                                            messageProcessingStartedTime,
-                                                            stackMessageProcessingStartedTime, stack,
+                                                            tlRequestMessage, messageService, finalMessageProcessingId,
+                                                            finalMessageProcessingStartedTime,
                                                             deciderReturn.getActionType(), translateClient)));
                                 })
                         )
@@ -226,10 +214,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage                  Message to send from decider response.
      * @param messageService                    Message service for decider response.
      * @param messageProcessingId               Message processing id for response message.
-     * @param stackMessageProcessingId          Message processing id for message stack entry of response message.
      * @param messageProcessingStartedTime      Message processing start time for response message.
-     * @param stackMessageProcessingStartedTime Message processing start time for stack entry of response message.
-     * @param stack                             Base message stack for outgoing message to add to.
      * @param deciderReturnActionType           Type of message to send from decider response. Request or response.
      * @param translateClient                   Translate client.
      * @return Message object created for the outgoing request/response message.
@@ -238,14 +223,29 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          TLRequestMessageV2 tlRequestMessage,
                                                          String messageService,
                                                          String messageProcessingId,
-                                                         String stackMessageProcessingId,
                                                          long messageProcessingStartedTime,
-                                                         long stackMessageProcessingStartedTime,
-                                                         List<MessageStackEntry> stack,
                                                          TLDeciderReturnV2.ActionType deciderReturnActionType,
                                                          TranslateClient translateClient) {
         Single<Message> deciderResponseMessage;
+        Message processedMessage = mpfIntermediateMessage.getMessage();
+        List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturnActionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
+            // If sending a request, add the current message to the stack if not already present
+
+            if (!(stack.size() > 0 && stack.get(stack.size() - 1).getMessageService()
+                    .equals(processedMessage.getMessageService()))) {
+                stack.add(new MessageStackEntry()
+                        .withMessageProcessingId(processedMessage.getMessageProcessingId())
+                        .withMessageType(processedMessage.getMessageType())
+                        .withMessageService(processedMessage.getMessageService())
+                        .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
+                        .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
+                        .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
+                                .getAppName()));
+            } else if (stack.size() > 0){
+                // If receiving a response, the caller is in the stack but should update its message type
+                stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
+            }
             deciderResponseMessage = RequestMessageUtils.createRequestMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(), messageService,
                     tlRequestMessage.getPayload(),
@@ -260,9 +260,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     messageService,
                     tlRequestMessage.getPayload(),
                     messageProcessingId,
-                    stackMessageProcessingId,
                     messageProcessingStartedTime,
-                    stackMessageProcessingStartedTime,
                     mpfIntermediateMessage.getUpdatedHeader(),
                     disableTranslate
                             ? Optional.empty()

@@ -593,15 +593,6 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        stack.add(new MessageStackEntry()
-                        .withMessageProcessingId(messageProcessingId)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
-                        .withMessagePublishedTime(timeNow)
-                        .withMessageProcessingStartedTime(timeNow)
-                        .withOriginatingApplication(header.getContext().getAppName())
-                //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-        );
         return (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -621,39 +612,29 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create a Message instance for sending a v2 message
+     * The method to create a Message instance for sending a v2 response message
      *
-     * @param logger                    - contextLogger to log errors
-     * @param messageType               - message type
-     * @param messageService            - message service
-     * @param payload                   - payload
-     * @param header                    - Header for the message being sent
-     * @param redisMessageType          - Message type from Redis
-     * @param messageProcessingId       - Message ID based off the GUID and type/service
-     * @param stackMessageProcessingId  - Message ID to use for the message stack entry
-     * @param translateClient           - translateClient
-     * @param stack                     - message stack to persist
-     * @return Message object for sending an MPF request
+     * @param logger                        - contextLogger to log errors
+     * @param messageType                   - message type
+     * @param messageService                - message service
+     * @param payload                       - payload
+     * @param header                        - Header for the message being sent
+     * @param redisMessageType              - Message type from Redis
+     * @param messageProcessingId           - Message ID of the corresponding request message
+     * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
+     * @param translateClient               - translateClient
+     * @param stack                         - message stack to persist
+     * @return Message object for sending an MPF response
      */
-    static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
-                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType,
-                                 String messageProcessingId, String stackMessageProcessingId,
-                                 long messageProcessingStartedTime, long stackMessageProcessingStartedTime,
-                                 Optional<TranslateClient> translateClient,
-                                 List<MessageStackEntry> stack) {
+    static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
+                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                         MessageType redisMessageType, String messageProcessingId,
+                                         long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
+                                         List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        stack.add(new MessageStackEntry()
-                        .withMessageProcessingId(stackMessageProcessingId)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
-                        .withMessagePublishedTime(timeNow)
-                        .withMessageProcessingStartedTime(stackMessageProcessingStartedTime)
-                        .withOriginatingApplication(header.getContext().getAppName())
-                //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-        );
         return (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -674,51 +655,12 @@ public class MessageUtils {
 
     /**
      * Gets the message service from stack for decider and activity responses
-     * Removes first entry since that is current messageService and is not needed
-     * Then removes and uses previous entry that contains response messageService.
      *
      * @param message - Message
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
-        // Pop the latest entry since we are done sub-processing
         List<MessageStackEntry> stack = message.getStack();
-        stack.remove(stack.size() - 1);
-        // Get Service of previous call for response message
-        MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
-        return latestEntry.getMessageService();
+        return stack.get(stack.size() - 1).getMessageService();
     }
-
-    /**
-     * Gets the parent message stack entry for decider and activity responses. Does not mutate stack.
-     *
-     * @param message   Message to get parent message stack entry for.
-     * @return Optional of parent message stack entry for the given message.
-     */
-    public static Optional<MessageStackEntry> getParentMessageFromStack(Message message) {
-        List<MessageStackEntry> stack = message.getStack();
-        Optional<MessageStackEntry> parentMessage = Optional.empty();
-        if (stack.size() >= 2) {
-            // Latest entry is current message, so retrieve the second-latest entry for its parent.
-            parentMessage = Optional.of(stack.get(stack.size() - 2));
-        }
-        return parentMessage;
-    }
-
-
-    /**
-     * Gets the current message stack entry for decider and activity responses. Does not mutate stack.
-     *
-     * @param message   Message to get current message stack entry for.
-     * @return Optional of current message stack entry for the given message.
-     */
-    public static Optional<MessageStackEntry> getCurrentMessageFromStack(Message message) {
-        List<MessageStackEntry> stack = message.getStack();
-        Optional<MessageStackEntry> currentMessage = Optional.empty();
-        if (stack.size() >= 1) {
-            currentMessage = Optional.of(stack.get(stack.size() - 1));
-        }
-        return currentMessage;
-    }
-
 }

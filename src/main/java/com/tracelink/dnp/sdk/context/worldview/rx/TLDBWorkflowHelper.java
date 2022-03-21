@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -43,6 +44,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -823,14 +825,60 @@ public class TLDBWorkflowHelper {
         return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
                         + request.getData().getObjectType())
-                .flatMap(workflowType -> getWorkflowData(context, request, workflowVersionId, redisClient))
-                .flatMap(x -> Single.just(""));
+                .flatMap(workflowType -> getWorkflowData(context, workflowType, request, workflowVersionId,
+                        redisClient))
+                .flatMap(workflow -> WorkflowUtils.getNextStates(workflow, request.getData().getBaseState(),
+                        request.getData().getSubState()))
+                .flatMap(workflowStateList -> Single.just("convertListIntoResponseObject or return list and update logic"))
+                .flatMap(workflow -> Single.just(""));
     }
 
-    private static Single<String> getWorkflowData(DnpContextRx context,
+    /**
+     * Gets the workflow data from redis.
+     *
+     * @param context - dnp context rx
+     * @param workflowType - workflow type and id
+     * @param request - get next state transition request
+     * @param workflowVersionId - workflow version guid
+     * @param redisClient - redis client
+     * @return Single of Workflow
+     */
+    private static Single<String> getWorkflowData(DnpContextRx context, String workflowType,
                                                   WorkflowManagerGetNextWorkflowStateTransitionsV2 request,
                                                   String workflowVersionId, RedisClient redisClient) {
-        return Single.just("");
+        if (StringUtils.contains(workflowType, "NONE")) {
+            return Single.just("");
+        } else {
+            return StringUtils.isNotEmpty(workflowVersionId)
+                    ? buildWorkflowData(context, workflowType, request, workflowVersionId, redisClient)
+                    : redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, request.getData().getCompanyId()
+                            + ":" + request.getData().getObjectType())
+                    .flatMap(versionId -> buildWorkflowData(context, workflowType, request, versionId, redisClient));
+        }
+    }
+
+    /**
+     * Builds the workflow object from redis.
+     *
+     * @param context - dnp context rx
+     * @param workflowType - type of workflow and id
+     * @param request - get next state transition request
+     * @param workflowVersionId - workflow version guid
+     * @param redisClient - redis client
+     * @return Single of Workflow
+     */
+    private static Single<String> buildWorkflowData(DnpContextRx context, String workflowType,
+                                                    WorkflowManagerGetNextWorkflowStateTransitionsV2 request,
+                                                    String workflowVersionId, RedisClient redisClient) {
+        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH, context.headers().event().dataSpace()
+                    + ":" + workflowVersionId)
+                .map(baseWorkflowBlob -> Single.just(Json.decodeValue(baseWorkflowBlob, Workflow.class)))
+                .flatMap(workflow -> redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
+                        context.headers().event().dataSpace() + ":" + workflowType.split(":")[1])
+                        .map(subWorkflowBlob -> {
+                            workflow.setSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflow.class));
+                            return workflow;
+                        }));
     }
 
     @NotNull

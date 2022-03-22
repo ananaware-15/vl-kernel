@@ -389,8 +389,8 @@ public class MPFConsumer {
                     }
                     return Completable.error(e);
                 })
-                .subscribe(() -> contextLogger.debug(() -> "Committed " + records),
-                        err -> contextLogger.error("Failed to commit " + records, err)));
+                .subscribe(() -> contextLogger.debug(() -> "Committed"),
+                        err -> contextLogger.error("Failed to commit. Reason: ", err)));
     }
 
     /**

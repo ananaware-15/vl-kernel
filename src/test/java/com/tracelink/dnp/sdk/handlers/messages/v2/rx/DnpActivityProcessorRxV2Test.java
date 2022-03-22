@@ -45,6 +45,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.HashMap;
+import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertTrue;
@@ -171,6 +172,52 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime())
                 .assertValue(value -> ((Message) value.get(0)).getStack()
                         .equals(mpfIntermediateMessage.getMessage().getStack()));
+    }
+
+    @Test
+    public void activityEmptyStackTest() {
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
+
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        Message incomingMessage = mpfIntermediateMessage.getMessage().clone().withStack(List.of());
+
+
+        dnpActivityProcessorRx
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
+    public void activityInvokedByFactTest() {
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
+
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        Message incomingMessage = mpfIntermediateMessage.getMessage().clone();
+        incomingMessage.getStack().get(incomingMessage.getStack().size() - 1).setMessageService(null);
+
+        dnpActivityProcessorRx
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
     }
 
     @Test

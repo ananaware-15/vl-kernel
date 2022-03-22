@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -67,7 +68,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class
+        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
@@ -277,6 +278,25 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderResponseNullMessageServiceEmptyTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        Message clonedMessage = mpfIntermediateMessage.getMessage().clone();
+        clonedMessage.getStack().get(clonedMessage.getStack().size() - 1).setMessageService(null);
+        dnpDeciderProcessorRx
+                .processMessage(new MPFIntermediateMessageV2(clonedMessage, contextReqs))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
     public void deciderResponseLoopPreventionTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
@@ -437,6 +457,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private String getS3IdForMessage() {
         return message.getMessageProcessingId();
     }
+
     private long getProcessingStartedTimeForMessage() {
         return message.getMessageProcessingStartedTime();
     }

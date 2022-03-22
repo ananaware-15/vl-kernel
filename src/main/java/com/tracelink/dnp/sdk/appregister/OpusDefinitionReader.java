@@ -136,6 +136,22 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .toSingle();
     }
 
+    @Override
+    public Single<List<ScanRecord>> findErrorMessageHandlers() {
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getErrorMessageHandlers)
+                .filter(CollectionUtils::isNotEmpty)
+                .map(infos -> infos.stream()
+                        .map(this::withHandlerStyleIfMissing)
+                        .distinct()
+                        .map(this::createScanRecord)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList()))
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
+    }
+
     protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
         return new ModuleScanRecord(moduleInformation);
     }

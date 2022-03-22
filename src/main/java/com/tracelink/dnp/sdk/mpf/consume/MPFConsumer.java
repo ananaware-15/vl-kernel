@@ -56,6 +56,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -380,7 +381,15 @@ public class MPFConsumer {
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                         kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                kafkaOffsetMetricTimer).subscribe());
+                kafkaOffsetMetricTimer)
+                .onErrorResumeNext(e -> {
+                    if (e instanceof CommitFailedException) {
+                        stop();
+                        return startPoll(true).andThen(Completable.error(e));
+                    }
+                    return Completable.error(e);
+                })
+                .subscribe());
     }
 
     /**

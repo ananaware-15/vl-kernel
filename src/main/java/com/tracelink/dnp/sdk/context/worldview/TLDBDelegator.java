@@ -211,6 +211,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper
                 .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
@@ -222,6 +223,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (WriteResult) res)
                         .map(wr -> dw.setWriteResult(wr))
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -238,6 +240,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .observeOn(Schedulers.io())
                 .flatMap(rr -> Single.just(rr.documents().stream()
                                      .map(rre -> rre.payload().get()).collect(Collectors.toList())));
+    }
+
+    private Single<WriteDataWrapper> invalidateCacheKeys(WriteDataWrapper dataWrapper, ContextLogger logger) {
+        return cacheAdapter.invalidateByKeys(List.copyOf(dataWrapper.keysForUpdate))
+                .doOnError(t -> logger.error("invalidate: err", t))
+                .toList()
+                .flatMap(l -> Single.just(dataWrapper));
     }
 
     private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
@@ -297,6 +306,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                             defaultLogger);
             return dataWrapper;
         })
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson, writeOptions).toSingle())
@@ -308,6 +318,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (WriteResult) res)
                         .map(dw::setWriteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -318,6 +329,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 WriteDataWrapper.createForKeyList(WriteDataWrapper.Type.DELETE,
                         List.of(params.getLeft()),
                         defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
@@ -330,6 +342,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (DeleteResult) res)
                         .map(dw::setDeleteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getDeleteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -498,6 +511,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> insertManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
@@ -509,6 +523,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (WriteResult) res)
                         .map(dw::setWriteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -517,6 +532,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
 
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson).toSingle())
@@ -528,6 +544,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (WriteResult) res)
                         .map(dw::setWriteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -564,6 +581,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForKeyList(DELETE, params.getLeft(), defaultLogger))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
@@ -576,6 +594,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(res -> (DeleteResult) res)
                         .map(dw::setDeleteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getDeleteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -584,6 +603,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> invalidateScopes(db, dw, dw.batchForUpdate)
                                 .map(dw::setWorkingBatch)
                 )
@@ -592,6 +612,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(bwr -> new WorldviewBatchWriteResultImpl(bwr, true))
                         .map(dw::setBatchWriteResult)
                 )
+                .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(dw.getBatchWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }

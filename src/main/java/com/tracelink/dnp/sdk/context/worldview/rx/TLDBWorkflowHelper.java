@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
+import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
@@ -45,11 +47,13 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import io.vertx.core.json.Json;
+import io.vertx.redis.client.Redis;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +70,6 @@ public class TLDBWorkflowHelper {
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
-    private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
@@ -82,6 +85,7 @@ public class TLDBWorkflowHelper {
     public static final String REDIS_SUB_WORKFLOW_DATA_HASH = "GLOBAL_SUB_WORKFLOW_DATA";
     public static final String REBUID_TYPE_WORKFLOW_VERSION = "WORKFLOW_VERSION";
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
+    public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
 
 
 
@@ -142,23 +146,29 @@ public class TLDBWorkflowHelper {
                                                         RedisClient redisClient) {
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json)
-                .toSingle()
-                .flatMapCompletable(newObject -> {
-                    Completable result = Completable.complete();
-                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                        result = isValidTransition(json, context, newObject, condition, tldb, redisClient)
-                                .doOnEvent(potentialError -> {
-                                    if (Objects.nonNull(potentialError)) {
-                                        incrementWorkflowProcessCounter(context,
-                                                newObject.getString(JsonAttributes.OBJECT_TYPE), false);
-                                    }
-                                    Timer workflowProcessTimer = context.metric().timer(
-                                            TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
-                                    timerMeasure.stop(workflowProcessTimer);
-                                });
-                    }
-                    return result;
-                });
+            .toSingle()
+            .flatMapCompletable(newObject -> checkWorkflowDirectory(context, redisClient, newObject)
+                .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
+                        ? Completable.complete()
+                        : workflowExistsInRedis(context, redisClient, newObject)
+                        .flatMapCompletable(workflowVersionId -> {
+                            Completable result = Completable.complete();
+                            if (StringUtils.isNotEmpty(workflowVersionId)
+                                    && newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                                result = isValidTransition(json, context, newObject, condition, tldb, redisClient,
+                                        workflowType, workflowVersionId)
+                                    .doOnEvent(potentialError -> {
+                                        if (Objects.nonNull(potentialError)) {
+                                            incrementWorkflowProcessCounter(context,
+                                                    newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                        }
+                                        Timer workflowProcessTimer = context.metric().timer(
+                                                TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                                        timerMeasure.stop(workflowProcessTimer);
+                                    });
+                            }
+                            return result;
+                        })));
     }
 
     /**
@@ -170,11 +180,14 @@ public class TLDBWorkflowHelper {
      * @param condition    Condition request to be populated
      * @param tldb         Database for existing object read
      * @param redisClient  redis client
+     * @param workflowType  type of workflow and id
+     * @param workflowVersionId  workflow version guid
      * @return Completable indicating if the transition is valid
      */
     protected static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
                                                    CommonConditionV1 condition, TLDBClientRxImpl tldb,
-                                                   RedisClient redisClient) {
+                                                   RedisClient redisClient, String workflowType,
+                                                   String workflowVersionId) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
                 .flatMap(jsonString -> {
@@ -190,7 +203,8 @@ public class TLDBWorkflowHelper {
                             .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                             || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                             existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-                        result = validateTransition(dnpContextRx, newObject, existingObject, redisClient)
+                        result = validateTransition(dnpContextRx, newObject, existingObject, redisClient,
+                                workflowType, workflowVersionId)
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition,
                                                 redisClient).andThen(
@@ -221,10 +235,13 @@ public class TLDBWorkflowHelper {
      * @param newObject      - updated object
      * @param existingObject - existing object
      * @param redisClient    - redis client
+     * @param workflowType    - type of workflow and id
+     * @param workflowVersionId - workflow version guid
      * @return completable
      */
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
-                                                  JsonObject existingObject, RedisClient redisClient) {
+                                                  JsonObject existingObject, RedisClient redisClient,
+                                                  String workflowType, String workflowVersionId) {
         return getNextStateInWorkflow(dnpContextRx, createGetNextStateRequest(existingObject, dnpContextRx, false))
                 .map(response -> response.getData().getTransitions().stream()
                         .filter(transition ->
@@ -520,22 +537,26 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
+        //TODO
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
-                .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
-                        .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                                ? Single.just(json)
-                                : populateFirstTransition(json, newObject, context, condition, workflowVersion,
-                                        redisClient)
-                                .doOnEvent((response, potentialError) -> {
-                                    if (Objects.nonNull(potentialError)) {
-                                        incrementWorkflowProcessCounter(context,
-                                                newObject.getString(JsonAttributes.OBJECT_TYPE), false);
-                                    }
-                                    Timer workflowProcessTimer = context.metric().timer(
-                                            TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
-                                    timerMeasure.stop(workflowProcessTimer);
-                                })));
+            .flatMap(newObject -> checkWorkflowDirectory(context, redisClient, newObject)
+                .flatMap(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
+                        ? Single.just(json)
+                        : workflowExistsInRedis(context, redisClient, newObject)
+                            .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
+                                    ? Single.just(json)
+                                    : populateFirstTransition(json, newObject, context, condition, workflowVersion,
+                                            redisClient, workflowType)
+                                        .doOnEvent((response, potentialError) -> {
+                                            if (Objects.nonNull(potentialError)) {
+                                                incrementWorkflowProcessCounter(context,
+                                                        newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                            }
+                                            Timer workflowProcessTimer = context.metric().timer(
+                                                    TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
+                                            timerMeasure.stop(workflowProcessTimer);
+                                        }))));
     }
 
     /**
@@ -716,6 +737,7 @@ public class TLDBWorkflowHelper {
      * @param condition         populated with information used for a transition
      * @param workflowVersionId workflow version guid
      * @param redisClient       redis client
+     * @param workflowType      type of workflow and id
      * @return updated Json string with the first state
      */
     private static Single<String> populateFirstTransition(String json,
@@ -723,11 +745,13 @@ public class TLDBWorkflowHelper {
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition,
                                                           String workflowVersionId,
-                                                          RedisClient redisClient) {
+                                                          RedisClient redisClient,
+                                                          String workflowType) {
         context.log().debug("Workflow was found in cache, proceeding with workflow processing for "
                 + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
                 + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient)
+        return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient,
+                    workflowType)
                 .flatMap(response -> {
                     if (response.getData() != null) {
                         NextTransition transition = response.getData().getTransitions().get(0);
@@ -762,11 +786,12 @@ public class TLDBWorkflowHelper {
      * @param condition  - common condition
      * @param workflowVersionId - workflow version guid
      * @param redisClient - redis client
+     * @param workflowType - type of workflow and id
      * @return Single of WorkflowManagerGetNextWorkflowStateTransitionsResponseV1
      */
     private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getFirstStateInWorkflow(
             DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition,
-            String workflowVersionId, RedisClient redisClient) {
+            String workflowVersionId, RedisClient redisClient, String workflowType) {
 
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
@@ -803,83 +828,61 @@ public class TLDBWorkflowHelper {
     }
 
     /**
-     * Gets the next state in the workflow. (replace above method with this new one to use redis)
+     * Gets the workflow type from the directory cache.
      *
-     * @param context - dnp context (do we need this? tbd)
-     * @param request - get next workflow state request
-     * @param workflowVersionId - workflow version guid
+     * @param context - dnp context rx
      * @param redisClient - redis client
-     * @return some thing(tbd)
+     * @param newObject - json object being transitioned
+     * @return workflow type and id
      */
-    private static Single<String> getNextStateInWorkflowFromRedis(
-            DnpContextRx context, WorkflowManagerGetNextWorkflowStateTransitionsV2 request,
-            String workflowVersionId, RedisClient redisClient) {
-
-        /*
-         check if workflow is base or sub
-         - if base, use workflow version id provided or get workflow version using workflowHasWorkflowVersion, get blob
-         - if sub, use subworkflowId, get blob
-         - call lib utils to use getNextState method to get next state from blob
-         */
-
+    private static Single<String> checkWorkflowDirectory(DnpContextRx context, RedisClient redisClient,
+                                                         JsonObject newObject) {
         return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
-                        + request.getData().getObjectType())
-                .flatMap(workflowType -> getWorkflowData(context, workflowType, request, workflowVersionId,
-                        redisClient))
-                .flatMap(workflow -> WorkflowUtils.getNextStates(workflow, request.getData().getBaseState(),
-                        request.getData().getSubState()))
-                .flatMap(workflowStateList -> Single.just("convertListIntoResponseObject or return list and update logic"))
-                .flatMap(workflow -> Single.just(""));
+                        + newObject.getString(JsonAttributes.OBJECT_TYPE));
     }
 
-    /**
-     * Gets the workflow data from redis.
-     *
-     * @param context - dnp context rx
-     * @param workflowType - workflow type and id
-     * @param request - get next state transition request
-     * @param workflowVersionId - workflow version guid
-     * @param redisClient - redis client
-     * @return Single of Workflow
-     */
-    private static Single<String> getWorkflowData(DnpContextRx context, String workflowType,
-                                                  WorkflowManagerGetNextWorkflowStateTransitionsV2 request,
-                                                  String workflowVersionId, RedisClient redisClient) {
-        if (StringUtils.contains(workflowType, "NONE")) {
-            return Single.just("");
-        } else {
-            return StringUtils.isNotEmpty(workflowVersionId)
-                    ? buildWorkflowData(context, workflowType, request, workflowVersionId, redisClient)
-                    : redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, request.getData().getCompanyId()
-                            + ":" + request.getData().getObjectType())
-                    .flatMap(versionId -> buildWorkflowData(context, workflowType, request, versionId, redisClient));
-        }
-    }
-
-    /**
-     * Builds the workflow object from redis.
-     *
-     * @param context - dnp context rx
-     * @param workflowType - type of workflow and id
-     * @param request - get next state transition request
-     * @param workflowVersionId - workflow version guid
-     * @param redisClient - redis client
-     * @return Single of Workflow
-     */
-    private static Single<String> buildWorkflowData(DnpContextRx context, String workflowType,
-                                                    WorkflowManagerGetNextWorkflowStateTransitionsV2 request,
-                                                    String workflowVersionId, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH, context.headers().event().dataSpace()
-                    + ":" + workflowVersionId)
-                .map(baseWorkflowBlob -> Single.just(Json.decodeValue(baseWorkflowBlob, Workflow.class)))
-                .flatMap(workflow -> redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
-                        context.headers().event().dataSpace() + ":" + workflowType.split(":")[1])
-                        .map(subWorkflowBlob -> {
-                            workflow.setSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflow.class));
-                            return workflow;
-                        }));
-    }
+//    /**
+//     * Gets the next states in the workflow. (replace above method with this new one to use redis)
+//     *
+//     * @param context - dnp context
+//     * @param workflowType - type of workflow and id
+//     * @param baseState - base state
+//     * @param subState - sub state
+//     * @param workflowVersionId - workflow version guid
+//     * @param redisClient - redis client
+//     * @return list of possible next state transitions
+//     */
+//    private static Single<List<NextTransition>> getNextStatesInWorkflowFromRedis(
+//            DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
+//            RedisClient redisClient) {
+//        return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
+//                .flatMap(workflow -> WorkflowUtils.getNextStates(workflow, baseState, subState))
+//                .flatMap(workflowStateList -> Single.just(" update logic"))
+//                .flatMap(workflow -> Single.just(new ArrayList<>()));
+//    }
+//
+//    /**
+//     * Gets the workflow data from redis.
+//     *
+//     * @param context - dnp context rx
+//     * @param workflowType - workflow type and id
+//     * @param workflowVersionId - workflow version guid
+//     * @param redisClient - redis client
+//     * @return Single of Workflow
+//     */
+//    private static Single<WorkflowData> getWorkflowData(DnpContextRx context, String workflowType,
+//                                                        String workflowVersionId, RedisClient redisClient) {
+//        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH, context.headers().event().dataSpace()
+//                        + ":" + workflowVersionId)
+//                .flatMap(baseWorkflowBlob -> Single.just(Json.decodeValue(baseWorkflowBlob, WorkflowData.class)))
+//                .flatMap(workflow -> redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
+//                                context.headers().event().dataSpace() + ":" + workflowType.split(":")[1])
+//                        .flatMap(subWorkflowBlob -> {
+//                            workflow.setSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class));
+//                            return Single.just(workflow);
+//                        }));
+//    }
 
     @NotNull
     private static String getPrimaryKey(JsonObject newObject) {

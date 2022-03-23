@@ -513,9 +513,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.isLinkingOn(),
                 wvAccessControls.getLinkingOffObjectTypes());
 
-        if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
+        if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE) != null
+                && schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE)
+                .get(PROCESS_NETWORK_ID) != null
+                && isLinkingEnabled) {
             return injectProcessNetworkMembership(schemaId);
-        } else if (isLinkingEnabled) {
+        } else if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE) != null
+                && schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE)
+                .get(PARTNER_NETWORK_NODE_ID) != null
+                && isLinkingEnabled) {
             return injectApplicationMembership(schemaId);
         } else {
             return injectOwnerAccessControl();

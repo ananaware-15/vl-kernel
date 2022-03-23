@@ -271,7 +271,7 @@ public class MPFConsumer {
                         )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"))
+                .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
                 : Completable.complete();
     }
 

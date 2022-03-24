@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
@@ -15,13 +17,16 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.handlers.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -286,7 +291,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerErrorMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
-        TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS");
+        TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS: " + scanRecords.size());
         return Flowable.fromIterable(scanRecords)
                 .parallel(4)
                 .runOn(Schedulers.io())
@@ -306,8 +311,26 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
-                        getType(), errorMessageProcessors.size()))
-                .ignoreElements();
+                                    getType(), errorMessageProcessors.size()))
+                .ignoreElements()
+                .andThen(Completable.defer(() -> {
+                    MessageHandler messageHandler = new MessageHandler();
+                    messageHandler.setHandlerType("error");
+                    messageHandler.setMessageType("MPF_DECIDER_ERROR_MESSAGE_TYPE");
+                    messageHandler.setMessageService("*");
+                    messageHandler.setHandlerStyle(HandlerStyle.RX);
+                    messageHandler.setHandlerVersion(1);
+//                    messageHandler.setDisableTranslation();
+                    return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new TLDefaultMpfErrorHandler()).withVertx(getVertex())
+                            .withModuleConfig(config)
+                            .withModuleContext(parent.moduleContext)
+                            .withLicensePlate(defaultLogger.getLicensePlate())
+                            .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                            .withScanRecord(new MessageScanRecord(messageHandler))
+                            .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry()))
+                            .doFinally(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
+                                    getType(), errorMessageProcessors.size()));
+                }));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);

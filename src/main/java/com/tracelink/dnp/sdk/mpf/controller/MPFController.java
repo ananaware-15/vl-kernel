@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -240,15 +241,16 @@ public class MPFController {
                             MessageStackEntry entry = messageInError.getStack().get(messageInError.getStack().size() - 1);
                             SystemMPFErrorPayloadV2 errorPayload = new SystemMPFErrorPayloadV2()
                                     .withData(new Data().withInitiatingMessageType(messageAdapter.getMessageType())
-                                            .withInitiatingPayload(Json.encode(messageAdapter.getMessage())
-                                                    .orElseThrow(IllegalArgumentException::new))
-//                                        .withErrorMessage(err.getMessage())
-//                                        .withErrorCode()
+                                            .withMessageService(messageAdapter.getMessageService())
+                                            .withInitiatingPayload(messageInError.getPayload())
+                                        .withErrorMessage(err.getMessage())
+                                            .withExceptionClass(err.getClass().getCanonicalName())
+                                        .withErrorCode("Err Code")
 //                                        .withErrorArgs()
 //                                        .withContextVariables()
-//                                        .withErrorLocalizationKey()
-//                                        .withFailedAtTime()
+                                        .withErrorLocalizationKey("en")
 //                                        .withInitiatingStepName()
+                                            .withFailedAtTime(MessageUtils.getTimeNow())
                                             .withMessageProcessingId(messageInError.getMessageProcessingId()));
                             return ErrorMessageUtils.createErrorMessage(contextLogger,
                                             entry.getMessageService(),
@@ -261,7 +263,7 @@ public class MPFController {
                                     .map(List::of).toObservable();
                         } else {
                             // If exception happened, mark the message with error message type
-                            messageAdapter.getMessageLogger().error("Not stack entry to return error message to. "
+                            messageAdapter.getMessageLogger().error("No stack entry to return error message to. "
                                     + "Marking message failed", err);
                             MPFPayloadBase errMessage = messageAdapter.getMessage();
                             messageAdapter.setMessageTypeForError(
@@ -427,7 +429,7 @@ public class MPFController {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
-
+                    contextLogger.info("getting processor for msg class {}", messageAdapter.getMessageClass());
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
@@ -441,8 +443,10 @@ public class MPFController {
                                     case ACTIVITY_RESPONSE:
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
-                                    case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
+                                        break;
+                                    case ERROR_RESPONSE:
+                                        repository = messageHandlerRegistry.getErrorHandlers();
                                         break;
                                     default:
                                         String errMsg = "Invalid message class: " + messageClass;
@@ -479,11 +483,14 @@ public class MPFController {
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
-                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().info("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
+                        } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
+                            messageAdapter.getMessageLogger().info("Lookup default error handler for {}", messageHandlerFQN);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler("*");
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {

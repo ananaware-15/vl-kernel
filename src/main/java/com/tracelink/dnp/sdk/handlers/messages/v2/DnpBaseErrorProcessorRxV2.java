@@ -39,4 +39,14 @@ public abstract class DnpBaseErrorProcessorRxV2 extends DnpBaseDeciderProcessorV
 
     protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 intermediateMessage, T payload);
+
+    /**
+     * Get FQN for message handlers
+     *
+     * @return FQN(fullyQualifiedName)
+     */
+    @Override
+    public String getFQN() {
+        return disableRouting() ? messageService : getPrefix() + messageService;
+    }
 }

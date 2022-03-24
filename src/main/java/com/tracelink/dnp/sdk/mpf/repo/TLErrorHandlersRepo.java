@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorRxV2;
 
 import java.util.Optional;
@@ -18,6 +19,11 @@ import java.util.Optional;
 public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
 
     public TLErrorHandlersRepo() {
+    }
+
+    @Override
+    protected synchronized void addMessageHandler(TLMessageProcessor messageProcessor) {
+        delegate.put(messageProcessor.getFQN(), messageProcessor);
     }
 
     /**

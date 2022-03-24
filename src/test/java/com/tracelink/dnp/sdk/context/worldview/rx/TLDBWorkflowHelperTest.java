@@ -145,7 +145,7 @@ public class TLDBWorkflowHelperTest {
     public void testValidTransition_noChanges() {
         doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockSameJsonObject(), new CommonConditionV1(), tldb,
-                redisClient)
+                redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -164,7 +164,7 @@ public class TLDBWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
-                redisClient)
+                redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -183,7 +183,7 @@ public class TLDBWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb,
-                redisClient)
+                redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -202,7 +202,7 @@ public class TLDBWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb,
-                redisClient)
+                redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -221,7 +221,7 @@ public class TLDBWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
-                redisClient)
+                redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -242,7 +242,7 @@ public class TLDBWorkflowHelperTest {
         PowerMockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
             .thenReturn(Single.just("true"));
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
-            redisClient)
+            redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -264,7 +264,7 @@ public class TLDBWorkflowHelperTest {
         PowerMockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
             .thenReturn(Single.error(new InternalServerErrorException("error")));
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb,
-            redisClient)
+            redisClient, anyString(), anyString())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()

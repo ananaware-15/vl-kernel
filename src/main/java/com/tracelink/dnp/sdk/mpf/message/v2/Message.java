@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,6 +19,8 @@ import java.util.List;
  */
 public class Message extends BaseMessageDetail implements MPFPayloadBase {
     private String s3MessageFile;
+    private MessageRetrialConfiguration retrialConfiguration;
+    private int currentRetryCount;
     private MessageS3Detail s3Details;
     private MessageFlowState messageFlow;
     private MessageContext context;
@@ -51,6 +53,64 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
      */
     public Message withS3MessageFile(String s3MessageFile) {
         this.s3MessageFile = s3MessageFile;
+        return this;
+    }
+
+    /**
+     * Gets message retrial configuration for backoff retry algorithm
+     *
+     * @return the message retrial configuration for backoff retry algorithm
+     */
+    public MessageRetrialConfiguration getRetrialConfiguration() {
+        return retrialConfiguration;
+    }
+
+    /**
+     * Sets message retrial configuration for backoff retry algorithm.
+     *
+     * @param retrialConfiguration the message retrial configuration for backoff retry algorithm
+     */
+    public void setRetrialConfiguration(MessageRetrialConfiguration retrialConfiguration) {
+        this.retrialConfiguration = retrialConfiguration;
+    }
+
+    /**
+     * With message retrial configuration for backoff retry algorithm.
+     *
+     * @param retrialConfiguration the message retrial configuration for backoff retry algorithm
+     * @return the message
+     */
+    public Message withRetrialConfiguration(MessageRetrialConfiguration retrialConfiguration) {
+        this.retrialConfiguration = retrialConfiguration;
+        return this;
+    }
+
+    /**
+     * Gets current retry count used for backoff retry algorithm
+     *
+     * @return the current retry count used for backoff retry algorithm
+     */
+    public int getCurrentRetryCount() {
+        return currentRetryCount;
+    }
+
+    /**
+     * Sets current retry count used for backoff retry algorithm.
+     *
+     * @param currentRetryCount the current retry count used for backoff retry algorithm
+     */
+    public void setCurrentRetryCount(int currentRetryCount) {
+        this.currentRetryCount = currentRetryCount;
+    }
+
+    /**
+     * With current retry count used for backoff retry algorithm.
+     *
+     * @param currentRetryCount the current retry count used for backoff retry algorithm
+     * @return the message
+     */
+    public Message withCurrentRetryCount(int currentRetryCount) {
+        this.currentRetryCount = currentRetryCount;
         return this;
     }
 

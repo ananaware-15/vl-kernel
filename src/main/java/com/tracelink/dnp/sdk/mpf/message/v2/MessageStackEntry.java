@@ -11,39 +11,40 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
  * Created by alyman on 18Nov2021
  */
 public class MessageStackEntry {
-    private String messageId;
+    private String messageProcessingId;
     private String messageType;
     private String messageService;
     private long messagePublishedTime;
+    private long messageProcessingStartedTime;
     private String originatingTLRegion;
     private String originatingApplication;
 
     /**
-     * Gets message id.
+     * Gets message processing id.
      *
      * @return the message id
      */
-    public String getMessageId() {
-        return messageId;
+    public String getMessageProcessingId() {
+        return messageProcessingId;
     }
 
     /**
-     * Sets message id.
+     * Sets message processing id.
      *
-     * @param messageId the message id
+     * @param messageProcessingId the message processing id
      */
-    public void setMessageId(String messageId) {
-        this.messageId = messageId;
+    public void setMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
     }
 
     /**
      * With message id message stack entry.
      *
-     * @param messageId the message id
+     * @param messageProcessingId the message processing id
      * @return the message stack entry
      */
-    public MessageStackEntry withMessageId(String messageId) {
-        this.messageId = messageId;
+    public MessageStackEntry withMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
         return this;
     }
 
@@ -132,6 +133,35 @@ public class MessageStackEntry {
      */
     public MessageStackEntry withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Gets message processing started time.
+     *
+     * @return the UTC time that message processing started.
+     */
+    public long getMessageProcessingStartedTime() {
+        return messageProcessingStartedTime;
+    }
+
+    /**
+     * Sets message processing started time
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started.
+     */
+    public void setMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
+    }
+
+    /**
+     * With message processing started time message stack entry.
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started.
+     * @return the message stack entry
+     */
+    public MessageStackEntry withMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
         return this;
     }
 

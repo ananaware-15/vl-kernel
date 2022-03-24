@@ -17,13 +17,13 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-
-import java.util.List;
-import java.util.Optional;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.List;
+import java.util.Optional;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -87,35 +87,41 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, activityReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                }).map(List::of);
+                }).map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return decodeAndValidatePayload(mpfIntermediateMessage);
     }
 
-    private Single<Message> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                        TLActivityReturnV2 activityReturn) {
+    private Single<Optional<Message>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                  TLActivityReturnV2 activityReturn) {
         return handleSuccessReturn(mpfIntermediateMessage, activityReturn);
     }
 
-    protected Single<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                  TLActivityReturnV2 activityReturn) {
-        String messageService = MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
-        return getTranslateClient(mpfIntermediateMessage)
+    protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                            TLActivityReturnV2 activityReturn) {
+        String messageService = mpfIntermediateMessage.getMessage().getStack().size() > 0
+                ? MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()) : null;
+        return StringUtils.isNotEmpty(messageService)
+                ? getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
                                 messageService,
                                 activityReturn.getResponsePayload())
-                        .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
+                        .andThen(Single.defer(() -> RequestMessageUtils.createResponseMessage(
                                 this.defaultLogger,
                                 activityReturn.getMessageType(),
                                 messageService,
                                 activityReturn.getResponsePayload(),
+                                mpfIntermediateMessage.getMessage().getMessageProcessingId(),
+                                mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack()
-                        ))));
+                        ))))
+                .map(Optional::of)
+                : Single.just(Optional.empty());
     }
 
 }

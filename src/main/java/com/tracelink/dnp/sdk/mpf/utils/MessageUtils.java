@@ -53,6 +53,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
@@ -236,7 +237,7 @@ public class MessageUtils {
             String inputMessageType,
             ModuleContext moduleContext,
             String messageService) {
-        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);;
+        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -553,16 +554,13 @@ public class MessageUtils {
     /**
      * Create a new Message with minimum values
      *
-     * @param messageProcessingId MessageProcessingId for the new message
      * @param stack               Stack for the new message
      * @param header              Headers for the message being created
      * @return The new Message
      */
-    public static Message createNewMessage(String messageProcessingId, List<MessageStackEntry> stack,
-                                           HeadersInternalRequestHeaderV2 header) {
+    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
         return new Message()
                 .withSchemaVersion("2")
-                .withMessageProcessingId(messageProcessingId)
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
                 .withContext(new MessageContext().withHeaders(header))
@@ -582,35 +580,69 @@ public class MessageUtils {
      * @param payload             - payload
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
-     * @param guid                - Randomly generated GUID for the message
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @return Message object for sending an MPF request
      */
     static Message createMessage(ContextLogger logger, String messageType, String messageService, TLObject payload,
-                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType, String guid,
+                                 HeadersInternalRequestHeaderV2 header, MessageType redisMessageType,
                                  String messageProcessingId, Optional<TranslateClient> translateClient,
                                  List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        stack.add(new MessageStackEntry()
-                        .withMessageId(guid)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
-                        .withMessagePublishedTime(timeNow)
-                        .withOriginatingApplication(header.getContext().getAppName())
-                //.withOriginatingTLRegion("region") TODO update for cross-region functionality
-        );
-        return (Message) MessageUtils.createNewMessage(messageProcessingId, stack, header)
+        return (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
-                .withMessageId(guid)
+                .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
                 .withMessageService(messageService)
                 .withStepName(null)
                 .withMessagePublishedTime(timeNow)
+                .withMessageProcessingStartedTime(timeNow)
+                .withPaused(false)
+                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                .withContextVariables(new HashMap<>())
+                .withMessageClass(redisMessageType.getMessageClass())
+                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                //.withPayloadFile(null) //TODO Update for large payload handling
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+    }
+
+    /**
+     * The method to create a Message instance for sending a v2 response message
+     *
+     * @param logger                        - contextLogger to log errors
+     * @param messageType                   - message type
+     * @param messageService                - message service
+     * @param payload                       - payload
+     * @param header                        - Header for the message being sent
+     * @param redisMessageType              - Message type from Redis
+     * @param messageProcessingId           - Message ID of the corresponding request message
+     * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
+     * @param translateClient               - translateClient
+     * @param stack                         - message stack to persist
+     * @return Message object for sending an MPF response
+     */
+    static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
+                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                         MessageType redisMessageType, String messageProcessingId,
+                                         long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
+                                         List<MessageStackEntry> stack) {
+        long timeNow = MessageUtils.getTimeNow();
+        if (null == stack) {
+            stack = new ArrayList<>();
+        }
+        return (Message) MessageUtils.createNewMessage(stack, header)
+                //All BaseMessageDetail setters below this line
+                .withMessageProcessingId(messageProcessingId)
+                .withMessageType(messageType)
+                .withMessageService(messageService)
+                .withStepName(null)
+                .withMessagePublishedTime(timeNow)
+                .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
                 //.withDestinationTLRegion(null) //TODO update for cross-region functionality
                 //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
@@ -623,19 +655,12 @@ public class MessageUtils {
 
     /**
      * Gets the message service from stack for decider and activity responses
-     * Removes first entry since that is current messageService and is not needed
-     * Then removes and uses previous entry that contains response messageService.
      *
      * @param message - Message
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
-        // Pop the latest entry since we are done sub-processing
         List<MessageStackEntry> stack = message.getStack();
-        stack.remove(stack.size() - 1);
-        // Get Service of previous call for response message
-        MessageStackEntry latestEntry = stack.remove(stack.size() - 1);
-        return latestEntry.getMessageService();
+        return stack.get(stack.size() - 1).getMessageService();
     }
-
 }

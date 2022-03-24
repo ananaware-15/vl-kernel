@@ -12,7 +12,7 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>3.13.0-SNAPSHOT</version>
+    <version>3.15.0-SNAPSHOT</version>
 
     <properties>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
@@ -42,7 +42,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>3.13.0-integration-CMCP-29442-messages-are-failing-2-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>3.15.0-CB-PR-1886-STAGED-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

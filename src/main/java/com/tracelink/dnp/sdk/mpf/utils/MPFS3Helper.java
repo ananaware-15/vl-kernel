@@ -109,33 +109,6 @@ public class MPFS3Helper {
     }
 
     /**
-     * Retrieves and decodes the MPF V2 Message from s3.
-     *
-     * @param s3ObjectId                    s3 id of object to get
-     * @param dnpHeaders                    dnp headers object
-     * @param messageProcessingStartedTime  UTC time that message processing was started
-     * @param mpfs3Client                   the mpf s3 client
-     * @return json string of object retrieved from s3
-     */
-    public Single<Message> getAndDecodeMPFMessageFromS3(String s3ObjectId,
-                                                       DNPMessageHeaderInternal dnpHeaders,
-                                                       long messageProcessingStartedTime,
-                                                       MPFS3Client mpfs3Client) {
-        Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate,
-                        dnpHeaders.getDataSpace())
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                .map(responseBytes -> {
-                    String responseString = new String(responseBytes.asByteArray());
-                    contextLogger.debug(() -> "Response string from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
-                    return responseString;
-                })
-                .map(responseString -> Json.decodeValue(responseString, Message.class));
-    }
-
-    /**
      * Saves the given MPF V1 Message to s3.
      *
      * @param messageInternal the internal s3 message to store.

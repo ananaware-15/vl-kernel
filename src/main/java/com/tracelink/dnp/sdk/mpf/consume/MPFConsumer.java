@@ -382,7 +382,7 @@ public class MPFConsumer {
         return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                         kafkaOffsetMetricTimer)
-                        .subscribe(() -> contextLogger.debug(() -> "Committed offset")))
+                        .subscribe())
                 .onErrorResumeNext(e -> {
                     if (e instanceof CommitFailedException) {
                         contextLogger.error("Failed to commit offset. Reason: ", e);

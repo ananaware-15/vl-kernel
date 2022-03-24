@@ -34,7 +34,9 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 
     @Override
     public String selectForSend() {
-        if (index == null) return nodeIds.get(0);
+        if (index == null) {
+            return nodeIds.get(0);
+        }
         return nodeIds.get(index.nextVal());
     }
 

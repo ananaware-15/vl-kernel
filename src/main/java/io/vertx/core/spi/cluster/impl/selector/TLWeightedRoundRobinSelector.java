@@ -11,7 +11,11 @@
 
 package io.vertx.core.spi.cluster.impl.selector;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * @author Thomas Segismont
@@ -25,7 +29,8 @@ class TLWeightedRoundRobinSelector implements TLRoundRobinSelector {
      *
      *  - a list of unique node ids, ordered by weight
      *  - an index, ranging from 0 to the total weight (excluded)
-     *  - a map of offsets built to determine, for any index value, the subset of unique node ids that can receive messages
+     *  - a map of offsets built to determine, for any index value, the subset of unique node ids that can
+     *    receive messages
      *
      * Consider the following node ids with their weight:
      *
@@ -49,10 +54,12 @@ class TLWeightedRoundRobinSelector implements TLRoundRobinSelector {
      * From 90 to 99 (1 * 10): d can receive messages.
      *
      * Consequently, the following map of offsets can be built: (0 => 0, 60 => 1, 90 => 3)
-     * A tree map allows to retrieve efficiently the entry that has the biggest key less than or equal to the current index value.
+     * A tree map allows to retrieve efficiently the entry that has the biggest key less than or equal to the current
+     * index value.
      *
      * In practice, the first mapping (0 => 0) is not stored as it is superfluous:
-     * The tree map lookup will return null for index values between 0 to 59 and in this case the offset is inferred to 0.
+     * The tree map lookup will return null for index values between 0 to 59 and in this case the offset is inferred
+     * to 0.
      */
 
     private final List<String> uniqueIds;
@@ -64,7 +71,8 @@ class TLWeightedRoundRobinSelector implements TLRoundRobinSelector {
         List<Map.Entry<String, TLWeight>> sorted = new ArrayList<>(weights.entrySet());
         sorted.sort(Map.Entry.comparingByValue());
         int totalWeight = 0;
-        int increment, limit;
+        int increment;
+        int limit;
         for (int i = 0; i < sorted.size(); i++) {
             Map.Entry<String, TLWeight> current = sorted.get(i);
             uniqueIds.add(current.getKey());
@@ -84,9 +92,13 @@ class TLWeightedRoundRobinSelector implements TLRoundRobinSelector {
     public String selectForSend() {
         int idx = index.nextVal();
         Map.Entry<Integer, Integer> entry = offsets.floorEntry(idx);
-        if (entry == null) return uniqueIds.get(idx % uniqueIds.size());
+        if (entry == null) {
+            return uniqueIds.get(idx % uniqueIds.size());
+        }
         int offset = entry.getValue();
-        if (offset == uniqueIds.size() - 1) return uniqueIds.get(offset);
+        if (offset == uniqueIds.size() - 1) {
+            return uniqueIds.get(offset);
+        }
         return uniqueIds.get(offset + idx % (uniqueIds.size() - offset));
     }
 

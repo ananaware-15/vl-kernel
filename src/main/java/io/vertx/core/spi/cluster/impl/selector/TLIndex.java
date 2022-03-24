@@ -31,7 +31,7 @@ class TLIndex implements IntUnaryOperator {
     }
 
     @Override
-    public int applyAsInt(int i) {
-        return i == max - 1 ? 0 : i + 1;
+    public int applyAsInt(int value) {
+        return value == max - 1 ? 0 : value + 1;
     }
 }

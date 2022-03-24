@@ -65,7 +65,7 @@ class TLSelectorEntry {
     private Map<String, TLWeight> computeWeights(List<String> nodeIds) {
         Map<String, TLWeight> weights = new HashMap<>();
         for (String nodeId : nodeIds) {
-            weights.compute(nodeId, (s, weight) -> weight == null ? new TLWeight(0) : weight.increment());
+            weights.compute(nodeId, (id, weight) -> weight == null ? new TLWeight(0) : weight.increment());
         }
         return weights;
     }

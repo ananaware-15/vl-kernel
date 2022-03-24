@@ -278,25 +278,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderResponseNullMessageServiceEmptyTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        returnSuccess.setRequestList(List.of(requestMessage));
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-        Message clonedMessage = mpfIntermediateMessage.getMessage().clone();
-        clonedMessage.getStack().get(clonedMessage.getStack().size() - 1).setMessageService(null);
-        dnpDeciderProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(clonedMessage, contextReqs))
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(value -> value.size() == 0);
-    }
-
-    @Test
     public void deciderResponseLoopPreventionTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();

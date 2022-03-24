@@ -198,29 +198,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void activityInvokedByFactTest() {
-        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
-        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
-
-        MessagePayload messagePayload = new MessagePayload();
-        messagePayload.setId("1231231");
-        messagePayload.setName("LIBSDK");
-        returnSuccess.setResponsePayload(messagePayload);
-
-        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        Message incomingMessage = mpfIntermediateMessage.getMessage().clone();
-        incomingMessage.getStack().get(incomingMessage.getStack().size() - 1).setMessageService(null);
-
-        dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
-                .test()
-                .assertNoErrors()
-                .assertValue(value -> value.size() == 0);
-    }
-
-    @Test
     public void activityTranslatePositiveTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);

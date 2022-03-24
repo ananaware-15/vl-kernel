@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -111,15 +110,6 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                              TLNotificationReturnV2 notificationReturn) {
         List<TLRequestMessageV2> requestMessages = notificationReturn.getRequestList();
         List<TLFactMessageV2> factMessages = notificationReturn.getFactList();
-        Message processedMessage = mpfIntermediateMessage.getMessage();
-        List<MessageStackEntry> stack = processedMessage.getStack();
-        stack.add(new MessageStackEntry()
-                .withMessageProcessingId(processedMessage.getMessageProcessingId())
-                .withMessageType(processedMessage.getMessageType())
-                .withMessageService(processedMessage.getMessageService())
-                .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
-                .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
-                .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext().getAppName()));
 
         Single<List<Message>> startsInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(requestMessages)
@@ -135,7 +125,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlRequestMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        stack
+                                        new ArrayList<>()
                                 )))).toList());
 
         Single<List<Message>> factsInternal = getTranslateClient(mpfIntermediateMessage)

@@ -179,9 +179,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageProcessingId(),
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId()));
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 0);
     }
 
     @Test

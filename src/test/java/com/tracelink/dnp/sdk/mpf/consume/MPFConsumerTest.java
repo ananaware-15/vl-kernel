@@ -93,6 +93,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.producer.Producer;
@@ -983,6 +984,28 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         assertEquals(2, res.size());
         assertTrue(res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 1)).getOffset() == 11);
         assertTrue(res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 2)).getOffset() == 5);
+    }
+
+    @Test
+    public void testConsumerRecreateOnCommitFailedException() throws InterruptedException {
+        when(kafkaConsumer.getDelegate().commit(anyMap()))
+                .thenThrow(new CommitFailedException())
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer.getDelegate(), times(2)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxUnsubscribe();
+        verify(spiedMpfConsumer, times(2)).startPoll(true);
+
+        spiedMpfConsumer.stopPoll();
     }
 
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {

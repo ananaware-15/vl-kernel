@@ -56,6 +56,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -270,7 +271,7 @@ public class MPFConsumer {
                         )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"))
+                .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
                 : Completable.complete();
     }
 
@@ -379,8 +380,17 @@ public class MPFConsumer {
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                        kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                kafkaOffsetMetricTimer).subscribe());
+                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                        kafkaOffsetMetricTimer)
+                        .subscribe())
+                .onErrorResumeNext(e -> {
+                    if (e instanceof CommitFailedException) {
+                        contextLogger.error("Failed to commit offset. Reason: ", e);
+                        stop();
+                        return startPoll(true).andThen(Completable.complete());
+                    }
+                    return Completable.error(e);
+                });
     }
 
     /**

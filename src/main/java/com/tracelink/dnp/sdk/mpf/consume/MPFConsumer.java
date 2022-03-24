@@ -319,7 +319,7 @@ public class MPFConsumer {
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
                         config.getConsumerMaxPollRecords())
-                .filter(records -> records != null && !records.isEmpty())
+                .filter(this::shouldProcessRecords)
                 .doOnNext(this::pausePartitions)
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapSingle(record ->
@@ -342,7 +342,7 @@ public class MPFConsumer {
      */
     private void pausePartitions(List<KafkaConsumerRecord<String, String>> records) {
         if (isConsumerPaused.get()) {
-            throw new IllegalStateException("Message processing should be paused");
+            contextLogger.warn("Message processing should be paused");
         }
         isProcessing.incrementAndGet();
         Set<TopicPartition> topicPartitions = records.stream()
@@ -358,7 +358,7 @@ public class MPFConsumer {
      */
     private void resumePartition(List<KafkaConsumerRecord<String, String>> records) {
         if (isProcessing.get() < 1) {
-            throw new IllegalStateException("Processing is not started to resume");
+            contextLogger.warn("Processing is not started to resume");
         }
         isProcessing.decrementAndGet();
         if (!shuttingDown && !isConsumerPaused.get()) {
@@ -368,6 +368,25 @@ public class MPFConsumer {
             contextLogger.debug(() -> "Resuming consumption for topicPartition=" + topicPartitions);
             kafkaConsumer.resume(topicPartitions);
         }
+    }
+
+    /**
+     * Filter if the records should continue processing either if the records are available
+     * or if the consumers are not paused
+     *
+     * @param records the kafka records
+     * @return a boolean
+     */
+    private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
+        if (records == null || records.isEmpty()) {
+            contextLogger.trace("Records are empty. Skipping to poll next records");
+            return false;
+        } else if (isConsumerPaused.get()) {
+            contextLogger.warn("Messages were polled before the consumer was paused because of " +
+                    "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -423,7 +442,7 @@ public class MPFConsumer {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
                 kafkaConsumer.pause();
-                contextLogger.debug("Kafka consumer paused for either a health check or deployment.");
+                contextLogger.info("Kafka consumer paused for either a health check or deployment.");
             }
         });
     }
@@ -623,7 +642,7 @@ public class MPFConsumer {
 
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
-        contextLogger.debug("Kafka consumer resumed.");
+        contextLogger.info("Kafka consumer resumed.");
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {

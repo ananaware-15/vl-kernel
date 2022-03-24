@@ -380,17 +380,17 @@ public class MPFConsumer {
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                        kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                kafkaOffsetMetricTimer)
+                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                        kafkaOffsetMetricTimer)
+                        .subscribe(() -> contextLogger.debug(() -> "Committed offset")))
                 .onErrorResumeNext(e -> {
                     if (e instanceof CommitFailedException) {
+                        contextLogger.error("Failed to commit offset. Reason: ", e);
                         stop();
-                        return startPoll(true).andThen(Completable.error(e));
+                        return startPoll(true).andThen(Completable.complete());
                     }
                     return Completable.error(e);
-                })
-                .subscribe(() -> contextLogger.debug(() -> "Committed"),
-                        err -> contextLogger.error("Failed to commit. Reason: ", err)));
+                });
     }
 
     /**

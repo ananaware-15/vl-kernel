@@ -47,7 +47,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.spi.cluster.redis.RedisClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
@@ -158,7 +158,7 @@ public class TLEventBusClientTest {
                 .setEnabled(true);
         BackendRegistries.setupBackend(micrometerMetricsOptions);
 
-        ClusterManager mgr = new IgniteClusterManager();
+        ClusterManager mgr = new RedisClusterManager();
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();

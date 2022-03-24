@@ -17,22 +17,22 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxException;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.cli.annotations.*;
+import io.vertx.core.eventbus.AddressHelper;
 import io.vertx.core.eventbus.EventBusOptions;
+import io.vertx.core.impl.VertxBuilder;
 import io.vertx.core.impl.launcher.VertxLifecycleHooks;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.metrics.MetricsOptions;
 import io.vertx.core.spi.VertxMetricsFactory;
+import io.vertx.core.spi.cluster.TLNodeSelector;
+import io.vertx.core.spi.launcher.ExecutionContext;
 import io.vertx.core.tracelink.spi.launcher.TLExecutionContext;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.lang.reflect.Method;
-import java.net.Inet6Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.SocketException;
 import java.util.Enumeration;
 import java.util.Objects;
 import java.util.Properties;
@@ -208,19 +208,33 @@ public class TLBareCommand extends TLClasspathHandler {
 
     EventBusOptions eventBusOptions;
     MetricsOptions metricsOptions;
+    VertxBuilder builder;
     if (optionsJson == null) {
       eventBusOptions = getEventBusOptions();
       metricsOptions = getMetricsOptions();
-      options = new VertxOptions();
+      builder = new VertxBuilder();
     } else {
       eventBusOptions = getEventBusOptions(optionsJson.getJsonObject("eventBusOptions"));
       metricsOptions = getMetricsOptions(optionsJson.getJsonObject("metricsOptions"));
-      options = new VertxOptions(optionsJson);
+      builder = new VertxBuilder(optionsJson);
     }
+    options = builder.options();
+    options.setEventBusOptions(eventBusOptions);
     options.setEventBusOptions(eventBusOptions).setMetricsOptions(metricsOptions);
-
-    configureFromSystemProperties(options, VERTX_OPTIONS_PROP_PREFIX);
+    builder.clusterNodeSelector(new TLNodeSelector());
     beforeStartingVertx(options);
+    builder.init();
+
+    configureFromSystemProperties.set(log);
+    try {
+      configureFromSystemProperties(options, VERTX_OPTIONS_PROP_PREFIX);
+      if (options.getMetricsOptions() != null) {
+        configureFromSystemProperties(options.getMetricsOptions(), METRICS_OPTIONS_PROP_PREFIX);
+      }
+    } finally {
+      configureFromSystemProperties.set(null);
+    }
+
     Vertx instance;
     if (isClustered()) {
       log.info("Starting clustering...");
@@ -246,8 +260,6 @@ public class TLBareCommand extends TLClasspathHandler {
           log.info("No cluster-host specified so using address " + clusterHost);
         }
       }
-      CountDownLatch latch = new CountDownLatch(1);
-      AtomicReference<AsyncResult<Vertx>> result = new AtomicReference<>();
 
       eventBusOptions.setHost(clusterHost)
         .setPort(clusterPort)
@@ -265,7 +277,9 @@ public class TLBareCommand extends TLClasspathHandler {
         }
       }
 
-      create(options, ar -> {
+      CountDownLatch latch = new CountDownLatch(1);
+      AtomicReference<AsyncResult<Vertx>> result = new AtomicReference<>();
+      create(builder, ar -> {
         result.set(ar);
         latch.countDown();
       });
@@ -288,7 +302,7 @@ public class TLBareCommand extends TLClasspathHandler {
       }
       instance = result.get().result();
     } else {
-      instance = create(options);
+      instance = create(builder);
     }
     addShutdownHook(instance, log, finalAction);
     afterStartingVertx(instance);
@@ -379,13 +393,28 @@ public class TLBareCommand extends TLClasspathHandler {
    */
   protected EventBusOptions getEventBusOptions(JsonObject jsonObject) {
     EventBusOptions eventBusOptions = jsonObject == null ? new EventBusOptions() : new EventBusOptions(jsonObject);
-    configureFromSystemProperties(eventBusOptions, VERTX_EVENTBUS_PROP_PREFIX);
+    configureFromSystemProperties.set(log);
+    try {
+      configureFromSystemProperties(eventBusOptions, VERTX_EVENTBUS_PROP_PREFIX);
+    } finally {
+      configureFromSystemProperties.set(null);
+    }
     return eventBusOptions;
   }
 
-  protected void configureFromSystemProperties(Object options, String prefix) {
+  private static final ThreadLocal<Logger> configureFromSystemProperties = new ThreadLocal<>();
+
+  /**
+   * This is used as workaround to retain the existing behavior of the Vert.x CLI and won't be executed
+   * in other situation.
+   */
+  public static void configureFromSystemProperties(Object options, String prefix) {
+    Logger log = configureFromSystemProperties.get();
+    if (log == null) {
+      return;
+    }
     Properties props = System.getProperties();
-    Enumeration e = props.propertyNames();
+    Enumeration<?> e = props.propertyNames();
     // Uhh, properties suck
     while (e.hasMoreElements()) {
       String propName = (String) e.nextElement();
@@ -427,10 +456,10 @@ public class TLBareCommand extends TLClasspathHandler {
     }
   }
 
-  private Method getSetter(String fieldName, Class<?> clazz) {
+  private static Method getSetter(String fieldName, Class<?> clazz) {
     Method[] meths = clazz.getDeclaredMethods();
     for (Method meth : meths) {
-      if (("set" + fieldName).toLowerCase().equals(meth.getName().toLowerCase())) {
+      if (("set" + fieldName).equalsIgnoreCase(meth.getName())) {
         return meth;
       }
     }
@@ -438,7 +467,7 @@ public class TLBareCommand extends TLClasspathHandler {
     // This set contains the overridden methods
     meths = clazz.getMethods();
     for (Method meth : meths) {
-      if (("set" + fieldName).toLowerCase().equals(meth.getName().toLowerCase())) {
+      if (("set" + fieldName).equalsIgnoreCase(meth.getName())) {
         return meth;
       }
     }
@@ -491,29 +520,11 @@ public class TLBareCommand extends TLClasspathHandler {
 
   /**
    * @return Get default interface to use since the user hasn't specified one.
+   * @deprecated as of 4.0, this method is no longer used.
    */
+  @Deprecated
   protected String getDefaultAddress() {
-    Enumeration<NetworkInterface> nets;
-    try {
-      nets = NetworkInterface.getNetworkInterfaces();
-    } catch (SocketException e) {
-      return null;
-    }
-    NetworkInterface netinf;
-    while (nets.hasMoreElements()) {
-      netinf = nets.nextElement();
-
-      Enumeration<InetAddress> addresses = netinf.getInetAddresses();
-
-      while (addresses.hasMoreElements()) {
-        InetAddress address = addresses.nextElement();
-        if (!address.isAnyLocalAddress() && !address.isMulticastAddress()
-          && !(address instanceof Inet6Address)) {
-          return address.getHostAddress();
-        }
-      }
-    }
-    return null;
+    return AddressHelper.defaultAddress();
   }
 
 

@@ -164,6 +164,28 @@ public class TLMessagePipelineManager {
                 .collect(Collectors.toList()));
     }
 
+    /**
+     * Pauses all message pipelines from consuming messages, due to app startup
+     *
+     * @return Completable
+     */
+    Completable pausePipelinesForStartup() {
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Resumes all message pipeline message consumption after app startup completes.
+     *
+     * @return Completable
+     */
+    Completable resumePipelinesAfterStartup() {
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                .collect(Collectors.toList()));
+    }
+
     private Completable checkAndConfigChange() {
         return getMessagePipelineConfigs()
                 .flatMapCompletable(messagePipeConfigs -> {

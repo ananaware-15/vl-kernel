@@ -447,29 +447,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Completable triggerDeploymentStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment started notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment started notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF deployment start"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF deployment start", ex));
     }
 
     private Completable triggerDeploymentFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment finished notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment finished notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF deployment finished"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }
 
     private Completable triggerStartupStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupStarted()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF startup started notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF startup started notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF startup start"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
     }
 
     private Completable triggerStartupFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupFinished()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF startup finished notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF startup finished notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF startup finished"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 
     private void getKernelConfig(JsonObject obj) {

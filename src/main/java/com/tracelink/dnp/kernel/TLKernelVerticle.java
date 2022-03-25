@@ -428,7 +428,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .map(modules -> {
                     if (modules.isEmpty()) {
-                        throw new IllegalStateException("Empty module list, nothing to deploy");
+                        kernelLogger.error("Kernel running with No manifests to deploy. "
+                                + "Please remove deployment from environment using TDE.");
                     }
                     return modules;
                 })

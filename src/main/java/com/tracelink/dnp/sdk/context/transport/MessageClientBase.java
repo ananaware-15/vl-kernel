@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -214,6 +215,23 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
+     * The general method to start a message processing with a specified retrial configuration, which can be used by
+     * both rx and nonRx message client.
+     *
+     * @param messageType    - message type
+     * @param messageService - message service
+     * @param payload        - payload
+     * @return - Completable
+     */
+    protected Completable sendRequestBase(String messageType, String messageService, TLObject payload,
+                                          MessageRetrialConfiguration retrialConfiguration) {
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty(), retrialConfiguration)))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 

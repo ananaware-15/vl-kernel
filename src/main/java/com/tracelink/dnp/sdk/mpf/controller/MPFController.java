@@ -239,26 +239,33 @@ public class MPFController {
                         Message messageInError = (Message) messageAdapter.getMessage();
                         if (!messageInError.getStack().isEmpty()) {
                             MessageStackEntry entry = messageInError.getStack().get(messageInError.getStack().size() - 1);
+                            int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
+                            contextLogger.info("Error encountered processing message with ID: {}",
+                                    messageInError.getMessageProcessingId());
                             SystemMPFErrorPayloadV2 errorPayload = new SystemMPFErrorPayloadV2()
                                     .withData(new Data().withInitiatingMessageType(messageAdapter.getMessageType())
-                                            .withMessageService(messageAdapter.getMessageService())
+                                            .withInitiatingMessageService(messageAdapter.getMessageService())
                                             .withInitiatingPayload(messageInError.getPayload())
                                         .withErrorMessage(err.getMessage())
                                             .withExceptionClass(err.getClass().getCanonicalName())
                                         .withErrorCode("Err Code")
 //                                        .withErrorArgs()
-//                                        .withContextVariables()
-                                        .withErrorLocalizationKey("en")
+//                                        .withContextVariables(messageInError.getContextVariables())
+//                                        .withErrorLocalizationKey(messageInError.get)
 //                                        .withInitiatingStepName()
                                             .withFailedAtTime(MessageUtils.getTimeNow())
+                                            .withCurrentRetryCount(currentRetryCount)
                                             .withMessageProcessingId(messageInError.getMessageProcessingId()));
                             return ErrorMessageUtils.createErrorMessage(contextLogger,
                                             entry.getMessageService(),
                                             errorPayload,
-                                            messageInError.getContext().getHeaders(),
                                             messageInError.getMessageProcessingId(),
-                                            Optional.empty(),
-                                            messageInError.getStack())
+                                            messageInError.getMessageProcessingStartedTime(),
+                                            messageInError.getContext().getHeaders(),
+                                            Optional.empty(),//messageInError.getContext(),
+                                            messageInError.getStack(),
+                                            messageInError.getRetrialConfiguration(),
+                                            currentRetryCount)
                                     .map(message -> (MPFPayloadBase) message)
                                     .map(List::of).toObservable();
                         } else {

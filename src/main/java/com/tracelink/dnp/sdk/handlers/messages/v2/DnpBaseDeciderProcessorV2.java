@@ -29,6 +29,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -155,7 +156,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                     createDeciderResponseMessage(mpfIntermediateMessage,
                                                             tlRequestMessage, messageService, finalMessageProcessingId,
                                                             finalMessageProcessingStartedTime,
-                                                            deciderReturn.getActionType(), translateClient)));
+                                                            deciderReturn, translateClient)));
                                 })
                         )
                         .map(Optional::of)
@@ -168,7 +169,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         });
     }
 
-    private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
+    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
         if (requestList == null || requestList.size() == 0) {
             return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
         } else if (requestList.size() > 1) {
@@ -179,7 +180,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    private boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
         return !(deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && ((StringUtils.isEmpty(response.getMessageType())
@@ -197,7 +198,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param responseMessageService messageService for decider response
      * @return Completable for validating
      */
-    private Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
+    protected Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
                                                    TLRequestMessageV2 tlRequestMessage,
                                                    String responseMessageService) {
         return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
@@ -215,7 +216,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param messageService                    Message service for decider response.
      * @param messageProcessingId               Message processing id for response message.
      * @param messageProcessingStartedTime      Message processing start time for response message.
-     * @param deciderReturnActionType           Type of message to send from decider response. Request or response.
+     * @param deciderReturn                     Decider return object
      * @param translateClient                   Translate client.
      * @return Message object created for the outgoing request/response message.
      */
@@ -224,15 +225,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          String messageService,
                                                          String messageProcessingId,
                                                          long messageProcessingStartedTime,
-                                                         TLDeciderReturnV2.ActionType deciderReturnActionType,
+                                                         TLDeciderReturnV2 deciderReturn,
                                                          TranslateClient translateClient) {
         Single<Message> deciderResponseMessage;
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
-        if (deciderReturnActionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
+        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
+            defaultLogger.info("in handle send request response");
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0 && processedMessage.getMessageService()
                     .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
+                defaultLogger.info("Adding message to stack {}", Json.encode(processedMessage));
                 stack.add(new MessageStackEntry()
                         .withMessageProcessingId(processedMessage.getMessageProcessingId())
                         .withMessageType(processedMessage.getMessageType())
@@ -242,10 +245,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                                 .getAppName()));
             } else if (stack.size() > 0) {
+                defaultLogger.info("Adding to end of stack");
                 // If receiving a response, the caller is in the stack but should update its message type
                 stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
             }
-            deciderResponseMessage = RequestMessageUtils.createRequestMessage(this.defaultLogger,
+            deciderResponseMessage = deciderReturn.getRetrialConfiguration() != null
+                    ? RequestMessageUtils.createRequestMessage(this.defaultLogger,
+                    tlRequestMessage.getMessageType(), messageService,
+                    tlRequestMessage.getPayload(),
+                    mpfIntermediateMessage.getUpdatedHeader(),
+                    disableTranslate
+                            ? Optional.empty()
+                            : Optional.of(translateClient),
+                    stack, deciderReturn.getRetrialConfiguration())
+                    : RequestMessageUtils.createRequestMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(), messageService,
                     tlRequestMessage.getPayload(),
                     mpfIntermediateMessage.getUpdatedHeader(),
@@ -254,6 +267,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             : Optional.of(translateClient),
                     stack);
         } else {
+            defaultLogger.info("Not in handle request response");
             deciderResponseMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(),
                     messageService,

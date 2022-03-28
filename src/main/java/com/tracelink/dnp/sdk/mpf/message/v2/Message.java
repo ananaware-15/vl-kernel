@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -21,6 +22,7 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
     private String s3MessageFile;
     private MessageRetrialConfiguration retrialConfiguration;
     private int currentRetryCount;
+    private long messageDelay;
     private MessageS3Detail s3Details;
     private MessageFlowState messageFlow;
     private MessageContext context;
@@ -262,6 +264,19 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
     @Override
     public MPFPayloadBase withOwnerId(String ownerId) {
         context.getHeaders().getContext().setOwnerId(ownerId);
+        return this;
+    }
+
+    public long getMessageDelay() {
+        return messageDelay;
+    }
+
+    public void setMessageDelay(long messageDelay) {
+        this.messageDelay = messageDelay;
+    }
+
+    public Message withMessageDelay(long messageDelay) {
+        this.messageDelay = messageDelay;
         return this;
     }
 

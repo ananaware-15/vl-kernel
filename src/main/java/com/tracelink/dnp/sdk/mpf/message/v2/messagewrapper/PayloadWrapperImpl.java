@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 
@@ -25,10 +26,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     Message message;
     ResponseType responseType;
     MessageError messageError;
-    int maxRetryCount;
-    int currentRetryCount;
-    long parkBackoffInSeconds;
-    long currentRetryExpiredTimeInSecs;
 
 
     /**
@@ -42,11 +39,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
         messageError = null;
-        //Pull from env
-        currentRetryCount = 0;
-        maxRetryCount = 3;
-        parkBackoffInSeconds = 10;
-        currentRetryExpiredTimeInSecs = 0;
     }
 
     /**
@@ -63,11 +55,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         this.responseType = responseType;
         this.messageError = messageError;
-        //Pull from env
-        currentRetryCount = 0;
-        maxRetryCount = 3;
-        parkBackoffInSeconds = 10;
-        currentRetryExpiredTimeInSecs = 0;
     }
 
     @Override
@@ -121,22 +108,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     }
 
     @Override
-    public int getMaxRetryCount() {
-        return maxRetryCount;
-    }
-
-    @Override
-    public int getCurrentRetryCount() {
-        return currentRetryCount;
-    }
-
-    @Override
-    public long getParkBackOffInSeconds() {
-        return parkBackoffInSeconds;
-    }
-
-    @Override
-    public long getCurrentRetryExpiredTimeInSecs() {
-        return currentRetryExpiredTimeInSecs;
+    public MessageRetrialConfiguration getRetryConfiguration() {
+        return message.getRetrialConfiguration();
     }
 }

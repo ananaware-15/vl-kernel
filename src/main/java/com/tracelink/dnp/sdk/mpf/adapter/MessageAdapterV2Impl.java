@@ -173,12 +173,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
                 moduleContext.getAppName())) {
+            messageLogger.info("Not error msg type");
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
         } else {
+            messageLogger.info("Yes error msg type");
             s3Id = Single.just(uploadMessage.getMessageProcessingId());
         }
 
@@ -225,14 +227,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         messageLogger.debug(() -> "Payload size: " + payloadSize);
         if (payloadSize < kafkaStoragePayloadSize) {
-            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+            messageLogger.info("Message size < {}. Storing message payload in kafka and S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
         } else {
             outgoingMessage.setPayload(null);
             outgoingMessage.setS3Details(null);
             outgoingMessage.setStack(null);
             outgoingMessage.setRetrialConfiguration(null);
-            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
+            messageLogger.info("Message size >= {}. Storing message payload only in S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
         }
 
@@ -282,7 +284,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
-                outgoingMessage.getMessageType());
+                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay());
     }
 
     /**
@@ -292,9 +294,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayload() {
-        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
-                ? Single.just(this)
-                : retrievePayloadS3();
+        if (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null) {
+            messageLogger.info("Not retrieving from s3: {}", Json.encode(incomingMessage));
+            return Single.just(this);
+        } else {
+            messageLogger.info("Yes retrieving from s3");
+            return retrievePayloadS3();
+        }
+//        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
+//                ? Single.just(this)
+//                : retrievePayloadS3();
     }
 
     /**

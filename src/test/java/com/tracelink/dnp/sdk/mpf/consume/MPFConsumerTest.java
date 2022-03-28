@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -72,6 +73,8 @@ import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -227,6 +230,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
     private static MPFS3Client mpfs3Client;
+    private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private static ClassLoader classLoader;
 
@@ -332,6 +336,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
+
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -344,6 +350,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .withVertx(vertx)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withMessageHandler(handler)
                 .withScanRecord(createScanRecord(handler))
                 .withLicensePlate(LICENSE_PLATE);

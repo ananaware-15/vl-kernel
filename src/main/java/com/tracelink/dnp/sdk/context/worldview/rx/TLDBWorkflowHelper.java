@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -22,7 +22,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.GetNextWorkflowStateTransitionRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
@@ -771,7 +770,7 @@ public class TLDBWorkflowHelper {
                     workflowType)
                 .flatMap(response -> {
                     if (!response.isEmpty()) {
-                        com.tracelink.dnp.adminutils.workflow.WorkflowState transition = response.get(0);
+                        WorkflowUtils.WorkflowState transition = response.get(0);
                         context.log().debug("NextStateBaseState: " + transition.getBaseState());
                         context.log().debug("NextStateSubState: " + transition.getSubState());
                         if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
@@ -806,7 +805,7 @@ public class TLDBWorkflowHelper {
      * @param workflowType - type of workflow and id
      * @return Single of WorkflowManagerGetNextWorkflowStateTransitionsResponseV1
      */
-    private static Single<List<com.tracelink.dnp.adminutils.workflow.WorkflowState>> getFirstStateInWorkflow(
+    private static Single<List<WorkflowUtils.WorkflowState>> getFirstStateInWorkflow(
             DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition,
             String workflowVersionId, RedisClient redisClient, String workflowType) {
 
@@ -883,12 +882,12 @@ public class TLDBWorkflowHelper {
      * @param redisClient - redis client
      * @return list of possible next state transitions
      */
-    private static Single<List<com.tracelink.dnp.adminutils.workflow.WorkflowState>> getNextStatesInWorkflowFromRedis(
+    private static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
-                .flatMap(workflow -> WorkflowUtils.getNextStates(workflow,
-                        new com.tracelink.dnp.adminutils.workflow.WorkflowState(baseState, subState)));
+                .flatMap(workflow -> WorkflowUtils.getNextStates(context, workflow,
+                        new WorkflowUtils.WorkflowState(baseState, subState)));
     }
 
     /**

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,7 +7,8 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
-import com.tracelink.dnp.adminutils.workflow.WorkflowState;
+import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
@@ -187,8 +188,8 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("BaseWorkflow:mockBaseWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
@@ -207,8 +208,9 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "mockNewSubState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1",
+                        "mockNewSubState1", "baseDisplayName", "subDisplayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
@@ -227,8 +229,9 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "mockNewSubState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1",
+                        "mockNewSubState1", "baseDisplayName", "baseDisplayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
@@ -247,8 +250,8 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
@@ -267,8 +270,8 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("BaseWorkflow:mockBaseWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
@@ -290,8 +293,8 @@ public class TLDBWorkflowHelperTest {
         doReturn(getMockedReadResultSubState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("BaseWorkflow:mockBaseWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(), any()))
-                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1"))));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());

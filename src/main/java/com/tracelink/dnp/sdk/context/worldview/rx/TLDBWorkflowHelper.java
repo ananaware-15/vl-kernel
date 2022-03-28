@@ -869,7 +869,7 @@ public class TLDBWorkflowHelper {
                             + context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
                             + newObject.getString(JsonAttributes.OBJECT_TYPE), redisResult);
                     return redisResult;
-                });
+                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
     }
 
     /**
@@ -930,7 +930,7 @@ public class TLDBWorkflowHelper {
                     context.instanceCache().getCache().put(REDIS_BASE_WORKFLOW_DATA_HASH + ";"
                             + context.headers().event().dataSpace() + ":" + workflowVersionId, workflowBlob);
                     return Single.just(Json.decodeValue(workflowBlob, WorkflowData.class));
-                });
+                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
     }
 
     /**
@@ -956,7 +956,7 @@ public class TLDBWorkflowHelper {
                             + workflowType.split(":")[1], subWorkflowBlob);
                     return Single.just(workflowData
                             .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class)));
-                });
+                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
     }
 
     @NotNull

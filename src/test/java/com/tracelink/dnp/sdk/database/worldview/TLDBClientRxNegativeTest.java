@@ -71,7 +71,6 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.REDIS_WORKFLOW_ROUTE_HASH;
-import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
@@ -191,7 +190,7 @@ public class TLDBClientRxNegativeTest {
         when(cacheClient.getCache()).thenReturn(cache);
         doNothing().when(cache).put(any(), any());
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NONE));
+                anyString())).thenReturn(Single.just(TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NONE));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.baseWorkflowBlob()));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),

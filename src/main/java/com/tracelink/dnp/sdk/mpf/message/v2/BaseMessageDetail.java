@@ -459,6 +459,7 @@ public abstract class BaseMessageDetail {
      */
     public static BaseMessageDetail clone(BaseMessageDetail message, BaseMessageDetail cloneMessage) {
         return cloneMessage
+                .withMessageProcessingId(message.getMessageProcessingId())
                 .withMessageType(message.getMessageType())
                 .withMessageService(message.getMessageService())
                 .withStepName(message.getStepName())

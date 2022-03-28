@@ -382,8 +382,8 @@ public class MPFConsumer {
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
         } else if (isConsumerPaused.get()) {
-            contextLogger.warn("Messages were polled before the consumer was paused because of " +
-                    "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
+            contextLogger.warn("Messages were polled before the consumer was paused because of "
+                    + "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
             return false;
         }
         return true;

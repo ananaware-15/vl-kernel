@@ -15,11 +15,12 @@ import java.util.Map;
  * Created by alyman on 18Nov2021
  */
 public abstract class BaseMessageDetail {
-    String messageId;
+    String messageProcessingId;
     String messageType;
     String messageService;
     String stepName;
     long messagePublishedTime;
+    long messageProcessingStartedTime;
     boolean isPaused;
     String destinationTLRegion;
     String originatingTLRegion;
@@ -30,31 +31,31 @@ public abstract class BaseMessageDetail {
     String payload;
 
     /**
-     * Gets message id.
+     * Gets message processing id.
      *
-     * @return the message id
+     * @return the message processing id
      */
-    public String getMessageId() {
-        return messageId;
+    public String getMessageProcessingId() {
+        return messageProcessingId;
     }
 
     /**
-     * Sets message id.
+     * Sets message processing id.
      *
-     * @param messageId the message id
+     * @param messageProcessingId the message processing id
      */
-    public void setMessageId(String messageId) {
-        this.messageId = messageId;
+    public void setMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
     }
 
     /**
-     * With message id base message detail.
+     * With message processing id message.
      *
-     * @param messageId the message id
-     * @return the base message detail
+     * @param messageProcessingId the message processing id
+     * @return the message
      */
-    public BaseMessageDetail withMessageId(String messageId) {
-        this.messageId = messageId;
+    public BaseMessageDetail withMessageProcessingId(String messageProcessingId) {
+        this.messageProcessingId = messageProcessingId;
         return this;
     }
 
@@ -171,6 +172,35 @@ public abstract class BaseMessageDetail {
      */
     public BaseMessageDetail withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
+        return this;
+    }
+
+    /**
+     * Gets the UTC time that message processing started.
+     *
+     * @return the UTC time that message processing started
+     */
+    public long getMessageProcessingStartedTime() {
+        return messageProcessingStartedTime;
+    }
+
+    /**
+     * Sets the UTC time that message processing started
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started
+     */
+    public void setMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
+    }
+
+    /**
+     * With message processing started time base message detail.
+     *
+     * @param messageProcessingStartedTime the UTC time that message processing started
+     * @return the base message detail
+     */
+    public BaseMessageDetail withMessageProcessingStartedTime(long messageProcessingStartedTime) {
+        this.messageProcessingStartedTime = messageProcessingStartedTime;
         return this;
     }
 
@@ -429,11 +459,11 @@ public abstract class BaseMessageDetail {
      */
     public static BaseMessageDetail clone(BaseMessageDetail message, BaseMessageDetail cloneMessage) {
         return cloneMessage
-                .withMessageId(message.getMessageId())
                 .withMessageType(message.getMessageType())
                 .withMessageService(message.getMessageService())
                 .withStepName(message.getStepName())
                 .withMessagePublishedTime(message.getMessagePublishedTime())
+                .withMessageProcessingStartedTime(message.getMessageProcessingStartedTime())
                 .withPaused(message.isPaused())
                 .withDestinationTLRegion(message.getDestinationTLRegion())
                 .withOriginatingTLRegion(message.getOriginatingTLRegion())

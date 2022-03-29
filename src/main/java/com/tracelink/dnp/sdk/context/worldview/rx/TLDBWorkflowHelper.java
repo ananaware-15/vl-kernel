@@ -817,8 +817,7 @@ public class TLDBWorkflowHelper {
                         .withToState(new WorkflowState()));
 
         return getNextStatesInWorkflowFromRedis(context, workflowType,
-                jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient);
+                BEGIN_STATE, null, workflowVersionId, redisClient);
     }
 
     /**

@@ -112,17 +112,4 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public MessageRetrialConfiguration getRetryConfiguration() {
         return message.getRetrialConfiguration();
     }
-
-//    private void setMessageError() {
-//        if (null != message.getMessageError()) {
-//            messageError = new MessageError();
-//            messageError.setErrorMessage(message.getMessageError().getErrorMessage());
-//            //        messageError.setErrorArgs(errorDetail.getErrorArgs().stream().map(arg -> {
-//            //
-//            //        }));
-//            messageError.setErrorLocalizationKey(message.getMessageError().getErrorLocalizationKey());
-//            messageError.setTime(message.getMessageError().getTime());
-//            messageError.setErrorCode(message.getMessageError().getErrorCode());
-//        }
-//    }
 }

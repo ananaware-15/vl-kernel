@@ -198,6 +198,8 @@ public class MPFKafkaProducer {
                 outboundKafkaMessage.getKafkaMessageJson());
 
         kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
+        // TODO: This will be removed as part of https://tracelink.jira.com/browse/TLNK-50674 and message timers will
+        // instead be used to force delay
         if (outboundKafkaMessage.getPauseDuration() > 0) {
             long timerId = vertx.setTimer(outboundKafkaMessage.getPauseDuration() * 1000, id -> {
                 Timer.Sample sample = Timer.start();

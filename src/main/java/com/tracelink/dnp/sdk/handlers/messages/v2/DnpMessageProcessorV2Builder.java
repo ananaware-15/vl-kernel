@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpErrorMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
@@ -173,9 +172,6 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
                 break;
             case NOTIFICATION_JS:
                 messageProcessor = new DnpNotificationProcessorJsV2(this);
-                break;
-            case ERROR_JS:
-                messageProcessor = new DnpErrorMessageProcessorJsV2(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

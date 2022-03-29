@@ -57,6 +57,8 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
+
 /**
  * MPF Controller handles all business logic for processing messages.
  * This is a Singleton class and should be accessed by calling getInstance()
@@ -64,7 +66,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
-    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;

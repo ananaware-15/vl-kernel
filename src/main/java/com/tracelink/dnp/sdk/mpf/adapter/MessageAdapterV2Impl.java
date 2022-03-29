@@ -173,14 +173,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
                 moduleContext.getAppName())) {
-            messageLogger.info("Not error msg type");
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
         } else {
-            messageLogger.info("Yes error msg type");
             s3Id = Single.just(uploadMessage.getMessageProcessingId());
         }
 
@@ -294,16 +292,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayload() {
-        if (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null) {
-            messageLogger.info("Not retrieving from s3: {}", Json.encode(incomingMessage));
-            return Single.just(this);
-        } else {
-            messageLogger.info("Yes retrieving from s3");
-            return retrievePayloadS3();
-        }
-//        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
-//                ? Single.just(this)
-//                : retrievePayloadS3();
+        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
+                ? Single.just(this)
+                : retrievePayloadS3();
     }
 
     /**

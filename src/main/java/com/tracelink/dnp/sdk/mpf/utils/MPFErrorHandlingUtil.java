@@ -55,6 +55,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 public class MPFErrorHandlingUtil {
 
@@ -324,8 +325,17 @@ public class MPFErrorHandlingUtil {
         return clazz;
     }
 
-    public static Single<List<MPFPayloadBase>> handleErrorResponse(MPFIntermediateMessageV2 messageV2, boolean disableTranslate,
-                                                                   Throwable err) {
+    /**
+     * Handle error caused when a decider or activity is processing a request. Creates an error message to be published
+     * back to the calling message service, if one exists, else propagates the error.
+     *
+     * @param messageV2 Message that caused the error
+     * @param disableTranslate Disable translate for handler
+     * @param err encountered Throwable
+     * @return Error message to be published or Single error of the passed in Throwable.
+     */
+    public static Single<List<MPFPayloadBase>> handleRequestError(MPFIntermediateMessageV2 messageV2,
+                                                                  boolean disableTranslate, Throwable err) {
         messageV2.getContext().log().info("Handling error response from request with messageId: {}",
                 messageV2.getMessage().getMessageProcessingId());
         if (messageV2.getMessage().getMessageClass().isRequest
@@ -344,7 +354,7 @@ public class MPFErrorHandlingUtil {
                     err);
             return createMpfErrorMessage(messageV2.getContext().log(),
                     entry.getMessageService(),
-                    getMPFErrorPayloadV2(messageV2, err, messageInError, currentRetryCount),
+                    getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
                     messageInError.getMessageProcessingId(),
                     messageInError.getMessageProcessingStartedTime(),
                     messageInError.getContext().getHeaders(),
@@ -361,14 +371,23 @@ public class MPFErrorHandlingUtil {
         }
     }
 
-    private static SystemMPFErrorPayloadV2 getMPFErrorPayloadV2(MPFIntermediateMessageV2 messageV2, Throwable err, Message messageInError, int currentRetryCount) {
+    /**
+     * Get the payload for the system defined error message.
+     *
+     * @param messageV2 Message that caused error
+     * @param err encountered Throwable
+     * @param currentRetryCount Current retry count
+     * @return Error message payload
+     */
+    private static SystemMPFErrorPayloadV2 getMPFErrorPayloadV2(MPFIntermediateMessageV2 messageV2, Throwable err,
+                                                                int currentRetryCount) {
         SystemMPFErrorPayloadV2 errorPayload = new SystemMPFErrorPayloadV2()
-                .withData(new Data().withInitiatingMessageType(messageInError.getMessageType())
-                        .withInitiatingMessageService(messageInError.getMessageService())
-                        .withInitiatingPayload(messageInError.getPayload())
+                .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
+                        .withInitiatingMessageService(messageV2.getMessage().getMessageService())
+                        .withInitiatingPayload(messageV2.getMessage().getPayload())
                         .withErrorMessage(err.getMessage())
                         .withExceptionClass(err.getClass().getCanonicalName())
-                        //TODO:
+                        //TODO: https://tracelink.jira.com/browse/TLNK-50674 update error params
                         //.withErrorArgs()
                         //.withContextVariables(messageInError.getContextVariables())
                         .withErrorCode("")
@@ -376,11 +395,17 @@ public class MPFErrorHandlingUtil {
                         .withInitiatingStepName(messageV2.getMessage().getStepName())
                         .withFailedAtTime(MessageUtils.getTimeNow())
                         .withCurrentRetryCount(currentRetryCount)
-                        .withMessageProcessingId(messageInError.getMessageProcessingId()));
+                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId()));
         return errorPayload;
     }
 
-    @NotNull
+    /**
+     * Get the optional translate client based on handlers disableTranslate flag
+     *
+     * @param messageV2 Intermediate message
+     * @param disableTranslate is translate enabled or disabled
+     * @return
+     */
     private static Optional<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 messageV2, boolean disableTranslate) {
         Optional<TranslateClient> translateClient;
         if (disableTranslate) {
@@ -415,9 +440,9 @@ public class MPFErrorHandlingUtil {
                                                         List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
                                                         int currentRetryCount, String stepName, Throwable err) {
-        return MessageUtils.getMessageType("MPF_DECIDER_ERROR_MESSAGE_TYPE")
+        return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
                 .map(redisMessageType -> {
-                    Message message = MessageUtils.createResponseMessage(logger, "MPF_DECIDER_ERROR_MESSAGE_TYPE",
+                    Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
                                     messageService, payload, header, redisMessageType, messageProcessingId,
                                     messageProcessingStartedTime, translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)

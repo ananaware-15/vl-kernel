@@ -48,16 +48,14 @@ public class TLAppScanner {
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers, conditionHandlers,
             transitionHandlers,
-            (modules, events, proxies, messages, conditions, transitions) -> {
-                return new TLAppScannerResults()
+            (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
                         .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)
                         .withProxyHandlers(proxies)
                         .withMessageHandlers(messages)
                         .withConditionHandlers(conditions)
-                        .withTransitionHandlers(transitions);
-            })
+                        .withTransitionHandlers(transitions))
             .subscribeOn(Schedulers.io());
     }
 }

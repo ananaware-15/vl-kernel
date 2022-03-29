@@ -123,8 +123,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> logRegisterError("message handlers", err))
-                .andThen(Completable.defer(() -> registerErrorMessageHandlers(config,
-                        scannerResults.getErrorMessageHandlers())))
+                .andThen(Completable.defer(() -> registerErrorMessageHandlers(config, Lists.newArrayList())))
                 .doOnError(err -> logRegisterError("error message handlers", err))
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))

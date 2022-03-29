@@ -123,11 +123,6 @@ public class JavaDefinitionReaderTest {
                 .doOnSuccess(records -> assertThat(records.size(), is(numTransition)))
                 .test()
                 .assertNoErrors();
-
-        reader.findErrorMessageHandlers()
-                .doOnSuccess(records -> assertThat(records.size(), is( numErrorMessages)))
-                .test()
-                .assertNoErrors();
     }
 
     private ModuleContext createModuleContext(String subPackage) {

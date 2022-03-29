@@ -403,14 +403,9 @@ public class MPFConsumer {
                         kafkaOffsetMetricTimer)
                         .subscribe())
                 .onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException || e.getCause() instanceof CommitFailedException) {
-                        contextLogger.error("Failed to commit offset because of CommitFailedException. ", e);
-                        stop();
-                        return startPoll(true).andThen(Completable.complete());
-                    } else {
-                        contextLogger.error("Failed to commit offset. Reason: ", e);
-                        return Completable.error(e);
-                    }
+                    contextLogger.error("Failed to commit offset. Reason: ", e);
+                    stop();
+                    return startPoll(true).andThen(Completable.complete());
                 });
     }
 

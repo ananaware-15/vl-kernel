@@ -192,7 +192,7 @@ public class RequestMessageUtils {
                             String messageProcessingId = generateRequestId(messageService, guid);
                             MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
                                     .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                                    .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffInSeconds());
+                                    .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url")

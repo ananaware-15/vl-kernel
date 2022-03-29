@@ -1015,6 +1015,28 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         spiedMpfConsumer.stopPoll();
     }
 
+    @Test
+    public void testConsumerRecreateOnCommitFailedFuture() throws InterruptedException {
+        when(kafkaConsumer.getDelegate().commit(anyMap()))
+                .thenReturn(Future.failedFuture(new CommitFailedException()))
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfConsumer.isShuttingDown());
+
+        spiedMpfConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .await(TIME_TO_AWAIT, TimeUnit.SECONDS);
+
+        Thread.sleep(TIME_TO_SLEEP);
+
+        verify(kafkaConsumer.getDelegate(), times(2)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxUnsubscribe();
+        verify(spiedMpfConsumer, times(2)).startPoll(true);
+
+        spiedMpfConsumer.stopPoll();
+    }
+
     private KafkaConsumerRecords getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,

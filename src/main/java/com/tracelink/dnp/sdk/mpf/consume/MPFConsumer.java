@@ -56,7 +56,6 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
 
 import java.nio.charset.StandardCharsets;
@@ -401,12 +400,21 @@ public class MPFConsumer {
         return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                         kafkaOffsetMetricTimer)
+                        .onErrorResumeNext(this::handleOffsetCommitError)
                         .subscribe())
-                .onErrorResumeNext(e -> {
-                    contextLogger.error("Failed to commit offset. Reason: ", e);
-                    stop();
-                    return startPoll(true).andThen(Completable.complete());
-                });
+                .onErrorResumeNext(this::handleOffsetCommitError);
+    }
+
+    /**
+     * Recreates the kafka consumer when the call to commit offset fails
+     *
+     * @param throwable the throwable
+     * @return Completable of complete
+     */
+    private Completable handleOffsetCommitError(Throwable throwable) {
+        contextLogger.error("Failed to commit offset. Reason: ", throwable);
+        stop();
+        return startPoll(true).andThen(Completable.complete());
     }
 
     /**

@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.ErrorMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -224,7 +223,7 @@ public class MPFController {
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
                 .flatMapSingle(processorPair -> messageAdapter
-                            .processMessage(processorPair.getValue(), processorPair.getKey()))
+                        .processMessage(processorPair.getValue(), processorPair.getKey()))
                 .map(result -> {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
@@ -233,60 +232,13 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
+                    // If exception happened, mark the message with error message type
+                    messageAdapter.getMessageLogger().error("Marking message failed", err);
+                    MPFPayloadBase errMessage = messageAdapter.getMessage();
+                    messageAdapter.setMessageTypeForError(
+                            MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
 
-                    if (null != messageAdapter.getMessage() && messageAdapter.getMessageClass().isRequest) {
-                        // Error is a request and has
-                        Message messageInError = (Message) messageAdapter.getMessage();
-                        if (!messageInError.getStack().isEmpty()) {
-                            MessageStackEntry entry = messageInError.getStack().get(messageInError.getStack().size() - 1);
-                            int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
-                            contextLogger.info("Error encountered processing message with ID: {}",
-                                    messageInError.getMessageProcessingId());
-                            SystemMPFErrorPayloadV2 errorPayload = new SystemMPFErrorPayloadV2()
-                                    .withData(new Data().withInitiatingMessageType(messageAdapter.getMessageType())
-                                            .withInitiatingMessageService(messageAdapter.getMessageService())
-                                            .withInitiatingPayload(messageInError.getPayload())
-                                        .withErrorMessage(err.getMessage())
-                                            .withExceptionClass(err.getClass().getCanonicalName())
-                                        .withErrorCode("Err Code")
-//                                        .withErrorArgs()
-//                                        .withContextVariables(messageInError.getContextVariables())
-//                                        .withErrorLocalizationKey(messageInError.get)
-//                                        .withInitiatingStepName()
-                                            .withFailedAtTime(MessageUtils.getTimeNow())
-                                            .withCurrentRetryCount(currentRetryCount)
-                                            .withMessageProcessingId(messageInError.getMessageProcessingId()));
-                            return ErrorMessageUtils.createErrorMessage(contextLogger,
-                                            entry.getMessageService(),
-                                            errorPayload,
-                                            messageInError.getMessageProcessingId(),
-                                            messageInError.getMessageProcessingStartedTime(),
-                                            messageInError.getContext().getHeaders(),
-                                            Optional.empty(),//messageInError.getContext(),
-                                            messageInError.getStack(),
-                                            messageInError.getRetrialConfiguration(),
-                                            currentRetryCount)
-                                    .map(message -> (MPFPayloadBase) message)
-                                    .map(List::of).toObservable();
-                        } else {
-                            // If exception happened, mark the message with error message type
-                            messageAdapter.getMessageLogger().error("No stack entry to return error message to. "
-                                    + "Marking message failed", err);
-                            MPFPayloadBase errMessage = messageAdapter.getMessage();
-                            messageAdapter.setMessageTypeForError(
-                                    MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-
-                            return Observable.just(List.of(errMessage));
-                        }
-                    } else {
-                        // If exception happened, mark the message with error message type
-                        messageAdapter.getMessageLogger().error("Marking message failed", err);
-                        MPFPayloadBase errMessage = messageAdapter.getMessage();
-                        messageAdapter.setMessageTypeForError(
-                                MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-
-                        return Observable.just(List.of(errMessage));
-                    }
+                    return Observable.just(List.of(errMessage));
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
@@ -384,7 +336,7 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
-        contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
+        contextLogger.info(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client))

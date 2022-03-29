@@ -38,7 +38,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         this.message = message;
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
-        messageError = null;
+        messageError = message.getMessageError();
     }
 
     /**
@@ -56,6 +56,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         this.responseType = responseType;
         this.messageError = messageError;
     }
+
 
     @Override
     public T getPayload() {
@@ -111,4 +112,17 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public MessageRetrialConfiguration getRetryConfiguration() {
         return message.getRetrialConfiguration();
     }
+
+//    private void setMessageError() {
+//        if (null != message.getMessageError()) {
+//            messageError = new MessageError();
+//            messageError.setErrorMessage(message.getMessageError().getErrorMessage());
+//            //        messageError.setErrorArgs(errorDetail.getErrorArgs().stream().map(arg -> {
+//            //
+//            //        }));
+//            messageError.setErrorLocalizationKey(message.getMessageError().getErrorLocalizationKey());
+//            messageError.setTime(message.getMessageError().getTime());
+//            messageError.setErrorCode(message.getMessageError().getErrorCode());
+//        }
+//    }
 }

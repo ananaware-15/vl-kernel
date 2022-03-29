@@ -29,7 +29,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -98,7 +97,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, deciderMessageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                });
+                }).onErrorResumeNext(err -> MPFErrorHandlingUtil.handleErrorResponse(messageV2, disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -112,7 +111,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
-
+        defaultLogger.info("handleSuccessReturn for messageId: {}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
@@ -231,11 +230,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            defaultLogger.info("in handle send request response");
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0 && processedMessage.getMessageService()
                     .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
-                defaultLogger.info("Adding message to stack {}", Json.encode(processedMessage));
                 stack.add(new MessageStackEntry()
                         .withMessageProcessingId(processedMessage.getMessageProcessingId())
                         .withMessageType(processedMessage.getMessageType())
@@ -245,8 +242,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                                 .getAppName()));
             } else if (stack.size() > 0) {
-                defaultLogger.info("Adding to end of stack");
                 // If receiving a response, the caller is in the stack but should update its message type
+                defaultLogger.info("Changing stack message type from {} to {}", stack.get(stack.size() - 1).getMessageType(), processedMessage.getMessageType());
                 stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
             }
             deciderResponseMessage = deciderReturn.getRetrialConfiguration() != null
@@ -267,7 +264,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             : Optional.of(translateClient),
                     stack);
         } else {
-            defaultLogger.info("Not in handle request response");
             deciderResponseMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(),
                     messageService,

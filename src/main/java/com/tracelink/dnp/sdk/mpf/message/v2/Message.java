@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
@@ -21,6 +22,7 @@ import java.util.List;
 public class Message extends BaseMessageDetail implements MPFPayloadBase {
     private String s3MessageFile;
     private MessageRetrialConfiguration retrialConfiguration;
+    private MessageError messageError;
     private int currentRetryCount;
     private long messageDelay;
     private MessageS3Detail s3Details;
@@ -87,32 +89,29 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
         return this;
     }
 
-    /**
-     * Gets current retry count used for backoff retry algorithm
-     *
-     * @return the current retry count used for backoff retry algorithm
-     */
     public int getCurrentRetryCount() {
         return currentRetryCount;
     }
 
-    /**
-     * Sets current retry count used for backoff retry algorithm.
-     *
-     * @param currentRetryCount the current retry count used for backoff retry algorithm
-     */
     public void setCurrentRetryCount(int currentRetryCount) {
         this.currentRetryCount = currentRetryCount;
     }
 
-    /**
-     * With current retry count used for backoff retry algorithm.
-     *
-     * @param currentRetryCount the current retry count used for backoff retry algorithm
-     * @return the message
-     */
     public Message withCurrentRetryCount(int currentRetryCount) {
         this.currentRetryCount = currentRetryCount;
+        return this;
+    }
+
+    public MessageError getMessageError() {
+        return messageError;
+    }
+
+    public void setMessageError(MessageError messageError) {
+        this.messageError = messageError;
+    }
+
+    public Message withMessageError(MessageError errorDetail) {
+        this.messageError = errorDetail;
         return this;
     }
 

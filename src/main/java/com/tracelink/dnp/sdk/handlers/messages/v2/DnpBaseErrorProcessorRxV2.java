@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.ErrorMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -142,25 +141,10 @@ public abstract class DnpBaseErrorProcessorRxV2 extends DnpBaseDeciderProcessorV
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            defaultLogger.info("in handle send request response");
             // If sending a request, add the current message to the stack if not already present
-            if (!(stack.size() > 0 && processedMessage.getMessageService()
-                    .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
-                defaultLogger.info("Adding message to stack {}", Json.encode(processedMessage));
-                stack.add(new MessageStackEntry()
-                        .withMessageProcessingId(processedMessage.getMessageProcessingId())
-                        .withMessageType(processedMessage.getMessageType())
-                        .withMessageService(processedMessage.getMessageService())
-                        .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
-                        .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
-                        .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
-                                .getAppName()));
-            } else if (stack.size() > 0) {
-                defaultLogger.info("Adding to end of stack");
-                // If receiving a response, the caller is in the stack but should update its message type
-                stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
-            }
-            deciderResponseMessage = ErrorMessageUtils.createDeciderErrorRequestMessage(defaultLogger,
+//            defaultLogger.info("Removing entry from stack {}", Json.encode(stack.get(stack.size() - 1)));
+//            stack.add(stack.remove(stack.size() - 1)
+            deciderResponseMessage = RequestMessageUtils.createErrorDeciderRequestMessage(defaultLogger,
                     tlRequestMessage.getMessageType(),
                     tlRequestMessage.getMessageService(),
                     tlRequestMessage.getPayload(),

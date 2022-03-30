@@ -130,7 +130,7 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
     /**
      * Set the MessageError.
      *
-     * @param messageError
+     * @param messageError MessageError object
      */
     public void setMessageError(MessageError messageError) {
         this.messageError = messageError;

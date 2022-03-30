@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.4.0</version>
+            <version>3.5.0-integration-TLNK-36098-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -792,6 +792,7 @@
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
+                        <param>schemas/types/system:MPFErrorPayload:v2</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>

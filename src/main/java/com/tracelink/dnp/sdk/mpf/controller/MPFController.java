@@ -9,9 +9,6 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.Data;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.SystemMPFErrorPayloadV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -25,7 +22,6 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -34,7 +30,6 @@ import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -42,7 +37,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -442,13 +436,15 @@ public class MPFController {
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
-                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}",
+                                    messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
-                            messageAdapter.getMessageLogger().debug("Lookup default error handler for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
+                                    messageHandlerFQN);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler("*");
                         }
                     }

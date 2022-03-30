@@ -48,7 +48,7 @@ public class TLAppScanner {
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
                         conditionHandlers, transitionHandlers,
-                        (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
+                (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
                         .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)

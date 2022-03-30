@@ -19,8 +19,7 @@ import java.util.stream.Collectors;
 /**
  * Default Message Error Handler Implementation.
  *
- * @author Alex Stucki
- * 28MAR2022
+ * @author Alex Stucki Created on 28MAR2022
  */
 public class TLDefaultMpfErrorHandler implements TLErrorMessageHandlerRxV2<SingleMessage<SystemMPFErrorPayloadV2>> {
 

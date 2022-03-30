@@ -242,7 +242,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .getAppName()));
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type
-                defaultLogger.info("Changing stack message type from {} to {}", stack.get(stack.size() - 1).getMessageType(), processedMessage.getMessageType());
                 stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
             }
             deciderResponseMessage = deciderReturn.getRetrialConfiguration() != null

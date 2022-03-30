@@ -402,9 +402,10 @@ public class MPFErrorHandlingUtil {
      *
      * @param messageV2 Intermediate message
      * @param disableTranslate is translate enabled or disabled
-     * @return
+     * @return Optional of translate client
      */
-    private static Optional<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 messageV2, boolean disableTranslate) {
+    private static Optional<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 messageV2,
+                                                                boolean disableTranslate) {
         Optional<TranslateClient> translateClient;
         if (disableTranslate) {
             translateClient = Optional.empty();
@@ -421,6 +422,8 @@ public class MPFErrorHandlingUtil {
      * @param logger               ContextLogger
      * @param messageService       Message Service
      * @param payload              Message Payload
+     * @param messageProcessingId  ID of message processing
+     * @param messageProcessingStartedTime  Timestamp of when processing began
      * @param header               Header
      * @param translateClient      Translate Client
      * @param stack                Message stack

@@ -557,7 +557,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor ->
                                 processor.unregister(startupContext, parent.getMessageHandlerRegistry())
-                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} error message handler [{}]",
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} error message "
+                                                        + "handler [{}]",
                                                 getType(), processor.getName()))
                                         .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
                                                 + " error message handler [" + processor.getName() + "]", ex))

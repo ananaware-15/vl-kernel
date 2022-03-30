@@ -149,7 +149,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      * @param messageProcessingStartedTime Start time of message processing
      * @param deciderReturn Decider return object
      * @param translateClient Translate client
-     * @return
+     * @return Single of Message
      */
     private Single<Message> createDeciderErrorResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                               TLRequestMessageV2 tlRequestMessage,

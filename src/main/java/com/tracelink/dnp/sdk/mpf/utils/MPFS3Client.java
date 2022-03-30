@@ -167,7 +167,6 @@ public class MPFS3Client {
 
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
-        System.out.println("Putting obj in s3 1 with ID " + fullKey);
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
         return ScheduledRxUtils.singleFromFuture(response);
@@ -195,7 +194,6 @@ public class MPFS3Client {
                 .contentEncoding("application/octet-stream");
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
-        System.out.println("Putting obj in s3 2 with ID " + fullKey);
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
         return ScheduledRxUtils.singleFromFuture(response);
@@ -214,7 +212,6 @@ public class MPFS3Client {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
         String fullKey = generateKey(keyRelative, dataspace);
-        System.out.println("Reading obj from s3 1 with ID " + fullKey);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(dynamicBucketName)
                 .key(fullKey);
@@ -247,7 +244,6 @@ public class MPFS3Client {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
         String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
-        System.out.println("Reading obj from s3 2 with ID " + fullKey);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullKey);

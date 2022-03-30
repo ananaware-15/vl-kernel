@@ -26,4 +26,6 @@ public class GlobalConstants {
 
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
+    public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+    public static final String MPF_DECIDER_ERROR_MESSAGE = "system:mpf-decider-error-message:v1";
 }

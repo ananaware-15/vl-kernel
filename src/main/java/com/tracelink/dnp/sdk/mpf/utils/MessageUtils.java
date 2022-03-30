@@ -626,7 +626,7 @@ public class MessageUtils {
      * @param stack                         - message stack to persist
      * @return Message object for sending an MPF response
      */
-    static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
+    public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                          TLObject payload, HeadersInternalRequestHeaderV2 header,
                                          MessageType redisMessageType, String messageProcessingId,
                                          long messageProcessingStartedTime, Optional<TranslateClient> translateClient,

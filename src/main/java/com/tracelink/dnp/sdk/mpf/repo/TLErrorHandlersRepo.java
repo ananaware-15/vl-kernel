@@ -9,7 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorRxV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
 
 import java.util.Optional;
 
@@ -31,7 +31,7 @@ public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
      *
      * @param errorMessageProcessor - error message processor
      */
-    public void addErrorHandler(DnpBaseErrorProcessorRxV2 errorMessageProcessor) {
+    public void addErrorHandler(DnpBaseErrorProcessorV2 errorMessageProcessor) {
         super.addMessageHandler(errorMessageProcessor);
     }
 
@@ -40,7 +40,7 @@ public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
      *
      * @param errorProcessor - error message processor
      */
-    public void removeErrorHandler(DnpBaseErrorProcessorRxV2 errorProcessor) {
+    public void removeErrorHandler(DnpBaseErrorProcessorV2 errorProcessor) {
         super.removeMessageHandler(errorProcessor);
     }
 
@@ -50,8 +50,8 @@ public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
      * @param errorHandlerFQN - error message handler FQN
      * @return Optional of DnpBaseerrorProcessor
      */
-    public Optional<DnpBaseErrorProcessorRxV2> getErrorHandler(String errorHandlerFQN) {
+    public Optional<DnpBaseErrorProcessorV2> getErrorHandler(String errorHandlerFQN) {
         return super.getMessageHandler(errorHandlerFQN)
-                .map(messageProcessor -> (DnpBaseErrorProcessorRxV2) messageProcessor);
+                .map(messageProcessor -> (DnpBaseErrorProcessorV2) messageProcessor);
     }
 }

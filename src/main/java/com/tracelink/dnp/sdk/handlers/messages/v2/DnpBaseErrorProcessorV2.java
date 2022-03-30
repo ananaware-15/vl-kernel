@@ -20,7 +20,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,12 +29,12 @@ import java.util.Optional;
  * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
  * Created by astucki 29MAR2022
  */
-public abstract class DnpBaseErrorProcessorRxV2 extends DnpBaseDeciderProcessorV2 {
+public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
     private static final DnpContextBuilder.BuilderType BUILDER_TYPE = DnpContextBuilder.BuilderType.RX;
 
-    protected DnpBaseErrorProcessorRxV2(DnpMessageProcessorV2Builder builder) {
+    protected DnpBaseErrorProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
     }
 
@@ -196,5 +195,10 @@ public abstract class DnpBaseErrorProcessorRxV2 extends DnpBaseDeciderProcessorV
     @Override
     public String getFQN() {
         return disableRouting() ? messageService : getPrefix() + messageService;
+    }
+
+    @Override
+    public String getName() {
+        return messageService;
     }
 }

@@ -152,9 +152,7 @@ public class MPFErrorHandlingUtil {
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger) {
         return errors -> {
             ExponentialRetryRx backoff = ExponentialRetryRx.builder()
-                    //TODO TLNK-42215 pull configured values
-                    //.withMaximumDelayInMilliseconds()
-                    .withExponentialDelay(200, 1.5)
+                    .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
                     .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
                     .withFailOnExceptionCheck(Throwable.class, MPFErrorHandlingUtil::shouldFailImmediately)
                     .build();

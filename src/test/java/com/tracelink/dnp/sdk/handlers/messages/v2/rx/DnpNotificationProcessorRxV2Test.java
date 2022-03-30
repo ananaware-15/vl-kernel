@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -287,7 +288,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                     .blockingGet();
             fail();
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandlerRx, times(6))
+            Mockito.verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), any());
         }
     }

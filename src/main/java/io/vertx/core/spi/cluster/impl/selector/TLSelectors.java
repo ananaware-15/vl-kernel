@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 /**
@@ -95,7 +96,7 @@ public class TLSelectors {
             if (ar.succeeded()) {
                 logger.info("OCM: INIT REGISTRATIONS GOT SUCCESS: " + address);
                 logger.info("OCM: INIT REGISTRATIONS GOT SUCCESS RESULT: " + address + " : "
-                        + Try.of(() -> Json.encode(ar.result())).orElse("decode failed"));
+                        + convertToString(ar.result()));
                 dataReceived(address, ar.result(), false);
             } else {
                 logger.info("OCM: FAILED TO GET REGISTRATIONS");
@@ -116,7 +117,7 @@ public class TLSelectors {
      */
     public void dataReceived(String address, List<RegistrationInfo> registrations, boolean isUpdate) {
         logger.info(String.format("OCM: DATA RECEIVED REGISTRATIONS [%s]: %s", address,
-                Try.run(() -> Json.encode(registrations)).onFailure(Throwable::printStackTrace)));
+                convertToString(registrations)));
         List<String> accessible = computeAccessible(registrations);
         logger.info(String.format("OCM: ACCESSIBLE REGISTRATIONS [%s]: %s", address, Json.encode(accessible)));
         while (true) {
@@ -141,6 +142,15 @@ public class TLSelectors {
                 }
             }
         }
+    }
+
+    private String convertToString(List<RegistrationInfo> registrationInfo) {
+        AtomicReference<String> string = new AtomicReference<>("[");
+        registrationInfo.forEach(info ->
+                string.set(string.get().concat(
+                        "{nodeId=" + info.nodeId() + ",seq=" + info.seq() + ",localOnly=" + info.localOnly() + "}")));
+        string.set(string.get().concat("]"));
+        return string.get();
     }
 
     private List<String> computeAccessible(List<RegistrationInfo> registrations) {

@@ -190,13 +190,13 @@ public class RequestMessageUtils {
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
-                            MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
-                                    .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                                    .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url")
-                                    .withRetrialConfiguration(retrialConfiguration);
+                                    .withRetrialConfiguration(new MessageRetrialConfiguration()
+                                            .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                                            .withParkBackOffInSeconds(EnvironmentUtils
+                                                    .getDefaultParkMessageBackoffSeconds()));
                         }
                 );
     }

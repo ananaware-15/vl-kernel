@@ -46,13 +46,11 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import io.vertx.core.json.Json;
-import io.vertx.redis.client.Redis;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,7 +150,7 @@ public class TLDBWorkflowHelper {
             .flatMapCompletable(newObject -> checkWorkflowDirectory(context, redisClient, newObject)
                 .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
                         ? Completable.complete()
-                        : workflowExistsInRedis(context, redisClient, newObject)
+                        : workflowVersionExistsInRedis(context, redisClient, newObject)
                         .flatMapCompletable(workflowVersionId -> {
                             Completable result = Completable.complete();
                             if (StringUtils.isNotEmpty(workflowVersionId)
@@ -547,7 +545,7 @@ public class TLDBWorkflowHelper {
             .flatMap(newObject -> checkWorkflowDirectory(context, redisClient, newObject)
                 .flatMap(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
                         ? Single.just(json)
-                        : workflowExistsInRedis(context, redisClient, newObject)
+                        : workflowVersionExistsInRedis(context, redisClient, newObject)
                             .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                     ? Single.just(json)
                                     : populateFirstTransition(json, newObject, context, condition, workflowVersion,
@@ -672,9 +670,9 @@ public class TLDBWorkflowHelper {
      * @param newObject   - new object
      * @return workflow version id
      */
-    private static Single<String> workflowExistsInRedis(DnpContextRx context,
-                                                        RedisClient redisClient,
-                                                        JsonObject newObject) {
+    private static Single<String> workflowVersionExistsInRedis(DnpContextRx context,
+                                                               RedisClient redisClient,
+                                                               JsonObject newObject) {
         String contextualOwner = context.headers().event().contextualOwner();
         String workflowVersionKey = contextualOwner + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
@@ -866,7 +864,15 @@ public class TLDBWorkflowHelper {
                             + context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
                             + newObject.getString(JsonAttributes.OBJECT_TYPE), redisResult);
                     return redisResult;
-                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
+                }).onErrorResumeNext(e -> {
+                    if (e instanceof KeyNotFoundException) {
+                        context.log().debug("Workflow not found, skipping workflow processing for object: {}",
+                                newObject.getString(JsonAttributes.OBJECT_TYPE));
+                        return Single.just(WORKFLOW_DIRECTORY_NONE);
+                    } else {
+                        return Single.error(new WorkflowProcessingException("Failed to access Redis: ", e));
+                    }
+                });
     }
 
     /**

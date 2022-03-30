@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -265,7 +266,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
         spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
-                        new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10))
+                        new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10)))
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
                 .doOnError(e -> System.out.println("Send Request error encountered: " + e))
                 .test()

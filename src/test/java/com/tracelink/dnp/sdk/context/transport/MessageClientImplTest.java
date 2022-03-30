@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -263,7 +264,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
         spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
-                new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10));
+                new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10)));
         Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture());
         Message message = (Message) s3MessageCaptor.getValue();
         assertEquals(2, message.getRetrialConfiguration().getMaxRetryCount());

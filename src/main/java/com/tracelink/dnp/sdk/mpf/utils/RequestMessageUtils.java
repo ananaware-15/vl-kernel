@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -180,15 +181,15 @@ public class RequestMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
-     * @param retrialConfiguration Object holding retrial params
+     * @param messageOptions  - Message config options
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
-                                                       MessageRetrialConfiguration retrialConfiguration) {
+                                                       MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), retrialConfiguration);
+                translateClient, new ArrayList<>(), messageOptions);
     }
 
     /**
@@ -208,9 +209,9 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack) {
         return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
-                new MessageRetrialConfiguration()
+                new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds()));
+                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())));
     }
 
     /**
@@ -223,14 +224,18 @@ public class RequestMessageUtils {
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
-     * @param retrialConfiguration Object holding retrial params
+     * @param messageOptions  - Message config options
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageRetrialConfiguration retrialConfiguration) {
+                                                       MessageOptions messageOptions) {
+        if (null == messageOptions) {
+            throw new IllegalArgumentException("messageOptions cannot be null");
+        }
+
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
@@ -238,7 +243,7 @@ public class RequestMessageUtils {
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url")
-                                    .withRetrialConfiguration(retrialConfiguration);
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 );
     }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -143,14 +144,14 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param messageType    Message Type of payload
      * @param payload        Payload to publish
      * @param messageService Target message service
-     * @param retrialConfiguration The retrial configuration for handling errors in the request
+     * @param messageOptions Object holding optional params for the message
      * @return Try that indicates success or failure of the operation
      */
     @Override
     public Try<Void> sendRequest(String messageType, String messageService, TLObject payload,
-                          MessageRetrialConfiguration retrialConfiguration) {
+                                 MessageOptions messageOptions) {
         return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload,
-                        retrialConfiguration))
+                        messageOptions))
                 .onFailure(ex -> logger.error("Fail to send request message", ex));
     }
 

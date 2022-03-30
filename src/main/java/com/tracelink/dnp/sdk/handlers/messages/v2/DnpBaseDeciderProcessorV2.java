@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -252,7 +253,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     disableTranslate
                             ? Optional.empty()
                             : Optional.of(translateClient),
-                    stack, deciderReturn.getRetrialConfiguration())
+                    stack, new MessageOptions().withRetrialConfiguration(deciderReturn.getRetrialConfiguration()))
                     : RequestMessageUtils.createRequestMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(), messageService,
                     tlRequestMessage.getPayload(),

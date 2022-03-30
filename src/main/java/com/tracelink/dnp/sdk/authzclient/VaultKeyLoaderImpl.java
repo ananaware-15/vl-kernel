@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
@@ -54,6 +56,10 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
                     context.configuration(),
                     logger,
                     context.metric());
+        }
+
+        if (PropertiesUtils.isLocal()) {
+            this.saveKeyAndCreateTokenParser(LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE.getLeft().getPublic());
         }
     }
 

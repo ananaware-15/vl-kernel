@@ -542,7 +542,6 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
-        //TODO
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
             .flatMap(newObject -> checkWorkflowDirectory(context, redisClient, newObject)

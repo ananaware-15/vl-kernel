@@ -18,7 +18,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -208,11 +207,10 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack) {
-        //TODO https://tracelink.jira.com/browse/TLNK-50674 pull from env
-        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
-                .withMaxRetryCount(3).withParkBackOffInSeconds(10);
         return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
-                retrialConfiguration);
+                new MessageRetrialConfiguration()
+                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds()));
     }
 
     /**

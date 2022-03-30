@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -310,7 +311,7 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
             dnpNotificationProcessor.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(notificationMessageHandler, times(5))
+            Mockito.verify(notificationMessageHandler, times(EnvironmentUtils.getMessageRetries()))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
             Assert.assertEquals(e.getCause().getMessage(), "TRANSIENT_ERROR_MESSAGE");

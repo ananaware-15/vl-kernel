@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -243,7 +244,7 @@ public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
             dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             Assert.fail("No exception thrown from a negative test");
         } catch (Exception e) {
-            Mockito.verify(deciderMessageHandlerRx, times(5))
+            Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries()))
                     .processMessage(any(), any(), any());
             Assert.assertTrue(e.getCause() instanceof MessageProcessException);
         }

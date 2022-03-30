@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -369,7 +370,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
-            Mockito.verify(deciderMessageHandlerRx, times(6))
+            Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFRetryableException);
         }

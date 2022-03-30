@@ -16,7 +16,9 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
 
 import org.apache.commons.lang3.StringUtils;
@@ -190,7 +192,11 @@ public class RequestMessageUtils {
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
-                                    .withS3MessageFile("s3-file-url");
+                                    .withS3MessageFile("s3-file-url")
+                                    .withRetrialConfiguration(new MessageRetrialConfiguration()
+                                            .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                                            .withParkBackOffInSeconds(EnvironmentUtils
+                                                    .getDefaultParkMessageBackoffSeconds()));
                         }
                 );
     }

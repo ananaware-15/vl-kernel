@@ -89,29 +89,61 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
         return this;
     }
 
+    /**
+     * Gets current retry count used for backoff retry algorithm
+     *
+     * @return the current retry count used for backoff retry algorithm
+     */
     public int getCurrentRetryCount() {
         return currentRetryCount;
     }
 
+    /**
+     * Sets current retry count used for backoff retry algorithm.
+     *
+     * @param currentRetryCount the current retry count used for backoff retry algorithm
+     */
     public void setCurrentRetryCount(int currentRetryCount) {
         this.currentRetryCount = currentRetryCount;
     }
 
+    /**
+     * With current retry count used for backoff retry algorithm.
+     *
+     * @param currentRetryCount the current retry count used for backoff retry algorithm
+     * @return the message
+     */
     public Message withCurrentRetryCount(int currentRetryCount) {
         this.currentRetryCount = currentRetryCount;
         return this;
     }
 
+    /**
+     * Get the MessageError.
+     *
+     * @return Message error
+     */
     public MessageError getMessageError() {
         return messageError;
     }
 
+    /**
+     * Set the MessageError.
+     *
+     * @param messageError
+     */
     public void setMessageError(MessageError messageError) {
         this.messageError = messageError;
     }
 
-    public Message withMessageError(MessageError errorDetail) {
-        this.messageError = errorDetail;
+    /**
+     * Set the MessageError and return this Message object.
+     *
+     * @param messageError Value to set
+     * @return Message object
+     */
+    public Message withMessageError(MessageError messageError) {
+        this.messageError = messageError;
         return this;
     }
 

@@ -46,9 +46,9 @@ public class TLAppScanner {
         Single<List<ScanRecord>> conditionHandlers = dnpScanner.findConditionHandlers();
         Single<List<ScanRecord>> transitionHandlers = dnpScanner.findTransitionHandlers();
 
-        return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers, conditionHandlers,
-            transitionHandlers,
-            (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
+        return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
+                        conditionHandlers, transitionHandlers,
+                        (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
                         .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)
@@ -56,6 +56,6 @@ public class TLAppScanner {
                         .withMessageHandlers(messages)
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions))
-            .subscribeOn(Schedulers.io());
+                .subscribeOn(Schedulers.io());
     }
 }

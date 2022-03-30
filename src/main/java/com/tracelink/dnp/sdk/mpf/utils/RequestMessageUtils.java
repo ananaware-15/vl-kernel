@@ -206,9 +206,9 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack) {
-        //TODO pull from env
+        //TODO https://tracelink.jira.com/browse/TLNK-50674 pull from env
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
-                .withMaxRetryCount(2).withParkBackOffInSeconds(2);
+                .withMaxRetryCount(3).withParkBackOffInSeconds(10);
         return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
                 retrialConfiguration);
     }

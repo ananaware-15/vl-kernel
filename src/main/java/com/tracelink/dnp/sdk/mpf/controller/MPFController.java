@@ -337,7 +337,7 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
-        contextLogger.info(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
+        contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client))
@@ -389,7 +389,6 @@ public class MPFController {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
-                    contextLogger.info("getting processor for msg class {}", messageAdapter.getMessageClass());
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
@@ -443,13 +442,13 @@ public class MPFController {
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
-                            messageAdapter.getMessageLogger().info("Lookup default decider for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
-                            messageAdapter.getMessageLogger().info("Lookup default error handler for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default error handler for {}", messageHandlerFQN);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler("*");
                         }
                     }

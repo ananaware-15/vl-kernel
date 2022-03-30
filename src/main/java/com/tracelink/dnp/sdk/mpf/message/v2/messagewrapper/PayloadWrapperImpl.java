@@ -27,7 +27,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     ResponseType responseType;
     MessageError messageError;
 
-
     /**
      * Constructor
      *
@@ -56,7 +55,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         this.responseType = responseType;
         this.messageError = messageError;
     }
-
 
     @Override
     public T getPayload() {

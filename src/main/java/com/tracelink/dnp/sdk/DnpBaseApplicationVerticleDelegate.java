@@ -291,12 +291,25 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .ignoreElements();
     }
 
+    /**
+     * Register custom error message handlers along with the default error handler.
+     *
+     * @param config Config JSON
+     * @param scanRecords List of error message handler scan records
+     * @return Completable when registration has finished
+     */
     private Completable registerErrorMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS: " + scanRecords.size());
         //TODO: https://tracelink.jira.com/browse/TLNK-36098 register custom error message handlers
         return registerDefaultErrorMessageHandler(config);
     }
 
+    /**
+     * Register the default error message handler.
+     *
+     * @param config Config JSON
+     * @return Completable when default handler is registered
+     */
     private Completable registerDefaultErrorMessageHandler(JsonObject config) {
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
@@ -534,6 +547,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 });
     }
 
+    /**
+     * Unregister all error message handlers registered with the MessageHandlerRegistry.
+     *
+     * @return Completable when unregistering is complete
+     */
     private Completable unregisterErrorMessageProcessors() {
         return Single.just(errorMessageProcessors)
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)

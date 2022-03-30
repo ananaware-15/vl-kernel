@@ -31,6 +31,14 @@ public class KafkaOutboundMessageWrapper {
         this.pauseDuration = 0;
     }
 
+    /**
+     * Instantiates a new Kafka outbound message wrapper with a specified pause duration.
+     *
+     * @param topicName        the topic name
+     * @param kafkaMessageJson the kafka message json
+     * @param messageType      the message type
+     * @param pauseDuration    Duration in seconds to pause the message before publishing
+     */
     public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType,
                                        long pauseDuration) {
         this.topicName = topicName;

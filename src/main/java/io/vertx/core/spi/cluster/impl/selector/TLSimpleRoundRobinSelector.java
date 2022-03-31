@@ -11,6 +11,9 @@
 
 package io.vertx.core.spi.cluster.impl.selector;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Collections;
 import java.util.List;
 
@@ -21,6 +24,7 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 
     private final List<String> nodeIds;
     private final TLIndex index;
+    private final Logger logger = LoggerFactory.getLogger(TLSimpleRoundRobinSelector.class);
 
     TLSimpleRoundRobinSelector(List<String> nodeIds) {
         if (nodeIds.size() > 1) {
@@ -34,14 +38,27 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 
     @Override
     public String selectForSend() {
+        logger.info("OCM: IN SELECT FOR SEND, NODES: " + generateNodeListString(nodeIds));
         if (index == null) {
+            logger.info("OCM: INDEX IS NULL");
             return nodeIds.get(0);
         }
         return nodeIds.get(index.nextVal());
     }
 
+    private String generateNodeListString(List<String> nodeIds) {
+        var builder = new StringBuilder("[");
+        nodeIds.forEach(id -> {
+            builder.append(id);
+            builder.append(",");
+        });
+        builder.append("]");
+        return builder.toString();
+    }
+
     @Override
     public Iterable<String> selectForPublish() {
+        logger.info("OCM: IN SELECT FOR PUBLISH, NODES: " + generateNodeListString(nodeIds));
         return nodeIds;
     }
 }

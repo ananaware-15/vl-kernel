@@ -320,7 +320,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
-            Mockito.verify(errorMessageHandlerRx, times(6))
+            Mockito.verify(errorMessageHandlerRx, times(4))
                     .processMessage(any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFRetryableException);
         }

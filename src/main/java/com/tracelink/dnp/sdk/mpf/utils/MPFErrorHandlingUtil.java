@@ -350,7 +350,7 @@ public class MPFErrorHandlingUtil {
                     entry.getMessageService(),
                     currentRetryCount,
                     err);
-            return MessageUtils.createMpfErrorMessage(messageV2.getContext().log(),
+            return createMpfErrorMessage(messageV2.getContext().log(),
                     entry.getMessageService(),
                     getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
                     messageInError.getMessageProcessingId(),
@@ -414,5 +414,46 @@ public class MPFErrorHandlingUtil {
             translateClient = Optional.of(contextRx.translate());
         }
         return translateClient;
+    }
+
+    /**
+     * Creates the error message to be published back to the calling message service.
+     *
+     * @param logger               ContextLogger
+     * @param messageService       Message Service
+     * @param payload              Message Payload
+     * @param messageProcessingId  ID of message processing
+     * @param messageProcessingStartedTime  Timestamp of when processing began
+     * @param header               Header
+     * @param translateClient      Translate Client
+     * @param stack                Message stack
+     * @param retrialConfiguration Retrial Config Object
+     * @param currentRetryCount    Current retry iteration to publish error message for
+     * @param stepName             Current step name
+     * @param err                  Throwable that caused error
+     * @return Single Message
+     */
+    public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
+                                                        TLObject payload, String messageProcessingId,
+                                                        long messageProcessingStartedTime,
+                                                        HeadersInternalRequestHeaderV2 header,
+                                                        Optional<TranslateClient> translateClient,
+                                                        List<MessageStackEntry> stack,
+                                                        MessageRetrialConfiguration retrialConfiguration,
+                                                        int currentRetryCount, String stepName, Throwable err) {
+        return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
+                .map(redisMessageType -> {
+                    Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
+                                    messageService, payload, header, redisMessageType, messageProcessingId,
+                                    messageProcessingStartedTime, translateClient, stack)
+                            .withRetrialConfiguration(retrialConfiguration)
+                            .withCurrentRetryCount(currentRetryCount)
+                            .withMessageError(new MessageError()
+                                    .withExceptionClass(err.getClass().getCanonicalName())
+                                    .withErrorMessage(err.getMessage())
+                                    .withIsRetryableError(!MPFErrorHandlingUtil.shouldFailImmediately(err)));
+                    message.setStepName(stepName);
+                    return message;
+                });
     }
 }

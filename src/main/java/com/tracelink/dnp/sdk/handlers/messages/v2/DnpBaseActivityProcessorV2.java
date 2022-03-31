@@ -88,7 +88,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                     return postProcess(messageV2, activityReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 }).map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleErrorResponse(messageV2, disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {

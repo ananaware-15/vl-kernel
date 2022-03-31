@@ -77,6 +77,13 @@ class JavaDefinitionReader extends OpusDefinitionReader {
     }
 
     @Override
+    public Single<List<ScanRecord>> findErrorMessageHandlers() {
+        return Optional.ofNullable(deprecatedScanner)
+                .map(DnpScanner::findErrorMessageHandlers)
+                .orElse(super.findErrorMessageHandlers());
+    }
+
+    @Override
     protected ScanRecord createScanRecord(ModuleInformation moduleInformation) {
         if (StringUtils.isEmpty(moduleInformation.getModuleFileName())) {
             return null;

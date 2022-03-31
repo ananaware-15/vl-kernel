@@ -78,6 +78,11 @@ class JavaAnnotationScanner implements DnpScanner {
         return findAnnotatedClasses(TLTransitionEventHandler.class).map(this::toScanRecords);
     }
 
+    @Override
+    public Single<List<ScanRecord>> findErrorMessageHandlers() {
+        return findAnnotatedClasses(TLMPFDeciderErrorHandler.class).map(this::toScanRecords);
+    }
+
     private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> clazz) {
         return annotationProcessor.findAnnotatedClasses(jar, basePackageName, clazz, logger)
                 .doOnError(ex -> logger.error("Failed to load " + clazz.getSimpleName() + " classes", ex));

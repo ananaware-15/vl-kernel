@@ -128,7 +128,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         message = MPFBaseUtil.createMockActivityMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
-        PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
+        PowerMockito.when(MPFErrorHandlingUtil.handleErrorResponse(any(MPFIntermediateMessageV2.class), anyBoolean(),
                 any(Throwable.class))).thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
             @Override
             public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) throws Throwable {

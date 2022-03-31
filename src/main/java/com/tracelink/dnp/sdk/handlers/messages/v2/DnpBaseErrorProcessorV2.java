@@ -25,6 +25,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
+ * Created by astucki 29MAR2022
+ */
 public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
@@ -71,12 +75,18 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 });
     }
 
+    /**
+     * Handle the return from a decider error processor.
+     *
+     * @param mpfIntermediateMessage Intermediate message
+     * @param deciderReturn Decider return object
+     * @return Sonlge list of messages to publish
+     */
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                   TLDeciderReturnV2 deciderReturn) {
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        // If sending a response, pop latest entry if its service matches the incoming message to prevent infinite loops
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && stack.size() > 0
                 && mpfIntermediateMessage.getMessage().getMessageService()
                 .equals(MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))) {
@@ -152,9 +162,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            // If sending a request, add the current message to the stack if not already present
-//            defaultLogger.info("Removing entry from stack {}", Json.encode(stack.get(stack.size() - 1)));
-//            stack.add(stack.remove(stack.size() - 1)
             deciderResponseMessage = RequestMessageUtils.createErrorDeciderRequestMessage(defaultLogger,
                     tlRequestMessage.getMessageType(),
                     tlRequestMessage.getMessageService(),
@@ -165,7 +172,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                             : Optional.of(translateClient),
                     stack, deciderReturn.getPauseDuration());
         } else {
-            defaultLogger.info("Not in handle request response");
             deciderResponseMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(),
                     messageService,
@@ -182,7 +188,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
     }
 
     /**
-     * Get FQN for message handlers
+     * Get FQN for error message handlers
      *
      * @return FQN(fullyQualifiedName)
      */

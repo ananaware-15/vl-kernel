@@ -98,7 +98,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     Timer.Sample sample = Timer.start();
                     return postProcess(messageV2, deciderMessageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                }).onErrorResumeNext(err -> MPFErrorHandlingUtil.handleErrorResponse(messageV2, disableTranslate, err));
+                }).onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -112,7 +112,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
-        defaultLogger.info("handleSuccessReturn for messageId: {}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();

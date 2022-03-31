@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorRxV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
@@ -23,7 +23,7 @@ import io.reactivex.Single;
  * The class for V2 Javascript decider error processor
  * Created by Astucki 14Mar2022
  */
-public class DnpErrorMessageProcessorJsV2 extends DnpBaseErrorProcessorRxV2 implements DnpMessageProcessorJsV2 {
+public class DnpErrorMessageProcessorJsV2 extends DnpBaseErrorProcessorV2 implements DnpMessageProcessorJsV2 {
     private final JsMessageHandlerEntityV2<TLDeciderReturnV2> messageHandler;
 
     /**

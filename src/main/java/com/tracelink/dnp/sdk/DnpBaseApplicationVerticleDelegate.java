@@ -51,6 +51,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -317,27 +319,36 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .onErrorComplete())
                         .toFlowable())
                 .sequential()
+                .flatMap(obj -> registerDefaultErrorMessageHandler(config).toFlowable())
                 .doOnComplete(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
-                                    getType(), errorMessageProcessors.size()))
-                .ignoreElements()
-                .andThen(Completable.defer(() -> {
-                    MessageHandler messageHandler = new MessageHandler();
-                    messageHandler.setHandlerType("error");
-                    messageHandler.setMessageType("MPF_DECIDER_ERROR_MESSAGE_TYPE");
-                    messageHandler.setMessageService("*");
-                    messageHandler.setHandlerStyle(HandlerStyle.RX);
-                    messageHandler.setHandlerVersion(1);
-//                    messageHandler.setDisableTranslation();
-                    return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new TLDefaultMpfErrorHandler()).withVertx(getVertex())
-                            .withModuleConfig(config)
-                            .withModuleContext(parent.moduleContext)
-                            .withLicensePlate(defaultLogger.getLicensePlate())
-                            .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                            .withScanRecord(new MessageScanRecord(messageHandler))
-                            .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry()))
-                            .doFinally(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
-                                    getType(), errorMessageProcessors.size()));
-                }));
+                                    getType(), parent.getMessageHandlerRegistry().getErrorHandlers().getSize()))
+                .ignoreElements();
+    }
+
+    /**
+     * Register the default error message handler.
+     *
+     * @param config Config JSON
+     * @return Completable when default handler is registered
+     */
+
+    private Completable registerDefaultErrorMessageHandler(JsonObject config) {
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setHandlerType("error");
+        messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
+        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(1);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new TLDefaultMpfErrorHandler())
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry()))
+                .doOnComplete(() -> defaultLogger.info("Registered Default Error Message Handler"));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);

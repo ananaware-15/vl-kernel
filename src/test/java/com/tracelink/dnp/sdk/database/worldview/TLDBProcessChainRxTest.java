@@ -4,8 +4,11 @@ import com.arangodb.velocypack.VPackSlice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.cache.ContextCache;
+import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -25,6 +28,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
@@ -62,6 +66,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
@@ -69,6 +74,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
@@ -80,12 +86,14 @@ import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doNothing;
 
 public class TLDBProcessChainRxTest {
 
@@ -109,6 +117,8 @@ public class TLDBProcessChainRxTest {
     private EventHeaders eventHeaders = mock(EventHeaders.class);
     private static MetricClient metric;
     private static Timer timer;
+    private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
+    private static ContextCache cache = mock(ContextCache.class);
 
     @Before
     public void before() throws Exception {
@@ -166,6 +176,11 @@ public class TLDBProcessChainRxTest {
         MeterRegistry registry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
         timer = Timer.builder("temp").register(registry);
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
+
+        when(dnpContext.instanceCache()).thenReturn(cacheClient);
+        when(cacheClient.createCache()).thenReturn(cache);
+        when(cacheClient.getCache()).thenReturn(cache);
+        doNothing().when(cache).put(any(), any());
     }
 
     @After
@@ -196,6 +211,12 @@ public class TLDBProcessChainRxTest {
         doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NONE));
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyString())).thenReturn(Single.just(TLDBTestUtils.baseWorkflowBlob()));
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob()));
     }
 
     private void mockGetFromTLDB(List<String> docsFromDb){

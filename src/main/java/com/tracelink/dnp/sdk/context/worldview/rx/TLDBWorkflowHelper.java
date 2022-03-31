@@ -55,7 +55,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class TLDBWorkflowHelper {
@@ -103,7 +102,6 @@ public class TLDBWorkflowHelper {
                                               CommonConditionV1 condition, TLDBClientRxImpl tldb,
                                               RedisClient redisClient) {
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
-        context.instanceCache().createCache(5000L, 5L, TimeUnit.MINUTES);
         return (bypassWorkflow ? Completable.complete()
             : handleWorkflowConditions(json, context, condition, tldb, redisClient));
     }
@@ -524,7 +522,6 @@ public class TLDBWorkflowHelper {
                                                  CommonConditionV1 condition,
                                                  RedisClient redisClient) {
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
-        context.instanceCache().createCache(5000L, 5L, TimeUnit.MINUTES);
         return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition, redisClient);
     }
 
@@ -677,7 +674,7 @@ public class TLDBWorkflowHelper {
         String workflowVersionKey = contextualOwner + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return getWorkflowRedisResults(context, redisClient, newObject, contextualOwner, workflowVersionKey)
+        return getWorkflowRedisResults(redisClient, newObject, contextualOwner, workflowVersionKey)
                 .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(context, workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
@@ -694,37 +691,26 @@ public class TLDBWorkflowHelper {
     /**
      * Gets the redis key map with contextual owner, if that fails, then prometheus company.
      *
-     * @param context dnp context rx
      * @param redisClient Access to redis
      * @param newObject Object type data
      * @param contextualOwner caller company
      * @param workflowVersionKey original key to use for contextual owner
      * @return Pair of workflow version key and redis result map
      */
-    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(DnpContextRx context,
-                                                                                     RedisClient redisClient,
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(RedisClient redisClient,
                                                                                      JsonObject newObject,
                                                                                      String contextualOwner,
                                                                                      String workflowVersionKey) {
         String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
                 + newObject.getString(JsonAttributes.OBJECT_TYPE);
-        String cachedResult = (String) context.instanceCache().getCache().get(REDIS_WORKFLOW_VERSION_HASH + ";"
-                + List.of(workflowVersionKey, REDIS_REBUILD_FLAG));
-        return StringUtils.isNotEmpty(cachedResult)
-                ? Single.just(Pair.of(workflowVersionKey, Json.decodeValue(cachedResult, Map.class)))
-                : redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                         List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
                         && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner)
                         ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                             List.of(workflowPrometheusKey, REDIS_REBUILD_FLAG))
                             .map(redisMapPrometheus -> Pair.of(workflowPrometheusKey, redisMapPrometheus))
-                        : Single.just(Pair.of(workflowVersionKey, redisMap)))
-                .map(pair -> {
-                    context.instanceCache().getCache().put(REDIS_WORKFLOW_VERSION_HASH + ";"
-                            + List.of(workflowVersionKey, REDIS_REBUILD_FLAG), Json.encode(pair.getRight()));
-                    return pair;
-                });
+                        : Single.just(Pair.of(workflowVersionKey, redisMap)));
     }
 
     /**
@@ -851,20 +837,10 @@ public class TLDBWorkflowHelper {
      */
     private static Single<String> checkWorkflowDirectory(DnpContextRx context, RedisClient redisClient,
                                                          JsonObject newObject) {
-        String cachedResult = (String) context.instanceCache().getCache().get(REDIS_WORKFLOW_DIRECTORY_HASH + ";"
-                + context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        return StringUtils.isNotEmpty(cachedResult)
-                ? Single.just(cachedResult)
-                : redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH,
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
                         + newObject.getString(JsonAttributes.OBJECT_TYPE))
-                .map(redisResult -> {
-                    context.instanceCache().getCache().put(REDIS_WORKFLOW_DIRECTORY_HASH + ";"
-                            + context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE), redisResult);
-                    return redisResult;
-                }).onErrorResumeNext(e -> {
+                .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
                                 newObject.getString(JsonAttributes.OBJECT_TYPE));
@@ -923,17 +899,10 @@ public class TLDBWorkflowHelper {
     private static Single<WorkflowData> getBaseWorkflowData(DnpContextRx context,
                                                             String workflowVersionId,
                                                             RedisClient redisClient) {
-        String cachedBaseWorkflow = (String) context.instanceCache().getCache().get(REDIS_BASE_WORKFLOW_DATA_HASH + ";"
-                + context.headers().event().dataSpace() + ":" + workflowVersionId);
-        return StringUtils.isNotEmpty(cachedBaseWorkflow)
-                ? Single.just(Json.decodeValue(cachedBaseWorkflow, WorkflowData.class))
-                : redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
+        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
                 context.headers().event().dataSpace() + ":" + workflowVersionId)
-                .flatMap(workflowBlob -> {
-                    context.instanceCache().getCache().put(REDIS_BASE_WORKFLOW_DATA_HASH + ";"
-                            + context.headers().event().dataSpace() + ":" + workflowVersionId, workflowBlob);
-                    return Single.just(Json.decodeValue(workflowBlob, WorkflowData.class));
-                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
+                .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
+                .onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
     }
 
     /**
@@ -947,19 +916,11 @@ public class TLDBWorkflowHelper {
      */
     private static Single<WorkflowData> getSubWorkflowData(DnpContextRx context, String workflowType,
                                                            RedisClient redisClient, WorkflowData workflowData) {
-        String cachedSubWorkflow = (String) context.instanceCache().getCache().get(REDIS_SUB_WORKFLOW_DATA_HASH + ";"
-                + context.headers().event().dataSpace() + ":" + workflowType.split(":")[1]);
-        return StringUtils.isNotEmpty(cachedSubWorkflow)
-                ? Single.just(workflowData.withSubWorkflow(Json.decodeValue(cachedSubWorkflow, SubWorkflowData.class)))
-                : redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
+        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
                         context.headers().event().dataSpace() + ":" + workflowType.split(":")[1])
-                .flatMap(subWorkflowBlob -> {
-                    context.instanceCache().getCache().put(REDIS_SUB_WORKFLOW_DATA_HASH + ";"
-                            + context.headers().event().dataSpace() + ":"
-                            + workflowType.split(":")[1], subWorkflowBlob);
-                    return Single.just(workflowData
-                            .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class)));
-                }).onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
+                .flatMap(subWorkflowBlob -> Single.just(workflowData
+                            .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class))))
+                .onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
     }
 
     @NotNull

@@ -37,7 +37,6 @@ public class TLDefaultMpfErrorHandler implements TLErrorMessageHandlerRxV2<Singl
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<SystemMPFErrorPayloadV2> message) {
-        //return Single.error(new MPFException(Maps.newHashMap(), 500));
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
             TLDeciderReturnV2 resp = new TLDeciderReturnV2()

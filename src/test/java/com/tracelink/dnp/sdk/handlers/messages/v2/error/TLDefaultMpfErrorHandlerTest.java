@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -119,9 +120,9 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingMessageService(initMsgSrv)
                 .withInitiatingMessageType(initMsgType)
                 .withInitiatingPayload(Json.encode(genericTLObject)));
-        Message message = new Message().withRetrialConfiguration(retrialConfiguration);
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
         message.withPayload(Json.encode(payloadV2));
-        long time = Instant.now().toEpochMilli();
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
                 any(Optional.class), anyList())).thenReturn(message);
@@ -150,9 +151,35 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingMessageService("app:init-msg-srv:v1")
                 .withInitiatingMessageType("app:init-msg-type:v1")
                 .withInitiatingPayload(Json.encode(genericTLObject)));
-        Message message = new Message().withRetrialConfiguration(retrialConfiguration);
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
         message.withPayload(Json.encode(payloadV2));
-        long time = Instant.now().toEpochMilli();
+        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
+                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
+                any(Optional.class), anyList())).thenReturn(message);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+        defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
+                .test()
+                .assertError(err -> err instanceof MPFException);
+    }
+
+    @Test
+    public void defaultHandlerErrNotRetryable() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(200);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("value", "key");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        SystemMPFErrorPayloadV2 payloadV2 = new SystemMPFErrorPayloadV2().withData(new Data().withCurrentRetryCount(1)
+                .withInitiatingMessageService("app:init-msg-srv:v1")
+                .withInitiatingMessageType("app:init-msg-type:v1")
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2));
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
                 any(Optional.class), anyList())).thenReturn(message);

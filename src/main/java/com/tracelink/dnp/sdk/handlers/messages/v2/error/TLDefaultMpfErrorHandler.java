@@ -38,38 +38,45 @@ public class TLDefaultMpfErrorHandler implements TLErrorMessageHandlerRxV2<Singl
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<SystemMPFErrorPayloadV2> message) {
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
-        if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
-            TLDeciderReturnV2 resp = new TLDeciderReturnV2()
-                    .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
-                    .withContextVariables(message.getContextVariables());
-            long waitIntervalSecs = retrialConfiguration.getParkBackOffInSeconds() * 2
-                    * message.getPayload().getData().getCurrentRetryCount();
-            dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and  messageService: {} "
-                            + "with messageProcessingId: {} This is retry attempt {} of max {} with wait interval of {}"
-                            + " seconds",
-                    message.getPayload().getData().getInitiatingMessageType(),
-                    message.getPayload().getData().getInitiatingMessageService(),
-                    message.getMessageProcessingId(),
-                    message.getPayload().getData().getCurrentRetryCount(),
-                    retrialConfiguration.getMaxRetryCount(),
-                    waitIntervalSecs);
-            TLRequestMessageV2 req = new TLRequestMessageV2()
-                    .withStepName(message.getPayload().getData().getInitiatingStepName())
-                    .withMessageService(message.getPayload().getData().getInitiatingMessageService());
-            req.withPayload(new Json().decodeValueRelaxed(message.getPayload().getData().getInitiatingPayload(),
-                                    GenericTLObject.class)
-                            .orElseThrow(err -> new RuntimeException("Default Message Error handler: error decoding "
-                                    + "message payload", err)))
-                    .withMessageType(message.getPayload().getData().getInitiatingMessageType());
-            resp.withRequest(req)
-                    .withPauseDuration(waitIntervalSecs)
-                    .withPauseResponse(true);
-            return Single.just(resp);
+        if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
+            if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
+                TLDeciderReturnV2 resp = new TLDeciderReturnV2()
+                        .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                        .withContextVariables(message.getContextVariables());
+                long waitIntervalSecs = retrialConfiguration.getParkBackOffInSeconds() * 2
+                        * message.getPayload().getData().getCurrentRetryCount();
+                dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
+                                + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
+                                + "{} with wait interval of {} seconds",
+                        message.getPayload().getData().getInitiatingMessageType(),
+                        message.getPayload().getData().getInitiatingMessageService(),
+                        message.getMessageProcessingId(),
+                        message.getPayload().getData().getCurrentRetryCount(),
+                        retrialConfiguration.getMaxRetryCount(),
+                        waitIntervalSecs);
+                TLRequestMessageV2 req = new TLRequestMessageV2()
+                        .withStepName(message.getPayload().getData().getInitiatingStepName())
+                        .withMessageService(message.getPayload().getData().getInitiatingMessageService());
+                req.withPayload(new Json().decodeValueRelaxed(message.getPayload().getData().getInitiatingPayload(),
+                                        GenericTLObject.class)
+                                .orElseThrow(err -> new RuntimeException("Default Message Error handler: error decoding"
+                                        + " message payload", err)))
+                        .withMessageType(message.getPayload().getData().getInitiatingMessageType());
+                resp.withRequest(req)
+                        .withPauseDuration(waitIntervalSecs)
+                        .withPauseResponse(true);
+                return Single.just(resp);
+            } else {
+                dnpContextRx.log().error("Default Error Message Handler. Retry count: {} has exceeded "
+                                + "maxRetryCount: {} for messageProcessingId: {}",
+                        message.getPayload().getData().getCurrentRetryCount(),
+                        retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
+                return Single.error(new MPFException(message.getPayload().getData().getErrorArgs().stream()
+                        .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), 500));
+            }
         } else {
-            dnpContextRx.log().error("Default Error Message Handler. Retry count: {} has exceeded "
-                    + "maxRetryCount: {} for messageProcessingId: {}",
-                    message.getPayload().getData().getCurrentRetryCount(),
-                    retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
+            dnpContextRx.log().error("Default Error Message Handler. Error is not retry-able for "
+                            + "messageProcessingId: {}", message.getMessageProcessingId());
             return Single.error(new MPFException(message.getPayload().getData().getErrorArgs().stream()
                     .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), 500));
         }

@@ -52,6 +52,12 @@ import java.util.stream.Collectors;
 
 public class GraalEngine {
 
+    public static class ContextBuildOption {
+        public static final String ADDITIONAL_MODULE_LOAD_DIRECTORY = "_additionalModuleLoadDirectory";
+        public static final String SKIP_FILE_WRITE = "_skipFileWrite";
+        public static final String ENABLE_HOT_RELOAD = "_enableHotReload";
+    }
+
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
 
     private final GraalVertx vertx;
@@ -464,13 +470,15 @@ public class GraalEngine {
         var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
-                .map(bo -> bo.get("_additionalModuleLoadDirectory"))
+                .map(bo -> bo.get(ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
         String[] deployedAtParts = deployedAt.split("/");
         final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
         final String deployedAtCacheDir = deployedAtDir + "__cache";
-        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
+        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions,
+                ContextBuildOption.SKIP_FILE_WRITE,
+                false);
 
         // Override the default load function to allow proper mapping of file for debugging
         GraalFunction<Object, Value> loadFunction = new GraalFunction<>() {
@@ -527,7 +535,9 @@ public class GraalEngine {
 
                             // If hot reload is enabled we want to disable hot reload for anything in
                             // node_modules unless it is a TraceLink module
-                            boolean hotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false)
+                            boolean hotReload = MapUtils.getBoolean(buildOptions,
+                                    ContextBuildOption.ENABLE_HOT_RELOAD,
+                                    false)
                                     && (!tempFilePathStr.contains("/node_modules/")
                                     || tempFilePathStr.contains("/node_modules/@tracelink/"));
 

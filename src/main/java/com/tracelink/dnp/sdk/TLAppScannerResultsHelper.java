@@ -136,7 +136,8 @@ public class TLAppScannerResultsHelper {
                 .withAppModules(filterAppModules(masterResults.getAppModules(), moduleStyle))
                 .withEventHandlers(filterEventHandlers(masterResults.getEventHandlers(), handlerStyle))
                 .withMessageHandlers(filterMessageHandlers(masterResults.getMessageHandlers(), handlerStyle))
-                //.withErrorMessageHandlers((masterResults.getErrorMessageHandlers(), handlerStyle))
+                .withErrorMessageHandlers(filterErrorMessageHandlers(masterResults.getErrorMessageHandlers(),
+                        handlerStyle))
                 .withConditionHandlers(filterConditionHandlers(masterResults.getConditionHandlers(), handlerStyle))
                 .withTransitionHandlers(filterTransitionHandlers(masterResults.getTransitionHandlers(), handlerStyle));
 

@@ -319,10 +319,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .onErrorComplete())
                         .toFlowable())
                 .sequential()
-                .flatMap(obj -> registerDefaultErrorMessageHandler(config).toFlowable())
                 .doOnComplete(() -> defaultLogger.info("Total {} Error Message Handlers registered: {}",
-                                    getType(), parent.getMessageHandlerRegistry().getErrorHandlers().getSize()))
-                .ignoreElements();
+                                    getType(), errorMessageProcessors.size()))
+                .ignoreElements()
+                .andThen(Completable.defer(() -> registerDefaultErrorMessageHandler(config)));
     }
 
     /**
@@ -333,6 +333,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
 
     private Completable registerDefaultErrorMessageHandler(JsonObject config) {
+        defaultLogger.info("Registering Default Error Message Handler");
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
         messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);

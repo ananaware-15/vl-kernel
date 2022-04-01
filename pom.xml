@@ -25,7 +25,7 @@
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
         <ignite.version>2.11.0</ignite.version>
-        <graalvm.version>21.3.0</graalvm.version>
+        <graalvm.version>21.2.0</graalvm.version>
         <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <resilience4jVersion>1.7.1</resilience4jVersion>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->

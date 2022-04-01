@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
@@ -78,6 +79,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.REDIS_WORKFLOW_ROUTE_HASH;
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
@@ -967,6 +969,25 @@ public class TLDBClientRxNegativeTest {
             clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Workflow Processing Suspended"));
+        }
+    }
+
+    @Test
+    public void saveOneWorkflowNotFoundFailedNegativeTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        WriteContext mockContext = mockWriteContext();
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NOT_FOUND));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.error(new KeyNotFoundException()));
+        try {
+            clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("Workflow not found in cache"));
         }
     }
 

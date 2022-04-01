@@ -83,6 +83,7 @@ public class TLDBWorkflowHelper {
     public static final String REBUID_TYPE_WORKFLOW_VERSION = "WORKFLOW_VERSION";
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
+    public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
     public static final String WORKFLOW_DIRECTORY_SUB_WORKFLOW = "SubWorkflow";
 
 
@@ -145,28 +146,37 @@ public class TLDBWorkflowHelper {
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json)
             .toSingle()
-            .flatMapCompletable(newObject -> checkWorkflowDirectory(context, redisClient, newObject)
-                .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
-                        ? Completable.complete()
-                        : workflowVersionExistsInRedis(context, redisClient, newObject)
-                        .flatMapCompletable(workflowVersionId -> {
-                            Completable result = Completable.complete();
-                            if (StringUtils.isNotEmpty(workflowVersionId)
-                                    && newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                                result = isValidTransition(json, context, newObject, condition, tldb, redisClient,
-                                        workflowType, workflowVersionId)
-                                    .doOnEvent(potentialError -> {
-                                        if (Objects.nonNull(potentialError)) {
-                                            incrementWorkflowProcessCounter(context,
-                                                    newObject.getString(JsonAttributes.OBJECT_TYPE), false);
-                                        }
-                                        Timer workflowProcessTimer = context.metric().timer(
-                                                TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
-                                        timerMeasure.stop(workflowProcessTimer);
-                                    });
-                            }
-                            return result;
-                        })));
+            .flatMapCompletable(newObject -> {
+                Completable result = Completable.complete();
+                if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                    result = checkWorkflowDirectory(context, redisClient, newObject)
+                        .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
+                                ? Completable.complete()
+                                : workflowVersionExistsInRedis(context, redisClient, newObject)
+                                .flatMapCompletable(workflowVersionId -> {
+                                    if (StringUtils.isNotEmpty(workflowVersionId)) {
+                                        return isValidTransition(json, context, newObject, condition, tldb, redisClient,
+                                            workflowType, workflowVersionId)
+                                            .doOnEvent(potentialError -> {
+                                                if (Objects.nonNull(potentialError)) {
+                                                    incrementWorkflowProcessCounter(context,
+                                                            newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                                }
+                                                Timer workflowProcessTimer = context.metric().timer(
+                                                        TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                                                timerMeasure.stop(workflowProcessTimer);
+                                            });
+                                    } else {
+                                        context.log().error("Workflow not found in cache for: "
+                                                + context.headers().event().contextualOwner() + ":"
+                                                + newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE));
+                                        return Completable
+                                                .error(new WorkflowProcessingException("Workflow not found in cache"));
+                                    }
+                                }));
+                }
+                return result;
+            });
     }
 
     /**
@@ -844,7 +854,7 @@ public class TLDBWorkflowHelper {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
                                 newObject.getString(JsonAttributes.OBJECT_TYPE));
-                        return Single.just(WORKFLOW_DIRECTORY_NONE);
+                        return Single.just(WORKFLOW_DIRECTORY_NOT_FOUND);
                     } else {
                         return Single.error(new WorkflowProcessingException("Failed to access Redis: ", e));
                     }

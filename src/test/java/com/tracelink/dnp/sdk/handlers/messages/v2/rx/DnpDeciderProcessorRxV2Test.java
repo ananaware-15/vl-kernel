@@ -146,15 +146,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         });
         when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
-//        messageType = new MessageType().withMessageClass(MessageType.MessageClass.ACTIVITY_RESPONSE);
-//        PowerMockito.mockStatic(MessageUtils.class);
-//        PowerMockito.when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(messageType));
-//        PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-//                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-//                any(Optional.class), anyList())).thenCallRealMethod();
-//        PowerMockito.when(MessageUtils.createNewMessage(anyList(), any(HeadersInternalRequestHeaderV2.class)))
-//                .thenCallRealMethod();
-//        PowerMockito.when(MessageUtils.createNewMessage())
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);

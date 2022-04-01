@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -20,6 +21,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -111,7 +113,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 ))).toList());
 
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
-                .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
+                .andThen(Single.defer(() -> shouldDeciderResponseBeSent(deciderReturn)
                         ? getTranslateClient(mpfIntermediateMessage)
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                 //TODO TLNK-35975 Update for Scatter/Gather
@@ -130,13 +132,25 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 })
                         )
                         .map(Optional::of)
-                        : Single.just(Optional.empty()));
+                        : Single.just(Optional.empty())));
 
         return requestMessage.zipWith(factList, (requestOptional, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
             requestOptional.ifPresent(messageList::add);
             return messageList;
         });
+    }
+
+    private  boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+        return !deciderReturn.getRequestList().isEmpty() && shouldDeciderResponseBeSent(deciderReturn,
+                deciderReturn.getRequestList().get(0));
+    }
+
+    private Completable validateRequestList(List<TLRequestMessageV2> requestList) {
+        return requestList.size() > 1
+                ? Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, requestList "
+                + "on decider response cannot have more than one entry."))
+                : Completable.complete();
     }
 
     /**

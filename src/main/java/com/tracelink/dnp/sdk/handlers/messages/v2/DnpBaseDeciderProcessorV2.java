@@ -168,7 +168,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         });
     }
 
-    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
+    private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
         if (requestList == null || requestList.size() == 0) {
             return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
         } else if (requestList.size() > 1) {
@@ -179,13 +179,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+    private  boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
+        return shouldDeciderResponseBeSent(deciderReturn, response);
+    }
+
+    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn, TLRequestMessageV2 response) {
         return !(deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && ((StringUtils.isEmpty(response.getMessageType())
                 && StringUtils.isEmpty(response.getMessageService())
                 && response.getPayload() == null)
-                || (messageType.equals(response.getMessageType())
+                || (messageType.equals(response.getMessageType()) //same type/srv
                 && messageService.equals(response.getMessageService()))));
     }
 

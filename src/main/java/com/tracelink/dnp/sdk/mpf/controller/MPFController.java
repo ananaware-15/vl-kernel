@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.controller;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -51,6 +52,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 
 /**
@@ -356,18 +358,28 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        // Means this is pub sub for fact
-        if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
-            messageServices = messageHandlerRegistry.getNotificationHandlers()
-                    .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
-        } else {
-            // For facts, it could also have a destination service if it's a retry instead of the first time publish
-            messageServices = Set.of(messageAdapter.getMessageService());
-        }
+        if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
+            // Means this is pub sub for fact
+            if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
+                messageServices = messageHandlerRegistry.getNotificationHandlers()
+                        .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
+            } else {
+                // For facts, it could also have a destination service if it's a retry instead of the first time publish
+                messageServices = Set.of(messageAdapter.getMessageService());
+            }
 
-        return Observable.fromIterable(messageServices)
-                .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
-                .toMap(Pair::getLeft, Pair::getRight);
+            return Observable.fromIterable(messageServices)
+                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
+                    .toMap(Pair::getLeft, Pair::getRight);
+        } else {
+            //Is Error Message Response
+            return includePrefixForFQNForErrorMessage(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        }
     }
 
     /**
@@ -475,9 +487,27 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
-                Pair.of(StringUtils.joinWith(":", messageServiceName, messageType), owner))
+                Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(":", messageServiceName, messageType),
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
+                        messageType), pair.getRight()));
+    }
+
+    /**
+     * Creates the FQN with the prefix.
+     *
+     * @param messageAdapter     message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
+        String appName = moduleContext.getAppName();
+        String owner = messageAdapter.getContextualOwner();
+
+        return PropertiesUtils.disableRouting()
+                ? Single.just(
+                Pair.of(messageAdapter.getMessageService(), owner))
+                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService())
+                .map(pair -> Pair.of(pair.getLeft() + messageAdapter.getMessageService(),
                         pair.getRight()));
     }
 

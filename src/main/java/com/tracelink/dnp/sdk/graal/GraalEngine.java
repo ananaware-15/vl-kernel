@@ -64,6 +64,7 @@ public class GraalEngine {
     private final ContextLoggerJs loggerJs;
     private final HostAccess hostAccess;
     private final Engine engine;
+    private final Source jvmNpmSource;
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
@@ -365,6 +366,12 @@ public class GraalEngine {
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
         }
         engine = builder.build();
+
+        jvmNpmSource = GraalSource.builder()
+                .withResource("/js/jvm-npm.js")
+                .withName("jvm-npm")
+                .build()
+                .getSource();
     }
 
     /**
@@ -593,12 +600,6 @@ public class GraalEngine {
         bindings.putMember("log", loggerJs);
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
-
-        Source jvmNpmSource = GraalSource.builder()
-                .withResource("/js/jvm-npm.js")
-                .withName("jvm-npm")
-                .build()
-                .getSource();
 
         context.enter();
         var jvmNPM = context.eval(jvmNpmSource);

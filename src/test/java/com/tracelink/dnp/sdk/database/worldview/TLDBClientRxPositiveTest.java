@@ -481,6 +481,12 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         WriteContext mockContext = mockWriteContext();
 
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestInitialState", "originalSub",
+                        "baseDisplayName", "subDisplayName"))));
+
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
 

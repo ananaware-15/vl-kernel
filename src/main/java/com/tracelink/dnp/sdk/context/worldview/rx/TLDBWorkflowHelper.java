@@ -151,7 +151,7 @@ public class TLDBWorkflowHelper {
                 if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
                     result = checkWorkflowDirectory(context, redisClient, newObject)
                         .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
-                                ? Completable.complete()
+                                ? Completable.error(new WorkflowProcessingException("Workflow not found in cache"))
                                 : workflowVersionExistsInRedis(context, redisClient, newObject)
                                 .flatMapCompletable(workflowVersionId -> {
                                     if (StringUtils.isNotEmpty(workflowVersionId)) {

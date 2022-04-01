@@ -16,7 +16,7 @@
 
     <properties>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
-        <graalvm.version>21.3.0</graalvm.version>
+        <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>

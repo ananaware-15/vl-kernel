@@ -428,11 +428,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .map(modules -> {
                     if (modules.isEmpty()) {
-                        throw new IllegalStateException("Empty module list, nothing to deploy");
+                        kernelLogger.error("Kernel running with No manifests to deploy. "
+                                + "Please remove deployment from environment using TDE.");
                     }
                     return modules;
                 })
-                .flatMap(modules -> triggerDeploymentStarted().andThen(Single.just(modules)))
+                .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel(MAX_PARALLEL_DEPLOYS)
                         .runOn(Schedulers.io())
@@ -440,22 +441,36 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .map(Pair::getLeft)
                         .sequential()
                         .toList())
-                .flatMap(dd -> triggerDeploymentFinished().andThen(Single.just(dd)))
-                .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
+                .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
 
     private Completable triggerDeploymentStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment started notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment started notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF deployment start"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF deployment start", ex));
     }
 
     private Completable triggerDeploymentFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished()
-                .doOnComplete(() -> kernelLogger.debug("Triggered MPF deployment finished notification."))
-                .doOnError(ex -> kernelLogger.error("Failed to trigger MPF deployment finished notification", ex));
+                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF deployment finished"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
+    }
+
+    private Completable triggerStartupStarted() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.startupStarted()
+                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF startup start"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
+    }
+
+    private Completable triggerStartupFinished() {
+        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
+        return pipelineManagerRegistry.startupFinished()
+                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF startup finished"))
+                .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 
     private void getKernelConfig(JsonObject obj) {

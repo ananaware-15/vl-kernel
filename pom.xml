@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.5.0-CB-PR-381-DRAFT-SNAPSHOT</version>
+            <version>3.5.0-integration-mpf-v2-SNAPSHOT</version>
         </dependency>
 
         <dependency>

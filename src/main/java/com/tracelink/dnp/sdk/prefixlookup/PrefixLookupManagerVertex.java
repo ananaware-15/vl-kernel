@@ -380,7 +380,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return getPrefixOwnerPair(owner, isDecider, isOwnerPrometheus, prefixKeys);
     }
 
-    private Single<Pair<String, String>> getPrefixOwnerPair(String owner, boolean isDecider, boolean isOwnerPrometheus, Map<String, String> prefixKeys) {
+    private Single<Pair<String, String>> getPrefixOwnerPair(String owner, boolean isDecider, boolean isOwnerPrometheus,
+                                                            Map<String, String> prefixKeys) {
         List<String> values = new ArrayList<>(prefixKeys.values());
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
@@ -412,6 +413,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 });
     }
 
+    /**
+     * Get the prefix for an error message handler.
+     *
+     * @param appName Application name
+     * @param owner Owner ID
+     * @param messageService Message service defined on incoming message
+     * @return
+     */
     public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));

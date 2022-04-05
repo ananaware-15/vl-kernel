@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -22,8 +22,8 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
 /**
- * The class for reactive notification processor
- * Created by itopping 22Dec2021
+ * The class for reactive error message processor
+ * Created by Alex Stucki 01APR20222
  */
 public class DnpErrorProcessorRxV2 extends DnpBaseErrorProcessorV2 implements DnpMessageProcessorRxV2 {
 

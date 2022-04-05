@@ -339,7 +339,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
         messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
-        messageHandler.setHandlerVersion(1);
+        messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new TLDefaultMpfErrorHandler())
                 .withVertx(getVertex())

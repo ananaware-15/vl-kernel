@@ -184,13 +184,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return shouldDeciderResponseBeSent(deciderReturn, response);
     }
 
-    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn, TLRequestMessageV2 response) {
+    /**
+     * Indicate whether or not the response message should be sent.
+     *
+     * @param deciderReturn Decider return object
+     * @param request Request message
+     * @return True if response should be sent, else false
+     */
+    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn, TLRequestMessageV2 request) {
         return !(deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && ((StringUtils.isEmpty(response.getMessageType())
-                && StringUtils.isEmpty(response.getMessageService())
-                && response.getPayload() == null)
-                || (messageType.equals(response.getMessageType()) //same type/srv
-                && messageService.equals(response.getMessageService()))));
+                && ((StringUtils.isEmpty(request.getMessageType())
+                && StringUtils.isEmpty(request.getMessageService())
+                && request.getPayload() == null)
+                || (messageType.equals(request.getMessageType())
+                && messageService.equals(request.getMessageService()))));
     }
 
     /**

@@ -147,11 +147,23 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         });
     }
 
+    /**
+     * Indicate whether or not the response message should be sent.
+     *
+     * @param deciderReturn Decider return object
+     * @return boolean indicating where response will be sent or not
+     */
     private  boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         return !deciderReturn.getRequestList().isEmpty() && shouldDeciderResponseBeSent(deciderReturn,
                 deciderReturn.getRequestList().get(0));
     }
 
+    /**
+     * Validate the request list.
+     *
+     * @param requestList List of Requests
+     * @return Completable.complete() when validation is complete
+     */
     private Completable validateRequestList(List<TLRequestMessageV2> requestList) {
         return requestList.size() > 1
                 ? Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, requestList "

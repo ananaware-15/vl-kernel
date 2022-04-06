@@ -419,7 +419,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param appName Application name
      * @param owner Owner ID
      * @param messageService Message service defined on incoming message
-     * @return
+     * @return Single with a pair of prefix and owner
      */
     public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService) {
         if (!initialized) {

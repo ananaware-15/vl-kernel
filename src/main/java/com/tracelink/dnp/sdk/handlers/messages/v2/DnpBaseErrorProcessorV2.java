@@ -88,7 +88,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      *
      * @param mpfIntermediateMessage Intermediate message
      * @param deciderReturn Decider return object
-     * @return Sonlge list of messages to publish
+     * @return Single list of messages to publish
      */
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                   TLDeciderReturnV2 deciderReturn) {

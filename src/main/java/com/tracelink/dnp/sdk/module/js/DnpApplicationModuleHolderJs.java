@@ -88,8 +88,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     public Completable onStart(TLContext context) {
         return getContext(context)
                 .flatMapCompletable(jsModule::onStart)
-                .doOnError(ex -> context.log().error("Error while executing onStart of " + appModuleName, ex))
-                .onErrorComplete();
+                .doOnError(ex -> context.log().error("Error while executing onStart of " + appModuleName, ex));
     }
 
     @Override

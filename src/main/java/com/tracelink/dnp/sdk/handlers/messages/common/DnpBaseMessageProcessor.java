@@ -40,6 +40,8 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -50,6 +52,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +77,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final TLActivityMessageHandlerRx activityMessageHandlerRx;
     protected final TLNotificationMessageHandler notificationMessageHandler;
     protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
@@ -81,6 +85,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
+    protected final Timer buildContext;
 
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
@@ -104,12 +109,14 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.activityMessageHandlerRx = builder.getActivityMessageHandlerRx();
         this.deciderMessageHandlerRx = builder.getDeciderMessageHandlerRx();
         this.notificationMessageHandlerRx = builder.getNotificationMessageHandlerRx();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+        this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessor.class, "build.context.latency");
 
         setAnnotationInformation(builder.getScanRecord());
     }
@@ -136,32 +143,32 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * @return Built DNPContext stored in a Maybe
      */
     protected Single<MPFIntermidateMessage> buildTlContext(DnpContextBuilder.BuilderType type,
-                                              MPFIntermidateMessage intermidateMessage) {
+                                                           MPFIntermidateMessage intermidateMessage) {
         var headers = intermidateMessage.getHeader();
         ContextLogger logger = intermidateMessage.getContextLogger();
         if (null != headers) {
             logger.debug("Message Service and Type: " + headers.getEventName());
         }
 
-        return DnpContextBuilder.ofType(type)
-                .withConfig(moduleConfig)
-                .withHeader(headers)
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withVaultKeyLoader(intermidateMessage.getContextReqs().getVaultKeyLoader())
-                // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
-                //  to support memcache client
-                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                .withMpfContext(intermidateMessage.getMpfContext())
-                .withPolicyVerifier(intermidateMessage.getContextReqs().getPolicyVerifier())
-                .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())
-                .withJsContextPoolSupplier(intermidateMessage.getContextReqs().getPoolSupplier())
-                .build()
-                .doOnSuccess(intermidateMessage::setContext)
-                // Throw an error if context is not built
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
-                .map(context -> intermidateMessage);
+        return Single.just(Timer.start())
+                .flatMap(sample -> DnpContextBuilder.ofType(type)
+                        .withConfig(moduleConfig)
+                        .withHeader(headers)
+                        .withLogger(logger)
+                        .withModuleContext(moduleContext)
+                        .withVertx(vertx)
+                        .withVaultKeyLoader(intermidateMessage.getContextReqs().getVaultKeyLoader())
+                        .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                        .withMpfContext(intermidateMessage.getMpfContext())
+                        .withPolicyVerifier(intermidateMessage.getContextReqs().getPolicyVerifier())
+                        .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())
+                        .withJsContextPoolSupplier(intermidateMessage.getContextReqs().getPoolSupplier())
+                        .build()
+                        .doOnSuccess(intermidateMessage::setContext)
+                        // Throw an error if context is not built
+                        .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
+                        .map(context -> intermidateMessage)
+                        .doOnEvent((im, ex) -> sample.stop(buildContext)));
     }
 
     protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(

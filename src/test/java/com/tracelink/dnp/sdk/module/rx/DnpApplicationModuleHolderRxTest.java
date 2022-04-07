@@ -39,7 +39,7 @@ public class DnpApplicationModuleHolderRxTest extends JavaTestBase {
                 .andThen(Completable
                         .fromAction(() -> dnpContext.log().info("Executed inside DnpApplicationModuleHolderRx")))
                 .test()
-                .assertNoErrors();
+                .assertErrorMessage("Error while doing a thread sleep");
     }
 
     @Test

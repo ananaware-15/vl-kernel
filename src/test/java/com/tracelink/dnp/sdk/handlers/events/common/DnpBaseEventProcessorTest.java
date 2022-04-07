@@ -1,13 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
-import com.google.common.collect.Lists;
-import com.jayway.jsonpath.Configuration;
-import com.jayway.jsonpath.JsonPath;
-import com.jayway.jsonpath.ParseContext;
-import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
-import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.networknt.schema.JsonSchemaException;
-import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -19,7 +12,7 @@ import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -33,9 +26,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
-import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -58,7 +49,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -69,8 +59,6 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
@@ -85,7 +73,6 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
 
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
@@ -120,6 +107,122 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testTranslateSuccessV2() {
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance(vertx))
+                .thenReturn(redisClient);
+        String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
+        String APP_KEY_FORMAT = "i18n.app.%s.%s.i18n";
+        String k2 = String.format(APP_KEY_FORMAT, "foo" , "currency");
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        String v1 = "hello apt";
+        String v2 = "bye apt";
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v1)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Hallo apt")
+                .withLanguage("de");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v2)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new com.tracelink.dnp
+                .pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Tschüss apt")
+                .withLanguage("de");
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data2 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of("incident.welcomeMessage", Json.encode(data1),
+                        "currency", Json.encode(data2)));
+        Mockito.doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        String eventName = "foo:bar:v1";
+        String configJson = ConfigUtilsForTest.getConfigJsonWithBusinessContext(eventName);
+        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
+
+        DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), configObj);
+        assertThat(processor, is(not(nullValue())));
+
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+        header.setLocalizationCode("en");
+        DnpContextRx context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(configObj)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
+
+        Message<String> event = buildMockEvent(eventName, StringUtils.joinWith(" ",k1, k2));
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json
+                .encode(new HelloRequest(StringUtils.joinWith(" ", k1, k2))))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withHeaders(header)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test response
+        Try<Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createAndValidateResponse",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        // Check response
+        Pair<DeliveryOptions, DnpIntermediateRequest<String>> helloResponse = result.blockingGet();
+        MatcherAssert.assertThat(helloResponse, is(not(nullValue())));
+        MatcherAssert.assertThat(helloResponse.getRight().payload(), is(not(nullValue())));
+        HelloRequest resp = Json.decodeValue(helloResponse.getRight().payload(), HelloRequest.class);
+        resp = Json.decodeValue(resp.getMessage(), HelloRequest.class);
+        MatcherAssert.assertThat(resp.getMessage(), is(StringUtils.joinWith(" ", v1, v2)));
     }
 
     @Test(timeout = TIMEOUT)
@@ -193,7 +296,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
-                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();

@@ -15,7 +15,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
@@ -32,12 +32,10 @@ import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
@@ -59,7 +57,6 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
@@ -70,7 +67,6 @@ import java.net.URLClassLoader;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -134,12 +130,12 @@ public class TLEventBusClientTest {
         vertx.close();
     }
 
-    @SuppressWarnings({"ConstantConditions", "unchecked"})
+    @SuppressWarnings({"ConstantConditions"})
     @Before
     public void setUp() throws MalformedURLException {
 
         JsonObject deployConfig = Try.of(() ->
-                IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
+                        IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
                 .map((java.util.function.Function<String, JsonObject>) JsonObject::new).get();
         deployConfig.put("deployedAt", "src/test/java/com/tracelink/dnp/sdk/eventClient/testClasses");
 
@@ -154,11 +150,7 @@ public class TLEventBusClientTest {
                 .withDeployedAt(deployConfig.getString("deployedAt"))
                 .build();
 
-        com.tracelink.dnp.utils.parser.JsonObject jo =
-                new com.tracelink.dnp.utils.parser.JsonObject(
-                        (Map<String, Object>) moduleContext.getConfigMap().get("eventCircuitBreakerConfig"));
-
-        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(jo);
+        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap());
 
         ApplicationContext.init(moduleContext);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
@@ -192,11 +184,7 @@ public class TLEventBusClientTest {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
-        VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
-        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-        Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
-        Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
-        TestInjector.setVaultKeyLoader(vaultKeyLoader);
+        TestInjector.setVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
 
         MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
 
@@ -283,14 +271,16 @@ public class TLEventBusClientTest {
         // Prime the circuit breaker
         for (int i = 0; i < tlCircuitBreakerConfig.getMinimumNumberOfCalls() * 2; i++) {
             req = new HelloSchema().withMessage("I am sent using RX: " + i);
-            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
+            });
         }
 
         // Send a long event
         long sleepTime = tlCircuitBreakerConfig.getSlowCallDurationThresholdMs() * 2;
         String msg = "Slow:" + sleepTime;
         req = new HelloSchema().withMessage(msg);
-        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
+        });
 
         // Next event should fail
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
@@ -300,7 +290,8 @@ public class TLEventBusClientTest {
 
         // Next event should succeed
         req = new HelloSchema().withMessage("I am fixed");
-        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
+        });
     }
 
     @Test
@@ -312,7 +303,8 @@ public class TLEventBusClientTest {
         // Prime the circuit breaker
         for (int i = 0; i < tlCircuitBreakerConfig.getMinimumNumberOfCalls() * 2; i++) {
             req = new HelloSchema().withMessage("I am sent using RX: " + i);
-            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+            sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
+            });
         }
 
         // Send an event that causes an error
@@ -328,7 +320,8 @@ public class TLEventBusClientTest {
 
         // Next event should succeed
         req = new HelloSchema().withMessage("I am fixed");
-        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {});
+        sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
+        });
     }
 
     private <T extends TLObject> void sendEventSuccess(DnpContextRx context,
@@ -384,7 +377,7 @@ public class TLEventBusClientTest {
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withLogger(contextLogger)
-                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withPrefixLookupManager(prefixLookupManager)

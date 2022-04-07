@@ -73,13 +73,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     @Override
     public Completable rxStart() {
-
         return startupRoutine()
                 .doOnComplete(() -> baseLogger.info("Completed start up routine"))
                 .doOnError(ex -> baseLogger.error("Failed to start module ! ", ex))
                 // if there is an error starting the app, call rxStop
-                .onErrorResumeNext(ex -> rxStop())
-                .onErrorComplete();
+                .onErrorResumeNext(ex -> rxStop().onErrorComplete()
+                        .andThen(Completable.error(ex)));
     }
 
     /**
@@ -154,14 +153,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             moduleContext.setConfigMap(configMap);
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         });
-    }
-
-    /**
-     * Extract a String value from the Config Map nested in the Vert.x Config object.
-     */
-    private String getStringFromConfigMap(String key, String def) {
-        JsonObject configMap = config.getJsonObject("moduleConfigMap");
-        return configMap == null ? def : configMap.getString(key, def);
     }
 
     private Completable registerAndInitModule() {

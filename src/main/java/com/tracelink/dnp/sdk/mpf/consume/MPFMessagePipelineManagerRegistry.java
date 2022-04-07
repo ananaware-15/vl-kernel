@@ -70,4 +70,26 @@ public class MPFMessagePipelineManagerRegistry {
                 ? tlMessagePipelineManager.resumePipelinesAfterDeployment()
                 : Completable.complete();
     }
+
+    /**
+     * Inform the pipeline manager registry that app startup has started
+     *
+     * @return Completable
+     */
+    public Completable startupStarted() {
+        return initialized
+                ? tlMessagePipelineManager.pausePipelinesForStartup()
+                : Completable.complete();
+    }
+
+    /**
+     * Inform the pipeline manager registry that app startup has finished
+     *
+     * @return Completable
+     */
+    public Completable startupFinished() {
+        return initialized
+                ? tlMessagePipelineManager.resumePipelinesAfterStartup()
+                : Completable.complete();
+    }
 }

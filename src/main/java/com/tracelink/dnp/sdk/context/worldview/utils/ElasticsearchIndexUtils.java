@@ -256,7 +256,6 @@ public class ElasticsearchIndexUtils {
         String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
 
-        // create policy for write_once
         HttpRequest policyGetRequest = HttpRequest.newBuilder()
                 .uri(new URI(policyUrl))
                 .GET()
@@ -286,10 +285,10 @@ public class ElasticsearchIndexUtils {
             }
         }, indexPolicy);
 
-        // delete write_once index if exists to be replaced by write_once index template
+        // delete index if exists to be replaced by index template
         deleteIndex(restHighLevelClient, indexName);
 
-        // create index template with alias & initial index for write_once
+        // create index template with alias & initial index
         IndexTemplatesExistRequest indexTemplatesExistRequest =
                 new IndexTemplatesExistRequest(indexTemplate);
         boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,

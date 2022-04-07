@@ -456,6 +456,15 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return keyMap;
     }
 
+    /**
+     * Builds map of keys for redis prefix retrieval for error messages.
+     *
+     * @param appName        Name of the app
+     * @param owner          Contextual Owner from the message
+     * @param messageService Service from the message
+     * @param isOwnerPrometheus boolean indicating whether owner is prometheus or not
+     * @return Map of identifiers and redis keys
+     */
     private Map<String, String> getErrorMessagePrefixKeys(String appName, String owner, String messageService,
                                                           boolean isOwnerPrometheus) {
         Map<String, String> keyMap = new HashMap<>();

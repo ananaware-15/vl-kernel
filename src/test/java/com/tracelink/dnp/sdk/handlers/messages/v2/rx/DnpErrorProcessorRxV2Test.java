@@ -300,7 +300,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void noDecisionMessageFailureTest() {
+    public void noDecisionMessageSuccessTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -308,7 +308,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertFailure(MPFBadRequestException.class);
+                .assertNoErrors();
     }
 
     @Test

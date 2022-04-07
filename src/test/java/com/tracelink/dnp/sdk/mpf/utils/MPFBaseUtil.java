@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.SystemMPFErrorPayloadV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -37,6 +38,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -437,6 +440,27 @@ public class MPFBaseUtil {
                         MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
                 .withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                         "Decider createStartMessageInternal",
+                        Optional.empty()));
+        message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))
+                .withS3Details(s3Detail);
+        return message;
+    }
+
+    public static Message createMockErrorMessage(ContextLogger contextLogger) {
+        Message message = new Message();
+        MessageS3Detail s3Detail = new MessageS3Detail();
+        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                "Decider createStartMessageInternal",
+                Optional.empty()));
+        s3Detail.withChildListEntry(childListEntry)
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageProcessingId(messageProcessingId);
+        message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
+        message.withOwnerId(OWNER_ID);
+        message.withPayloadSchemaName("system:MPFErrorPayload:v2")
+                .withPayload(MessageUtils.getPayload(contextLogger, new SystemMPFErrorPayloadV2(),
+                        "Error createStartMessageInternal",
                         Optional.empty()));
         message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))
                 .withS3Details(s3Detail);

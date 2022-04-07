@@ -7,11 +7,14 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
+import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -29,7 +32,6 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
@@ -65,7 +67,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
-    protected VaultKeyLoader vaultKeyLoader = null;
+    protected VaultKeyLoader vaultKeyLoader = new NoOpPublicKeyLoader();
 
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     private PolicyVerifier policyVerifier;
@@ -148,7 +150,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return Completable.defer(this::startAppHealthChecks)
+        return Completable.fromAction(() -> JavaScriptClientSourceCache.initializeModule(moduleContext))
+                .andThen(Completable.defer(this::startAppHealthChecks))
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
                 .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
@@ -163,6 +166,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStop() {
         return Observable.fromIterable(internalDelegates)
                 .flatMapCompletable(InternalDelegate::onStop)
+                .andThen(Completable.fromAction(() -> JavaScriptClientSourceCache.cleanupModule(moduleContext)))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
 
@@ -324,10 +328,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable loadAuthzSecretKeyFromVault() {
         baseLogger.info("Setup secret manager");
-        if (vaultKeyLoader != null) {
-            TitleBanner.logAlert(baseLogger, "NO VAULT KEY LOADED DECLARED!!");
-            return Completable.complete();
-        }
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
@@ -335,14 +335,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         if (propertiesUtils.debugVaultInst()) {
             TitleBanner.logAlert(baseLogger, "DEBUG VAULT INST: [ENABLED]");
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
-            return vaultKeyLoader.loadSecretFromVault()
+            return vaultKeyLoader.reload()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
             return rxDelegate.createStartupContext(moduleContext, config)
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .flatMap(VaultKeyLoader::initialize)
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
@@ -355,7 +355,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .toSingle()
                     .map(DnpContextRx.class::cast)
                     .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
                     .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
                     .doOnError(ex -> LivenessManager.getInstance()
@@ -445,15 +445,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
         List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
         List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
+        List<Object> conditions = Collections.synchronizedList(new ArrayList<>());
+        List<Object> transitions = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
             this.parent = parent;
-            this.defaultLogger = Utils.createLogger(
-                    GlobalConstants.STARTUP_DATASPACE, GlobalConstants.STARTUP_EVENTNAME,
-                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), logLicensePlate.generateChildLicensePlate(),
-                    parent.moduleContext);
+            this.defaultLogger = Utils.createStartUpLogger(this.getClass(),
+                    logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
         protected abstract ApplicationVerticleType getType();

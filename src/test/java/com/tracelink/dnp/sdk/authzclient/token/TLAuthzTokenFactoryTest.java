@@ -3,17 +3,15 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.reactivex.Single;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -21,7 +19,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
@@ -47,29 +44,28 @@ public class TLAuthzTokenFactoryTest {
     }
 
     @Test
-    @Ignore
     public void testGetTokenClientForLocal() {
-        // TODO Fix this test case
         System.setProperty("local", "true");
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
-
+        var vaultKeyClient = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
+        when(builder.getVaultKeyLoader()).thenReturn(vaultKeyClient);
         Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
 
         clientTry
-                    .doOnSuccess(client -> {
-                        assertThat(client.getUserId(), is(not(emptyOrNullString())));
-                        assertThat(client.getUserEmail(), is(not(emptyOrNullString())));
-                        assertThat(client.getNetworkNodeId(), is(not(emptyOrNullString())));
-                    })
+                .doOnSuccess(client -> {
+                    assertThat(client.getUserId(), is(not(emptyOrNullString())));
+                    assertThat(client.getUserEmail(), is(not(emptyOrNullString())));
+                    assertThat(client.getNetworkNodeId(), is(not(emptyOrNullString())));
+                })
                 .doOnError(Throwable::printStackTrace)
-                    .test()
-                    .assertNoErrors()
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
-    public void testGetTokenClientForRemote() {
+    public void testGetTokenClientForRemoteUnauthorized() {
         System.setProperty("local", "false");
 
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
@@ -78,21 +74,16 @@ public class TLAuthzTokenFactoryTest {
                                 .withAuthzToken("I'm really a valid token...")
                 );
         when(builder.getHeader()).thenReturn(headers);
-        var vaultKeyClient = mock(VaultKeyLoader.class);
+        var vaultKeyClient = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         when(builder.getVaultKeyLoader()).thenReturn(vaultKeyClient);
-        when(vaultKeyClient.getPublicKey()).thenReturn(Try.ofNullable(null));
 
         TLAuthzTokenFactory factory = new TLAuthzTokenFactory();
 
         Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
 
-        clientTry
-                    .doOnError(err -> {
-                        assertThat(err, is(instanceOf(NullPointerException.class)));
-                    })
-                    .test()
-                    .assertError(NullPointerException.class)
-                    .awaitDone(10, TimeUnit.SECONDS);
+        clientTry.test()
+                .assertError(UnauthorizedException.class)
+                .awaitDone(10, TimeUnit.SECONDS);
 
     }
 
@@ -109,13 +100,13 @@ public class TLAuthzTokenFactoryTest {
         Single<TLAuthzTokenClient> clientTry = factory.getTokenClient(builder);
 
         clientTry
-                    .doOnSuccess(client -> {
-                        assertThat(client.getUserId(), is(""));
-                        assertThat(client.getUserEmail(), is(""));
-                        assertThat(client.getNetworkNodeId(), is(""));
-                    })
-                    .test()
-                    .assertNoErrors()
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .doOnSuccess(client -> {
+                    assertThat(client.getUserId(), is(""));
+                    assertThat(client.getUserEmail(), is(""));
+                    assertThat(client.getNetworkNodeId(), is(""));
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -13,9 +13,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
 import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
@@ -83,13 +85,13 @@ public class TLMessagePipeline {
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
         this.contextReqs = contextReqs;
-        this.areConsumersPaused = false;
 
-        //Set the DEPLOYMENT pause to 1 since the pipeline is created after the pause is normally invoked.
-        //This will only affect the initial startup when a pod is first started/restarted.
+        // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
+        // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
+        this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
-        activePauseTypes.put(PauseType.DEPLOYMENT, 1);
+        activePauseTypes.put(PauseType.START, 1);
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -116,9 +118,10 @@ public class TLMessagePipeline {
     public Completable start() {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
+        MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
-                    consumerConfig, contextReqs));
+                    consumerConfig, contextReqs, mpfs3Client));
         }
 
         return startHealthCheckTimer()
@@ -188,12 +191,30 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable resumeAllConsumers(PauseType pauseType) {
+        activePauseTypes.entrySet()
+                .stream()
+                .filter(e -> e.getValue() > 0)
+                .map(Map.Entry::getKey)
+                .forEach(pt -> {
+                    if (pt == pauseType) {
+                        contextLogger.info("Resuming message consumption for app " + moduleContext.getAppName()
+                                + " after pause for " + pauseType.name());
+                    }
+                });
+
         activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
 
-        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
-                + " after pause for " + pauseType.name());
+        activePauseTypes.entrySet()
+                .stream()
+                .filter(e -> e.getValue() > 0)
+                .map(Map.Entry::getKey)
+                .forEach(pt -> {
+                    if (pt != PauseType.HEALTH_CHECK) {
+                        contextLogger.info("Pause for: " + pt + " still active");
+                    }
+                });
 
         return areConsumersPaused
                 ? Completable.complete()
@@ -202,9 +223,37 @@ public class TLMessagePipeline {
                 .collect(Collectors.toList()));
     }
 
+    /**
+     * Checks if message consumption for each consumer is properly resumed, and resumes the consumer if it is not.
+     *
+     * @return Completable
+     */
+    private Completable ensureAllConsumersAreResumed() {
+        return Completable.mergeDelayError(mpfConsumers.stream()
+                .map(mpfConsumer -> mpfConsumer.isMessageConsumptionPaused()
+                        .flatMapCompletable(isMessageConsumptionPaused -> {
+                            Completable response = Completable.complete();
+                            if (isMessageConsumptionPaused) {
+                                contextLogger.debug("Message consumer for app " + moduleContext.getAppName()
+                                        + " should not still be paused. Resuming the consumer.");
+                                response = mpfConsumer.resumeMessageConsumption();
+                            }
+                            return response;
+                        })).collect(Collectors.toList()));
+    }
+
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
-                id -> checkApplicationHealthCheck().subscribe());
+                id -> checkApplicationHealthCheck()
+                        .subscribeOn(Schedulers.io())
+                        .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
+                                        + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". Health "
+                                        + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing")
+                                        + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
+                                        : "not bypassed.")),
+                                err -> contextLogger.error("Failed to check application health checks for whether "
+                                        + "to pause/resume message consumption for app " + moduleContext.getAppName(),
+                                        err)));
         contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
                 healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         return checkApplicationHealthCheck();
@@ -216,25 +265,26 @@ public class TLMessagePipeline {
     }
 
     private Completable checkApplicationHealthCheck() {
-        contextLogger.debug(() -> "Checking application health checks. "
-                + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". "
-                + "Health checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing") + ". "
-                + "Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed."));
+        Completable response = Completable.complete();
         if (ApplicationHealthCheck.isHealthy()) {
             if (areConsumersPaused) {
-                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+                response = resumeAllConsumers(PauseType.HEALTH_CHECK);
+            } else { // Check if the consumers are still paused when they should be running. If they are, resume them.
+                response = ensureAllConsumersAreResumed();
             }
         } else if (!getBypassHealthCheckConfigValue()) {
             if (!areConsumersPaused) {
-                return pauseAllConsumers(PauseType.HEALTH_CHECK);
+                response = pauseAllConsumers(PauseType.HEALTH_CHECK);
             }
         } else {
             contextLogger.info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
-                return resumeAllConsumers(PauseType.HEALTH_CHECK);
+                response = resumeAllConsumers(PauseType.HEALTH_CHECK);
+            } else { // Check if the consumers are still paused when they should be running. If they are, resume them.
+                response = ensureAllConsumersAreResumed();
             }
         }
-        return Completable.complete();
+        return response;
     }
 
     private boolean getBypassHealthCheckConfigValue() {
@@ -256,11 +306,14 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.put(PauseType.DEPLOYMENT, 0);
+        activePauseTypes.put(PauseType.START, 0);
+        areConsumersPaused = activePauseTypes.values().stream()
+                .anyMatch(count -> count > 0);
     }
 
     enum PauseType {
         HEALTH_CHECK,
-        DEPLOYMENT
+        DEPLOYMENT,
+        START
     }
 }

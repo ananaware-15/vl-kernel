@@ -19,6 +19,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -28,6 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -57,11 +59,9 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.Before;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
@@ -165,7 +165,7 @@ public class ContextTestHelper {
         when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
         when(eventBus.registerCodec(any())).thenReturn(eventBus);
 
-        vaultKeyLoader = mock(VaultKeyLoader.class);
+        vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         memcachedClientDelegateMap = Maps.newConcurrentMap();
         when(vertx.eventBus()).thenReturn(eventBus);
 
@@ -235,6 +235,7 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
+                    any(S3ClientRxCacheAdapter.class),
                     any(DnpContextRx.class));
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
@@ -359,23 +360,23 @@ public class ContextTestHelper {
         // Mock solution ID retrieval from cache
         PowerMockito.mockStatic(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
-                                                        any(EventClient.class), any(ContextLogger.class)))
-                    .thenReturn(Try.success(SOLUTION_ID));
+                        any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
-                                                        any(EventClient.class), any(ContextLogger.class)))
-                    .thenReturn(Try.success(SOLUTION_ID));
+                        any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(),
-                                                        any(EventClient.class), any(ContextLogger.class)))
-                    .thenReturn(Try.success(SOLUTION_ID));
+                        any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
-                                                        any(EventClientRx.class), any(ContextLogger.class)))
-                    .thenReturn(Single.just(SOLUTION_ID));
+                        any(EventClientRx.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
-                                                        any(EventClientRx.class), any(ContextLogger.class)))
-                    .thenReturn(Single.just(SOLUTION_ID));
+                        any(EventClientRx.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(),
-                                                        any(EventClientRx.class), any(ContextLogger.class)))
-                    .thenReturn(Single.just(SOLUTION_ID));
+                        any(EventClientRx.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
@@ -398,6 +399,7 @@ public class ContextTestHelper {
         config.put("buildName", "build1");
         config.put("appName", "test");
         config.put("applicationId", uuid());
+        config.put("manifestId", uuid());
         config.put("deployedAt", ".");
         config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
 

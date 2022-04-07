@@ -227,12 +227,12 @@ public class TLDBTestUtils {
 
     public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchInsertWriteResult() {
         WriteResultEntry wre = WriteResultEntry.builder()
-                .withPrimaryKey("123")
+                .withPrimaryKey("test#123")
                 .withPayload("123")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
         WriteResultEntry wre2 = WriteResultEntry.builder()
-                .withPrimaryKey("456")
+                .withPrimaryKey("test#456")
                 .withPayload("456")
                 .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
                 .build();
@@ -270,7 +270,7 @@ public class TLDBTestUtils {
                 + "\t\"id\": \"123\",\n"
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
-                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
@@ -285,5 +285,33 @@ public class TLDBTestUtils {
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
+    }
+
+    public static String baseWorkflowBlob() {
+        return "{\"baseStates\":["
+                + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"
+                + "{\"baseStateName\":\"secondState\",\"displayName\":\"displaySecond\"},"
+                + "{\"baseStateName\":\"thirdState\",\"displayName\":\"displayThird\"}],"
+                + "\"transitions\":["
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"firstState\",\"displayName\":\"FIRST\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionOne\"},"
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\",\"displayName\":\"SECOND\","
+                + "\"transitionDescription\":\"plz\",\"transitionName\":\"transitionTwo\"},"
+                + "{\"fromBaseState\":\"secondState\",\"toBaseState\":\"thirdState\",\"displayName\":\"THIRD\","
+                + "\"transitionDescription\":\"fruit\",\"transitionName\":\"transitionThree\"}],"
+                + "\"description\":\"Workflow test bonus (this is bonus)\",\"objectTypeId\":\"OBJECT_ID\","
+                + "\"applicationId\":\"APP_ID\",\"baseWorkflowId\":\"WORKFLOW_ID\"}";
+    }
+
+    public static String subWorkflowBlob() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\"},"
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":null,"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }
 }

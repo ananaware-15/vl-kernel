@@ -16,6 +16,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -41,7 +43,6 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -59,7 +60,6 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -138,7 +138,7 @@ public class MPFS3HelperTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFS3HelperTest.class));
+        System.out.println("**** Begin Test " + MPFS3HelperTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -146,7 +146,7 @@ public class MPFS3HelperTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFS3HelperTest.class));
+        System.out.println("**** End Test " + MPFS3HelperTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -179,10 +179,9 @@ public class MPFS3HelperTest {
         EventClientRx eventMock = mock(EventClientRxImpl.class);
         when(transportMock.events()).thenReturn(eventMock);
 
-        VaultKeyLoader mockVaultLoader = PowerMockito.mock(VaultKeyLoader.class);
-        PowerMockito.whenNew(VaultKeyLoader.class).withAnyArguments().thenReturn(mockVaultLoader);
+        VaultKeyLoaderImpl mockVaultLoader = PowerMockito.mock(VaultKeyLoaderImpl.class);
+        PowerMockito.whenNew(VaultKeyLoaderImpl.class).withAnyArguments().thenReturn(mockVaultLoader);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
-        Mockito.when(mockVaultLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
 
         TLAuthzTokenFactory mockFactory = mock(TLAuthzTokenFactory.class);
         mockStatic(TLAuthzTokenFactory.class);
@@ -195,7 +194,7 @@ public class MPFS3HelperTest {
                 anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+        contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));

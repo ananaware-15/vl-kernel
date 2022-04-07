@@ -33,6 +33,7 @@ public enum S3MetricsEnum implements WorldviewMetricsEnum {
     COPY_OBJECT,
     COPY_PRESIGNED_URL_OBJECT,
     LIST_OBJECT_VERSIONS,
+    PUT_MODELED_OBJECT_LONG_KEY,
 
     // fact generation related metrics
     PUBLISH_FACT_MESSAGE,

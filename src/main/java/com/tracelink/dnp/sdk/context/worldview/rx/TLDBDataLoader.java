@@ -38,29 +38,6 @@ public abstract class TLDBDataLoader implements DataLoader {
         return entries;
     }
 
-    @Override
-    public boolean shouldUpdateCache(String key, String value, int valueType, Map<String, CacheMarker> markers) {
-        // If the entry is not a marker, we should update it.
-        if (!markers.containsKey(key)) {
-            return true;
-        }
-        // If the entry is a marker, compare the document from TLDB with the marker
-        TLDBCacheMarker marker = (TLDBCacheMarker) markers.get(key);
-        int versionInMarker = marker.getValue();
-        if (versionInMarker != -1) {
-            // For a TLDB update operation
-            if (valueType == OBJFLAG_VAL_SET) {
-                int versionFromTLDB = getVersionFromTLDB(value);
-                return versionFromTLDB >= versionInMarker;
-            } else {
-                return false;
-            }
-        } else {
-            // For a TLDB delete operation
-            return valueType == OBJFLAG_NOT_FND;
-        }
-    }
-
     private int getVersionFromTLDB(String json) {
         WorldviewReadResultEntryImpl entry = toReadResultEntry(json);
         // If the metadata is empty, return -1 to make sure the cache will not be updated

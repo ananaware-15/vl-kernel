@@ -4,10 +4,12 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import io.reactivex.Completable;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
 import io.vertx.core.json.Json;
@@ -53,6 +55,17 @@ public class ContextPoolHelper {
         contextLogger = UnitTestUtils.createUnitTestLogger(ContextPoolHelper.class);
     }
 
+    public static ContextPoolConductor createConductor() {
+        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
+        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
+        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
+            String handler = inv.getArgument(0);
+            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
+        });
+
+        return conductor;
+    }
+
     @SuppressWarnings("rawtypes")
     public static void initGraalContextPool(ContextLogger logger) {
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
@@ -64,9 +77,9 @@ public class ContextPoolHelper {
         poolConfig.setMaxTotal(1000);
 
         Map<String, String> buildOptions =
-                Map.of("_additionalModuleLoadDirectory",
+                Map.of(GraalEngine.ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY,
                         Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString(),
-                        "_skipFileWrite", "true");
+                        GraalEngine.ContextBuildOption.SKIP_FILE_WRITE, "true");
 
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class))
                 .withBuildOptions(buildOptions);

@@ -32,12 +32,15 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import static java.util.Objects.isNull;
@@ -56,6 +59,7 @@ public class DnpMessageProcessorBuilder {
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private MessageHandlerType messageHandlerType;
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
@@ -233,6 +237,18 @@ public class DnpMessageProcessorBuilder {
         return this;
     }
 
+    /**
+     * Pass memcachedClientDelegateMap to the processor
+     *
+     * @param memcachedClientDelegateMap - the mem cache client delegate
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        return this;
+    }
+
     public DnpMessageProcessorBuilder withScanRecord(ScanRecord scanRecord) {
         this.scanRecord = scanRecord;
         return this;
@@ -272,6 +288,10 @@ public class DnpMessageProcessorBuilder {
 
     public TLNotificationMessageHandlerRx getNotificationMessageHandlerRx() {
         return notificationMessageHandlerRx;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
     }
 
     public MessageHandlerType getMessageHandlerType() {
@@ -431,6 +451,9 @@ public class DnpMessageProcessorBuilder {
                 }
                 if (isNull(messageHandlerType)) {
                     missing.add("messageHandlerType/messageHandlerTypeRx");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
                 }
 
                 throw new IllegalArgumentException("Builder missing required components: " + missing);

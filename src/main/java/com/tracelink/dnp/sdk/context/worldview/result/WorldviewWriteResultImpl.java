@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@JsClass(displayName = "WorldviewWriteResult")
+@JsClass(displayName = "TLDBWriteResult")
 public class WorldviewWriteResultImpl implements WriteResult {
     private final List<WriteResultEntry> documents;
     private final long dbTxId;

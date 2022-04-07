@@ -169,6 +169,49 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
                 .assertNoErrors();
     }
 
+    @Test
+    public void deciderTranslatePositiveTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLFactMessage tlFactMessage = new TLFactMessage();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        tlFactMessage.setPayload(messagePayload);
+        returnSuccess.setFacts(List.of(tlFactMessage));
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpNotificationProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLFactMessage tlFactMessage = new TLFactMessage();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        tlFactMessage.setPayload(messagePayload);
+        returnSuccess.setFacts(List.of(tlFactMessage));
+        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpNotificationProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+    }
 
     @Test
     public void deciderTranslatePositiveTest() throws InterruptedException {

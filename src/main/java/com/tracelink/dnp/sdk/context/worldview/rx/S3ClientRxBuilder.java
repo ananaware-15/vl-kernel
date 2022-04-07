@@ -26,6 +26,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
     private PolicyClientRx policyClientRx;
     private EventClientRx eventClientRx;
     private MessageClientRx messageClientRx;
+    private S3ClientRxCacheAdapter cacheAdapter;
 
     public S3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -53,6 +54,11 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return this;
     }
 
+    public S3ClientRxBuilder withCacheAdapter(S3ClientRxCacheAdapter cacheAdapter) {
+        this.cacheAdapter = cacheAdapter;
+        return this;
+    }
+
     //getters
     public PolicyClientRx getPolicyClientRx() {
         return policyClientRx;
@@ -75,6 +81,10 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
 
     public MessageClientRx getMessageClientRx() {
         return messageClientRx;
+    }
+
+    public S3ClientRxCacheAdapter getCacheAdapter() {
+        return cacheAdapter;
     }
 
     /**
@@ -107,6 +117,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
                 + ", dnpHeaders=" + this.getDnpHeaderData()
                 + ", wvAccessControls=" + this.getWvAccessControls()
                 + ", wvFactGenerationConfig=" + this.getWvFactGenerationConfig()
+                + ", cacheAdapter=" + this.getCacheAdapter()
                 + '}';
     }
 

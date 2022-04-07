@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -46,8 +47,8 @@ public class JsTestBase extends ContextTestHelper {
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
-    protected ModuleContext moduleContext;
     protected MPFS3HelperImpl mpfs3Helper;
+    protected MPFS3Client mpfs3Client;
 
     protected final String sourceCodeLocation;
 
@@ -77,6 +78,7 @@ public class JsTestBase extends ContextTestHelper {
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         mpfs3Helper = mock(MPFS3HelperImpl.class);
+        mpfs3Client = mock(MPFS3Client.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();
@@ -85,7 +87,6 @@ public class JsTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
-        moduleContext = buildModuleContext();
 
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
@@ -96,7 +97,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
         dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()
@@ -161,15 +162,5 @@ public class JsTestBase extends ContextTestHelper {
                 .withPublisher(uuid())
                 .withAppName(appName)
                 .withTimestamp(utcNow());
-    }
-
-    protected ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
-                .withModuleName("mod")
-                .withManifestId("manid")
-                .withBuildName("build1")
-                .withModuleName("modname")
-                .withDeployedAt(".")
-                .build();
     }
 }

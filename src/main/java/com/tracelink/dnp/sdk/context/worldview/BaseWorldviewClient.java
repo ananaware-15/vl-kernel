@@ -154,7 +154,7 @@ public abstract class BaseWorldviewClient {
             worldviewMetricRegistry.getSuccessCounter(metricEnum).increment(1);
         } else {
             // failure
-            worldviewMetricRegistry.getFailureCounter(metricEnum).increment(1);
+            worldviewMetricRegistry.getFailureCounter(metricEnum, ex).increment(1);
         }
     }
 
@@ -175,7 +175,7 @@ public abstract class BaseWorldviewClient {
             worldviewMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
         } else {
             // failure
-            worldviewMetricRegistry.getFailureTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+            worldviewMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
         }
     }
 

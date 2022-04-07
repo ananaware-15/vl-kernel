@@ -142,8 +142,10 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         init();
         contextLogger = mock(ContextLogger.class);
         PowerMockito.mockStatic(Utils.class);
-        when(Utils.createLogger(anyString(), anyString(), anyString(), anyString(),
-                anyString(), any(ModuleContext.class))).thenReturn(contextLogger);
+        when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
+        when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
+                .thenReturn(contextLogger);
 
         moduleContext = mock(ModuleContext.class);
     }
@@ -187,12 +189,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         var context = new HeaderContextV2();
         context.setOwnerId("owner");
         headers.setContext(context);
-        assertNotNull(MessageUtils.createLoggerForHandler(headers,
-                "handlerclass", moduleContext));
+        String handlerClassName = "handlerclass";
+        assertNotNull(MessageUtils.createLoggerForHandler(headers, handlerClassName, moduleContext));
 
         PowerMockito.verifyStatic(Utils.class, VerificationModeFactory.times(1));
-        Utils.createLogger("default", "event", "owner",
-                "handlerclass", "lp", moduleContext);
+        Utils.createLogger(headers, handlerClassName, moduleContext);
     }
 
     @Test
@@ -333,6 +334,87 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals("AuthTokenOVERWRITE" ,headers.getAuthzToken());
         assertEquals("licensePlateOVERWRITE" ,headers.getLicensePlate());
         assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
+    }
+
+    @Test
+    public void testGetPayloadActV2() {
+        context = Mockito.mock(DnpContextRx.class);
+        initTranslationMocksV2(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
+                context, contextLogger);
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+        initResourceKeysV2(v1, v2);
+
+        String k1 = "i18n.solution.incident.welcomeMessage.i18n";
+        String k2 = "i18n.solution.incident.farewellMessage.i18n";
+        HelloRequest helloRequest = new HelloRequest();
+        helloRequest.setMessage(StringUtils.joinWith(" ", k1, k2));
+        String result = MessageUtils.getPayload(contextLogger, helloRequest,"" ,
+                java.util.Optional.ofNullable(context.translate()));
+        String message = Json.decodeValue(result, HelloRequest.class).getMessage();
+        assertThat(message, is(StringUtils.joinWith(" ", v1, v2)));
+    }
+
+    @Test
+    public void testTranslatePayloadActV2() {
+        context = Mockito.mock(DnpContextRx.class);
+        initTranslationMocksV2(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
+                context, contextLogger);
+        String v1 = "No UiScreen(s) found matching Route: {{route}}.";
+        String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
+        initResourceKeysV2(v1, v2);
+        String payload = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"i18n.solution.incident.welcomeMessage.i18n\",\n" +
+                "\t\t\t\"i18n.solution.incident.farewellMessage.i18n\"\n" +
+                "\t\t]\n" +
+                "\t}";
+        String result = MessageUtils.translatePayloadAct(payload, context.translate());
+        String expectedResponse = "\"payload\": {\n" +
+                "\t\t\"translatedResult\": [\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v1) + "\",\n" +
+                "\t\t\t\"" + StringEscapeUtils.escapeJson(v2) + "\"\n" +
+                "\t\t]\n" +
+                "\t}";
+        assertThat(result, is(expectedResponse));
+    }
+
+    private void initResourceKeysV2(String v1, String v2) {
+        String detailedKey1 = "incident.welcomeMessage";
+        String detailedKey2 = "incident.farewellMessage";
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v1)
+                .withLanguage("en-US");
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue(v2)
+                .withLanguage("en-US");
+
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv2);
+
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data2 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv2);
+
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -8,23 +7,39 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.function.Function;
 
 @JsClass(displayName = "InstanceCacheClient")
 public class InstanceCacheClientJS {
 
-    private final InstanceCacheClient delegate;
+    private final InstanceCacheClientImpl delegate;
+    private ReferencedObject<GraalContext> graalContextRef;
 
     public InstanceCacheClientJS(InstanceCacheClient delegate) {
-        this.delegate = delegate;
+        this.delegate = (InstanceCacheClientImpl) delegate;
     }
 
-    @JsFunction(description = "Create cache with default parameters",
+    public void init(ReferencedObject<GraalContext> graalContextRef) {
+        this.graalContextRef = graalContextRef;
+    }
+
+    /**
+     * Create a general cache where entries do not expire.
+     *
+     * @param <K> - Cache key type
+     * @param <V> - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries do not expire.",
             parameters = {},
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
@@ -32,7 +47,16 @@ public class InstanceCacheClientJS {
         return delegate.createCache();
     }
 
-    @JsFunction(description = "Create cache with a function to call to load a value for a key",
+    /**
+     * Create a general cache where entries do not expire, with a function that is called on a cache miss.
+     *
+     * @param loadFunction - Function to be used for loading values, must never return {@code null}
+     * @param <K>          - Cache key type
+     * @param <V>          - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries do not expire, with a function that is called on "
+            + "a cache miss.",
             parameters = {
                     @JsParameter(type = JsKeyLoader.class,
                             name = "loadFunction",
@@ -41,10 +65,29 @@ public class InstanceCacheClientJS {
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache(Function<K, V> loadFunction) {
-        return delegate.createCache(loadFunction);
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
+
+            return delegate.createCache((key) -> loadValue(key, loadFunction));
+        }
     }
 
-    @JsFunction(description = "Create cache with expire after access time",
+    /**
+     * Create a general cache where entries are automatically removed from the cache once a fixed duration has
+     * elapsed after the entry's creation or the most recent replacement of its value.
+     *
+     * @param size         - Maximum cache size
+     * @param duration     - The length of time after an entry is last accessed that it should be automatically removed
+     * @param durationUnit - The unit that {@code expireTime} is expressed in
+     * @param <K>          - Cache key type
+     * @param <V>          - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
+            + "fixed duration has elapsed after the entry's creation or the most recent replacement of its value.",
             parameters = {
                     @JsParameter(type = Long.class,
                             name = "size",
@@ -63,7 +106,22 @@ public class InstanceCacheClientJS {
         return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit));
     }
 
-    @JsFunction(description = "Create cache with expire after access time and load function",
+    /**
+     * Create a general cache where entries are automatically removed from the cache once a fixed duration has
+     * elapsed after the entry's creation or the most recent replacement of its value, with a
+     * function that is called on a cache miss.
+     *
+     * @param size         - Maximum cache size
+     * @param duration     - The length of time after an entry is last accessed that it should be automatically removed
+     * @param durationUnit - The unit that {@code expireTime} is expressed in
+     * @param loadFunction - Function to be used for loading values, must never return {@code null}
+     * @param <K>          - Cache key type
+     * @param <V>          - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
+            + "fixed duration has elapsed after the entry's creation or the most recent replacement of its value, with "
+            + "a function that is called on a cache miss.",
             parameters = {
                     @JsParameter(type = Long.class,
                             name = "size",
@@ -85,10 +143,35 @@ public class InstanceCacheClientJS {
                                                  long duration,
                                                  String durationUnit,
                                                  Function<K, V> loadFunction) {
-        return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit), loadFunction);
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
+
+            return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit),
+                    (key) -> loadValue(key, loadFunction));
+        }
     }
 
-    @JsFunction(description = "Create cache with expire after {access time or last write}",
+    /**
+     * Create a general cache where entries are automatically removed from the cache once a fixed duration has
+     * elapsed after the entry's creation, the most recent replacement of its value or its last access based upon
+     * provided cacheExpirationPolicy,
+     *
+     * @param size                  - Maximum cache size
+     * @param cacheExpirationPolicy - Suggests cache eviction should be done at fixed duration after last access
+     *                              or most recent replacement
+     * @param duration              - The length of time after an entry is last accessed that it should be
+     *                              automatically removed
+     * @param durationUnit          - The unit that {@code expireTime} is expressed in
+     * @param <K>                   - Cache key type
+     * @param <V>                   - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
+            + "fixed duration has elapsed after the entry's creation, the most recent replacement of its value or its "
+            + "last access based upon provided cacheExpirationPolicy.",
             parameters = {
                     @JsParameter(type = Long.class,
                             name = "size",
@@ -103,13 +186,33 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy, long duration,
+    public <K, V> ContextCache<K, V> createCache(long size,
+                                                 String cacheExpirationPolicy,
+                                                 long duration,
                                                  String durationUnit) {
         return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
                 duration, JsTimeUnit.convert(durationUnit));
     }
 
-    @JsFunction(description = "Create cache with expire after {access time or last write} and load function",
+    /**
+     * Create a general cache where entries are automatically removed from the cache once a fixed duration has
+     * elapsed after the entry's creation, the most recent replacement of its value or its last access based upon
+     * provided cacheExpirationPolicy, with a function that is called on a cache miss.
+     *
+     * @param size                  - Maximum cache size
+     * @param cacheExpirationPolicy - Suggests cache eviction should be done at fixed duration after last access
+     *                              or most recent replacement
+     * @param duration              - The length of time after an entry is last accessed that it should be
+     *                              automatically removed
+     * @param durationUnit          - The unit that {@code expireTime} is expressed in
+     * @param loadFunction          - Function to be used for loading values, must never return {@code null}
+     * @param <K>                   - Cache key type
+     * @param <V>                   - Cache value type
+     * @return New cache instance; or the existing cache instance if one already exists for the current module
+     */
+    @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
+            + "fixed duration has elapsed after the entry's creation, the most recent replacement of its value or its "
+            + "last access based upon provided cacheExpirationPolicy, with a function that is called on a cache miss.",
             parameters = {
                     @JsParameter(type = Long.class,
                             name = "size",
@@ -131,20 +234,57 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size, String cacheExpirationPolicy,
-                                                 long duration, String durationUnit, Function<K, V> loadFunction) {
-        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
-                JsTimeUnit.convert(durationUnit), loadFunction);
+    public <K, V> ContextCache<K, V> createCache(long size,
+                                                 String cacheExpirationPolicy,
+                                                 long duration,
+                                                 String durationUnit,
+                                                 Function<K, V> loadFunction) {
+        if (delegate.isCacheCreated()) {
+            return delegate.getCache();
+        } else {
+            checkContext();
+            graalContextRef.retain();
+
+            return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
+                    JsTimeUnit.convert(durationUnit), (key) -> loadValue(key, loadFunction));
+        }
     }
 
-
-    @JsFunction(description = "Get the already created cache",
+    /**
+     * Return the cache instance for the module.
+     *
+     * @param <K> - Cache key type
+     * @param <V> - Cache value type
+     * @return Existing cache instance
+     * @throws NoSuchElementException If cache was not first created using one of the {@code createCache} methods.
+     */
+    @JsFunction(description = "Return the cache instance for the module.",
             parameters = {},
             returnType = @JsReturnType(type = ContextCacheImpl.class))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> getCache()
-            throws NoSuchElementException {
+    public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
         return delegate.getCache();
+    }
+
+    private void checkContext() {
+        if (Objects.isNull(graalContextRef)) {
+            throw new IllegalStateException("InstanceCacheClientJS not initialized");
+        }
+    }
+
+    private <K, V> V loadValue(K key, Function<K, V> loadFunction) {
+        V value = null;
+        if (graalContextRef.isActive()) {
+            var context = graalContextRef.data();
+            context.enter();
+            try {
+                value = loadFunction.apply(key);
+            } finally {
+                context.leave();
+            }
+        }
+
+        return value;
     }
 
     @JsClass(displayName = "(key: any) => any")

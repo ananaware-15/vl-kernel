@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -60,6 +61,7 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    private final MPFS3Client mpfs3Client;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
@@ -86,6 +88,7 @@ public class MessageClientBase {
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
+        this.mpfs3Client = new MPFS3Client(logger, moduleContext);
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -106,14 +109,7 @@ public class MessageClientBase {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
-            var logger = Utils.createLogger(
-                    header.getDataspace(),
-                    header.getEventName(),
-                    header.getContext().getOwnerId(),
-                    MessageClientBase.class.getName(),
-                    header.getLicensePlate(),
-                    moduleContext
-            );
+            var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
@@ -123,14 +119,7 @@ public class MessageClientBase {
                         .timerPublishFact(timerFactHolder);
 
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
-            var logger = Utils.createLogger(
-                    header.getDataspace(),
-                    header.getEventName(),
-                    header.getContext().getOwnerId(),
-                    MessageClientBase.class.getName(),
-                    header.getLicensePlate(),
-                    moduleContext
-            );
+            var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
                     Json.IMPL.getMapper().readTree(factGeneratorObject.getOriginalPayload()),
                     Json.IMPL.getMapper().readTree(factGeneratorObject.getUpdatedPayload())
@@ -161,7 +150,7 @@ public class MessageClientBase {
      */
     protected Completable publishFactBase(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
@@ -180,7 +169,7 @@ public class MessageClientBase {
      */
     protected Completable publishFactBaseUnsafe(String messageType, String payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
@@ -196,7 +185,7 @@ public class MessageClientBase {
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return NotificationMessageUtils.createFactMessageInternal(logger,
                 MessageUtils.createDNPTimerMessageHeader(header, factHolder),
@@ -214,7 +203,7 @@ public class MessageClientBase {
      */
     protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
-            throw new IllegalArgumentException("messageType or payload is empty");
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
         return DeciderMessageUtils.createStartMessageInternal(logger,
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload, Optional.empty())
@@ -291,6 +280,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, mpfs3Client);
     }
 }

@@ -1,0 +1,11 @@
+{
+  "index_patterns": [
+    "mat*"
+  ],
+  "settings": {
+    "opendistro.index_state_management.rollover_alias": "mat_write"
+  },
+  "aliases": {
+    "mat_read": {}
+  }
+}

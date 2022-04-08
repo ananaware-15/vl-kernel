@@ -188,9 +188,8 @@ public class ElasticsearchIndexUtils {
                 DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
                 restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
             }
-        }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName, ex);
-        });
+        }).orElseThrow(ex -> new ElasticsearchInitializationException(
+                "Cannot delete Elasticsearch index: " + indexName, ex));
     }
 
     /**
@@ -219,10 +218,8 @@ public class ElasticsearchIndexUtils {
         }).andFinally(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
-        }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException(
-                    "Cannot create Elasticsearch indices", ex);
-        });
+        }).orElseThrow(ex -> new ElasticsearchInitializationException(
+                "Cannot create Elasticsearch indices", ex));
     }
 
     private static void createIndicesWithComponents(
@@ -325,17 +322,15 @@ public class ElasticsearchIndexUtils {
                                 .uri(new URI(componentUrl))
                                 .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
                                 .build())
-                                .orElseThrow(ex -> {
-                                    throw new ElasticsearchInitializationException(
-                                            "Cannot load Elasticsearch " + componentType, ex);
-                                }))
+                                .orElseThrow(ex -> new ElasticsearchInitializationException(
+                                        "Cannot load Elasticsearch " + componentType, ex)))
                 .map(request -> Try.of(() -> HttpClient.newBuilder()
                         .build()
                         .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
                                 staticLogger.debug("Request successful for {} component with url {}",
-                                        componentType,componentUrl);
+                                        componentType, componentUrl);
                                 return httpResponse;
                             } else {
                                 throw new ElasticsearchInitializationException(String.format(
@@ -345,10 +340,8 @@ public class ElasticsearchIndexUtils {
                                         httpResponse.body()));
                             }
                         })
-                        .orElseThrow(ex -> {
-                            throw new ElasticsearchInitializationException(
-                                    "Cannot create Elasticsearch " + componentType, ex);
-                        }));
+                        .orElseThrow(ex -> new ElasticsearchInitializationException(
+                                "Cannot create Elasticsearch " + componentType, ex)));
     }
 
     private static void deleteElasticsearchISMComponent(String componentType, String componentUrl) {
@@ -365,7 +358,7 @@ public class ElasticsearchIndexUtils {
             if (httpResponse.statusCode() / 100 == 2) {
                 staticLogger.debug("Delete request successful for {} component with url {}",
                         componentType, componentUrl);
-            } else if (httpResponse.statusCode() == 404)    {
+            } else if (httpResponse.statusCode() == 404) {
                 staticLogger.debug("{} component with url {} not found with http status code {}. "
                                 + "Continuing...",
                         componentType, componentUrl, httpResponse.statusCode());
@@ -376,10 +369,8 @@ public class ElasticsearchIndexUtils {
                         httpResponse.statusCode(),
                         httpResponse.body()));
             }
-        }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException(
-                    "Cannot delete Elasticsearch " + componentType, ex);
-        });
+        }).orElseThrow(ex -> new ElasticsearchInitializationException(
+                "Cannot delete Elasticsearch " + componentType, ex));
     }
 
     private static Optional<String> getElasticsearchFile(ESIndexTypeEnum esIndexTypeEnum, String fileType) {
@@ -393,9 +384,7 @@ public class ElasticsearchIndexUtils {
                         .filter(policy -> policy.getLeft().equals(policyFile))
                         .findFirst()
                         .map(Pair::getRight)
-                ).orElseThrow(ex -> {
-                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file",
-                            ex);
-                });
+                ).orElseThrow(ex -> new ElasticsearchInitializationException(
+                        "Cannot load Elasticsearch " + fileType + " file", ex));
     }
 }

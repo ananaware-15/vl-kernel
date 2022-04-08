@@ -1712,11 +1712,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
     }
 
-    protected String getUserId() throws WvClientException {
-        if (tokenClient == null) {
-            String message = "Unable to get userId. TokenClient passed to S3Client is null";
-            throw new WvClientException(message);
-        }
+    protected String getUserId() {
+
         return tokenClient.getUserId();
     }
 

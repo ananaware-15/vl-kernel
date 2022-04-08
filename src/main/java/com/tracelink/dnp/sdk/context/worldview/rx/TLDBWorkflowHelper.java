@@ -847,8 +847,7 @@ public class TLDBWorkflowHelper {
      */
     private static Single<String> checkWorkflowDirectory(DnpContextRx context, RedisClient redisClient,
                                                          JsonObject newObject) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH,
-                context.headers().event().dataSpace() + ":" + context.solution().id() + ":"
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, context.solution().id() + ":"
                         + newObject.getString(JsonAttributes.OBJECT_TYPE))
                 .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
@@ -856,7 +855,9 @@ public class TLDBWorkflowHelper {
                                 newObject.getString(JsonAttributes.OBJECT_TYPE));
                         return Single.just(WORKFLOW_DIRECTORY_NOT_FOUND);
                     } else {
-                        return Single.error(new WorkflowProcessingException("Failed to access Redis: ", e));
+                        context.log().error("Error Accessing Workflow Directory for object: {}",
+                                newObject.getString(JsonAttributes.OBJECT_TYPE), e);
+                        return Single.error(e);
                     }
                 });
     }
@@ -909,10 +910,13 @@ public class TLDBWorkflowHelper {
     private static Single<WorkflowData> getBaseWorkflowData(DnpContextRx context,
                                                             String workflowVersionId,
                                                             RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
-                context.headers().event().dataSpace() + ":" + workflowVersionId)
+        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH, workflowVersionId)
                 .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
-                .onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
+                .onErrorResumeNext(e -> {
+                    context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
+                            workflowVersionId, e);
+                    return Single.error(e);
+                });
     }
 
     /**
@@ -926,11 +930,14 @@ public class TLDBWorkflowHelper {
      */
     private static Single<WorkflowData> getSubWorkflowData(DnpContextRx context, String workflowType,
                                                            RedisClient redisClient, WorkflowData workflowData) {
-        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
-                        context.headers().event().dataSpace() + ":" + workflowType.split(":")[1])
+        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH, workflowType.split(":")[1])
                 .flatMap(subWorkflowBlob -> Single.just(workflowData
                             .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class))))
-                .onErrorResumeNext(e -> Single.error(new WorkflowProcessingException("Failed to access Redis: ", e)));
+                .onErrorResumeNext(e -> {
+                    context.log().error("Error Accessing Sub Workflow Data for id: {}",
+                            workflowType.split(":")[1], e);
+                    return Single.error(e);
+                });
     }
 
     @NotNull

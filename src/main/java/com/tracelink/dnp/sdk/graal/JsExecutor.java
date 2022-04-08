@@ -259,7 +259,6 @@ public class JsExecutor {
         return Try.ofNullable(arg)
                 .filter(x -> !x.isNull())
                 .map(x -> x.as(Map.class))
-                .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
                         ? Try.failure(new UnsupportedOperationException(

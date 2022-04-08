@@ -351,7 +351,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
                             docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            Try.of(() -> docMap.put(LAST_UPDATED_BY_USER_ID,getUserId())).get();
+                            docMap.put(LAST_UPDATED_BY_USER_ID,getUserId());
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
                             // if the existing document already contains CREATION_DATE_TIME, use the same
                             if (oldDoc.containsKey(CREATION_DATE_TIME)) {
@@ -363,7 +363,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            Try.of(() -> docMap.put(CREATED_BY_USER_ID,getUserId())).get();
+                            docMap.put(CREATED_BY_USER_ID,getUserId());
                         }
                         String finalTargetIndex = targetIndex;
                         DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE)

@@ -227,13 +227,8 @@ public abstract class BaseWorldviewClient {
      * Get userId from tokenClient
      *
      * @return userId
-     * @throws WvClientException if solutionClient is null
      */
-    protected String getUserId() throws WvClientException {
-        if (tokenClient == null) {
-            String message = "Unable to get userId. TokenClient passed to S3Client is null";
-            throw new WvClientException(message);
-        }
+    protected String getUserId() {
         return tokenClient.getUserId();
     }
 

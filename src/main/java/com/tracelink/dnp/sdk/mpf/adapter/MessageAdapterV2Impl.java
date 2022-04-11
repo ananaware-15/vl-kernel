@@ -310,7 +310,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()),
                         incomingMessage.getMessageProcessingStartedTime(), mpfs3Client)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
-                        .map(decodedValue -> incomingMessage = decodedValue))
+                        .map(decodedValue ->
+                                incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
                 .map(ign -> this);
     }
 

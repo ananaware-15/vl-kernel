@@ -81,7 +81,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         PowerMockito.mockStatic(MessageUtils.class);
         PowerMockito.when(MessageUtils.getMessageType(anyString()))
                 .thenReturn(Single.just(new MessageType().withMessageClass(MessageType.MessageClass.DECIDER_REQUEST)
-                        .withPayloadSchemaName("message-service-manager:MPFErrorPayload:v1")));
+                        .withPayloadSchemaName("environment-manager:MPFErrorPayload:v1")));
         PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
                 any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
                 anyLong(), any(Optional.class), anyList())).thenCallRealMethod();

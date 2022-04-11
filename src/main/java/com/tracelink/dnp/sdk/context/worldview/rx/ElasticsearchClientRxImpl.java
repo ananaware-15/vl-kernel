@@ -351,25 +351,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
                             targetIndex = validationLists.idToIndexMap.get(s.getDocId());
                             docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            docMap.put(LAST_UPDATED_BY_USER_ID,getUserId());
+                            docMap.put(LAST_UPDATED_BY_USER_ID, getUserId());
                             var oldDoc = validationLists.idToContentMap.get(s.getDocId());
                             // if the existing document already contains CREATION_DATE_TIME, use the same
                             if (oldDoc.containsKey(CREATION_DATE_TIME)) {
-                                docMap.put(CREATION_DATE_TIME,oldDoc.get(CREATION_DATE_TIME));
+                                docMap.put(CREATION_DATE_TIME, oldDoc.get(CREATION_DATE_TIME));
                             }
                             // if the existing document already contains CREATED_BY_USER_ID, use the same
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
-                                docMap.put(CREATED_BY_USER_ID,oldDoc.get(CREATED_BY_USER_ID));
+                                docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));
                             }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            docMap.put(CREATED_BY_USER_ID,getUserId());
+                            docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
-                        String finalTargetIndex = targetIndex;
-                        DocWriteRequest<?> req = Try.of(() -> (opType == DocWriteRequest.OpType.UPDATE)
-                                ? toUpdateRequest(finalTargetIndex, docMap)
-                                : toIndexRequest(finalTargetIndex, docMap, opType))
-                                .get();
+                        DocWriteRequest<?> req =  (opType == DocWriteRequest.OpType.UPDATE)
+                                ? toUpdateRequest(targetIndex, docMap)
+                                : toIndexRequest(targetIndex, docMap, opType);
                         return req;
                     }).forEachOrdered(request::add);
                     return request;

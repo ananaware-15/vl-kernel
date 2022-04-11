@@ -176,6 +176,17 @@ public abstract class BaseWorldviewClient {
         }
     }
 
+    /**
+     * No-ops customization
+     *
+     * @param solutionId solutionId
+     * @param schemaId   schemaId
+     * @return Customization
+     */
+    protected Single<TLCustomizationCache.Customization> getNoOpsLatestCustomizationFromRedis(
+            String solutionId, String schemaId) {
+        return Single.just(new TLCustomizationCache.Customization());
+    }
 
     /**
      * Get latest customizations from redis

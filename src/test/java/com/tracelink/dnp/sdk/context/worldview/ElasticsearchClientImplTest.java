@@ -176,7 +176,7 @@ public class ElasticsearchClientImplTest {
                 customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             }
             return Single.just(customization);
-        }).when((BaseWorldviewClient) esClient, "getLatestCustomizationFromRedis", anyString(), anyString());
+        }).when((BaseWorldviewClient) esClient, "getNoOpsLatestCustomizationFromRedis", anyString(), anyString());
     }
 
     @Test

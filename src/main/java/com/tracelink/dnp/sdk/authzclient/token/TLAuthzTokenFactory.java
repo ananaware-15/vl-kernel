@@ -51,7 +51,7 @@ public class TLAuthzTokenFactory {
         }
         var timerStart = Timer.start();
         return clientFactory.getInstance(builder.getLogger(), getAuthzToken(builder), builder.getVaultKeyLoader())
-                .doOnSuccess(ign -> timerStart.stop(createTokenClientTimer));
+                .doOnEvent((cl, th) -> timerStart.stop(createTokenClientTimer));
     }
 
     private String getAuthzToken(DnpContextBuilder builder) {

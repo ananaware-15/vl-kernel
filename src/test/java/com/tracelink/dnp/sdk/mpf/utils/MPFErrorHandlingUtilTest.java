@@ -81,7 +81,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         PowerMockito.mockStatic(MessageUtils.class);
         PowerMockito.when(MessageUtils.getMessageType(anyString()))
                 .thenReturn(Single.just(new MessageType().withMessageClass(MessageType.MessageClass.DECIDER_REQUEST)
-                        .withPayloadSchemaName("system:MPFErrorPayload:v1")));
+                        .withPayloadSchemaName("message-service-manager:MPFErrorPayload:v1")));
         PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
                 any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
                 anyLong(), any(Optional.class), anyList())).thenCallRealMethod();
@@ -112,7 +112,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals("system:mpf-decider-error-message:v1"))
+                        .equals("message-service-manager:mpf-decider-error-message:v1"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1);

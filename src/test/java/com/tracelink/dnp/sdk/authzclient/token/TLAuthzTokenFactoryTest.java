@@ -4,9 +4,12 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import io.reactivex.Single;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -28,7 +31,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class TLAuthzTokenFactoryTest {
+public class TLAuthzTokenFactoryTest extends ContextTestHelper {
 
     @Mock
     private ContextLogger logger;
@@ -38,9 +41,16 @@ public class TLAuthzTokenFactoryTest {
 
     @Before
     public void beforeEach() {
+        try {
+            super.beforeEach();
+        } catch (Exception e) {
+            Assert.fail(e.getMessage());
+        }
         logger = mock(ContextLogger.class);
         builder = mock(DnpContextBuilder.class);
         when(builder.getLogger()).thenReturn(logger);
+        ModuleContext moduleContext = ModuleContext.builder().build();
+        when(builder.getModuleContext()).thenReturn(moduleContext);
     }
 
     @Test

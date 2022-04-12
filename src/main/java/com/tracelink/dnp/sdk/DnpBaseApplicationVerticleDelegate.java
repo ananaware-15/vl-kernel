@@ -331,7 +331,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param config Config JSON
      * @return Completable when default handler is registered
      */
-
     private Completable registerDefaultErrorMessageHandler(JsonObject config) {
         defaultLogger.info("Registering Default Error Message Handler");
         MessageHandler messageHandler = new MessageHandler();

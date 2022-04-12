@@ -349,7 +349,7 @@ public class MPFErrorHandlingUtil {
                     err);
             return createMpfErrorMessage(messageV2.getContext().log(),
                     entry.getMessageService(),
-                    getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
+                    getMPFErrorPayload(messageV2, err, currentRetryCount),
                     messageInError.getMessageProcessingId(),
                     messageInError.getMessageProcessingStartedTime(),
                     messageInError.getContext().getHeaders(),
@@ -374,7 +374,7 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(
+    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayload(
             MPFIntermediateMessageV2 messageV2, Throwable err, int currentRetryCount) {
         EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())

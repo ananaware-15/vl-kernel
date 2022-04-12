@@ -13,7 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -459,7 +459,7 @@ public class MPFBaseUtil {
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
-                .withPayload(MessageUtils.getPayload(contextLogger, new EnvironmentManagerMpfErrorPayloadV2(),
+                .withPayload(MessageUtils.getPayload(contextLogger, new EnvironmentManagerMpfErrorPayloadV1(),
                         "Error createStartMessageInternal",
                         Optional.empty()));
         message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))

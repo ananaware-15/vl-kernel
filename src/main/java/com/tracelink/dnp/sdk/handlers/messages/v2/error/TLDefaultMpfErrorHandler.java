@@ -13,8 +13,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.ErrorArguments;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.SystemMPFErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -27,7 +27,8 @@ import java.util.stream.Collectors;
  *
  * @author Alex Stucki Created on 28MAR2022
  */
-public class TLDefaultMpfErrorHandler implements TLErrorMessageHandlerRxV2<SingleMessage<SystemMPFErrorPayloadV2>> {
+public class TLDefaultMpfErrorHandler implements
+        TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
 
     /**
      * Default handler for MPF Error Messages. Examines the message's retrial configuration and current retry count
@@ -42,7 +43,7 @@ public class TLDefaultMpfErrorHandler implements TLErrorMessageHandlerRxV2<Singl
      */
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                    SingleMessage<SystemMPFErrorPayloadV2> message) {
+                                                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {

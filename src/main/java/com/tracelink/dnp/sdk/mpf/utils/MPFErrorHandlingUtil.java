@@ -21,8 +21,8 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.Data;
-import com.tracelink.dnp.pojos.system.mpferrorpayloadv2.SystemMPFErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -375,9 +375,9 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static SystemMPFErrorPayloadV2 getMPFErrorPayloadV2(MPFIntermediateMessageV2 messageV2, Throwable err,
-                                                                int currentRetryCount) {
-        SystemMPFErrorPayloadV2 errorPayload = new SystemMPFErrorPayloadV2()
+    private static EnvironmentManagerMpfErrorPayloadV2 getMPFErrorPayloadV2(
+            MPFIntermediateMessageV2 messageV2, Throwable err, int currentRetryCount) {
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload = new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
                         .withInitiatingMessageService(messageV2.getMessage().getMessageService())
                         .withInitiatingPayload(messageV2.getMessage().getPayload())

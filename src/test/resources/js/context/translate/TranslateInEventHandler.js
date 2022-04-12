@@ -180,6 +180,41 @@ function testLocaleAndLanguagePayloadSubstitutionTranslateSuccess(context, event
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
+function testConditionalHelperTranslateSuccess(context, event) {
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
+    let k1 = "i18n.solution.incident.currency.i18n";
+    let k2 = "i18n.solution.incident.currency1.i18n";
+    let payload = new Map();
+    let numberOfDays = 24;
+    payload.set("aptBusinessObjectId", "aptBusinessObjectId");
+    payload.set("numberOfDays", numberOfDays);
+    payload.set("aptBusinessObjectId", "aptBusinessObjectId");
+    payload.set("processSummary", "Minor Incident");
+    let payload2 = new Map();
+    numberOfDays = 1;
+    payload2.set("aptBusinessObjectId", "aptBusinessObjectId");
+    payload2.set("numberOfDays", numberOfDays);
+    payload2.set("aptBusinessObjectId", "aptBusinessObjectId");
+    payload2.set("processSummary", "Minor Incident");
+    console.log('** Performing Translation: ');
+    keys = [k1];
+    const translationResult = context.translate().translate("fr", "de-DE", payload, keys);
+    const translationResult2 = context.translate().translate("fr", "de-DE", payload2, keys);
+    console.log('* translationResult * ' + translationResult)
+    return {
+        [k1]: translationResult[k1],
+        [k2]: translationResult2[k1],
+        result: translationResult
+    };
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
 function testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocale(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);

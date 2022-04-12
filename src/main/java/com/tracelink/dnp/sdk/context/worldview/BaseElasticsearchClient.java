@@ -91,7 +91,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
-
         if (!doc.containsKey("id")
                 || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
             doc.put(ID, Guid.type1());

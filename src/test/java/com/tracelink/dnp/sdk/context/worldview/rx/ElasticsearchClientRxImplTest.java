@@ -1038,11 +1038,13 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
         var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
 
         // verify metrics
@@ -1492,11 +1494,15 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
         assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
         String sourceAsString = dnpUserSearchResponse.getHits().getAt(0).getSourceAsString();
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
-        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID).equals(defaultOwnerId));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID).equals(defaultContextualOwnerId));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         printPrettyJson(sourceAsString);
 
         // Step #5: Search documents with invalid schema param
@@ -2053,6 +2059,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .performRequest(beforeUpdateGetRequest);
         JsonObject beforeUpdateDnpUser = JsonObject.fromJson(
                 EntityUtils.toString(beforeUpdateGetResponse.getEntity())).get();
+        assertNotNull(
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         assertEquals("Boston",
                 beforeUpdateDnpUser
                         .getJsonObject("_source")
@@ -2083,12 +2097,22 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .performRequest(afterUpdateGetRequest);
         JsonObject afterUpdateDnpUser = JsonObject.fromJson(
                 EntityUtils.toString(afterUpdateGetResponse.getEntity())).get();
-        assertEquals("Cambridge",
-                afterUpdateDnpUser
-                        .getJsonObject("_source")
-                        .getJsonObject("dnpUser")
-                        .getJsonObject("address")
-                        .getString("city"));
+        if( opType == DocWriteRequest.OpType.UPDATE ) {
+            assertNotNull(
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getString(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+            assertNotNull(
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getString(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
+            assertEquals("Cambridge",
+                    afterUpdateDnpUser
+                            .getJsonObject("_source")
+                            .getJsonObject("dnpUser")
+                            .getJsonObject("address")
+                            .getString("city"));
+        }
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpUser_123"));
 
     }

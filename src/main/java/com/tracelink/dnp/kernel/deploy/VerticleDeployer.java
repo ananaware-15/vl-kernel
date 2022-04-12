@@ -9,11 +9,10 @@ package com.tracelink.dnp.kernel.deploy;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
-import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -46,14 +45,11 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 
 public class VerticleDeployer {
-
-    private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
 
     private final String currentDir = System.getProperty("user.dir");
     private final Vertx vertx;
@@ -131,15 +127,14 @@ public class VerticleDeployer {
                                  String jarName,
                                  File outputFile,
                                  ContextLogger logger) {
-        String bucket = getS3Bucket(moduleContext);
-        logger.info("Attempting download [{}:{}] to [{}]", bucket, jarName, outputFile.getAbsolutePath());
+        logger.info("Attempting download [{}:{}] to [{}]", artifactBucket, jarName, outputFile.getAbsolutePath());
 
         var getFuture =
-                s3.getObject(builder -> builder.bucket(bucket).key(jarName),
+                s3.getObject(builder -> builder.bucket(artifactBucket).key(jarName),
                         AsyncResponseTransformer.toFile(outputFile));
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
             String msg = String.format("Failed attempting download [%s:%s] to [%s], retry %d/%d",
-                    bucket, jarName, outputFile.getAbsolutePath(), retryCount, maxDownloadAttempts);
+                    artifactBucket, jarName, outputFile.getAbsolutePath(), retryCount, maxDownloadAttempts);
             logger.error(msg, ex);
             if (retryCount >= maxDownloadAttempts) {
                 DefaultMetricRegistry.instance(moduleContext).counter(
@@ -147,7 +142,7 @@ public class VerticleDeployer {
                         "max_download_failures"
                 ).increment();
                 String maxRetriesMsg = String.format("Max retries attempting download [%s:%s] to [%s]",
-                        bucket, jarName, outputFile.getAbsolutePath());
+                        artifactBucket, jarName, outputFile.getAbsolutePath());
                 logger.error(maxRetriesMsg, ex);
                 throw new TooManyRetriesException(ex);
             }
@@ -160,16 +155,6 @@ public class VerticleDeployer {
                         .flatMap(pair -> Flowable.just(pair.getRight())))
                 .observeOn(Schedulers.io())
                 .map(resp -> outputFile);
-    }
-
-    private String getS3Bucket(ModuleContext moduleContext) {
-        return Try.success(moduleContext)
-                .filter(ctx -> ctx.getModuleType() == ModuleType.JAVASCRIPT)
-                .map(ModuleContext::getConfigMap)
-                .map(cfg -> cfg.get(JS_ARTIFACT_BUCKET))
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .orElse(artifactBucket);
     }
 
     private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext,
@@ -271,9 +256,7 @@ public class VerticleDeployer {
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
                         messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
-                        .doOnSuccess(s -> {
-                            dd.withDeployedVerticle(verticle);
-                        }))
+                        .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {
                     if (holder != null) {
                         holder.setDeploymentId(id);

@@ -186,6 +186,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, true);
+
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
@@ -202,6 +204,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        String matIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MAT) + "-000001";
+        GetIndexRequest matIndexGetRequest = new GetIndexRequest(matIndexName);
+        assertTrue(restHighLevelClient.indices().exists(matIndexGetRequest, RequestOptions.DEFAULT));
+
+        String matIndexAltName = "alt_" + writeOnceIndexName;
+        GetIndexRequest matIndexAltGetRequest = new GetIndexRequest(matIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(matIndexAltGetRequest, RequestOptions.DEFAULT));
 
         schemaValidator = loadSchemaValidator();
 

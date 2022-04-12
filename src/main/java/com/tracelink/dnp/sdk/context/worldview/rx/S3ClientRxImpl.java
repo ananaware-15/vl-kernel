@@ -74,12 +74,16 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -1037,18 +1041,73 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
-        Single<byte[]> action =
-                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())
-                        .flatMap(request -> {
-                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
-                                    .build()
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-                            return ScheduledRxUtils.singleFromFuture(response);
-                        })
-                        .map(HttpResponse::body)
-                        .map(IOUtils::toByteArray);
+        return Single.fromCallable(() -> {
+            URL obj = new URL(presignedUrl);
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
+            HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();
+            httpURLConnection.setRequestMethod("GET");
+            // httpURLConnection.setRequestProperty("User-Agent", USER_AGENT);
+            int responseCode = httpURLConnection.getResponseCode();
+            System.out.println("GET Response Code :: " + responseCode);
+
+            // InputStreamReader reader = new
+            // InputStreamReader(httpURLConnection.getInputStream());
+            InputStream stream = httpURLConnection.getInputStream();
+
+            System.out.println("Content-Length: " + httpURLConnection.getContentLength());
+            int size = stream.available();
+            //System.out.println("Size: " + size);
+            if (size == 0) {
+                size = httpURLConnection.getContentLength();
+            }
+
+            byte[] content = new byte[size];
+            int noOfBytesRead = 0;
+
+            int index = 0;
+            noOfBytesRead = stream.read(content);
+            System.out.println("No of bytes read: " + noOfBytesRead);
+            while (index != size) {
+                index += noOfBytesRead;
+                System.out.println("Index : " + index);
+                if (index != size) {
+                    System.out.println("To be read now: " + (size - index));
+                    noOfBytesRead = stream.read(content, index, (size - index));
+                    System.out.println("No of bytes read: " + noOfBytesRead);
+                }
+            }
+            //Thread.sleep(2000);
+
+            String record = new String(content);
+            stream.close();
+            httpURLConnection.disconnect();
+            return record.getBytes(StandardCharsets.UTF_8);
+        });
+//        Single<byte[]> action =
+//                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())
+//                        .flatMap(request -> {
+//                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
+//                                    .build()
+//                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+//                            return ScheduledRxUtils.singleFromFuture(response);
+//                        })
+//                        .map(HttpResponse::body)
+//                        .map(IOUtils::toByteArray);
+//                        .map(is -> {
+//                            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+//
+//                            int readData;
+//                            byte[] data = new byte[16384];
+//
+//                            while ((readData = is.read(data, 0, data.length)) != -1) {
+//                                buffer.write(data, 0, readData);
+//                            }
+//
+//                            return buffer.toByteArray();
+//
+//                        });
+
+//        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
     }
 
     /**

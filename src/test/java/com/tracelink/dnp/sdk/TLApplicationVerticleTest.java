@@ -29,7 +29,7 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -432,10 +432,10 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
     }
 
     public static class TlDeciderErrorTestRx implements
-            TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
+            TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV1>> {
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                        SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
+                                                        SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
             return null;
         }
     }

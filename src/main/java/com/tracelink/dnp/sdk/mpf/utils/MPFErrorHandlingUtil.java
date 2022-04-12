@@ -20,9 +20,9 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -39,7 +39,6 @@ import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.lang3.StringUtils;
-import org.jetbrains.annotations.NotNull;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
@@ -375,9 +374,9 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static EnvironmentManagerMpfErrorPayloadV2 getMPFErrorPayloadV2(
+    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(
             MPFIntermediateMessageV2 messageV2, Throwable err, int currentRetryCount) {
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload = new EnvironmentManagerMpfErrorPayloadV2()
+        EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
                         .withInitiatingMessageService(messageV2.getMessage().getMessageService())
                         .withInitiatingPayload(messageV2.getMessage().getPayload())

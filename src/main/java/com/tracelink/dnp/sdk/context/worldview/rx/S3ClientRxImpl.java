@@ -1042,7 +1042,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
         return Single.fromCallable(() -> {
-            long start = System.currentTimeMillis();
+            final long start = System.currentTimeMillis();
             URL obj = new URL(presignedUrl);
 
             HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();

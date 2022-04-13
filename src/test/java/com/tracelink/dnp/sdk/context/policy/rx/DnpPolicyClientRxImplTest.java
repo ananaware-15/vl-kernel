@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
@@ -20,6 +21,7 @@ import junit.framework.TestCase;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.joda.time.DateTime;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -33,7 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @PrepareForTest({PolicyVerifier.TLOpaClient.class})
-public class DnpPolicyClientRxImplTest extends TestCase {
+public class DnpPolicyClientRxImplTest extends ContextTestHelper {
     private static final ContextLogger logger = UnitTestUtils.createUnitTestLogger(DnpPolicyClientRxImplTest.class);
     private static Vertx vertx = Vertx.vertx();
 
@@ -96,10 +98,9 @@ public class DnpPolicyClientRxImplTest extends TestCase {
         Try.run(() -> {
             var opaClient = (PolicyVerifier.TLOpaClient) FieldUtils.readDeclaredField(policyVerifier, "opaClient", true);
             var opaClientSpy = PowerMockito.spy(opaClient);
-            //PowerMockito.when(opaClientSpy, "send", any(HttpRequest.class), anyString()).thenReturn(Single.just(jsonobject));
             PowerMockito.doReturn(Single.just(jsonOject)).when(opaClientSpy, "send", any(HttpRequest.class), anyString());
             FieldUtils.writeDeclaredField(policyVerifier, "opaClient", opaClientSpy, true);
-        }).onFailure(th -> fail(th.getMessage()));
+        }).onFailure(th -> Assert.fail(th.getMessage()));
 
         SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id()).thenReturn("sol_id");

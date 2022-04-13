@@ -40,6 +40,8 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -50,6 +52,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +77,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final TLActivityMessageHandlerRx activityMessageHandlerRx;
     protected final TLNotificationMessageHandler notificationMessageHandler;
     protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
@@ -105,6 +109,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.activityMessageHandlerRx = builder.getActivityMessageHandlerRx();
         this.deciderMessageHandlerRx = builder.getDeciderMessageHandlerRx();
         this.notificationMessageHandlerRx = builder.getNotificationMessageHandlerRx();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
@@ -153,9 +158,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                         .withModuleContext(moduleContext)
                         .withVertx(vertx)
                         .withVaultKeyLoader(intermidateMessage.getContextReqs().getVaultKeyLoader())
-                        // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
-                        //  to support memcache client
-                        .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                        .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                         .withMpfContext(intermidateMessage.getMpfContext())
                         .withPolicyVerifier(intermidateMessage.getContextReqs().getPolicyVerifier())
                         .withPrefixLookupManager(intermidateMessage.getContextReqs().getPrefixLookupManager())

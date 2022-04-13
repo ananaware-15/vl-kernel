@@ -373,7 +373,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
-        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
         verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();

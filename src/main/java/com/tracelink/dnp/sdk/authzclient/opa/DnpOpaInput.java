@@ -2,16 +2,19 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.jsonwebtoken.Claims;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -70,10 +73,11 @@ public class DnpOpaInput {
      */
     public boolean userBelongsToPrometheusCompany() {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getJsonArray("CompanyMemberships"))
-                .filter(companies -> companies.size() == 1)
-                .map(companies -> companies.getJsonObject(0))
-                .map(company -> company.getString("networkNodeId"))
+                .map(principal -> principal.getValue("CompanyMemberships"))
+                .map(com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class::cast)
+                .filter(companies -> companies.length == 1)
+                .map(companies -> companies[0])
+                .map(CompanyMembership::getNetworkNodeId)
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
     }
@@ -113,28 +117,21 @@ public class DnpOpaInput {
                 .orElse(false);
     }
 
-    private Optional<JsonObject> findAppMembership(String appName, String appOwnerId) {
+    private Optional<ApplicationMembership> findAppMembership(String appName, String appOwnerId) {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getJsonArray("ApplicationMemberships"))
-                .flatMap(appMemberships -> IntStream.range(0, appMemberships.size())
-                        .mapToObj(appMemberships::getJsonObject)
-                        .filter(membership -> appName.equals(membership.getString("applicationName")))
-                        .filter(membership -> appOwnerId.equals(
-                                membership.getString("applicationOwnerNetworkNodeId")))
+                .map(principal -> principal.getValue("ApplicationMemberships"))
+                .map(ApplicationMembership[].class::cast)
+                .flatMap(appMemberships -> Arrays.stream(appMemberships)
+                        .filter(membership -> appName.equals(membership.getApplicationName())
+                                && appOwnerId.equals(membership.getApplicationOwnerNetworkNodeId()))
                         .findAny());
     }
 
-    private boolean findSpecialPermission(JsonObject appMembership) {
-        JsonArray roles = appMembership.getJsonArray("roles");
-        return IntStream.range(0, roles.size())
-                .mapToObj(roles::getJsonObject)
-                .anyMatch(role -> {
-                    JsonArray permissions = role.getJsonArray("permissions");
-                    return IntStream.range(0, permissions.size())
-                            .mapToObj(permissions::getJsonObject)
-                            .anyMatch(permission ->
-                                    SPECIAL_PERMISSIONS.contains(permission.getString("permissionName")));
-                });
+    private boolean findSpecialPermission(ApplicationMembership appMembership) {
+        return appMembership.getRoles()
+                .stream()
+                .flatMap(accessRole -> accessRole.getPermissions().stream())
+                .anyMatch(permission -> SPECIAL_PERMISSIONS.contains(permission.getPermissionName()));
 
     }
 
@@ -185,7 +182,7 @@ public class DnpOpaInput {
      * @param logger     the context logger
      * @return a DnpOpaInput
      */
-    public static DnpOpaInput generate(JsonObject authzToken,
+    public static DnpOpaInput generate(Claims authzToken,
                                        HeadersInternalRequestHeaderV2 headers,
                                        Map<String, Object> configMap,
                                        ContextLogger logger) {
@@ -204,7 +201,7 @@ public class DnpOpaInput {
      * @param configMap  - Module configuration
      * @return full authorization info in json format
      */
-    static JsonObject generateAuthorizationSection(JsonObject authzToken,
+    static JsonObject generateAuthorizationSection(Claims authzToken,
                                                    HeadersInternalRequestHeaderV2 headers,
                                                    Map<String, Object> configMap) {
         JsonObject policyPayload = new JsonObject();

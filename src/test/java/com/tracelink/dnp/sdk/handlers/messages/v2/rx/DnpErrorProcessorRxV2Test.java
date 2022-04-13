@@ -158,7 +158,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
         messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
-        messageHandler.setHandlerVersion(1);
+        messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()

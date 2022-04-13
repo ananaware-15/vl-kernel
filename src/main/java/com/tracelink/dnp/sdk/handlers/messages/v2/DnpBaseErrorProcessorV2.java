@@ -91,17 +91,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                   TLDeciderReturnV2 deciderReturn) {
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
-        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && stack.size() > 0
-                && mpfIntermediateMessage.getMessage().getMessageService()
-                .equals(MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))) {
-            MessageStackEntry requestMessage = stack.remove(stack.size() - 1);
-            messageProcessingId = requestMessage.getMessageProcessingId();
-            messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
-        }
-        String finalMessageProcessingId = messageProcessingId;
-        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
+        String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)

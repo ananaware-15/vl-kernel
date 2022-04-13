@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -121,6 +122,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @Test
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
+        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
+                        new MPFRetryableException(Maps.newHashMap(), 500))
+                .test()
+                .assertFailure(MPFRetryableException.class);
+    }
+
+    @Test
+    public void testHandleRequestNotARequestError() {
+        Message message = new Message();
+        message.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
+        intermediateMessageV2.setMessage(message);
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
                         new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()

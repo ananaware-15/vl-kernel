@@ -235,7 +235,7 @@ public class RequestMessageUtils {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
-        populateRetrialDefaultsIfNeeded(messageOptions.getRetrialConfiguration());
+        populateRetrialDefaultsIfNeeded(messageOptions);
 
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
@@ -252,17 +252,19 @@ public class RequestMessageUtils {
     /**
      * Populate the retry configuration with default values if none are specified.
      *
-     * @param retrialConfiguration config to set defaults on
+     * @param messageOptions message options object to set defaults on
      */
-    private static void populateRetrialDefaultsIfNeeded(MessageRetrialConfiguration retrialConfiguration) {
-        if (null == retrialConfiguration) {
-            retrialConfiguration = new MessageRetrialConfiguration();
+    private static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (null == messageOptions.getRetrialConfiguration()) {
+            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
         }
-        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
-            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
         }
-        if (retrialConfiguration.getMaxRetryCount() <= 0) {
-            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         }
     }
 

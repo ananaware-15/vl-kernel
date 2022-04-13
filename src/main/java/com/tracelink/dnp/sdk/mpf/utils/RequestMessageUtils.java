@@ -235,6 +235,7 @@ public class RequestMessageUtils {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
+        populateRetrialDefaultsIfNeeded(messageOptions.getRetrialConfiguration());
 
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
@@ -246,6 +247,23 @@ public class RequestMessageUtils {
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 );
+    }
+
+    /**
+     * Populate the retry configuration with default values if none are specified.
+     *
+     * @param retrialConfiguration config to set defaults on
+     */
+    private static void populateRetrialDefaultsIfNeeded(MessageRetrialConfiguration retrialConfiguration) {
+        if (null == retrialConfiguration) {
+            retrialConfiguration = new MessageRetrialConfiguration();
+        }
+        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
+            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (retrialConfiguration.getMaxRetryCount() <= 0) {
+            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
     }
 
     /**
@@ -299,7 +317,8 @@ public class RequestMessageUtils {
                 .map(redisMessageType -> {
                     String messageProcessingId = generateRequestId(messageService, Guid.type1());
                     return (Message) MessageUtils.createMessage(logger, messageType, messageService, payload,
-                            messageV2.getUpdatedHeader(), redisMessageType, messageProcessingId, translateClient, stack)
+                                    messageV2.getUpdatedHeader(), redisMessageType, messageProcessingId,
+                                    translateClient, stack)
                             .withRetrialConfiguration(messageV2.getMessage().getRetrialConfiguration())
                             .withCurrentRetryCount(messageV2.getMessage().getCurrentRetryCount())
                             .withMessageDelay(pauseDuration)

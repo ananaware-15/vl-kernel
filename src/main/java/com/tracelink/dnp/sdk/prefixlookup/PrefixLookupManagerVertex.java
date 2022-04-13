@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -49,6 +50,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
     private static final String DEFAULT_REGION = "us-east-1";
+    public static final String OWNER_KEY = "ownerKey";
+    public static final String OWNER_KEY_WILD = "ownerKeyWild";
+    public static final String PROM_KEY = "promKey";
+    public static final String PROM_KEY_WILD = "promKeyWild";
 
     private final String host;
     private final int port;
@@ -372,35 +377,57 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
                 isOwnerPrometheus);
 
+        return getPrefixOwnerPair(owner, isDecider, isOwnerPrometheus, prefixKeys);
+    }
+
+    private Single<Pair<String, String>> getPrefixOwnerPair(String owner, boolean isDecider, boolean isOwnerPrometheus,
+                                                            Map<String, String> prefixKeys) {
         List<String> values = new ArrayList<>(prefixKeys.values());
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
                     String prefix;
                     String ownerId;
-                    if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get("ownerKey")))) {
-                        prefix = results.get(prefixKeys.get("ownerKey"));
+                    if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get(OWNER_KEY)))) {
+                        prefix = results.get(prefixKeys.get(OWNER_KEY));
                         ownerId = owner;
 
                     } else if (!isOwnerPrometheus && isDecider
-                            && !isEmpty(results.get(prefixKeys.get("ownerKeyWild")))) {
-                        prefix = results.get(prefixKeys.get("ownerKeyWild"));
+                            && !isEmpty(results.get(prefixKeys.get(OWNER_KEY_WILD)))) {
+                        prefix = results.get(prefixKeys.get(OWNER_KEY_WILD));
                         ownerId = owner;
 
-                    } else if (!isEmpty(results.get(prefixKeys.get("promKey")))) {
-                        prefix = results.get(prefixKeys.get("promKey"));
+                    } else if (!isEmpty(results.get(prefixKeys.get(PROM_KEY)))) {
+                        prefix = results.get(prefixKeys.get(PROM_KEY));
                         ownerId = PROMETHEUS_OWNER_ID;
 
-                    } else if (isDecider && !isEmpty(results.get(prefixKeys.get("promKeyWild")))) {
-                        prefix = results.get(prefixKeys.get("promKeyWild"));
+                    } else if (isDecider && !isEmpty(results.get(prefixKeys.get(PROM_KEY_WILD)))) {
+                        prefix = results.get(prefixKeys.get(PROM_KEY_WILD));
                         ownerId = PROMETHEUS_OWNER_ID;
 
                     } else {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,
-                                prefixKeys.get(isOwnerPrometheus ? "promKey" : "ownerKey"));
+                                prefixKeys.get(isOwnerPrometheus ? PROM_KEY : OWNER_KEY));
                     }
 
                     return Pair.of(prefix, ownerId);
                 });
+    }
+
+    /**
+     * Get the prefix for an error message handler.
+     *
+     * @param appName Application name
+     * @param owner Owner ID
+     * @param messageService Message service defined on incoming message
+     * @return Single with a pair of prefix and owner
+     */
+    public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService) {
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
+        Map<String, String> prefixKeys = getErrorMessagePrefixKeys(appName, owner, messageService, isOwnerPrometheus);
+        return getPrefixOwnerPair(owner, true, isOwnerPrometheus, prefixKeys);
     }
 
     /**
@@ -416,16 +443,46 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                                      String messageType, boolean isOwnerPrometheus) {
         Map<String, String> keyMap = new HashMap<>();
         if (!isOwnerPrometheus) {
-            keyMap.put("ownerKey", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
-            keyMap.put("ownerKeyWild", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, "*"));
+            keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
+            keyMap.put(OWNER_KEY_WILD, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService,
+                    DEFAULT_DECIDER_MESSAGE_TYPE));
         }
-        keyMap.put("promKey", StringUtils
+        keyMap.put(PROM_KEY, StringUtils
                 .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, messageType));
-        keyMap.put("promKeyWild", StringUtils
-                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, "*"));
+        keyMap.put(PROM_KEY_WILD, StringUtils
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService,
+                        DEFAULT_DECIDER_MESSAGE_TYPE));
 
         return keyMap;
     }
+
+    /**
+     * Builds map of keys for redis prefix retrieval for error messages.
+     *
+     * @param appName        Name of the app
+     * @param owner          Contextual Owner from the message
+     * @param messageService Service from the message
+     * @param isOwnerPrometheus boolean indicating whether owner is prometheus or not
+     * @return Map of identifiers and redis keys
+     */
+    private Map<String, String> getErrorMessagePrefixKeys(String appName, String owner, String messageService,
+                                                          boolean isOwnerPrometheus) {
+        Map<String, String> keyMap = new HashMap<>();
+        if (!isOwnerPrometheus) {
+            keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService));
+            keyMap.put(OWNER_KEY_WILD, StringUtils.joinWith(COLON_DELIMITER, appName, owner,
+                    DEFAULT_DECIDER_MESSAGE_TYPE));
+        }
+        keyMap.put(PROM_KEY, StringUtils
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService));
+        keyMap.put(PROM_KEY_WILD, StringUtils
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID,
+                        DEFAULT_DECIDER_MESSAGE_TYPE));
+
+        return keyMap;
+    }
+
+
 
     /**
      * Gets all event routes from the tables.

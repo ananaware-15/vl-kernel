@@ -112,7 +112,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals("message-service-manager:mpf-decider-error-message:v1"))
+                        .equals("environment-manager:mpf-decider-error-message:v1"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1);

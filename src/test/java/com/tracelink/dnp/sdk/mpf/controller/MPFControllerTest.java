@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.controller;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -116,6 +117,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.fail;
@@ -175,6 +177,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapterV1Impl adapterV1;
     private static MessageAdapterV2Impl adapterV2;
+    private static MessageAdapterV2Impl adapterErrorV2;
     private static MPFKafkaConfig consumerConfig;
     private static MPFS3Client mpfs3Client;
 
@@ -393,11 +396,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV1.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
 
-    private String value = "{\"messageProcessingId\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"messageType\":\"mpf-decider-error-message\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"stepName\":null,\"messagePublishedTime\":1648568278134,\"messageProcessingStartedTime\":1648568271370,\"destinationTLRegion\":null,\"originatingTLRegion\":null,\"contextVariables\":{},\"messageClass\":\"ERROR_RESPONSE\",\"payloadSchemaName\":\"message-service-manager:MPFErrorPayload:v2\",\"payloadFile\":null,\"payload\":\"{\\\"data\\\":{\\\"initiatingPayload\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"4112ffa4-1a71-45d7-b9b3-c9fae68b9ef2\\\\\\\",\\\\\\\"schemaId\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1.json\\\\\\\",\\\\\\\"schemaVersion\\\\\\\":1,\\\\\\\"objectType\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1\\\\\\\",\\\\\\\"data\\\\\\\":{\\\\\\\"MPF_TEST_TRACKER\\\\\\\":\\\\\\\"{\\\\\\\\\\\\\\\"id\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"MPF_TEST_TRACKER-0c103a63-9ab4-42ee-b796-393e116149a6\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"steps\\\\\\\\\\\\\\\":[\\\\\\\\\\\\\\\"MessagePublishEventHandlerRx\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"TopLevelDeciderRx\\\\\\\\\\\\\\\"]}\\\\\\\",\\\\\\\"lotNumber\\\\\\\":\\\\\\\"lotNumber\\\\\\\",\\\\\\\"SCENARIO\\\\\\\":\\\\\\\"SCENARIO_SUB_DECIDERS\\\\\\\",\\\\\\\"packagingCode\\\\\\\":\\\\\\\"12345678901234\\\\\\\",\\\\\\\"createDate\\\\\\\":726857878}}\\\",\\\"errorMessage\\\":\\\"\\\",\\\"errorCode\\\":\\\"\\\",\\\"exceptionClass\\\":\\\"com.tracelink.dnp.api.exceptions.MPFRetryableException\\\",\\\"initiatingMessageService\\\":\\\"mpf-test:sub-decider-one-messageService\\\",\\\"currentRetryCount\\\":1,\\\"errorLocalizationKey\\\":\\\"\\\",\\\"messageProcessingId\\\":\\\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\\\",\\\"failedAtTime\\\":1648568278131,\\\"initiatingMessageType\\\":\\\"mpf-test:sub-decider-one-messageType:v1\\\",\\\"errorArgs\\\":[]}}\",\"s3MessageFile\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"retrialConfiguration\":{\"maxRetryCount\":3,\"parkBackOffInSeconds\":10},\"messageError\":{\"time\":0,\"errorCode\":null,\"errorMessage\":\"\",\"errorLocalizationKey\":null,\"exceptionClass\":\"com.tracelink.dnp.api.exceptions.MPFRetryableException\",\"errorArgs\":null,\"retryableError\":true},\"currentRetryCount\":1,\"messageDelay\":0,\"s3Details\":{\"subscribingApps\":[],\"history\":[],\"childList\":[]},\"messageFlow\":null,\"context\":{\"headers\":{\"headerVersion\":1,\"eventName\":\"mpf-test:top-level-decider-messageService:*\",\"correlationId\":\"\",\"licensePlate\":\"XMs66F-BKWIdE-iQjUb4\",\"localizationCode\":\"en-US\",\"dataspace\":\"default\",\"fromMethod\":\"\",\"isMock\":false,\"stack\":{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\",\"1\":\"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\",\"2\":\"local|mpf-test|module-mpf-test|mpf-test:top-level-decider-messageType:v1|mpf-test:top-level-decider-messageService\",\"3\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"4\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"5\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"6\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"7\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"8\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\"},\"contextualOwner\":\"00000000-0000-0000-0000-000000000000\",\"processNetworkId\":\"\",\"context\":{\"publisher\":\"5305fa5d-3c5a-452c-b896-3b3c20ea9f74\",\"timestamp\":1648568271338,\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"appName\":\"mpf-test\",\"eventId\":\"82991616-5041-4beb-886b-f59385d56ae5\",\"authzToken\":\"[CENSORED]\"},\"inputMessageType\":\"*\"}},\"stack\":[{\"messageProcessingId\":\"mpf-test:top-level-decider-messageService-PROCESS-30722009-af76-11ec-a7b6-fb3ae08c4b7c\",\"messageType\":\"mpf-test:top-level-decider-messageType:v1\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"messagePublishedTime\":1648568269543,\"messageProcessingStartedTime\":1648568269543,\"originatingTLRegion\":null,\"originatingApplication\":\"mpf-test\"}],\"schemaVersion\":\"2\",\"paused\":false}";
+    private String value = "{\"messageProcessingId\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"messageType\":\"mpf-decider-error-message\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"stepName\":null,\"messagePublishedTime\":1648568278134,\"messageProcessingStartedTime\":1648568271370,\"destinationTLRegion\":null,\"originatingTLRegion\":null,\"contextVariables\":{},\"messageClass\":\"ERROR_RESPONSE\",\"payloadSchemaName\":\"environment-manager:MPFErrorPayload:v2\",\"payloadFile\":null,\"payload\":\"{\\\"data\\\":{\\\"initiatingPayload\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"4112ffa4-1a71-45d7-b9b3-c9fae68b9ef2\\\\\\\",\\\\\\\"schemaId\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1.json\\\\\\\",\\\\\\\"schemaVersion\\\\\\\":1,\\\\\\\"objectType\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1\\\\\\\",\\\\\\\"data\\\\\\\":{\\\\\\\"MPF_TEST_TRACKER\\\\\\\":\\\\\\\"{\\\\\\\\\\\\\\\"id\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"MPF_TEST_TRACKER-0c103a63-9ab4-42ee-b796-393e116149a6\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"steps\\\\\\\\\\\\\\\":[\\\\\\\\\\\\\\\"MessagePublishEventHandlerRx\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"TopLevelDeciderRx\\\\\\\\\\\\\\\"]}\\\\\\\",\\\\\\\"lotNumber\\\\\\\":\\\\\\\"lotNumber\\\\\\\",\\\\\\\"SCENARIO\\\\\\\":\\\\\\\"SCENARIO_SUB_DECIDERS\\\\\\\",\\\\\\\"packagingCode\\\\\\\":\\\\\\\"12345678901234\\\\\\\",\\\\\\\"createDate\\\\\\\":726857878}}\\\",\\\"errorMessage\\\":\\\"\\\",\\\"errorCode\\\":\\\"\\\",\\\"exceptionClass\\\":\\\"com.tracelink.dnp.api.exceptions.MPFRetryableException\\\",\\\"initiatingMessageService\\\":\\\"mpf-test:sub-decider-one-messageService\\\",\\\"currentRetryCount\\\":1,\\\"errorLocalizationKey\\\":\\\"\\\",\\\"messageProcessingId\\\":\\\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\\\",\\\"failedAtTime\\\":1648568278131,\\\"initiatingMessageType\\\":\\\"mpf-test:sub-decider-one-messageType:v1\\\",\\\"errorArgs\\\":[]}}\",\"s3MessageFile\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"retrialConfiguration\":{\"maxRetryCount\":3,\"parkBackOffInSeconds\":10},\"messageError\":{\"time\":0,\"errorCode\":null,\"errorMessage\":\"\",\"errorLocalizationKey\":null,\"exceptionClass\":\"com.tracelink.dnp.api.exceptions.MPFRetryableException\",\"errorArgs\":null,\"retryableError\":true},\"currentRetryCount\":1,\"messageDelay\":0,\"s3Details\":{\"subscribingApps\":[],\"history\":[],\"childList\":[]},\"messageFlow\":null,\"context\":{\"headers\":{\"headerVersion\":1,\"eventName\":\"mpf-test:top-level-decider-messageService:*\",\"correlationId\":\"\",\"licensePlate\":\"XMs66F-BKWIdE-iQjUb4\",\"localizationCode\":\"en-US\",\"dataspace\":\"default\",\"fromMethod\":\"\",\"isMock\":false,\"stack\":{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\",\"1\":\"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\",\"2\":\"local|mpf-test|module-mpf-test|mpf-test:top-level-decider-messageType:v1|mpf-test:top-level-decider-messageService\",\"3\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"4\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"5\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"6\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"7\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"8\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\"},\"contextualOwner\":\"00000000-0000-0000-0000-000000000000\",\"processNetworkId\":\"\",\"context\":{\"publisher\":\"5305fa5d-3c5a-452c-b896-3b3c20ea9f74\",\"timestamp\":1648568271338,\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"appName\":\"mpf-test\",\"eventId\":\"82991616-5041-4beb-886b-f59385d56ae5\",\"authzToken\":\"[CENSORED]\"},\"inputMessageType\":\"*\"}},\"stack\":[{\"messageProcessingId\":\"mpf-test:top-level-decider-messageService-PROCESS-30722009-af76-11ec-a7b6-fb3ae08c4b7c\",\"messageType\":\"mpf-test:top-level-decider-messageType:v1\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"messagePublishedTime\":1648568269543,\"messageProcessingStartedTime\":1648568269543,\"originatingTLRegion\":null,\"originatingApplication\":\"mpf-test\"}],\"schemaVersion\":\"2\",\"paused\":false}";
 
     private void mockAdapterV2(Vertx vertx, Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
-                createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+                        createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
@@ -414,6 +417,27 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
+    }
+
+    private void mockErrorAdapterV2(Vertx vertx) throws Exception {
+        MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
+                        createMockErrorMessage(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+                .blockingGet();
+        adapterErrorV2 = spy(adapterV2Object);
+
+        mockStatic(MessageAdapterV2Impl.class);
+        PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
+                any(Vertx.class), any(Message.class), any(ModuleContext.class),
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterErrorV2));
+
+        doReturn(Single.just(new ArrayList<>())).when(adapterErrorV2)
+                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
+        doReturn(Single.just(
+                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
+                adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+
+        when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
     }
 
     @Test
@@ -461,6 +485,32 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processErrorMessageSuccess_v2() throws Exception {
+        mockErrorAdapterV2(Vertx.vertx());
+        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(false));
+        when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2())
+                .test()
+                .awaitCount(1)
+                .assertResult(false);
+
+        try {
+            Thread.sleep(5000L);
+        } catch (InterruptedException e) {
+            fail();
+        }
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterErrorV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
@@ -588,4 +638,3 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
 
 }
-

@@ -430,4 +430,85 @@ public class PrefixLookupManagerVertexTest {
                 .await()
                 .assertNoErrors();
     }
+
+    @Test
+    public void lookupErrorDeciderTest() throws Exception {
+        String app = "app2";
+        String owner = "tl";
+        String messageService = "app2:service";
+        String messageType = "environment-manager:mpfErrorPayload:v1";
+        boolean isDecider = true;
+        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
+
+        String targetPrefix4Prometheus = "targetPrefix4Prometheus";
+        String defaultPrefix4Prometheus = "defaultPrefix4Prometheus";
+        String targetPrefix4Traclink = "targetPrefix4Traclink";
+        String defaultPrefix4Tracelink = "defaultPrefix4Tracelink";
+
+        final AtomicReference<String> failMessage = new AtomicReference<>();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, owner, messageService)
+                .test()
+                .await()
+                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
+
+        //negative test getErrorMsgHandlerPrefix() for default handler with owner 00000000-0000-0000-0000-000000000000
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, owner, "DoesNotExist")
+                .test()
+                .await()
+                .assertError(err -> err instanceof TLRedisClientException)
+                .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
+
+        //positive test getErrorMsgHandlerPrefix() for default handler with owner 00000000-0000-0000-0000-000000000000
+        redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH,
+                        "app2:00000000-0000-0000-0000-000000000000:app2:service:*", defaultPrefix4Prometheus)
+                .flatMap(ign -> prefixLookupManager
+                        .getErrorMsgHandlerPrefix(app, owner, "DoesNotExist"))
+                .doOnSuccess(prefix -> Assert.assertTrue(prefix.getRight().equals(defaultPrefix4Prometheus)))
+                .test()
+                .await()
+                .assertNoErrors();
+
+        //positive test getErrorMsgHandlerPrefix() for default handler with owner tl
+        redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH, "app2:tl:app2:service:app2:type:v1",
+                        targetPrefix4Traclink)
+                .flatMap(ign -> prefixLookupManager
+                        .getErrorMsgHandlerPrefix(app, owner, messageService))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), targetPrefix4Traclink))
+                .test()
+                .await()
+                .assertNoErrors();
+
+
+        //test getErrorMsgHandlerPrefix() for default handler with owner tl that has default decider
+        redisClient
+                .rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH, "app2:tl:app2:service:*", defaultPrefix4Tracelink)
+                .flatMap(ign -> prefixLookupManager
+                        .getErrorMsgHandlerPrefix(app, owner, "DoesNotExist"))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), defaultPrefix4Tracelink))
+                .test()
+                .await()
+                .assertNoErrors();
+
+        //test getErrorMsgHandlerPrefix() for target handler with another owner Pfizer
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, "Pfizer", messageService)
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), targetPrefix4Prometheus))
+                .test()
+                .await()
+                .assertNoErrors();
+
+        //test getErrorMsgHandlerPrefix() for default handler with another owner Pfizer
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, "Pfizer", "DoesNotExist")
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), defaultPrefix4Prometheus))
+                .test()
+                .await()
+                .assertNoErrors();
+    }
 }

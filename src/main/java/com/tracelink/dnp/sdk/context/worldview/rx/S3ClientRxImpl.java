@@ -1042,19 +1042,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
         return Single.fromCallable(() -> {
+            long start = System.currentTimeMillis();
             URL obj = new URL(presignedUrl);
 
             HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();
             httpURLConnection.setRequestMethod("GET");
             // httpURLConnection.setRequestProperty("User-Agent", USER_AGENT);
             int responseCode = httpURLConnection.getResponseCode();
-            System.out.println("GET Response Code :: " + responseCode);
+//            System.out.println("GET Response Code :: " + responseCode);
 
             // InputStreamReader reader = new
             // InputStreamReader(httpURLConnection.getInputStream());
             InputStream stream = httpURLConnection.getInputStream();
 
-            System.out.println("Content-Length: " + httpURLConnection.getContentLength());
+//            System.out.println("Content-Length: " + httpURLConnection.getContentLength());
             int size = stream.available();
             //System.out.println("Size: " + size);
             if (size == 0) {
@@ -1066,14 +1067,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
             int index = 0;
             noOfBytesRead = stream.read(content);
-            System.out.println("No of bytes read: " + noOfBytesRead);
+//            System.out.println("No of bytes read: " + noOfBytesRead);
             while (index != size) {
                 index += noOfBytesRead;
-                System.out.println("Index : " + index);
+//                System.out.println("Index : " + index);
                 if (index != size) {
-                    System.out.println("To be read now: " + (size - index));
+//                    System.out.println("To be read now: " + (size - index));
                     noOfBytesRead = stream.read(content, index, (size - index));
-                    System.out.println("No of bytes read: " + noOfBytesRead);
+//                    System.out.println("No of bytes read: " + noOfBytesRead);
                 }
             }
             //Thread.sleep(2000);
@@ -1081,7 +1082,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String record = new String(content);
             stream.close();
             httpURLConnection.disconnect();
-            return record.getBytes(StandardCharsets.UTF_8);
+            var retValue = record.getBytes(StandardCharsets.UTF_8);
+            long finish = System.currentTimeMillis();
+            long elapsedTime = finish - start;
+            contextLogger.info("S3CLientRxImpl: Execution time {}", elapsedTime);
+            return retValue;
         });
 //        Single<byte[]> action =
 //                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())

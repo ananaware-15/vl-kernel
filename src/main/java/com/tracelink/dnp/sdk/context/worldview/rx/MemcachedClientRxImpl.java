@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
@@ -164,8 +166,13 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Single<Boolean> set(String key, String val) {
-        return memcachedClientDelegate.set(key, val, contextLogger);
+    public Single<Boolean> set(String key, int expirationInSeconds, String val) throws BadRequestException {
+        var bytes = val.getBytes().length;
+        if (expirationInSeconds > 1814400 || bytes > 1024) {
+            throw new BadRequestException("Explicit cache validation failed");
+        }
+        return memcachedClientDelegate.set(key, expirationInSeconds, val, contextLogger);
+
     }
 
     @Override

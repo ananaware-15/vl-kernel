@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.6.0</version>
+            <version>3.8.0-integration-TLNK-48611-explicit-caching-implement-set-api-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.14.0</version>
+            <version>1.15.0-integration-TLNK-48611-explicit-caching-implement-set-api-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

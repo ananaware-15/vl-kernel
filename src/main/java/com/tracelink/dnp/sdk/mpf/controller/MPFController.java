@@ -500,15 +500,9 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
-        String appName = moduleContext.getAppName();
         String owner = messageAdapter.getContextualOwner();
 
-        return PropertiesUtils.disableRouting()
-                ? Single.just(
-                Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService())
-                .map(pair -> Pair.of(pair.getLeft() + messageAdapter.getMessageService(),
-                        pair.getRight()));
+        return Single.just(Pair.of(messageAdapter.getMessageService(), owner));
     }
 
 }

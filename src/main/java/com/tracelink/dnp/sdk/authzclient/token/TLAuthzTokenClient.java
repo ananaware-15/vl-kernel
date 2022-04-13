@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -65,7 +64,7 @@ public class TLAuthzTokenClient {
     // map for app owner and app name to network node id set
     private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
-    private JsonObject authzClaims = new JsonObject();
+    private Claims authzClaims = new DefaultClaims();
     private List<CompanyMembership> companyMemberships = new ArrayList<>();
     private List<ApplicationMembership> applicationMemberships = new ArrayList<>();
     private List<ProcessNetworkMembership> processNetworkMemberships = new ArrayList<>();
@@ -176,7 +175,7 @@ public class TLAuthzTokenClient {
      *
      * @return AuthZ claims
      */
-    public JsonObject getAuthzClaims() {
+    public Claims getAuthzClaims() {
         return authzClaims;
     }
 
@@ -211,12 +210,11 @@ public class TLAuthzTokenClient {
                 .flatMap(pk -> validateAndDecodeToken(jwtAuthzToken));
     }
 
-    private Single<JsonObject> parseClaims(Claims authzToken) {
+    private Single<Claims> parseClaims(Claims authzToken) {
         return Try.ofNullable(authzToken)
                 .flatMap(this::parseUserInfo)
                 .flatMap(this::parseAppMembershipInfo)
                 .flatMap(this::parseProcessNetworkMembershipsInfo)
-                .flatMap(JsonObject::mapFrom)
                 .toSingle();
     }
 

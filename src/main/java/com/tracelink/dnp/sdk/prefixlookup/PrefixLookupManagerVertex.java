@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import com.tracelink.dnp.api.messages.MpfConstants;
 
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -377,11 +378,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
                 isOwnerPrometheus);
 
-        return getPrefixOwnerPair(owner, isDecider, isOwnerPrometheus, prefixKeys);
-    }
-
-    private Single<Pair<String, String>> getPrefixOwnerPair(String owner, boolean isDecider, boolean isOwnerPrometheus,
-                                                            Map<String, String> prefixKeys) {
         List<String> values = new ArrayList<>(prefixKeys.values());
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
                 .map(results -> {
@@ -419,15 +415,33 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param appName Application name
      * @param owner Owner ID
      * @param messageService Message service defined on incoming message
+     * @param moduleContextPrefix prefix associated with the module context
      * @return Single with a pair of prefix and owner
      */
-    public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService) {
+    public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService,
+                                                                 String moduleContextPrefix) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         Map<String, String> prefixKeys = getErrorMessagePrefixKeys(appName, owner, messageService, isOwnerPrometheus);
-        return getPrefixOwnerPair(owner, true, isOwnerPrometheus, prefixKeys);
+        List<String> values = new ArrayList<>(prefixKeys.values());
+        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, values, logger)
+                .map(results -> {
+                    String prefix;
+                    String ownerId;
+                    if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get(OWNER_KEY)))) {
+                        prefix = results.get(prefixKeys.get(OWNER_KEY));
+                        ownerId = owner;
+                    } else if (!isEmpty(results.get(prefixKeys.get(PROM_KEY)))) {
+                        prefix = results.get(prefixKeys.get(PROM_KEY));
+                        ownerId = PROMETHEUS_OWNER_ID;
+                    } else {
+                        prefix = moduleContextPrefix;
+                        ownerId = owner;
+                    }
+                    return Pair.of(prefix, owner);
+                });
     }
 
     /**
@@ -469,15 +483,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                                           boolean isOwnerPrometheus) {
         Map<String, String> keyMap = new HashMap<>();
         if (!isOwnerPrometheus) {
-            keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService));
-            keyMap.put(OWNER_KEY_WILD, StringUtils.joinWith(COLON_DELIMITER, appName, owner,
-                    DEFAULT_DECIDER_MESSAGE_TYPE));
+            keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService,
+                    MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
         }
         keyMap.put(PROM_KEY, StringUtils
-                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService));
-        keyMap.put(PROM_KEY_WILD, StringUtils
-                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID,
-                        DEFAULT_DECIDER_MESSAGE_TYPE));
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService,
+                        MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
 
         return keyMap;
     }

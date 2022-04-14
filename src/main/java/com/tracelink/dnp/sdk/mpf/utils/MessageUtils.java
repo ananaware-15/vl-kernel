@@ -19,8 +19,6 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.v2.payload.MessageError;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -73,7 +71,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 

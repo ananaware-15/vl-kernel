@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
@@ -51,8 +52,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -335,8 +335,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         defaultLogger.info("Registering Default Error Message Handler");
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
-        messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
-        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
+        messageHandler.setMessageType(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);

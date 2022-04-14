@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
@@ -52,7 +53,6 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 public class MPFErrorHandlingUtil {
 
@@ -438,11 +438,12 @@ public class MPFErrorHandlingUtil {
                                                         List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
                                                         int currentRetryCount, String stepName, Throwable err) {
-        return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
+        return MessageUtils.getMessageType(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE + "v1")
                 .map(redisMessageType -> {
-                    Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
-                                    messageService, payload, header, redisMessageType, messageProcessingId,
-                                    messageProcessingStartedTime, translateClient, stack)
+                    Message message = MessageUtils.createResponseMessage(logger,
+                                    MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService, payload, header,
+                                    redisMessageType, messageProcessingId, messageProcessingStartedTime,
+                                    translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(new MessageError()

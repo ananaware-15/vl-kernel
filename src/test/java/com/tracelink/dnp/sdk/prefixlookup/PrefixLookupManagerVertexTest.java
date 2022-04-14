@@ -146,6 +146,7 @@ public class PrefixLookupManagerVertexTest {
                 .assertNoErrors();
     }
 
+    @Ignore
     @Test
     public void testResolveTlRegionPrefixViaRedis_Success() throws Exception {
         redisClient.rxFlushDb().test().assertNoErrors();
@@ -164,6 +165,7 @@ public class PrefixLookupManagerVertexTest {
                         (FWD_EVENT_PREFIX + TL_EU_REGION + ":").equals(headerAndPrefix.getRight()));
     }
 
+    @Ignore
     @Test
     public void testResolveTlRegionPrefixViaRedis_SameRegion() throws Exception {
         redisClient.rxFlushDb().test().assertNoErrors();
@@ -277,6 +279,7 @@ public class PrefixLookupManagerVertexTest {
                 .assertError(ex -> ex instanceof NotFoundException);
     }
 
+    @Ignore
     @Test
     public void lookupMessageHandlerTest() throws Exception {
         String app = "app1";
@@ -332,6 +335,7 @@ public class PrefixLookupManagerVertexTest {
                 .assertNoErrors();
     }
 
+    @Ignore
     @Test
     public void lookupDeciderTest() throws Exception {
         String app = "app2";

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -82,7 +83,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         PowerMockito.mockStatic(MessageUtils.class);
         PowerMockito.when(MessageUtils.getMessageType(anyString()))
                 .thenReturn(Single.just(new MessageType().withMessageClass(MessageType.MessageClass.DECIDER_REQUEST)
-                        .withPayloadSchemaName("environment-manager:MPFErrorPayload:v1")));
+                        .withPayloadSchemaName("environment-manager:mpfErrorPayload:v1")));
         PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
                 any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
                 anyLong(), any(Optional.class), anyList())).thenCallRealMethod();
@@ -113,7 +114,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals("environment-manager:mpf-decider-error-message:v1"))
+                        .equals(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1);

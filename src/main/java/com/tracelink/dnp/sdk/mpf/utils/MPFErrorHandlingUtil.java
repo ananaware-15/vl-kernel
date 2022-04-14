@@ -53,6 +53,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 
 public class MPFErrorHandlingUtil {
 
@@ -438,7 +439,8 @@ public class MPFErrorHandlingUtil {
                                                         List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
                                                         int currentRetryCount, String stepName, Throwable err) {
-        return MessageUtils.getMessageType(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE + "v1")
+        return MessageUtils.getMessageType(StringUtils.joinWith(COLON_DELIMITER,
+                        MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION))
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger,
                                     MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService, payload, header,

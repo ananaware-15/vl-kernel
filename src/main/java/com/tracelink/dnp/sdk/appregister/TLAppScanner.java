@@ -47,7 +47,7 @@ public class TLAppScanner {
         Single<List<ScanRecord>> transitionHandlers = dnpScanner.findTransitionHandlers();
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers,
-                conditionHandlers, transitionHandlers,
+                        conditionHandlers, transitionHandlers,
                 (modules, events, proxies, messages, conditions, transitions) -> new TLAppScannerResults()
                         .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)

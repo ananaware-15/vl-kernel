@@ -32,6 +32,11 @@ handlersInformation:
       toState: "END"
       objectType: 'demo:hello:v2'
       handler: /handler/transition.js
+  errorMessageHandlers:
+    - handlerStyle: "RX"
+      handler: "com.tracelink.dnp.sdk.appregister.testCases.dnprx.DeciderErrorHandler"
+      messageService: "mpf-test:create-compliance-report-messageService"
+      disableTranslation: false
 moduleInformation:
   moduleFileName: mod.js
   dataObjects:

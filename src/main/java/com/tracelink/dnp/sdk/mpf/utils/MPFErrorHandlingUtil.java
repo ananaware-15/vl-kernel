@@ -1,15 +1,15 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -18,12 +18,22 @@ import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
@@ -32,6 +42,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +52,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 public class MPFErrorHandlingUtil {
 
@@ -151,7 +163,7 @@ public class MPFErrorHandlingUtil {
      * @param throwable Encountered Exception
      * @return True if the message should NOT be retried, else false
      */
-    private static boolean shouldFailImmediately(Throwable throwable) {
+    public static boolean shouldFailImmediately(Throwable throwable) {
         return !(throwable instanceof MPFRetryableException || RETRYABLE_EXCEPTIONS.contains(throwable.getClass()));
     }
 
@@ -306,5 +318,139 @@ public class MPFErrorHandlingUtil {
                     + "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
         }
         return clazz;
+    }
+
+    /**
+     * Handle error caused when a decider or activity is processing a request. Creates an error message to be published
+     * back to the calling message service, if one exists, else propagates the error.
+     *
+     * @param messageV2 Message that caused the error
+     * @param disableTranslate Disable translate for handler
+     * @param err encountered Throwable
+     * @return Error message to be published or Single error of the passed in Throwable.
+     */
+    public static Single<List<MPFPayloadBase>> handleRequestError(MPFIntermediateMessageV2 messageV2,
+                                                                  boolean disableTranslate, Throwable err) {
+        messageV2.getContext().log().info("Handling error response from request with messageId: {}",
+                messageV2.getMessage().getMessageProcessingId());
+        if (messageV2.getMessage().getMessageClass().isRequest
+                && !messageV2.getMessage().getStack().isEmpty()) {
+            Message messageInError = messageV2.getMessage();
+            int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
+            MessageStackEntry entry = messageInError.getStack().get(messageInError.getStack().size() - 1);
+            messageV2.getContext().log().error("In pod error retries exceeded for message with "
+                            + "messageProcessingId: {} exception class: {}, and exception message: {}. Error "
+                            + "Message will be sent to message service: {} for retry number: {}",
+                    messageInError.getMessageProcessingId(),
+                    err.getClass(),
+                    err.getMessage(),
+                    entry.getMessageService(),
+                    currentRetryCount,
+                    err);
+            return createMpfErrorMessage(messageV2.getContext().log(),
+                    entry.getMessageService(),
+                    getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
+                    messageInError.getMessageProcessingId(),
+                    messageInError.getMessageProcessingStartedTime(),
+                    messageInError.getContext().getHeaders(),
+                    getTranslateClient(messageV2, disableTranslate),
+                    messageInError.getStack(),
+                    messageInError.getRetrialConfiguration(),
+                    currentRetryCount,
+                    messageInError.getStepName(),
+                    err)
+                    .map(message -> (MPFPayloadBase) message)
+                    .map(List::of);
+        } else {
+            return Single.error(err);
+        }
+    }
+
+    /**
+     * Get the payload for the system defined error message.
+     *
+     * @param messageV2 Message that caused error
+     * @param err encountered Throwable
+     * @param currentRetryCount Current retry count
+     * @return Error message payload
+     */
+    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(
+            MPFIntermediateMessageV2 messageV2, Throwable err, int currentRetryCount) {
+        EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
+                        .withInitiatingMessageService(messageV2.getMessage().getMessageService())
+                        .withInitiatingPayload(messageV2.getMessage().getPayload())
+                        .withErrorMessage(err.getMessage())
+                        .withExceptionClass(err.getClass().getCanonicalName())
+                        //TODO: https://tracelink.jira.com/browse/TLNK-50674 update error params
+                        //.withErrorArgs()
+                        //.withContextVariables(messageInError.getContextVariables())
+                        .withErrorCode("")
+                        .withErrorLocalizationKey("")
+                        .withInitiatingStepName(messageV2.getMessage().getStepName())
+                        .withFailedAtTime(MessageUtils.getTimeNow())
+                        .withCurrentRetryCount(currentRetryCount)
+                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId()));
+        return errorPayload;
+    }
+
+    /**
+     * Get the optional translate client based on handlers disableTranslate flag
+     *
+     * @param messageV2 Intermediate message
+     * @param disableTranslate is translate enabled or disabled
+     * @return Optional of translate client
+     */
+    private static Optional<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 messageV2,
+                                                                boolean disableTranslate) {
+        Optional<TranslateClient> translateClient;
+        if (disableTranslate) {
+            translateClient = Optional.empty();
+        } else {
+            DnpContextRx contextRx = (DnpContextRx) messageV2.getContext();
+            translateClient = Optional.of(contextRx.translate());
+        }
+        return translateClient;
+    }
+
+    /**
+     * Creates the error message to be published back to the calling message service.
+     *
+     * @param logger               ContextLogger
+     * @param messageService       Message Service
+     * @param payload              Message Payload
+     * @param messageProcessingId  ID of message processing
+     * @param messageProcessingStartedTime  Timestamp of when processing began
+     * @param header               Header
+     * @param translateClient      Translate Client
+     * @param stack                Message stack
+     * @param retrialConfiguration Retrial Config Object
+     * @param currentRetryCount    Current retry iteration to publish error message for
+     * @param stepName             Current step name
+     * @param err                  Throwable that caused error
+     * @return Single Message
+     */
+    public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
+                                                        TLObject payload, String messageProcessingId,
+                                                        long messageProcessingStartedTime,
+                                                        HeadersInternalRequestHeaderV2 header,
+                                                        Optional<TranslateClient> translateClient,
+                                                        List<MessageStackEntry> stack,
+                                                        MessageRetrialConfiguration retrialConfiguration,
+                                                        int currentRetryCount, String stepName, Throwable err) {
+        return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
+                .map(redisMessageType -> {
+                    Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
+                                    messageService, payload, header, redisMessageType, messageProcessingId,
+                                    messageProcessingStartedTime, translateClient, stack)
+                            .withRetrialConfiguration(retrialConfiguration)
+                            .withCurrentRetryCount(currentRetryCount)
+                            .withMessageError(new MessageError()
+                                    .withExceptionClass(err.getClass().getCanonicalName())
+                                    .withErrorMessage(err.getMessage())
+                                    .withIsRetryableError(!MPFErrorHandlingUtil.shouldFailImmediately(err)));
+                    message.setStepName(stepName);
+                    return message;
+                });
     }
 }

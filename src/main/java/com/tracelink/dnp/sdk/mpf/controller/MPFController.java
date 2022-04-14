@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.controller;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -50,6 +52,9 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
+
 /**
  * MPF Controller handles all business logic for processing messages.
  * This is a Singleton class and should be accessed by calling getInstance()
@@ -57,7 +62,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
-    private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;
@@ -225,7 +229,6 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
-
                     // If exception happened, mark the message with error message type
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
                     MPFPayloadBase errMessage = messageAdapter.getMessage();
@@ -355,18 +358,28 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        // Means this is pub sub for fact
-        if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
-            messageServices = messageHandlerRegistry.getNotificationHandlers()
-                    .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
-        } else {
-            // For facts, it could also have a destination service if it's a retry instead of the first time publish
-            messageServices = Set.of(messageAdapter.getMessageService());
-        }
+        if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
+            // Means this is pub sub for fact
+            if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
+                messageServices = messageHandlerRegistry.getNotificationHandlers()
+                        .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
+            } else {
+                // For facts, it could also have a destination service if it's a retry instead of the first time publish
+                messageServices = Set.of(messageAdapter.getMessageService());
+            }
 
-        return Observable.fromIterable(messageServices)
-                .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
-                .toMap(Pair::getLeft, Pair::getRight);
+            return Observable.fromIterable(messageServices)
+                    .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
+                    .toMap(Pair::getLeft, Pair::getRight);
+        } else {
+            //Is Error Message Response
+            return includePrefixForFQNForErrorMessage(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        }
     }
 
     /**
@@ -382,7 +395,6 @@ public class MPFController {
         return Single.just(mpfPayload)
                 .flatMap(messageInternal -> {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
-
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
@@ -396,8 +408,10 @@ public class MPFController {
                                     case ACTIVITY_RESPONSE:
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
-                                    case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
+                                        break;
+                                    case ERROR_RESPONSE:
+                                        repository = messageHandlerRegistry.getErrorHandlers();
                                         break;
                                     default:
                                         String errMsg = "Invalid message class: " + messageClass;
@@ -434,11 +448,18 @@ public class MPFController {
                             messageHandlersRepo.getMessageHandler(messageHandlerFQN.getKey());
                     if (messageProcessorOptional.isEmpty()) {
                         if (messageHandlersRepo instanceof TLDeciderHandlersRepo) {
-                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}", messageHandlerFQN);
+                            messageAdapter.getMessageLogger().debug("Lookup default decider for {}",
+                                    messageHandlerFQN);
                             // look up if there is a default decider
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
+                        } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
+                            messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
+                                    messageHandlerFQN);
+                            String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), DEFAULT_DECIDER_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
@@ -468,10 +489,25 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
-                Pair.of(StringUtils.joinWith(":", messageServiceName, messageType), owner))
+                Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(":", messageServiceName, messageType),
-                        pair.getRight()));
+                .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
+                        messageType), pair.getRight()));
+    }
+
+    /**
+     * Creates the FQN with the prefix.
+     *
+     * @param messageAdapter     message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getContextualOwner();
+
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
+                : Single.just(Pair.of(moduleContext.getPrefix() + messageAdapter.getMessageService(), owner));
+
     }
 
 }

@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
+import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
@@ -15,13 +17,16 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -46,6 +51,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
@@ -116,6 +123,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> logRegisterError("message handlers", err))
+                .andThen(Completable.defer(() -> registerErrorMessageHandlers(config, Lists.newArrayList())))
+                .doOnError(err -> logRegisterError("error message handlers", err))
                 .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
@@ -280,6 +289,45 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements();
+    }
+
+    /**
+     * Register custom error message handlers along with the default error handler.
+     *
+     * @param config Config JSON
+     * @param scanRecords List of error message handler scan records
+     * @return Completable when registration has finished
+     */
+    private Completable registerErrorMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS: " + scanRecords.size());
+        //TODO: https://tracelink.jira.com/browse/TLNK-36098 register custom error message handlers
+        return registerDefaultErrorMessageHandler(config);
+    }
+
+    /**
+     * Register the default error message handler.
+     *
+     * @param config Config JSON
+     * @return Completable when default handler is registered
+     */
+    private Completable registerDefaultErrorMessageHandler(JsonObject config) {
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setHandlerType("error");
+        messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
+        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(2);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new TLDefaultMpfErrorHandler())
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                            .doOnComplete(() -> errorMessageProcessors.add(proc)))
+                .doOnComplete(() -> defaultLogger.info("Registered Default Error Message Handler"));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);
@@ -478,7 +526,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
-        return Completable.merge(List.of(unregisterEventProcessors(), unregisterMessageProcessors()));
+        return Completable.merge(List.of(unregisterEventProcessors(),
+                unregisterMessageProcessors(),
+                unregisterErrorMessageProcessors()));
     }
 
     private Completable unregisterMessageProcessors() {
@@ -493,6 +543,29 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} message handlers and processors",
+                            messageProcessors.size(), getType());
+                    messageProcessors.clear();
+                });
+    }
+
+    /**
+     * Unregister all error message handlers registered with the MessageHandlerRegistry.
+     *
+     * @return Completable when unregistering is complete
+     */
+    private Completable unregisterErrorMessageProcessors() {
+        return Single.just(errorMessageProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor ->
+                                processor.unregister(startupContext, parent.getMessageHandlerRegistry())
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} error message "
+                                                        + "handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " error message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
+                .doOnComplete(() -> {
+                    defaultLogger.info("Unregistered ({}) {} error message handlers and processors",
                             messageProcessors.size(), getType());
                     messageProcessors.clear();
                 });

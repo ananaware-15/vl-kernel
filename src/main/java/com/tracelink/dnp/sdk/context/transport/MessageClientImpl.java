@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
@@ -132,6 +134,24 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> sendRequest(String messageType, String messageService, TLObject payload) {
         return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload))
+                .onFailure(ex -> logger.error("Fail to send request message", ex));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with a custom retrial config.
+     *
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageService Target message service
+     * @param messageOptions Object holding optional params for the message
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> sendRequest(String messageType, String messageService, TLObject payload,
+                                 MessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload,
+                        messageOptions))
                 .onFailure(ex -> logger.error("Fail to send request message", ex));
     }
 

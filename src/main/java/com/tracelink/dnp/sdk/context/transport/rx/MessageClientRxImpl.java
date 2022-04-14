@@ -13,14 +13,14 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
@@ -132,6 +132,23 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable sendRequest(String messageType, String messageService, TLObject payload) {
         return sendRequestBase(messageType, messageService, payload)
+                .doOnError(ex -> logger.error("Fail to send request message", ex));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with specified retrial config.
+     *
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageService Target message service
+     * @param messageOptions Message config options
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @Override
+    public Completable sendRequest(String messageType, String messageService, TLObject payload,
+                                   MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions)
                 .doOnError(ex -> logger.error("Fail to send request message", ex));
     }
 

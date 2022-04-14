@@ -62,7 +62,7 @@ public class JavaDefinitionReaderTest {
     public void testNoHandlers() {
         ModuleContext context = createModuleContext("noHandlers");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
-        testReader(reader, 0, 0, 0, 0);
+        testReader(reader, 0, 0, 0, 0, 0);
 
     }
 
@@ -70,31 +70,39 @@ public class JavaDefinitionReaderTest {
     public void testOnlyEvents() {
         ModuleContext context = createModuleContext("onlyEvents");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
-        testReader(reader, 2, 0, 0, 0);
+        testReader(reader, 2, 0, 0, 0, 0);
     }
 
     @Test
     public void testOnlyMessages() {
         ModuleContext context = createModuleContext("onlyMessages");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
-        testReader(reader, 0, 2, 0, 0);
+        testReader(reader, 0, 2, 0, 0, 0);
     }
 
     @Test
     public void testOnlyConditions() {
         ModuleContext context = createModuleContext("onlyConditions");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
-        testReader(reader, 0, 0, 1, 0);
+        testReader(reader, 0, 0, 1, 0, 0);
     }
 
     @Test
     public void testOnlyTransitions() {
         ModuleContext context = createModuleContext("onlyTransitions");
         JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
-        testReader(reader, 0, 0, 0, 1);
+        testReader(reader, 0, 0, 0, 1, 0);
     }
 
-    private void testReader(JavaDefinitionReader reader, int numEvents, int numMessage, int numCondition, int numTransition) {
+    @Test
+    public void testOnlyErrorMessages() {
+        ModuleContext context = createModuleContext("onlyErrorMessages");
+        JavaDefinitionReader reader = new JavaDefinitionReader(context, logger, annotationProcessor, basePackageName);
+        testReader(reader, 0, 0, 0, 0, 2);
+    }
+
+    private void testReader(JavaDefinitionReader reader, int numEvents, int numMessage, int numCondition,
+                            int numTransition, int numErrorMessages) {
 
         reader.findEventHandlers()
                 .doOnSuccess(records -> assertThat(records.size(), is(numEvents)))

@@ -77,7 +77,7 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(js.getProxyHandlers().size(), is(0));
                     assertThat(js.getMessageHandlers().size(), is(1));
                     assertThat(js.getConditionHandlers().size(), is(1));
-                    assertThat(js.getTransitionHandlers().size(), is(1));
+                    assertThat(js.getConditionHandlers().size(), is(1));
 
                     // Should be only the proxy handlers (they are always RX handlers)
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);

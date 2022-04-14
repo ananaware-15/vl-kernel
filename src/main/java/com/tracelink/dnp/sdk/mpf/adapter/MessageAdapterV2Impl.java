@@ -282,7 +282,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
-                outgoingMessage.getMessageType());
+                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay());
     }
 
     /**

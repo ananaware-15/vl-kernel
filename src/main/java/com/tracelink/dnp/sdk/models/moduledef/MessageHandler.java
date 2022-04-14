@@ -16,6 +16,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final String HANDLER_TYPE_ACTIVITY = "activity";
     private static final String HANDLER_TYPE_DECIDER = "decider";
     private static final String HANDLER_TYPE_NOTIFICATION = "notification";
+    private static final String HANDLER_TYPE_ERROR = "error";
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_NONRX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_NONRX,
@@ -25,12 +26,14 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
             HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_RX,
-            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_RX);
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_RX,
+            HANDLER_TYPE_ERROR, MessageHandlerType.ERROR_RX);
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_JS = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_JS,
             HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_JS,
-            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_JS);
+            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_JS,
+            HANDLER_TYPE_ERROR, MessageHandlerType.ERROR_JS);
 
     private static final Map<HandlerStyle, Map<String, MessageHandlerType>> HANDLER_TYPES = Map.of(
             HandlerStyle.NON_RX, HANDLER_TYPES_NONRX,
@@ -45,7 +48,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
-    MessageHandler() {
+    public MessageHandler() {
     }
 
     public String getMessageType() {

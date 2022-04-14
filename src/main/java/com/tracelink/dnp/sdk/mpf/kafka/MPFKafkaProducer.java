@@ -198,9 +198,24 @@ public class MPFKafkaProducer {
                 outboundKafkaMessage.getKafkaMessageJson());
 
         kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
-        Timer.Sample sample = Timer.start();
-        return producer.rxSend(producerRecord)
-                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+        // TODO: This will be removed as part of https://tracelink.jira.com/browse/TLNK-50674
+        //  and message timers will instead be used to force delay
+        if (outboundKafkaMessage.getPauseDuration() > 0) {
+            long timerId = vertx.setTimer(outboundKafkaMessage.getPauseDuration() * 1000, id -> {
+                Timer.Sample sample = Timer.start();
+                contextLogger.info("Sending message with timer ID: {}", id);
+                producer.send(producerRecord);
+                sample.stop(kafkaMetricTimer);
+            });
+            contextLogger.info("Delaying message send for {} seconds with timer ID: {}",
+                    outboundKafkaMessage.getPauseDuration(), timerId);
+
+            return Single.just(new RecordMetadata());
+        } else {
+            Timer.Sample sample = Timer.start();
+            return producer.rxSend(producerRecord)
+                    .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+        }
     }
 
     /**

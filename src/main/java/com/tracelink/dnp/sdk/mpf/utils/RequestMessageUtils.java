@@ -11,12 +11,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -179,6 +181,26 @@ public class RequestMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
+     * @param messageOptions  - Message config options
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
+                                                       TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                       Optional<TranslateClient> translateClient,
+                                                       MessageOptions messageOptions) {
+        return createRequestMessage(logger, messageType, messageService, payload, header,
+                translateClient, new ArrayList<>(), messageOptions);
+    }
+
+    /**
+     * The method to create a Message instance for send request message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
      * @param stack           - message stack to persist
      * @return Message object for sending an MPF request
      */
@@ -186,6 +208,35 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack) {
+        return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
+                new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
+                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())));
+    }
+
+    /**
+     * The method to create a Message instance for send request message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param stack           - message stack to persist
+     * @param messageOptions  - Message config options
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
+                                                       TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                       Optional<TranslateClient> translateClient,
+                                                       List<MessageStackEntry> stack,
+                                                       MessageOptions messageOptions) {
+        if (null == messageOptions) {
+            throw new IllegalArgumentException("messageOptions cannot be null");
+        }
+        populateRetrialDefaultsIfNeeded(messageOptions);
+
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
@@ -193,12 +244,28 @@ public class RequestMessageUtils {
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
                                     .withS3MessageFile("s3-file-url")
-                                    .withRetrialConfiguration(new MessageRetrialConfiguration()
-                                            .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                                            .withParkBackOffInSeconds(EnvironmentUtils
-                                                    .getDefaultParkMessageBackoffSeconds()));
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 );
+    }
+
+    /**
+     * Populate the retry configuration with default values if none are specified.
+     *
+     * @param messageOptions message options object to set defaults on
+     */
+    private static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (null == messageOptions.getRetrialConfiguration()) {
+            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
+        }
+        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
     }
 
     /**
@@ -226,6 +293,42 @@ public class RequestMessageUtils {
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                 translateClient, stack)
                         .withS3MessageFile("s3-file-url"));
+    }
+
+    /**
+     * Creates a decider request message from the return of a TLErrorMessageHandlerRxV2 handler. Could be the default
+     * or a custom error handler.
+     *
+     * @param logger ContextLogger
+     * @param messageType Message Type to be sent
+     * @param messageService Message Service to send to
+     * @param payload Payload to be sent
+     * @param messageV2 Error Message that triggered the handler
+     * @param translateClient Translate client
+     * @param stack Message Stack
+     * @param pauseDuration Duration to pause message for in seconds
+     * @return Single Message
+     */
+    public static Single<Message> createErrorDeciderRequestMessage(ContextLogger logger, String messageType,
+                                                                   String messageService,
+                                                                   TLObject payload, MPFIntermediateMessageV2 messageV2,
+                                                                   Optional<TranslateClient> translateClient,
+                                                                   List<MessageStackEntry> stack, long pauseDuration) {
+
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                    String messageProcessingId = generateRequestId(messageService, Guid.type1());
+                    return (Message) MessageUtils.createMessage(logger, messageType, messageService, payload,
+                                    messageV2.getUpdatedHeader(), redisMessageType, messageProcessingId,
+                                    translateClient, stack)
+                            .withRetrialConfiguration(messageV2.getMessage().getRetrialConfiguration())
+                            .withCurrentRetryCount(messageV2.getMessage().getCurrentRetryCount())
+                            .withMessageDelay(pauseDuration)
+                            .withS3MessageFile("s3-file-url")
+                            .withPaused(pauseDuration > 0)
+                            .withStepName(messageV2.getMessage().getStepName())
+                            .withContextVariables(messageV2.getMessage().getContextVariables());
+                });
     }
 
 }

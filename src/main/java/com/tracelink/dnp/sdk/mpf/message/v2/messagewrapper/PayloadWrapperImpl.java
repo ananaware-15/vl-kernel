@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 
@@ -36,7 +37,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         this.message = message;
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
-        messageError = null;
+        messageError = message.getMessageError();
     }
 
     /**
@@ -103,5 +104,10 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public String getRequestMessageType() {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
+    }
+
+    @Override
+    public MessageRetrialConfiguration getRetryConfiguration() {
+        return message.getRetrialConfiguration();
     }
 }

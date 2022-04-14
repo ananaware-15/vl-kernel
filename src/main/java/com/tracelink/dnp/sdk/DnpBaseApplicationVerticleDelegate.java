@@ -347,7 +347,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
-                .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry()))
+                .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                            .doOnComplete(() -> errorMessageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger.info("Registered Default Error Message Handler"));
     }
 

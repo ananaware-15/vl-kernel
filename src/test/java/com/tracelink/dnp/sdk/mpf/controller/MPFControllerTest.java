@@ -400,7 +400,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private void mockAdapterV2(Vertx vertx, Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
-                createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+                        createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
@@ -638,4 +638,3 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
 
 }
-

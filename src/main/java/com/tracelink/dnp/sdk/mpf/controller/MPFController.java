@@ -457,7 +457,9 @@ public class MPFController {
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
-                            messageProcessorOptional = messageHandlersRepo.getMessageHandler("*");
+                            String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), DEFAULT_DECIDER_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
@@ -500,15 +502,12 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
-        String appName = moduleContext.getAppName();
         String owner = messageAdapter.getContextualOwner();
 
         return PropertiesUtils.disableRouting()
-                ? Single.just(
-                Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner, messageAdapter.getMessageService())
-                .map(pair -> Pair.of(pair.getLeft() + messageAdapter.getMessageService(),
-                        pair.getRight()));
+                ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
+                : Single.just(Pair.of(moduleContext.getPrefix() + messageAdapter.getMessageService(), owner));
+
     }
 
 }

@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.micrometer.core.instrument.Timer;
@@ -257,6 +258,43 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
+        verify(adapter, times(1)).uploadMessageToS3(any(Message.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void sendRequestWithMsgOptsNullFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
+        spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject, null)
+                .doOnComplete(() -> System.out.println("Send Request succeeded."))
+                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertFailure(err -> err.getMessage().equals("messageOptions cannot be null"))
+                .assertFailure(IllegalArgumentException.class);
+
+        verify(adapter, times(0)).uploadMessageToS3(any(Message.class));
+        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void sendRequestWithNullRetrialConfigSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
+        spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject, new MessageOptions())
+                .doOnComplete(() -> System.out.println("Send Request succeeded."))
+                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture());
+        Message message = (Message) s3MessageCaptor.getValue();
+        assertEquals(EnvironmentUtils.getDefaultParkMessageMaxRetryCount(),
+                message.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(EnvironmentUtils.getDefaultParkMessageBackoffSeconds(),
+                message.getRetrialConfiguration().getParkBackOffInSeconds());
         verify(adapter, times(1)).uploadMessageToS3(any(Message.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }

@@ -180,6 +180,7 @@ public class PrefixLookupManagerVertexTest {
                 .assertError(ex -> ex instanceof NotFoundException);
     }
 
+    @Test
     public void testResolveTlRegionPrefixViaRedis_PrometheusCompany() throws Exception {
         redisClient.rxFlushDb().test().assertNoErrors();
 

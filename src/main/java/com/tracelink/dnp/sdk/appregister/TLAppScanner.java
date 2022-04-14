@@ -49,9 +49,7 @@ public class TLAppScanner {
 
         return Single.zip(appModules, eventHandlers, proxyHandlers, messageHandlers, conditionHandlers,
             transitionHandlers, errorMessageHandlers,
-            (modules, events, proxies, messages, conditions, transitions, errorMessages) -> {
-                System.out.println("Found " + errorMessages.size() + " error message handlers");
-                return new TLAppScannerResults()
+            (modules, events, proxies, messages, conditions, transitions, errorMessages) -> new TLAppScannerResults()
                         .withModelDefinitionVersion(dnpScanner.getModelDefinitionVersion())
                         .withAppModules(modules)
                         .withEventHandlers(events)
@@ -59,8 +57,7 @@ public class TLAppScanner {
                         .withMessageHandlers(messages)
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions)
-                        .withErrorMessageHandlers(errorMessages);
-            })
+                        .withErrorMessageHandlers(errorMessages))
                 .subscribeOn(Schedulers.io());
     }
 }

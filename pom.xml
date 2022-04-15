@@ -12,11 +12,11 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>3.15.0-SNAPSHOT</version>
+    <version>3.16.0-SNAPSHOT</version>
 
     <properties>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
-        <graalvm.version>21.3.0</graalvm.version>
+        <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
@@ -42,7 +42,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>3.15.0-integration-TLNK-49084-custom-selector-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>3.16.0-integration-TLNK-49084-custom-selector-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

@@ -43,9 +43,8 @@ public class AWSKafkaUtil {
         var overrides = ClientOverrideConfiguration.builder()
                 .retryPolicy(buildRetryPolicy())
                 .build();
-        DefaultCredentialsProvider credentialsProvider = DefaultCredentialsProvider.builder().build();
-        logger.info("aws access key : {}", credentialsProvider.resolveCredentials().accessKeyId());
 
+        DefaultCredentialsProvider credentialsProvider = DefaultCredentialsProvider.builder().build();
         this.awsKafkaClient = KafkaAsyncClient.builder()
                 .overrideConfiguration(overrides)
                 .credentialsProvider(credentialsProvider)

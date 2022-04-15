@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
 import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;

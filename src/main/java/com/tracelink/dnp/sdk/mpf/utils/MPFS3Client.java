@@ -83,6 +83,7 @@ public class MPFS3Client {
         this.s3AsyncClient = S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                        .connectionTimeout(Duration.ofSeconds(10))
                         .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
                         .connectionAcquisitionTimeout(Duration.ofSeconds(60))

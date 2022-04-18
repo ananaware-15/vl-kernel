@@ -33,6 +33,8 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
     private final CountDownLatch initLatch = new CountDownLatch(1);
 
     private RestHighLevelClient restHighLevelClient;
+    private ModuleContext moduleContext;
+    private Vertx vertx;
 
     /**
      * To construct an Elasticsearch health check object
@@ -47,8 +49,11 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
                 .withVertx(vertx.getDelegate())
                 .withMillisecondsFrequency(60000L)
                 .withLogger(logger));
+        this.moduleContext = moduleContext;
+        this.vertx = vertx;
 
-        this.setElasticsearchClient(new InternalElasticsearchClientFactory(logger, vertx, moduleContext).getRxClient());
+        //this.setElasticsearchClient(new InternalElasticsearchClientFactory(logger,
+        // vertx, moduleContext).getRxClient());
     }
 
     /**
@@ -68,25 +73,22 @@ public class ElasticsearchHealthCheck extends HealthCheck<String> {
     @Override
     protected Handler<Promise<String>> getCheckCommand() {
         return promise -> Try.run(() -> {
-            if (initLatch.await(5, TimeUnit.SECONDS)) {
-                restHighLevelClient
-                        .cluster()
-                        .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
-                        .doOnSuccess(clusterHealthResponse -> {
-                            ClusterHealthStatus clusterHealthStatus = clusterHealthResponse.getStatus();
-                            logger.debug(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
-                            if (clusterHealthStatus == ClusterHealthStatus.RED) {
-                                promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
-                            } else {
-                                promise.complete(PING_RESP);
-                            }
-                        })
-                        .doOnError(promise::fail)
-                        .subscribeOn(Schedulers.io())
-                        .subscribe();
-            } else {
-                promise.fail(ELASTICSEARCH_RX_CLIENT_IS_NOT_INITIALIZED);
-            }
+            new InternalElasticsearchClientFactory(this.logger, this.vertx, this.moduleContext)
+                    .getRxClient()
+                    .cluster()
+                    .rxHealthAsync(new ClusterHealthRequest(), RequestOptions.DEFAULT)
+                    .doOnSuccess(clusterHealthResponse -> {
+                        ClusterHealthStatus clusterHealthStatus = clusterHealthResponse.getStatus();
+                        logger.info(HEALTH_CHECK_STATUS, clusterHealthStatus.toString());
+                        if (clusterHealthStatus == ClusterHealthStatus.RED) {
+                            promise.fail(String.format(CLUSTER_STATUS, ClusterHealthStatus.RED));
+                        } else {
+                            promise.complete(PING_RESP);
+                        }
+                    })
+                    .doOnError(promise::fail)
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
         }).onFailure(promise::fail);
     }
 }

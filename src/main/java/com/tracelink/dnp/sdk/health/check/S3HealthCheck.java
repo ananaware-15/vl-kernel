@@ -70,8 +70,10 @@ public class S3HealthCheck extends HealthCheck<String> {
         return promise -> Try.run(() -> {
             if (initLatch.await(5, TimeUnit.SECONDS) && Objects.nonNull(s3ClientRx)) {
                 s3ClientRx.doesObjectExist(S3TypeEnum.DYNAMIC, KEY_RELATIVE)
-                        .doOnSuccess(resp -> logger.info(S3_HEALTH_CHECK_SUCCESSFUL))
-                        .doOnSuccess(resp -> promise.complete(PING_RESP))
+                        .doOnSuccess(resp -> {
+                            logger.info(S3_HEALTH_CHECK_SUCCESSFUL);
+                            promise.complete(PING_RESP);
+                        })
                         .doOnError(promise::fail)
                         .subscribeOn(Schedulers.io())
                         .subscribe();

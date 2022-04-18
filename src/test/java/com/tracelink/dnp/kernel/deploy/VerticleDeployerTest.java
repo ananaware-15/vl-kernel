@@ -22,7 +22,6 @@ import static org.junit.Assert.assertThat;
 public class VerticleDeployerTest {
 
     private static final String ARTIFACT_BUCKET = "test-artifact-bucket";
-    private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
 
     @Mock
     private Vertx vertx;
@@ -44,44 +43,5 @@ public class VerticleDeployerTest {
         moduleContext = PowerMockito.mock(ModuleContext.class);
 
         deployer = new VerticleDeployer(vertx, ARTIFACT_BUCKET, deploymentConfig, loaderManager, logger);
-    }
-
-    @Test
-    public void testGetS3BucketJava() {
-        String overrideBucket = "my-bucket";
-        Map<String, Object> config = Map.of(JS_ARTIFACT_BUCKET, overrideBucket);
-        PowerMockito.when(moduleContext.getConfigMap()).thenReturn(config);
-        PowerMockito.when(moduleContext.getModuleType()).thenReturn(ModuleType.JAVA);
-
-        Try<String> getS3BucketWb =
-                Try.of(() -> Whitebox.invokeMethod(deployer, "getS3Bucket", moduleContext));
-
-        assertThat(getS3BucketWb.isSuccess(), is(true));
-        assertThat(getS3BucketWb.get(), is(ARTIFACT_BUCKET));
-    }
-
-    @Test
-    public void testGetS3BucketJsDefault() {
-        PowerMockito.when(moduleContext.getModuleType()).thenReturn(ModuleType.JAVASCRIPT);
-
-        Try<String> getS3BucketWb =
-                Try.of(() -> Whitebox.invokeMethod(deployer, "getS3Bucket", moduleContext));
-
-        assertThat(getS3BucketWb.isSuccess(), is(true));
-        assertThat(getS3BucketWb.get(), is(ARTIFACT_BUCKET));
-    }
-
-    @Test
-    public void testGetS3BucketJsOverride() {
-        String overrideBucket = "my-bucket";
-        Map<String, Object> config = Map.of(JS_ARTIFACT_BUCKET, overrideBucket);
-        PowerMockito.when(moduleContext.getConfigMap()).thenReturn(config);
-        PowerMockito.when(moduleContext.getModuleType()).thenReturn(ModuleType.JAVASCRIPT);
-
-        Try<String> getS3BucketWb =
-                Try.of(() -> Whitebox.invokeMethod(deployer, "getS3Bucket", moduleContext));
-
-        assertThat(getS3BucketWb.isSuccess(), is(true));
-        assertThat(getS3BucketWb.get(), is(overrideBucket));
     }
 }

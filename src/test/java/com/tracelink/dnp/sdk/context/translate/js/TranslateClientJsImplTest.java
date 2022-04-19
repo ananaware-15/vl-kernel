@@ -341,6 +341,42 @@ public class TranslateClientJsImplTest extends JsTestBase {
     }
 
     @Test
+    public void testConditionalHelperTranslateSuccessV2() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey3 + "1");
+        String v1 = "aptBusinessObjectId: Minor Incident is due to be closed in 24 days";
+        String v2 = "aptBusinessObjectId: Minor Incident is due to be closed in 1 day";
+        String lang1 = "fr";
+        String t1 = "{{aptBusinessObjectId}}: {{processSummary}} is due to be closed in {{numberOfDays}} "
+                + "{{#gt numberOfDays 1}}days{{else}}day{{/gt}}";
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValuesV2(t1, lang1);
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage(EN_LANG).withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data1)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testConditionalHelperTranslateSuccess";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(x.getString(k1), v1);
+                            assertEquals(x.getString(k2), v2);
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocaleV2() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String lang1 = "fr";

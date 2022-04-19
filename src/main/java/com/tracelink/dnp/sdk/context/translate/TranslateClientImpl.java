@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.translate;
 
 import com.github.jknack.handlebars.Handlebars;
+import com.github.jknack.handlebars.helper.ConditionalHelpers;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
@@ -443,6 +444,7 @@ public class TranslateClientImpl implements TranslateClient {
     private String payloadSubstitution(String value, Map<String, Object> payload) {
         Handlebars handleBars = new Handlebars();
         StringHelpers.register(handleBars);
+        handleBars.registerHelpers(ConditionalHelpers.class);
         Map<String,Object> defaultPayload = Maps.newHashMap();
         defaultPayload.putAll(payload);
         defaultPayload.put("locale", Locale.getDefault().toString());

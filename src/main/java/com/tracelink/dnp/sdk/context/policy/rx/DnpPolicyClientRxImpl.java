@@ -26,10 +26,10 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     public DnpPolicyClientRxImpl(DnpContextBuilder builder,
                                  TLAuthzTokenClient tokenClient,
                                  SolutionClient solutionClient) {
-        JsonObject tokenJson = tokenClient.getAuthzClaims();
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig, builder.getLogger());
+        this.dnpOpaInput = DnpOpaInput.generate(tokenClient.getAuthzClaims(), headers,
+                moduleConfig, builder.getLogger());
         this.policyVerifier = builder.getPolicyVerifier();
         this.solutionClient = solutionClient;
     }

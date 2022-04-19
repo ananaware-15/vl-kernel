@@ -528,8 +528,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
-        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -596,8 +596,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
-        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -624,8 +624,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
-        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -651,8 +651,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, atLeastOnce()).resume(anySet());
-        verify(kafkaConsumer, atLeastOnce()).pause(anySet());
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
@@ -719,9 +719,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        verify(kafkaConsumer, times(1)).pause(anySet());
-        verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, times(1)).resume(anySet());
+        verify(kafkaConsumer, times(2)).pause();
+        verify(kafkaConsumer, times(1)).resume();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never())
                 .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
@@ -926,8 +925,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume(anySet());
-        verify(kafkaConsumer, times(1)).pause(anySet());
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));
@@ -954,8 +953,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         Thread.sleep(TIME_TO_SLEEP);
 
         verify(kafkaConsumer, times(1)).toObservable();
-        verify(kafkaConsumer, times(1)).resume(anySet());
-        verify(kafkaConsumer, times(1)).pause(anySet());
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                 any(MPFContextReqsCarrier.class), any(Timer.Sample.class));

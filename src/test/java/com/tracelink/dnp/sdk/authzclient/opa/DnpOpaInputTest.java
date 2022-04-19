@@ -1,10 +1,16 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv2.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 
@@ -26,7 +32,7 @@ public class DnpOpaInputTest {
                     "      \"networkNodeId\": \"0e3a4f40-80c0-11ea-90af-0242ac110018\",\n" +
                     "      \"roles\": [\n" +
                     "        {\n" +
-                    "          \"Id\": \"1234\",\n" +
+                    "          \"id\": \"1234\",\n" +
                     "          \"name\": \"QA\",\n" +
                     "          \"permissions\": []\n" +
                     "        }\n" +
@@ -39,12 +45,14 @@ public class DnpOpaInputTest {
                     "      \"networkNodeId\": \"1e3a4f40-80c0-11ea-90af-0242ac110018\",\n" +
                     "      \"roles\": [\n" +
                     "        {\n" +
-                    "          \"Id\": \"1234\",\n" +
+                    "          \"id\": \"1234\",\n" +
                     "          \"name\": \"QA\",\n" +
                     "          \"permissions\": [" +
                     "            {\n" +
-                    "              \"permissionName\": \"solution-builder:initiate-solution\"" +
-                    "            }\n" +
+                    "               \"displayName\": \"solution-builder:initiate-solution\",\n" +
+                    "               \"permissionName\": \"solution-builder:initiate-solution\",\n" +
+                    "               \"permissionType\": \"APPLICATION_ACTION\"\n" +
+                    "           }" +
                     "          ]\n" +
                     "        }\n" +
                     "      ],\n" +
@@ -64,17 +72,25 @@ public class DnpOpaInputTest {
                     "      \"processNetworkName\": \"APT - Animal Health\",\n" +
                     "      \"roles\": [\n" +
                     "        {\n" +
-                    "          \"Id\": \"1234\",\n" +
+                    "          \"id\": \"1234\",\n" +
                     "          \"name\": \"QA\",\n" +
                     "          \"permissions\": [\n" +
-                    "            \"application-manager:create-dataspace\"\n" +
+                    "            {\n" +
+                    "               \"displayName\": \"application-manager:create-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:create-dataspace\",\n" +
+                    "               \"permissionType\": \"APPLICATION_ACTION\"\n" +
+                    "           }" +
                     "          ]\n" +
                     "        },\n" +
                     "        {\n" +
-                    "          \"Id\": \"1234\",\n" +
+                    "          \"id\": \"1234\",\n" +
                     "          \"name\": \"QA\",\n" +
                     "          \"permissions\": [\n" +
-                    "            \"application-manager:create-dataspace\"\n" +
+                    "            {\n" +
+                    "               \"displayName\": \"application-manager:create-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:create-dataspace\",\n" +
+                    "               \"permissionType\": \"APPLICATION_ACTION\"\n" +
+                    "           }" +
                     "          ]\n" +
                     "        }\n" +
                     "      ]\n" +
@@ -97,10 +113,10 @@ public class DnpOpaInputTest {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of(), logger);
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers, Map.of(), logger);
         assertFalse(input.isAppOwnedByPrometheus());
 
-        JsonObject tokenWithPrometheusOwner = JsonObject.fromJson(authzToken).get();
+        var tokenWithPrometheusOwner = createDefaultTokenClaims();
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of(), logger);
         assertTrue(input2.isAppOwnedByPrometheus());
@@ -111,40 +127,37 @@ public class DnpOpaInputTest {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        JsonObject authzTokenJson1 = new JsonObject();
-        JsonArray companies1 = new JsonArray();
-        JsonObject company1 = new JsonObject();
-        company1.put("name", "PROMETHEUS_APPLICATION");
-        company1.put("networkNodeId", "00000000-0000-0000-0000-000000000000");
-        companies1.add(company1);
+        var authzTokenJson1 = new DefaultClaims();
+        var company1 = new com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership()
+                .withName("PROMETHEUS_APPLICATION")
+                .withNetworkNodeId("00000000-0000-0000-0000-000000000000");
+        com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[] companies1 = {company1};
         authzTokenJson1.put("CompanyMemberships", companies1);
         DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of(), logger);
         assertTrue(input.userBelongsToPrometheusCompany());
 
-        JsonObject authzTokenJson2 = new JsonObject();
-        JsonArray companies2 = new JsonArray();
-        JsonObject company2 = new JsonObject();
-        company2.put("name", "NON_PROMETHEUS_APPLICATION");
-        company2.put("networkNodeId", "00000000-0000-0000-0000-000000000001");
-        companies2.add(company2);
+        var authzTokenJson2 = new DefaultClaims();
+        var company2 = new com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership()
+                .withName("NON_PROMETHEUS_APPLICATION")
+                .withNetworkNodeId("00000000-0000-0000-0000-000000000001");
+        com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[] companies2 = {company2};
         authzTokenJson2.put("CompanyMemberships", companies2);
         DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of(), logger);
         assertFalse(input2.userBelongsToPrometheusCompany());
 
-        JsonObject authzTokenJson3 = new JsonObject();
+        var authzTokenJson3 = new DefaultClaims();
         DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of(), logger);
         assertFalse(input3.userBelongsToPrometheusCompany());
 
-        JsonObject authzTokenJson4 = new JsonObject();
-        JsonArray companies4 = new JsonArray();
+        var authzTokenJson4 = new DefaultClaims();
+        com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[] companies4 = {};
         authzTokenJson4.put("CompanyMemberships", companies4);
         DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of(), logger);
         assertFalse(input4.userBelongsToPrometheusCompany());
 
-        JsonObject authzTokenJson5 = new JsonObject();
-        JsonArray companies5 = new JsonArray();
-        JsonObject company5 = new JsonObject();
-        companies5.add(company5);
+        var authzTokenJson5 = new DefaultClaims();
+        var company5 = new com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership();
+        com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[] companies5 = {company5};
         authzTokenJson5.put("CompanyMemberships", companies5);
         DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of(), logger);
         assertFalse(input5.userBelongsToPrometheusCompany());
@@ -167,9 +180,20 @@ public class DnpOpaInputTest {
                 .withContextualOwner("11111111-0000-0000-0000-000000000000")
                 .withProcessNetworkId(processNetworkId);
         Map<String, Object> configMap = Map.of("appName", "application-manager");
-        DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap, logger);
+        DnpOpaInput inputWithoutData = DnpOpaInput.generate(createDefaultTokenClaims(), headers, configMap, logger);
         DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
-        JsonObject inputJson = input.toJson();
+        //verify the principle section using the claims
+        var principal = input.toJson().getJsonObject("input").getJsonObject("authorization").getJsonObject("principal");
+        var applicationMemberships = principal.at("ApplicationMemberships", ApplicationMembership[].class);
+        assertEquals(2, applicationMemberships.length);
+        var companyMemberships = principal.at("CompanyMemberships", CompanyMembership[].class);
+        assertEquals(1, companyMemberships.length);
+        var processNetworkMemberships = principal.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class);
+        assertEquals(1, processNetworkMemberships.length);
+        var user = principal.at("User", User.class);
+        assertEquals("jdoe@tracelink.com", user.getEmail());
+        //encoding the input
+        JsonObject inputJson = Json.encode(input.toJson()).flatMap(JsonObject::fromJson).get();
         assertNotNull(inputJson.getJsonObject("input"));
         assertNotNull(inputJson.at("input.authorization", JsonObject.class));
         assertNotNull(inputJson.at("input.data", JsonObject.class));
@@ -180,9 +204,9 @@ public class DnpOpaInputTest {
         assertEquals(processNetworkId, inputJson.at("input.authorization.environment.processNetworkId", String.class));
         assertEquals("application-manager:create-dataspace:v1", inputJson.at("input.authorization.action.currentMethod", String.class));
         assertEquals("eventgateway:events:v1", inputJson.at("input.authorization.origin.fromMethod", String.class));
-        assertEquals("1234", inputJson.at("input.authorization.principal.ApplicationMemberships[0].roles[0].Id", String.class));
+        assertEquals("1234", inputJson.at("input.authorization.principal.ApplicationMemberships[0].roles[0].id", String.class));
         assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));
-        assertEquals("application-manager:create-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[0].permissions[0]", String.class));
+        assertEquals("application-manager:create-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[0].permissions[0].permissionName", String.class));
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
@@ -200,7 +224,7 @@ public class DnpOpaInputTest {
                 .withContext(headerContext)
                 .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertTrue(input.userHasSpecialPermission());
     }
@@ -219,7 +243,7 @@ public class DnpOpaInputTest {
                 .withContext(headerContext)
                 .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertTrue(input.userHasSpecialPermission());
     }
@@ -238,7 +262,7 @@ public class DnpOpaInputTest {
                 .withContext(headerContext)
                 .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertFalse(input.userHasSpecialPermission());
     }
@@ -256,8 +280,22 @@ public class DnpOpaInputTest {
                 .withContext(headerContext)
                 .withStack(stackInfo);
         headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers,
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertFalse(input.userHasSpecialPermission());
+    }
+
+    private Claims createDefaultTokenClaims() {
+        return createTokenClaims(authzToken);
+    }
+
+    private static Claims createTokenClaims(String token) {
+        var result = new DefaultClaims();
+        var json = JsonObject.fromJson(token).get();
+        result.put("ApplicationMemberships", json.at("ApplicationMemberships", ApplicationMembership[].class));
+        result.put("CompanyMemberships", json.at("CompanyMemberships", CompanyMembership[].class));
+        result.put("ProcessNetworkMemberships", json.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class));
+        result.put("User", json.at("User", User.class));
+        return result;
     }
 }

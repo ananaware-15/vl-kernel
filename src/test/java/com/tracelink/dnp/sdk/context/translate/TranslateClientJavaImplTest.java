@@ -305,6 +305,35 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Assert.assertEquals(v1, translateResult.get(k1));
     }
 
+
+    @Test
+    public void testConditionalHelperTranslateSuccess() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
+        String v1 = "aptBusinessObjectId: Minor Incident is due to be closed in 24 days";
+        String v2 = "aptBusinessObjectId: Minor Incident is due to be closed in 1 day";
+        Map<String, Object> payload = Map.of("aptBusinessObjectId", "aptBusinessObjectId","numberOfDays",
+                24, "processSummary", "Minor Incident" );
+        Map<String, Object> payload2 = Map.of("aptBusinessObjectId", "aptBusinessObjectId","numberOfDays",
+                1, "processSummary", "Minor Incident" );
+        String t1 = "{{aptBusinessObjectId}}: {{processSummary}} is due to be closed in {{numberOfDays}} "
+                + "{{#gt numberOfDays 1}}days{{else}}day{{/gt}}";
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValuesV2(t1, EN_LANG);
+        List<com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List
+                .of(localizedValueTypeDefinitionv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2.Data data1 = new com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.Data().withDefaultLanguage(EN_LANG).withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Map<String, String> translateResult = dnpContext.translate().translate(EN_LANG, "de_DE", payload, k1);
+        Map<String, String> translateResult2 = dnpContext.translate().translate(EN_LANG, "de_DE", payload2, k1);
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult2.get(k1));
+    }
+
     @Test
     public void testLocaleAndLanguagePayloadSubstitutionTranslateIncorrectLocaleV2() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);

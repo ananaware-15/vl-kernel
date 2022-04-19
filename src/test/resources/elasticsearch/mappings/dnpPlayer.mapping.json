@@ -55,8 +55,23 @@
       "index": false,
       "store": false
     },
+    "creationDateTime": {
+      "type": "long",
+      "index": false,
+      "store": false
+    },
     "lastUpdatedDateTime": {
       "type": "long",
+      "index": false,
+      "store": false
+    },
+    "createdByUserId": {
+      "type": "keyword",
+      "index": false,
+      "store": false
+    },
+    "lastUpdatedByUserId": {
+      "type": "keyword",
       "index": false,
       "store": false
     },

@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.exceptions.EncodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
@@ -168,7 +169,7 @@ class WvClientRx {
         DnpException dnpException;
         if (isNotFound(ex)) {
             dnpException = getNotFoundException(prefix, ex);
-        } else if (ex instanceof DnpException) {
+        } else if (ex instanceof DnpException || ex instanceof EncodeException) {
             dnpException = getDnpException(prefix, (DnpException) ex);
         } else {
             dnpException = new InternalServerErrorException(prefix + ex.getMessage(), ex);

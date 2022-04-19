@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -16,7 +17,6 @@ import org.apache.commons.collections4.ListUtils;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 public abstract class CircuitBreakerInvocationHandler implements InvocationHandler {
@@ -28,10 +28,10 @@ public abstract class CircuitBreakerInvocationHandler implements InvocationHandl
     /**
      * Construct the circuit breaker.
      *
-     * @param target - Implementation class to be called by the proxy
-     * @param config - Circuit breaker configuration
+     * @param target        - Implementation class to be called by the proxy
+     * @param moduleContext - Module context
      */
-    CircuitBreakerInvocationHandler(Object target, Map<String, Object> config) {
+    CircuitBreakerInvocationHandler(Object target, ModuleContext moduleContext) {
         this.target = target;
         this.logger = Utils.createStartUpLogger(getClass(), null);
 
@@ -42,7 +42,7 @@ public abstract class CircuitBreakerInvocationHandler implements InvocationHandl
                 ListUtils.union(getBaseException(), getCustomExceptions()).toArray(Class[]::new);
 
         CircuitBreakerConfig circuitBreakerConfig =
-                TLCircuitBreakerConfig.fromConfig(config, circuitBreakerName)
+                TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap(), circuitBreakerName)
                         .toResilience4jConfigBuilder()
                         .recordExceptions(errorClasses)
                         .build();

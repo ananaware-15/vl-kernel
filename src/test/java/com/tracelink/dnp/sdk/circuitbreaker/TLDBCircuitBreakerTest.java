@@ -6,13 +6,19 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Single;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -28,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.getCallerMethodName;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -42,6 +49,24 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class TLDBCircuitBreakerTest {
 
     private ContextLogger logger;
+
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + TLDBCircuitBreakerTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + TLDBCircuitBreakerTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
 
     @Before
     public void beforeEach() {
@@ -61,7 +86,8 @@ public class TLDBCircuitBreakerTest {
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenReturn(Single.just(readResult));
 
-        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, Maps.newHashMap());
+        ModuleContext moduleContext = generateModuleContext(Maps.newHashMap());
+        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, moduleContext);
         assertThat(client, is(notNullValue()));
 
         client.getOne(uuid(), ReadContext.builder().build())
@@ -112,7 +138,8 @@ public class TLDBCircuitBreakerTest {
             return inv.callRealMethod();
         });
 
-        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, config);
+        ModuleContext moduleContext = generateModuleContext(config);
+        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, moduleContext);
         assertThat(client, is(notNullValue()));
 
         client.getOneLatest(uuid(), ReadContext.builder().build())
@@ -128,5 +155,16 @@ public class TLDBCircuitBreakerTest {
         assertThat(infoCaptor.getValue(), is("Invoking proxy for method getOneLatest"));
         assertThat(errorCaptor.getValue(), is("Proxy Single error"));
         assertThat(exCaptor.getValue(), is(ex));
+    }
+
+    private ModuleContext generateModuleContext(Map<String, Object> config) {
+        return ModuleContext.builder()
+                .withModuleName(getCallerMethodName(2))
+                .withModuleType(ModuleType.JAVA.name())
+                .withAppName(getClass().getSimpleName())
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withConfigMap(config)
+                .build();
     }
 }

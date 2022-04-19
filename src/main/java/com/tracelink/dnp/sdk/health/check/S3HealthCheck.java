@@ -22,7 +22,8 @@ public class S3HealthCheck extends HealthCheck<String> {
     public static final String DEFAULT = "default";
     public static final String PING_RESP = "PONG";
     public static final String DNP_CONTEXT_RX_SINGLE_IS_NOT_INITIALIZED = "dnpContextRxSingle is not initialized";
-    public static final String ACQUIRED_DNP_CONTEXT_RX_SINGLE_FOR_HEALTH_CHECK = "Acquired dnpContextRxSingle for health check";
+    public static final String ACQUIRED_DNP_CONTEXT_RX_SINGLE_FOR_HEALTH_CHECK =
+            "Acquired dnpContextRxSingle for health check";
     public static final String S3_HEALTH_CHECK_SUCCESSFUL = "S3HealthCheck successful";
     public static final String S3_CLIENT_NOT_INITIALIZED = "S3 client not initialized";
 

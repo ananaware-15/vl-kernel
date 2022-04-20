@@ -168,7 +168,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     @Override
     public Single<Boolean> set(String key, int expirationInSeconds, String val) {
         var bytes = val.getBytes().length;
-        if (expirationInSeconds > 1814400 && expirationInSeconds <= 0) {
+        if (expirationInSeconds > 1814400 || expirationInSeconds <= 0) {
             return Single.error(new BadRequestException("Explicit cache validation failed,"
                     + " expiration seconds outside limit (1-1814400)"));
         } else if (bytes > 1048576) {

@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -50,7 +51,8 @@ public class MemcachedClientJs {
                     description = "The cached value."))
     @HostAccess.Export
     public Value get(String key) {
-        Single<String> result = this.memcachedClientRx.get(key);
+        Single<String> result = this.memcachedClientRx.get(key)
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));;
         return this.jsJava.toPromiseString(result);
     }
 

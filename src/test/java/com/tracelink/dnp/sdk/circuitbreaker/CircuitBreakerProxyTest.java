@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -32,10 +31,10 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.getCallerMethodName;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
@@ -46,14 +45,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Utils.class, CircuitBreaker.class})
-public class TLDBCircuitBreakerTest {
+public class CircuitBreakerProxyTest {
 
     private ContextLogger logger;
 
     @BeforeClass
     public static void beforeAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test " + TLDBCircuitBreakerTest.class.getSimpleName());
+        System.out.println("**** Begin Test " + CircuitBreakerProxyTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -64,7 +63,7 @@ public class TLDBCircuitBreakerTest {
     @AfterClass
     public static void afterAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test " + TLDBCircuitBreakerTest.class.getSimpleName());
+        System.out.println("**** End Test " + CircuitBreakerProxyTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -78,6 +77,16 @@ public class TLDBCircuitBreakerTest {
 
     @Test
     public void testNewProxyInstance() {
+        TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
+        ModuleContext moduleContext = generateModuleContext();
+
+        TLDBClientRx proxy = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, moduleContext);
+        assertThat(proxy, is(notNullValue()));
+        assertThat(proxy, is(instanceOf(TLDBClientRx.class)));
+    }
+
+    @Test
+    public void testProxyForRxSingleSuccess() {
         String pagingInfo = uuid();
 
         ReadResult readResult = PowerMockito.mock(ReadResult.class);
@@ -85,9 +94,9 @@ public class TLDBCircuitBreakerTest {
 
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenReturn(Single.just(readResult));
+        ModuleContext moduleContext = generateModuleContext();
 
-        ModuleContext moduleContext = generateModuleContext(Maps.newHashMap());
-        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, moduleContext);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, moduleContext);
         assertThat(client, is(notNullValue()));
 
         client.getOne(uuid(), ReadContext.builder().build())
@@ -108,38 +117,13 @@ public class TLDBCircuitBreakerTest {
 
     @SuppressWarnings("deprecation")
     @Test
-    public void testNewProxyInstanceWithConfig() {
+    public void testProxyForRxSingleFailure() {
         TLDBServerBusyException ex = new TLDBServerBusyException("Expected");
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOneLatest(anyString(), any(ReadContext.class))).thenReturn(Single.error(ex));
+        ModuleContext moduleContext = generateModuleContext();
 
-        String className = clientImpl.getClass().getName();
-        float rateThreshold = 100.0F;
-        int numCalls = 1;
-        Map<String, Object> config = Map.of(
-                className, Map.of(
-                        "failureRateThreshold", rateThreshold,
-                        "slowCallRateThreshold", rateThreshold,
-                        "minimumNumberOfCalls", numCalls));
-
-        PowerMockito.mockStatic(CircuitBreaker.class);
-        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
-            String name = inv.getArgument(0);
-            assertThat(name, is(className));
-
-            CircuitBreakerConfig cfg = inv.getArgument(1);
-            assertThat(cfg.getFailureRateThreshold(), is(rateThreshold));
-            assertThat(cfg.getMinimumNumberOfCalls(), is(numCalls));
-
-            Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
-            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(true));
-            assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
-
-            return inv.callRealMethod();
-        });
-
-        ModuleContext moduleContext = generateModuleContext(config);
-        TLDBClientRx client = TLDBCircuitBreaker.newProxyInstance(clientImpl, moduleContext);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, moduleContext);
         assertThat(client, is(notNullValue()));
 
         client.getOneLatest(uuid(), ReadContext.builder().build())
@@ -155,6 +139,10 @@ public class TLDBCircuitBreakerTest {
         assertThat(infoCaptor.getValue(), is("Invoking proxy for method getOneLatest"));
         assertThat(errorCaptor.getValue(), is("Proxy Single error"));
         assertThat(exCaptor.getValue(), is(ex));
+    }
+
+    private ModuleContext generateModuleContext() {
+        return generateModuleContext(Maps.newHashMap());
     }
 
     private ModuleContext generateModuleContext(Map<String, Object> config) {

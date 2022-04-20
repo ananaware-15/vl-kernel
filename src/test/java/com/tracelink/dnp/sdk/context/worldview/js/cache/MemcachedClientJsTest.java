@@ -144,16 +144,8 @@ public class MemcachedClientJsTest extends JsTestBase {
         String testErrorMessage = "Key error failure";
         RuntimeException testErrorException = new RuntimeException(testErrorMessage);
 
-        try {
-            PowerMockito.when(memcachedClientRx.set(testSuccessKey, 5, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
-        } catch (BadRequestException e) {
-            e.printStackTrace();
-        }
-        try {
-            PowerMockito.when(memcachedClientRx.set(testErrorKey, 5, testErrorValue)).thenReturn(Single.error(testErrorException));
-        } catch (BadRequestException e) {
-            e.printStackTrace();
-        }
+        PowerMockito.when(memcachedClientRx.set(testSuccessKey, 5, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
+        PowerMockito.when(memcachedClientRx.set(testErrorKey, 5, testErrorValue)).thenReturn(Single.error(testErrorException));
 
         final String message = "setValue";
         HelloRequest request = new HelloRequest(message);

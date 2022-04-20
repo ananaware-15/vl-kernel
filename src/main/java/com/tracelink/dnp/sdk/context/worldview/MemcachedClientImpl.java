@@ -89,7 +89,7 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
     }
 
     @Override
-    public Try<Boolean> set(String key, int expirationInSeconds, String val) throws BadRequestException {
+    public Try<Boolean> set(String key, int expirationInSeconds, String val) {
         return ScheduledRxUtils.tryFromSingle(memcachedClientRx.set(key, expirationInSeconds, val));
     }
 

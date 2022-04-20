@@ -26,6 +26,13 @@ public class CircuitBreakerFactory {
                 TLDBClientRx.class, Set.of(TLDBServerBusyException.class));
     }
 
+    /**
+     * Create a new circuit breaker.
+     *
+     * @param targetInterface - Interface of the proxy class which will use the breaker
+     * @param configMap       - Module configuration map
+     * @return New CircuitBreaker
+     */
     @SuppressWarnings("unchecked")
     public static CircuitBreaker createCircuitBreaker(Class<?> targetInterface, Map<String, Object> configMap) {
 

@@ -123,32 +123,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor<TL
                 .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn));
     }
 
-    /***
-     * During processing by the message handler, the application may use lib-admin-utils to change ownership for
-     * outbound messages. We need to capture these changes into subsequent requests
-     * @param mpfIntermediateMessage
-     * @return mpfIntermediateMessage
-     */
-    private Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage mpfIntermediateMessage) {
-        var context = mpfIntermediateMessage.getContext();
-        var coreHeaders = (CoreHeadersImpl) context.headers().event();
-        var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();
-
-        if (!dnpMessageHeaderInternal.getContextualOwner().equals(coreHeaders.contextualOwner())) {
-            dnpMessageHeaderInternal.setContextualOwner(coreHeaders.contextualOwner());
-        }
-        if (!dnpMessageHeaderInternal.getOwnerId().equals(coreHeaders.ownerId())) {
-            dnpMessageHeaderInternal.setOwnerId(context.headers().event().ownerId());
-        }
-        if (!dnpMessageHeaderInternal.getProcessNetworkId().equals(coreHeaders.processNetworkId())) {
-            dnpMessageHeaderInternal.setProcessNetworkId(context.headers().event().processNetworkId());
-        }
-        if (!dnpMessageHeaderInternal.getAuthzToken().equals(coreHeaders.getAuthZToken())) {
-            dnpMessageHeaderInternal.setAuthzToken(coreHeaders.getAuthZToken());
-        }
-        return Single.just(mpfIntermediateMessage);
-    }
-
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,
                                                               TLDeciderMessageReturnSuccess
                                                                       deciderMessageReturnSuccess) {

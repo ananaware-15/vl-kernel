@@ -8,12 +8,15 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.tracelink.dnp.adminutils.EventHeaderUtils;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -22,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -115,7 +119,34 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor<TL
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
-        return handleSuccessReturn(mpfIntermidateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn);
+        return updateDnpMessageHeaderInternalFromContext(mpfIntermidateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn));
+    }
+
+    /***
+     * During processing by the message handler, the application may use lib-admin-utils to change ownership for
+     * outbound messages. We need to capture these changes into subsequent requests
+     * @param mpfIntermediateMessage
+     * @return mpfIntermediateMessage
+     */
+    private Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage mpfIntermediateMessage) {
+        var context = mpfIntermediateMessage.getContext();
+        var coreHeaders = (CoreHeadersImpl) context.headers().event();
+        var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();
+
+        if (!dnpMessageHeaderInternal.getContextualOwner().equals(coreHeaders.contextualOwner())) {
+            dnpMessageHeaderInternal.setContextualOwner(coreHeaders.contextualOwner());
+        }
+        if (!dnpMessageHeaderInternal.getOwnerId().equals(coreHeaders.ownerId())) {
+            dnpMessageHeaderInternal.setOwnerId(context.headers().event().ownerId());
+        }
+        if (!dnpMessageHeaderInternal.getProcessNetworkId().equals(coreHeaders.processNetworkId())) {
+            dnpMessageHeaderInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        }
+        if (!dnpMessageHeaderInternal.getAuthzToken().equals(coreHeaders.getAuthZToken())) {
+            dnpMessageHeaderInternal.setAuthzToken(coreHeaders.getAuthZToken());
+        }
+        return Single.just(mpfIntermediateMessage);
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

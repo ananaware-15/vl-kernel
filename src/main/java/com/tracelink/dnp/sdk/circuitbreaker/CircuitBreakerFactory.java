@@ -42,11 +42,21 @@ public class CircuitBreakerFactory {
                         .toArray(Class[]::new);
 
         CircuitBreakerConfig circuitBreakerConfig =
-                TLCircuitBreakerConfig.fromConfig(configMap, "circuitBreaker." + circuitBreakerName)
+                TLCircuitBreakerConfig.fromConfig(configMap, getConfigKey(targetInterface))
                         .toResilience4jConfigBuilder()
                         .recordExceptions(errorClasses)
                         .build();
 
         return CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
+    }
+
+    /**
+     * Get the key into the app configuration for a circuit breaker for the target interface.
+     *
+     * @param targetInterface - Interface of the proxy class which will use the breaker
+     * @return Configuration key
+     */
+    public static String getConfigKey(Class<?> targetInterface) {
+        return "circuitBreaker." + targetInterface.getSimpleName();
     }
 }

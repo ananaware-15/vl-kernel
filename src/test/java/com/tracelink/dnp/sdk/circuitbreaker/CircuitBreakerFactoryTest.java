@@ -20,7 +20,10 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,7 +53,8 @@ public class CircuitBreakerFactoryTest {
 
     @Test
     public void testCreateCircuitBreakerKnownType() {
-        String className = TLDBClientRx.class.getSimpleName();
+        Class<?> targetInterface = TLDBClientRx.class;
+        String className = targetInterface.getSimpleName();
         float rateThreshold = 100.0F;
         int numCalls = 1;
         Map<String, Object> config = Map.of(
@@ -76,13 +80,14 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(TLDBClientRx.class, config);
+        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, config);
         assertThat(breaker, is(notNullValue()));
     }
 
     @Test
     public void testCreateCircuitBreakerUnknownType() {
-        String className = WorldviewClientRx.class.getSimpleName();
+        Class<?> targetInterface = WorldviewClientRx.class;
+        String className = targetInterface.getSimpleName();
 
         PowerMockito.mockStatic(CircuitBreaker.class);
         PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
@@ -98,7 +103,15 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(WorldviewClientRx.class, Map.of());
+        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, Map.of());
         assertThat(breaker, is(notNullValue()));
+    }
+
+    @Test
+    public void testGetConfigKey() {
+        Class<?> targetInterface = TLDBClientRx.class;
+        String key = CircuitBreakerFactory.getConfigKey(targetInterface);
+        assertThat(key, is(not(emptyOrNullString())));
+        assertThat(key, containsString(targetInterface.getSimpleName()));
     }
 }

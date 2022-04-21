@@ -33,19 +33,22 @@ public class CircuitBreakerProxy implements InvocationHandler {
         return (T) Proxy.newProxyInstance(
                 CircuitBreakerProxy.class.getClassLoader(),
                 new Class[]{targetInterface},
-                new CircuitBreakerProxy(target, context));
+                new CircuitBreakerProxy(target, targetInterface, context));
     }
 
     /**
      * Construct the circuit breaker.
      *
-     * @param target        - Implementation class to be called by the proxy
-     * @param moduleContext - Module context
+     * @param target          - Implementation class to be called by the proxy
+     * @param targetInterface - Proxy interface
+     * @param moduleContext   - Module context
      */
-    CircuitBreakerProxy(Object target, ModuleContext moduleContext) {
+    CircuitBreakerProxy(Object target, Class<?> targetInterface, ModuleContext moduleContext) {
         this.target = target;
         this.logger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.circuitBreaker = null;     // TODO
+
+        CircuitBreakerRegistry registry = CircuitBreakerRegistry.getInstance(moduleContext);
+        this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 
     @Override

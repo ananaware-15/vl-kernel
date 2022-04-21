@@ -436,16 +436,16 @@ public abstract class DnpBaseMessageProcessor<T>
         var coreHeaders = (CoreHeadersImpl) context.headers().event();
         var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();
 
-        if (!dnpMessageHeaderInternal.getContextualOwner().equals(coreHeaders.contextualOwner())) {
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
             dnpMessageHeaderInternal.setContextualOwner(coreHeaders.contextualOwner());
         }
-        if (!dnpMessageHeaderInternal.getOwnerId().equals(coreHeaders.ownerId())) {
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getOwnerId(), coreHeaders.ownerId())) {
             dnpMessageHeaderInternal.setOwnerId(context.headers().event().ownerId());
         }
-        if (!dnpMessageHeaderInternal.getProcessNetworkId().equals(coreHeaders.processNetworkId())) {
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
             dnpMessageHeaderInternal.setProcessNetworkId(context.headers().event().processNetworkId());
         }
-        if (!dnpMessageHeaderInternal.getAuthzToken().equals(coreHeaders.getAuthZToken())) {
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getAuthzToken(),coreHeaders.getAuthZToken())) {
             dnpMessageHeaderInternal.setAuthzToken(coreHeaders.getAuthZToken());
         }
         return Single.just(mpfIntermediateMessage);

@@ -427,10 +427,11 @@ public abstract class DnpBaseMessageProcessor<T>
      * During processing by the message handler, the application may use lib-admin-utils to change ownership,
      * processNetwork, authZToken, etc. for outbound messages. We need to capture these changes into subsequent
      * requests
-     * @param mpfIntermediateMessage
+     * @param mpfIntermediateMessage MPF intermediat message containing headers and contextt
      * @return mpfIntermediateMessage
      */
-    protected Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage mpfIntermediateMessage) {
+    protected Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage
+                                                                                              mpfIntermediateMessage) {
         var context = mpfIntermediateMessage.getContext();
         var coreHeaders = (CoreHeadersImpl) context.headers().event();
         var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();

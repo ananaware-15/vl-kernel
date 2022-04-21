@@ -120,7 +120,8 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor<TL
     private Single<List<MessageInternal>> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
         return updateDnpMessageHeaderInternalFromContext(mpfIntermidateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, (TLDeciderMessageReturnSuccess) deciderMessageReturn));
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage,
+                        (TLDeciderMessageReturnSuccess) deciderMessageReturn));
     }
 
     private Single<List<MessageInternal>> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

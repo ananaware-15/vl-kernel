@@ -48,11 +48,12 @@ public class MemcachedClientJs {
             },
             returnType = @JsReturnType(type = JsPromise.class,
                     genericType = String.class,
-                    description = "The cached value."))
+                    description = "The cached value. If cache record is not found, empty string is returned"))
     @HostAccess.Export
     public Value get(String key) {
         Single<String> result = this.memcachedClientRx.get(key)
-                .flatMapSingle(resp -> Single.fromCallable(() -> resp));;
+                .defaultIfEmpty("")
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return this.jsJava.toPromiseString(result);
     }
 

@@ -18,9 +18,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.internal.operators.maybe.MaybeFromSingle;
 
 import java.util.Map;
 import java.util.Set;
@@ -168,16 +166,16 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Maybe<Boolean> set(String key, int expirationInSeconds, String val) {
+    public Single<Boolean> set(String key, int expirationInSeconds, String val) {
         var bytes = val.getBytes().length;
         if (expirationInSeconds > 1814400 || expirationInSeconds <= 0) {
-            return Maybe.error(new BadRequestException("Explicit cache validation failed,"
+            return Single.error(new BadRequestException("Explicit cache validation failed,"
                     + " expiration seconds outside limit (1-1814400)"));
         } else if (bytes > 1048576) {
             //1048576 = 1MegaByte
-            return Maybe.error(new BadRequestException("Explicit cache validation failed, Data size more than 1MB"));
+            return Single.error(new BadRequestException("Explicit cache validation failed, Data size more than 1MB"));
         }
-        return memcachedClientDelegate.set(key, val, expirationInSeconds, contextLogger).toMaybe();
+        return memcachedClientDelegate.set(key, val, expirationInSeconds, contextLogger);
     }
 
     @Override

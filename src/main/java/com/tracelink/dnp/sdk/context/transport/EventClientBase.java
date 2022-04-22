@@ -222,7 +222,7 @@ public class EventClientBase {
                 if (ex instanceof KeyNotFoundException || ex instanceof PrefixNotFoundException) {
                     logger.info("No condition event handlers");
                 } else {
-                    logger.error("CWDFailed to create condition event", ex);
+                    logger.error("Failed to create condition event", ex);
                 }
             });
     }

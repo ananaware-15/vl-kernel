@@ -71,7 +71,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> {
                     Timer.Sample sample = Timer.start();
-                    return decodeAndValidatePayload(message)
+                    return preProcess(message)
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
@@ -81,6 +81,10 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     return handleErrorDeciderReturn(messageV2, deciderMessageReturn)
                             .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
                 });
+    }
+
+    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return decodeAndValidatePayload(mpfIntermediateMessage);
     }
 
     /**

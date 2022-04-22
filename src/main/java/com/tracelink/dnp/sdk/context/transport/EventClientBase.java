@@ -218,7 +218,13 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create condition event", ex));
+            .doOnError(ex -> {
+                if (ex instanceof KeyNotFoundException || ex instanceof PrefixNotFoundException) {
+                    logger.info("No condition event handlers");
+                } else {
+                    logger.error("CWDFailed to create condition event", ex);
+                }
+            });
     }
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
@@ -229,7 +235,13 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create transition event", ex));
+            .doOnError(ex -> {
+                if (ex instanceof KeyNotFoundException || ex instanceof PrefixNotFoundException) {
+                    logger.info("No transition event handlers");
+                } else {
+                    logger.error("Failed to create transition event", ex);
+                }
+            });
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendMsg(VertxEvent event) {
@@ -478,7 +490,7 @@ public class EventClientBase {
                     })
                     .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
                     .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
-                    .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
+                    .doOnSuccess(headerAndPrefix -> logger.debug("Resolved prefix: " + headerAndPrefix.getRight()))
                     .onErrorResumeNext(ex -> {
                         HeaderContextV2 headerContextV2 = headerV2.getContext();
                         String exceptionMessage = String.format(
@@ -486,7 +498,7 @@ public class EventClientBase {
                                         + " for topic=[%s], app=[%s], owner=[%s], contextualOwner=[%s]",
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
-                        logger.error(exceptionMessage, ex);
+                        logger.trace(exceptionMessage, ex);
                         return Single.error(new PrefixNotFoundException(exceptionMessage, ex));
                     })
                     .map(mapper);

@@ -8,10 +8,20 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.google.common.collect.Lists;
+import com.jayway.jsonpath.DocumentContext;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -20,21 +30,32 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.Json;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+
+import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor<TLNotificationMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
@@ -84,9 +105,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage
-                                                                                        intermidateMessage);
-
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
@@ -100,7 +118,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                     return preProcess(message)
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
-                .flatMap(this::handleMessage)
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(notificationMessageReturn -> {
                     Timer.Sample sample = Timer.start();

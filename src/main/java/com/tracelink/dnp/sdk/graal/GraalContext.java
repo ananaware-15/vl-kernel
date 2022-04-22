@@ -19,7 +19,6 @@ public class GraalContext implements Cancelable {
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
 
     GraalContext(Context context,

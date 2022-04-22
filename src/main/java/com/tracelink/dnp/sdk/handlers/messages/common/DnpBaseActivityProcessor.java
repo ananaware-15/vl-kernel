@@ -28,7 +28,7 @@ import java.util.Optional;
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor<TLActivityMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
@@ -75,8 +75,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
-
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
@@ -90,7 +88,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                     return preProcess(message)
                             .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
                 })
-                .flatMap(this::handleMessage)
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(activityMessageReturn -> {
                     Timer.Sample sample = Timer.start();

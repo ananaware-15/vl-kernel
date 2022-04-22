@@ -194,7 +194,7 @@ public class TLMessagePipeline {
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
 
-        contextLogger.info("Resumed message consumption for app " + moduleContext.getAppName()
+        contextLogger.debug("Resumed message consumption for app " + moduleContext.getAppName()
                 + " after pause for " + pauseType.name());
 
         return areConsumersPaused

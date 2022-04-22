@@ -1,7 +1,15 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.google.common.collect.Lists;
+import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.DocumentContext;
+import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.ParseContext;
+import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
+import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -17,6 +25,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -24,7 +33,11 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -40,9 +53,12 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -50,16 +66,33 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
+import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 
 
-public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessor<T> implements TLMessageProcessor {
+
+    protected static final ParseContext PARSE_CONTEXT;
+
+    static {
+        Configuration jpConfig = Configuration.builder()
+                    .jsonProvider(new JacksonJsonProvider())
+                    .mappingProvider(new JacksonMappingProvider())
+                    .build();
+
+        PARSE_CONTEXT = JsonPath.using(jpConfig);
+    }
+
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslation = false;
@@ -77,6 +110,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    protected BusinessContextConfiguration businessContextCfg;
     private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
@@ -110,8 +144,107 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
+        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
+        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
+                    .filter(Objects::nonNull)
+                    .getOrElseGet(ex -> {
+                        if (!(ex instanceof NoSuchElementException)) {
+                            defaultLogger.error("Failed to parse logging.businessContext config", ex);
+                        }
+                        return new BusinessContextConfiguration();
+                    });
+    }
+
+    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
+        setBusinessContextLog(logger, messageType, payload);
+        boolean isBlocking = (this instanceof DnpActivityProcessor)
+                    || (this instanceof DnpDeciderProcessor)
+                    || (this instanceof DnpNotificationProcessor);
+        logger.info("handleMessage enter [{}] blocking?={}", messageType, isBlocking);
+    }
+
+    protected abstract Single<T> handleMessage(MPFIntermidateMessage intermidateMessage);
+
+    protected  Single<T> handleMessageBase(MPFIntermidateMessage intermidateMessage) {
+        return Single.just(input)
+                    .doOnSuccess(in -> {
+                        ContextLogger logger = intermidateMessage.getContext().log();
+                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                        TLObject payload = intermidateMessage.getPayload();
+                        logMessage(logger, messageType, payload);
+                    })
+                    .flatMap(in -> {
+                        long startTime = System.currentTimeMillis();
+                        return handleMessage(intermidateMessage)
+                                    .doOnSuccess(ign -> {
+                                        ContextLogger logger = intermidateMessage.getContext().log();
+                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        logMessageResponse(logger, messageType, startTime);
+                                    })
+                                    .doOnError(ex -> {
+                                        ContextLogger logger = intermidateMessage.getContext().log();
+                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        logMessageResponse(logger, messageType, startTime, ex);
+                                    });
+                    });
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.clearBusinessContext();
+    }
+
+    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
+        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
+        if (!rules.isEmpty()) {
+            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
+            Map<String, String> businessContext =
+                        rules.stream()
+                                    .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
+                                    .map(rule -> Pair.of(rule.getName(),
+                                                Try.of(() ->
+                                                            context.read(rule.getExpression()))
+                                                            .getOrElseGet(ex -> null)
+                                                )
+                                    )
+                                    .filter(pair -> Objects.nonNull(pair.getRight()))
+                                    .collect(Collectors.toMap(pair -> pair.getLeft(),
+                                        pair -> pair.getRight().toString())
+                                    );
+            logger.addBusinessContext(businessContext);
+        }
+    }
+
+    /**
+     * Get the rules against .
+     */
+    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
+                    Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
+
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicName.equals(nonVersionTopicName)) {
+            return rulesForTopicName;
+        }
+
+        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
+                    .getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        return rulesForNonVersionTopicName;
     }
 
     protected final void initMessageServiceAndType() {

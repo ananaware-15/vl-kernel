@@ -1,15 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.google.common.collect.Lists;
-import com.jayway.jsonpath.Configuration;
-import com.jayway.jsonpath.DocumentContext;
-import com.jayway.jsonpath.JsonPath;
-import com.jayway.jsonpath.ParseContext;
-import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
-import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -25,7 +17,6 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -33,11 +24,11 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -55,12 +46,9 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -68,37 +56,23 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
-import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 
 
-public abstract class DnpBaseMessageProcessor<T> implements TLMessageProcessor {
-
-    protected static final ParseContext PARSE_CONTEXT;
-
-    static {
-        Configuration jpConfig = Configuration.builder()
-                    .jsonProvider(new JacksonJsonProvider())
-                    .mappingProvider(new JacksonMappingProvider())
-                    .build();
-
-        PARSE_CONTEXT = JsonPath.using(jpConfig);
-    }
+public abstract class DnpBaseMessageProcessor<T>
+        extends DnpBaseProcessor
+        implements TLMessageProcessor {
 
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslation = false;
-    protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
@@ -113,7 +87,6 @@ public abstract class DnpBaseMessageProcessor<T> implements TLMessageProcessor {
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-    protected BusinessContextConfiguration businessContextCfg;
     private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
@@ -153,18 +126,6 @@ public abstract class DnpBaseMessageProcessor<T> implements TLMessageProcessor {
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
-    }
-
-    private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
-        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
-                    .filter(Objects::nonNull)
-                    .getOrElseGet(ex -> {
-                        if (!(ex instanceof NoSuchElementException)) {
-                            defaultLogger.error("Failed to parse logging.businessContext config", ex);
-                        }
-                        return new BusinessContextConfiguration();
-                    });
     }
 
     protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
@@ -210,47 +171,6 @@ public abstract class DnpBaseMessageProcessor<T> implements TLMessageProcessor {
         long diff = System.currentTimeMillis() - startTime;
         logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
-    }
-
-    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
-        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
-        if (!rules.isEmpty()) {
-            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
-            Map<String, String> businessContext =
-                        rules.stream()
-                                    .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
-                                    .map(rule -> Pair.of(rule.getName(),
-                                                Try.of(() ->
-                                                            context.read(rule.getExpression()))
-                                                            .getOrElseGet(ex -> null)
-                                                )
-                                    )
-                                    .filter(pair -> Objects.nonNull(pair.getRight()))
-                                    .collect(Collectors.toMap(pair -> pair.getLeft(),
-                                        pair -> pair.getRight().toString())
-                                    );
-            logger.addBusinessContext(businessContext);
-        }
-    }
-
-    /**
-     * Get the rules against .
-     */
-    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
-        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
-                    Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
-        }
-
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (topicName.equals(nonVersionTopicName)) {
-            return rulesForTopicName;
-        }
-
-        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
-                    .getOrDefault(nonVersionTopicName, Lists.newArrayList());
-        return rulesForNonVersionTopicName;
     }
 
     protected final void initMessageServiceAndType() {

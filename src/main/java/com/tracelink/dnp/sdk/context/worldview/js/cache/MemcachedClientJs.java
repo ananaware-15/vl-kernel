@@ -85,7 +85,6 @@ public class MemcachedClientJs {
      * @param expirationInSeconds cache expiry time
      * @param value - The value.
      * @return - The cache operation result.
-     * @throws BadRequestException if validation fails
      */
     @JsFunction(description = "Sets the key's value in the cache.",
             parameters = {
@@ -105,7 +104,7 @@ public class MemcachedClientJs {
                     genericType = String.class,
                     description = "The cache operation result."))
     @HostAccess.Export
-    public Value set(String key, int expirationInSeconds, String value) throws BadRequestException {
+    public Value set(String key, int expirationInSeconds, String value) {
         Single<Boolean> result = this.memcachedClientRx.set(key, expirationInSeconds, value);
         return this.jsJava.toPromiseBoolean(result);
     }

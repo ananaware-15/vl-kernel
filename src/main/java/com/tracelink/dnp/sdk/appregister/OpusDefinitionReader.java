@@ -143,7 +143,11 @@ abstract class OpusDefinitionReader implements DnpScanner {
                 .mapNullable(HandlersInformation::getErrorMessageHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
-                        .map(this::withHandlerStyleIfMissing)
+                        .map(messageHandler -> {
+                            messageHandler.setHandlerVersion(2);
+                            messageHandler.setHandlerType("error");
+                            return this.withHandlerStyleIfMissing(messageHandler);
+                        })
                         .distinct()
                         .map(this::createScanRecord)
                         .filter(Objects::nonNull)

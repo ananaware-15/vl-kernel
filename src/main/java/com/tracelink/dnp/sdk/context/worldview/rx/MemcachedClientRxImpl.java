@@ -156,7 +156,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
 
     @Override
     public Maybe<String> get(String key) {
-        return memcachedClientDelegate.get(key, contextLogger).toMaybe();
+        return memcachedClientDelegate.get(key, contextLogger);
     }
 
     @Override
@@ -166,7 +166,9 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
 
     @Override
     public Single<Boolean> set(String key, String val) {
-        return memcachedClientDelegate.set(key, val, contextLogger);
+        // TODO: temp value need to update the below value of 5 from
+        // this PR: https://bitbucket.org/tracelinkinc/%7B6a53bce2-d09d-4767-abaf-d3d53ad598e9%7D/pull-requests/1939
+        return memcachedClientDelegate.set(key, val, 5 ,contextLogger);
     }
 
     @Override

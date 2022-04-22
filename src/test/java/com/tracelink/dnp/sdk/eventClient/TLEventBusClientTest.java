@@ -161,7 +161,7 @@ public class TLEventBusClientTest {
         String host = redisServer.getHost();
         int port = redisServer.getBindPort();
 
-        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port);
+        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
         ClusterManager mgr = new RedisClusterManager(redisClientConfig);
 
         VertxOptions vertxOptions =

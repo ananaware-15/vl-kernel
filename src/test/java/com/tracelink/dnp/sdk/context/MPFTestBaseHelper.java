@@ -27,7 +27,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -99,6 +99,83 @@ public class MPFTestBaseHelper {
     public void init() {
         initMocks();
         initMetricsMocks();
+    }
+
+    protected void initTranslationMocksV2(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
+        redisClient = PowerMockito.mock(RedisClient.class);
+        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        Mockito.doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("hello apt")
+                .withLanguage("en-US");
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Hallo apt")
+                .withLanguage("de");
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("bye apt")
+                .withLanguage("en-US");
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withValue("Tschüss apt")
+                .withLanguage("de");
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data1 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data data2 = new com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .Data().withDefaultLanguage("en-US").withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(DETAILED_KEY_1, Json.encode(data1),
+                        DETAILED_KEY_2, Json.encode(data2)));
+        Mockito.doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, MSG_SERVICE_AND_TYPE);
+        headers.setLocalizationCode("en-US");
+        if (context instanceof DnpContextRx) {
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    "xyz"
+                    ,logger
+                    ,events ,"en_US","en-US");
+            Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
+        } else if(context instanceof DnpContext) {
+            EventClient events = PowerMockito.mock(EventClient.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    "xyz"
+                    ,logger
+                    ,events ,"en_US","en-US");
+            Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
+        } else {
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    "xyz"
+                    ,logger
+                    ,events,"en_US","en-US");
+            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+        }
     }
 
     protected void initTranslationMocks(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
@@ -233,7 +310,7 @@ public class MPFTestBaseHelper {
                 anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), "prefix")));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+        contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);

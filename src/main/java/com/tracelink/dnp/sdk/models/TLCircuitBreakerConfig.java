@@ -1,16 +1,18 @@
 package com.tracelink.dnp.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
+    private static final String CONFIG_KEY = "eventCircuitBreakerConfig";
+
     private float failureRateThreshold = 30.0F;
     private float slowCallRateThreshold = 30.0F;
     private int minimumNumberOfCalls = 50;
@@ -19,20 +21,41 @@ public class TLCircuitBreakerConfig {
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
 
-    public TLCircuitBreakerConfig() {
-    }
-
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
      *
      * @param config - Configuration object with properties that match a TLCircuitBreakerConfig
      * @return A new TLCircuitBreakerConfig
      */
-    public static TLCircuitBreakerConfig fromConfig(JsonObject config) {
-        return Try.ofNullable(config)
-                .map(JsonObject::toString)
-                .flatMap(json -> Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class))
-                .orElse(new TLCircuitBreakerConfig());
+    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config) {
+        return fromConfig(config, CONFIG_KEY);
+    }
+
+    /**
+     * Converts a JsonObject to a TLCircuitBreakerConfig.
+     *
+     * @param config    - Configuration object with properties that match a TLCircuitBreakerConfig
+     * @param configKey - Key in the configuration that points to the TLCircuitBreakerConfig
+     * @return A new TLCircuitBreakerConfig
+     */
+    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config, String configKey) {
+        if (config.containsKey(configKey)) {
+            String json;
+            Object cbConfig = config.get(configKey);
+            if (cbConfig instanceof String) {
+                json = (String) cbConfig;
+            } else {
+                json = Json.encode(cbConfig).orElse(StringUtils.EMPTY);
+            }
+
+            return Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class)
+                    .orElse(new TLCircuitBreakerConfig());
+        } else {
+            return new TLCircuitBreakerConfig();
+        }
+    }
+
+    public TLCircuitBreakerConfig() {
     }
 
     public float getFailureRateThreshold() {

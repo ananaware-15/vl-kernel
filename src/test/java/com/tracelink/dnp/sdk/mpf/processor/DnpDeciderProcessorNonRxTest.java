@@ -150,6 +150,54 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderTranslatePositiveTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+    }
+
+    @Test
     public void deciderPositiveTest() {
 
         TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();

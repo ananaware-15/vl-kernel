@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -79,6 +80,13 @@ public class ElasticsearchClientImplTest {
     private static String appName = "ESClientApp-Tester";
     private static String dataspace = "default";
     private final String compartmentPrefix = ownerId + "_" + appName + "_" + dataspace + "_";
+
+    private static final String defaultAppName = "ESClientAppRx-Tester";
+    private static final String defaultDataspace = "default";
+    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
+    private static final String defaultContextualOwnerId = "contextualOwnerId";
+    private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
+    private static final String defaultProcessNetworkId = "processNetworkId1";
     private static final String defaultSolutionId = "defaultSolutionId";
 
     public static List<String> schemas = List.of(
@@ -120,7 +128,13 @@ public class ElasticsearchClientImplTest {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger,
+                true
+        );
 
         schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 
@@ -176,7 +190,7 @@ public class ElasticsearchClientImplTest {
                 customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             }
             return Single.just(customization);
-        }).when((BaseWorldviewClient) esClient, "getLatestCustomizationFromRedis", anyString(), anyString());
+        }).when((BaseWorldviewClient) esClient, "getNoOpsLatestCustomizationFromRedis", anyString(), anyString());
     }
 
     @Test

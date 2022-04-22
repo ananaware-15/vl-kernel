@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverImpl;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;

@@ -14,7 +14,6 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     protected final DataObjectEventType eventType;
     private final String input;
     private final String output;
-    private final boolean disableTranslation = false;
 
     GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
         this.dataObject = dataObject;
@@ -46,6 +45,6 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     }
 
     public boolean isDisableTranslation() {
-        return disableTranslation;
+        return true;
     }
 }

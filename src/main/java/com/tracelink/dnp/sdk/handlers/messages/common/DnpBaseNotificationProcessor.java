@@ -51,6 +51,8 @@ import java.util.stream.Collectors;
 
 import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
@@ -113,18 +115,11 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(notificationMessageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermidateMessage, notificationMessageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                });
+                .flatMap(notificationMessageReturn -> wrapMetricInSingle(
+                        postProcess(mpfIntermidateMessage, notificationMessageReturn), postProcessingTimer));
 
     }
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
@@ -48,10 +49,10 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.redis.RedisClusterManager;
+import io.vertx.spi.cluster.redis.client.RedisClientConfig;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
-import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -72,7 +73,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -102,7 +102,6 @@ public class TLEventBusClientTest {
     private ContextLogger contextLogger;
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private static String deploymentId;
-    private static TestingServer zkServer;
 
 
     @BeforeClass
@@ -113,7 +112,6 @@ public class TLEventBusClientTest {
         System.out.println("*************************************************************");
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
-        Try.run(() -> zkServer = new TestingServer(2181, true));
     }
 
     @AfterClass
@@ -123,16 +121,14 @@ public class TLEventBusClientTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("*************************************************************");
-        if (Objects.nonNull(zkServer)) {
-            zkServer.stop();
-        }
+
         vertx.undeploy(deploymentId);
         vertx.close();
     }
 
     @SuppressWarnings({"ConstantConditions"})
     @Before
-    public void setUp() throws MalformedURLException {
+    public void setUp() throws MalformedURLException, IOException {
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
@@ -158,7 +154,16 @@ public class TLEventBusClientTest {
                 .setEnabled(true);
         BackendRegistries.setupBackend(micrometerMetricsOptions);
 
-        ClusterManager mgr = new RedisClusterManager();
+        // Create mock Redis server
+        RedisServer redisServer = RedisServer.newRedisServer();
+        redisServer.start();
+
+        String host = redisServer.getHost();
+        int port = redisServer.getBindPort();
+
+        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port);
+        ClusterManager mgr = new RedisClusterManager(redisClientConfig);
+
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();

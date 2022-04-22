@@ -56,7 +56,7 @@ public class TLSelectors {
         String address = message.address();
         TLSelectorEntry entry = map.compute(address, (addr, curr) -> {
             if (curr == null) {
-                logger.info("OCM: New Selector Entry: " + addr);
+                logger.trace("OCM: New Selector Entry: " + addr);
                 return new TLSelectorEntry();
             } else {
                 logger.info("OCM: Existing Selector [" + map.size() + "] Entry: " + addr);
@@ -84,22 +84,20 @@ public class TLSelectors {
     }
 
     private void initialize(String address) {
-        logger.info("OCM: INIT SELECTOR [" + address + "]");
+        logger.info("OCM: Initializing selector [" + address + "]");
         Promise<List<RegistrationInfo>> getPromise = Promise.promise();
         clusterManager.getRegistrations(address, getPromise);
         getPromise.future().onComplete(ar -> {
             if (ar == null) {
-                logger.error("OCM: HOUSTON WE HAVE A PROBLEM");
+                logger.error("OCM: Succeeded in getting registrations, but async result was null.");
+                return;
             }
-            logger.info("OCM: INIT REGISTRATIONS GOT: " + address + " : " + Json.encode(ar));
-
             if (ar.succeeded()) {
-                logger.info("OCM: INIT REGISTRATIONS GOT SUCCESS: " + address);
-                logger.info("OCM: INIT REGISTRATIONS GOT SUCCESS RESULT: " + address + " : "
+                logger.trace("OCM: Initializing, successfully got registrations: " + address + " : "
                         + convertToString(ar.result()));
                 dataReceived(address, ar.result(), false);
             } else {
-                logger.info("OCM: FAILED TO GET REGISTRATIONS");
+                logger.error("OCM: Failed to get registrations during initialization.", ar.cause());
                 TLSelectorEntry entry = map.remove(address);
                 if (entry != null && entry.isNotReady()) {
                     entry.selectorPromise.fail(ar.cause());
@@ -116,10 +114,10 @@ public class TLSelectors {
      * @param isUpdate      - true if registration is being updated
      */
     public void dataReceived(String address, List<RegistrationInfo> registrations, boolean isUpdate) {
-        logger.info(String.format("OCM: DATA RECEIVED REGISTRATIONS [%s]: %s", address,
+        logger.trace(String.format("OCM: dataReceived: Registrations @ [%s]: %s", address,
                 convertToString(registrations)));
         List<String> accessible = computeAccessible(registrations);
-        logger.info(String.format("OCM: ACCESSIBLE REGISTRATIONS [%s]: %s", address, Json.encode(accessible)));
+        logger.trace(String.format("OCM: Accessible registrations @ [%s]: %s", address, Json.encode(accessible)));
         while (true) {
             TLSelectorEntry previous = map.get(address);
             if (previous == null || (isUpdate && previous.isNotReady())) {

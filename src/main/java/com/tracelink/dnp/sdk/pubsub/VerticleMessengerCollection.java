@@ -38,8 +38,8 @@ public class VerticleMessengerCollection {
      * @param moduleContext - Module context
      * @return Optional messenger
      */
-    public static Optional<VerticleMessenger> get(ModuleContext moduleContext) {
-        return Optional.ofNullable(MESSENGER_MAP.get(moduleContext.moduleHash()));
+    public static VerticleMessenger get(ModuleContext moduleContext) {
+        return MESSENGER_MAP.get(moduleContext.moduleHash());
     }
 
     /**

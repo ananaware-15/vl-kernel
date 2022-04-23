@@ -6,34 +6,34 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import java.util.Map;
 import java.util.Optional;
 
-public class VerticleMessengerRegistry {
+public class VerticleMessengerCollection {
 
     private static final Map<Integer, VerticleMessenger> MESSENGER_MAP = Maps.newHashMap();
 
-    private VerticleMessengerRegistry() {
+    private VerticleMessengerCollection() {
     }
 
     /**
-     * Register a messenger.
+     * Add a messenger to the collection.
      *
      * @param moduleContext - Module context
      * @param messenger     - Messenger
      */
-    public static void register(ModuleContext moduleContext, VerticleMessenger messenger) {
+    public static void add(ModuleContext moduleContext, VerticleMessenger messenger) {
         MESSENGER_MAP.put(moduleContext.moduleHash(), messenger);
     }
 
     /**
-     * Unregister a messenger.
+     * Remove the messenger for the given module from the collection.
      *
      * @param moduleContext - Module context
      */
-    public static void unregister(ModuleContext moduleContext) {
+    public static void remove(ModuleContext moduleContext) {
         MESSENGER_MAP.remove(moduleContext.moduleHash());
     }
 
     /**
-     * Get a messenger.
+     * Get the messenger for the given module.
      *
      * @param moduleContext - Module context
      * @return Optional messenger

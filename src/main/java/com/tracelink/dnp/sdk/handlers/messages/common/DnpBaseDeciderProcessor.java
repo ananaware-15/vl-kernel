@@ -36,7 +36,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
-public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor<TLDeciderMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
@@ -82,8 +82,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
-
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
@@ -93,7 +91,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermidateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
-                .flatMap(this::handleMessage)
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(
                         postProcess(mpfIntermidateMessage, deciderMessageReturn), postProcessingTimer));

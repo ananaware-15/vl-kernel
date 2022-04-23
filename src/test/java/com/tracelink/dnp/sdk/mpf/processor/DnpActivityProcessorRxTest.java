@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -50,7 +49,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
-
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,7 +69,6 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
-    private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -110,7 +107,8 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);

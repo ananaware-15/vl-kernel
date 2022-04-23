@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -16,9 +16,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Objects;
-
-import static com.tracelink.dnp.sdk.utils.TestUtils.getCallerMethodName;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -31,7 +28,7 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({CircuitBreaker.class})
 public class CircuitBreakerRegistryTest {
 
-    private ModuleContext moduleContext;
+    private CircuitBreakerRegistry registry;
 
     @BeforeClass
     public static void beforeAll() {
@@ -48,20 +45,28 @@ public class CircuitBreakerRegistryTest {
         System.out.println("*************************************************************");
     }
 
+    @Before
+    public void beforeEach() {
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withModuleName(getClass().getSimpleName())
+                .withModuleType(ModuleType.JAVA.name())
+                .withAppName(getClass().getName())
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .build();
+
+        registry = new CircuitBreakerRegistry(moduleContext);
+    }
+
     @After
     public void afterEach() {
-        if (Objects.nonNull(moduleContext)) {
-            CircuitBreakerRegistry.removeInstance(moduleContext);
-        }
-        moduleContext = null;
+        registry.close();
     }
 
     @Test
     public void testGetCircuitBreaker() {
-        moduleContext = generateModuleContext();
         Class<?> targetInterface = TLDBClientRx.class;
 
-        CircuitBreakerRegistry registry = CircuitBreakerRegistry.getInstance(moduleContext);
         CircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
 
@@ -72,10 +77,8 @@ public class CircuitBreakerRegistryTest {
 
     @Test
     public void testRemoveCircuitBreaker() {
-        moduleContext = generateModuleContext();
         Class<?> targetInterface = TLDBClientRx.class;
 
-        CircuitBreakerRegistry registry = CircuitBreakerRegistry.getInstance(moduleContext);
         CircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
 
@@ -85,16 +88,5 @@ public class CircuitBreakerRegistryTest {
         // Get again, should be a new instance
         CircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
         assertThat(cb, is(not(circuitBreaker)));
-    }
-
-    private ModuleContext generateModuleContext() {
-        return ModuleContext.builder()
-                .withModuleName(getCallerMethodName(2))
-                .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getSimpleName())
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .withConfigMap(Maps.newHashMap())
-                .build();
     }
 }

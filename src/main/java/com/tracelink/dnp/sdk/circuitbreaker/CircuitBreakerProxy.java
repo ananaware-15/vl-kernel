@@ -1,22 +1,32 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vavr.CheckedFunction0;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class CircuitBreakerProxy implements InvocationHandler {
 
+    private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
     private final Object target;
     private final ContextLogger logger;
+    private final String displayName;
     private final CircuitBreaker circuitBreaker;
 
     /**
@@ -47,38 +57,64 @@ public class CircuitBreakerProxy implements InvocationHandler {
         this.target = target;
         this.logger = Utils.createStartUpLogger(getClass(), moduleContext);
 
+        String name = targetInterface.getSimpleName();
+        Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
+        this.displayName = matcher.find() ? matcher.group(1) : name;
+
         CircuitBreakerRegistry registry = CircuitBreakerRegistryCollection.get(moduleContext);
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        logger.info("Invoking proxy for method " + method.getName());
+        logger.trace("Invoking {} proxy for method {}", displayName, method.getName());
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
             return ((Single<?>) method.invoke(target, args))
-                    .doOnSuccess(ign -> logger.info("Proxy Single success"))
-                    .doOnError(ex -> logger.error("Proxy Single error", ex));
+                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
             return ((Maybe<?>) method.invoke(target, args))
-                    .doOnSuccess(ign -> logger.info("Proxy Maybe success"))
-                    .doOnComplete(() -> logger.info("Proxy Maybe complete"))
-                    .doOnError(ex -> logger.error("Proxy Maybe error", ex));
+                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .onErrorResumeNext(ex -> {
+                        return Maybe.error(mapException(ex));
+                    });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
             return ((Completable) method.invoke(target, args))
-                    .doOnComplete(() -> logger.info("Proxy Completable complete"))
-                    .doOnError(ex -> logger.error("Proxy Completable error", ex));
+                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
-            return ((Try<?>) method.invoke(target, args))
-                    .onSuccess(ign -> logger.info("Proxy Try success"))
-                    .onFailure(ex -> logger.error("Proxy Try error", ex));
+            CheckedFunction0<Try<?>> supplier = CircuitBreaker.decorateCheckedSupplier(circuitBreaker,
+                    () -> (Try<?>) method.invoke(target, args));
+
+            return io.vavr.control.Try.of(supplier);
 
         } else {
             throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());
         }
+    }
+
+    private Throwable mapException(Throwable ex) {
+        if (ex instanceof CallNotPermittedException) {
+            return res4jExceptionToDnpException((CallNotPermittedException) ex);
+        } else if (ex instanceof RequestNotPermitted) {
+            return res4jExceptionToDnpException((RequestNotPermitted) ex);
+        } else {
+            return ex;
+        }
+    }
+
+    private DnpException res4jExceptionToDnpException(CallNotPermittedException ex) {
+        String msg = "Circuit breaker open for resource [" + displayName + "]";
+        return new ServiceTemporaryUnavailableException(msg, ex);
+    }
+
+    private DnpException res4jExceptionToDnpException(RequestNotPermitted ex) {
+        String msg = "Rate limiter in effect for resource [" + displayName + "]";
+        return new ServiceTemporaryUnavailableException(msg, ex);
     }
 }

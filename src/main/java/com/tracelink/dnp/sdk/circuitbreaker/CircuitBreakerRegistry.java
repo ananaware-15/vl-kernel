@@ -25,7 +25,7 @@ public class CircuitBreakerRegistry {
     public CircuitBreaker getCircuitBreaker(Class<?> targetInterface) {
         String key = getKey(targetInterface);
         return circuitBreakerMap.computeIfAbsent(key, ign ->
-                CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext.getConfigMap()));
+                CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext));
     }
 
     /**

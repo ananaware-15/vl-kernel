@@ -403,7 +403,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(walRxClientBuilder.build()).thenReturn(worldviewClientRxImpl);
 
         mockStatic(WorldviewClientRxImpl.class);
-        when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
+        when(WorldviewClientRxImpl.builder(any(ModuleContext.class))).thenReturn(walRxClientBuilder);
 
         tldbDelegator = mock(TLDBDelegator.class);
         tldbDelegatorCache = mock(TLDBDelegatorsCache.class);

@@ -211,7 +211,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClientRx ->
-                        Pair.of(WorldviewClientRxImpl.builder()
+                        Pair.of(WorldviewClientRxImpl.builder(moduleContext)
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
                                                 getS3CacheAdapter(memcachedClientRx, moduleContext), this))

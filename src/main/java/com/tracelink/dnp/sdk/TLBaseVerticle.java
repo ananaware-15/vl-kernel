@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessengerCollection;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -110,7 +110,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         // Register messenger
-        VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
+        VerticleMessengerCollection.add(moduleContext, verticleMessenger);
 
         // Create logger
         String className;
@@ -246,7 +246,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
-                .andThen(Completable.fromAction(() -> VerticleMessengerRegistry.unregister(moduleContext)))
+                .andThen(Completable.fromAction(() -> VerticleMessengerCollection.remove(moduleContext)))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))

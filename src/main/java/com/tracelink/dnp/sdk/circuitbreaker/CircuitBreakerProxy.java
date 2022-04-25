@@ -47,7 +47,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         this.target = target;
         this.logger = Utils.createStartUpLogger(getClass(), moduleContext);
 
-        CircuitBreakerRegistry registry = CircuitBreakerRegistry.getInstance(moduleContext);
+        CircuitBreakerRegistry registry = CircuitBreakerRegistryCollection.get(moduleContext);
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 

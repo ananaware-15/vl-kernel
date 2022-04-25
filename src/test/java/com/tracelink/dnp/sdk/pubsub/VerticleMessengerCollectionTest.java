@@ -9,50 +9,50 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Optional;
-
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class VerticleMessengerRegistryTest {
+public class VerticleMessengerCollectionTest {
 
     @After
     public void afterEach() {
-        VerticleMessengerRegistry.clear();
+        VerticleMessengerCollection.clear();
     }
 
     @Test
-    public void testRegisterUnregister() {
+    public void testAddRemove() {
         ModuleContext moduleContext = genModuleContext();
         VerticleMessenger messenger = new VerticleMessenger();
 
-        VerticleMessengerRegistry.register(moduleContext, messenger);
-        Optional<VerticleMessenger> msgOpt = VerticleMessengerRegistry.get(moduleContext);
-        assertThat(msgOpt.isPresent(), is(true));
-        assertThat(msgOpt.get(), is(messenger));
+        VerticleMessengerCollection.add(moduleContext, messenger);
+        VerticleMessenger msgr = VerticleMessengerCollection.get(moduleContext);
+        assertThat(msgr, is(notNullValue()));
+        assertThat(msgr, is(messenger));
 
-        VerticleMessengerRegistry.unregister(moduleContext);
-        msgOpt = VerticleMessengerRegistry.get(moduleContext);
-        assertThat(msgOpt.isPresent(), is(false));
+        VerticleMessengerCollection.remove(moduleContext);
+        msgr = VerticleMessengerCollection.get(moduleContext);
+        assertThat(msgr, is(nullValue()));
     }
 
     @Test
-    public void testFind() {
+    public void testGet() {
         ModuleContext moduleContext = genModuleContext();
         VerticleMessenger messenger = new VerticleMessenger();
 
-        VerticleMessengerRegistry.register(moduleContext, messenger);
-        Optional<VerticleMessenger> msgOpt = VerticleMessengerRegistry.get(moduleContext);
-        assertThat(msgOpt.isPresent(), is(true));
-        assertThat(msgOpt.get(), is(messenger));
+        VerticleMessengerCollection.add(moduleContext, messenger);
+        VerticleMessenger msgr = VerticleMessengerCollection.get(moduleContext);
+        assertThat(msgr, is(notNullValue()));
+        assertThat(msgr, is(messenger));
 
         ModuleContext moduleContext2 = genModuleContext();
-        msgOpt = VerticleMessengerRegistry.get(moduleContext2);
-        assertThat(msgOpt.isPresent(), is(false));
+        msgr = VerticleMessengerCollection.get(moduleContext2);
+        assertThat(msgr, is(nullValue()));
     }
 
     private ModuleContext genModuleContext() {

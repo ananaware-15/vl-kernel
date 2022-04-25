@@ -97,7 +97,7 @@ public class MemcachedClientJs {
                             description = "The key."
                     ),
                     @JsParameter(
-                            type = int.class,
+                            type = Integer.class,
                             name = "expirationInSeconds",
                             description = "Expiration time in seconds for the key."
                     ),
@@ -112,7 +112,7 @@ public class MemcachedClientJs {
                     genericType = String.class,
                     description = "The cache operation result."))
     @HostAccess.Export
-    public Value set(String key, int expirationInSeconds, String value) {
+    public Value set(String key, Integer expirationInSeconds, String value) {
         Single<Boolean> result = this.memcachedClientRx.set(key, expirationInSeconds, value);
         return this.jsJava.toPromiseBoolean(result);
     }

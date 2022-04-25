@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
@@ -165,10 +167,16 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Single<Boolean> set(String key, String val) {
-        // TODO: temp value need to update the below value of 5 from
-        // this PR: https://bitbucket.org/tracelinkinc/%7B6a53bce2-d09d-4767-abaf-d3d53ad598e9%7D/pull-requests/1939
-        return memcachedClientDelegate.set(key, val, 5 ,contextLogger);
+    public Single<Boolean> set(String key, int expirationInSeconds, String val) {
+        var bytes = val.getBytes().length;
+        if (expirationInSeconds > 1814400 || expirationInSeconds <= 0) {
+            return Single.error(new BadRequestException("Explicit cache validation failed,"
+                    + " expiration seconds outside limit (1-1814400)"));
+        } else if (bytes > 1048576) {
+            //1048576 = 1MegaByte
+            return Single.error(new BadRequestException("Explicit cache validation failed, Data size more than 1MB"));
+        }
+        return memcachedClientDelegate.set(key, val, expirationInSeconds, contextLogger);
     }
 
     @Override

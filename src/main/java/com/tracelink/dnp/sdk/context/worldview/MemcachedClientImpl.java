@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.rx.BaseMemcachedClient;
@@ -88,8 +89,8 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
     }
 
     @Override
-    public Try<Boolean> set(String key, String val) {
-        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.set(key, val));
+    public Try<Boolean> set(String key, int expirationInSeconds, String val) {
+        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.set(key, expirationInSeconds, val));
     }
 
     @Override

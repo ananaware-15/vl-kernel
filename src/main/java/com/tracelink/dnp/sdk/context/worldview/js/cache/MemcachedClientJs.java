@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.cache;
 
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -84,6 +85,7 @@ public class MemcachedClientJs {
     /**
      * Sets the key's value in the cache.
      * @param key - The key.
+     * @param expirationInSeconds cache expiry time
      * @param value - The value.
      * @return - The cache operation result.
      */
@@ -93,6 +95,11 @@ public class MemcachedClientJs {
                             type = String.class,
                             name = "key",
                             description = "The key."
+                    ),
+                    @JsParameter(
+                            type = Integer.class,
+                            name = "expirationInSeconds",
+                            description = "Expiration time in seconds for the key."
                     ),
                     @JsParameter(
                             type = String.class,
@@ -105,8 +112,8 @@ public class MemcachedClientJs {
                     genericType = String.class,
                     description = "The cache operation result."))
     @HostAccess.Export
-    public Value set(String key, String value) {
-        Single<Boolean> result = this.memcachedClientRx.set(key, value);
+    public Value set(String key, Integer expirationInSeconds, String value) {
+        Single<Boolean> result = this.memcachedClientRx.set(key, expirationInSeconds, value);
         return this.jsJava.toPromiseBoolean(result);
     }
 

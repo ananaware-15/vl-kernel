@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -144,8 +145,8 @@ public class MemcachedClientJsTest extends JsTestBase {
         String testErrorMessage = "Key error failure";
         RuntimeException testErrorException = new RuntimeException(testErrorMessage);
 
-        PowerMockito.when(memcachedClientRx.set(testSuccessKey, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
-        PowerMockito.when(memcachedClientRx.set(testErrorKey, testErrorValue)).thenReturn(Single.error(testErrorException));
+        PowerMockito.when(memcachedClientRx.set(testSuccessKey, 5, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
+        PowerMockito.when(memcachedClientRx.set(testErrorKey, 5, testErrorValue)).thenReturn(Single.error(testErrorException));
 
         final String message = "setValue";
         HelloRequest request = new HelloRequest(message);

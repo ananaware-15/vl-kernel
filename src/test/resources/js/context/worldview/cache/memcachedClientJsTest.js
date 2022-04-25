@@ -40,7 +40,7 @@ async function getValues(context, event) {
 /** Memcached set key value example **/
 async function setValue(context, event) {
 
-    const testSuccessValue = await context.worldview().memcached().set('keySuccess', 'value');
+    const testSuccessValue = await context.worldview().memcached().set('keySuccess', 5, 'value');
 
     if (!testSuccessValue) {
         throw new Error('keySuccess operation should be true.');
@@ -48,7 +48,7 @@ async function setValue(context, event) {
 
     let testErrorMessage;
     try {
-        testErrorMessage = await context.worldview().memcached().set('keyError', 'keyErrorValue');
+        testErrorMessage = await context.worldview().memcached().set('keyError', 5, 'keyErrorValue');
     } catch (error) {
         testErrorMessage = error.message;
     }

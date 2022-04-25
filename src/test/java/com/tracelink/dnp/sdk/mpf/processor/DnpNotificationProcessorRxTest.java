@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -74,7 +73,6 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     private MPFIntermidateMessage mpfIntermidateMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private DnpContextRx context = mock(DnpContextRx.class);
-    private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
 
@@ -112,7 +110,8 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, mpfContext, contextReqs);
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

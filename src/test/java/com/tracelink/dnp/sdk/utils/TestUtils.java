@@ -6,21 +6,11 @@ import io.reactivex.schedulers.Schedulers;
 import org.junit.Assert;
 import org.mockito.BDDMockito;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
 
     private static boolean ignoreSetupThreading = false;
-
-    public static <T> T createPrivateInstance(Class<T> clazz)
-            throws NoSuchMethodException, IllegalAccessException, InvocationTargetException, InstantiationException {
-        Constructor<T> c = clazz.getDeclaredConstructor();
-        c.setAccessible(true);
-        return c.newInstance();
-    }
 
     public static void ignoreNextSetupThreading() {
         ignoreSetupThreading = true;
@@ -64,5 +54,16 @@ public class TestUtils {
         }
 
         return expectedExceptionClass.cast(throwable);
+    }
+
+    public static String getCallerMethodName() {
+        return getCallerMethodName(1);
+    }
+
+    @SuppressWarnings("OptionalGetWithoutIsPresent")
+    public static String getCallerMethodName(int depth) {
+        return StackWalker.getInstance()
+                .walk(stream -> stream.skip(depth).findFirst().get())
+                .getMethodName();
     }
 }

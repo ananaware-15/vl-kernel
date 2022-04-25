@@ -94,6 +94,11 @@ public class MemcachedClientJs {
                             description = "The key."
                     ),
                     @JsParameter(
+                            type = int.class,
+                            name = "expirationInSeconds",
+                            description = "Expiration time in seconds for the key."
+                    ),
+                    @JsParameter(
                             type = String.class,
                             name = "value",
                             description = "The value."

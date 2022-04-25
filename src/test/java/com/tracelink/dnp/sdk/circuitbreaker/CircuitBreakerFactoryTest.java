@@ -82,8 +82,9 @@ public class CircuitBreakerFactoryTest {
         });
 
         ModuleContext moduleContext = ModuleContext.builder().withConfigMap(config).build();
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
         assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
     }
 
     @Test
@@ -106,8 +107,9 @@ public class CircuitBreakerFactoryTest {
         });
 
         ModuleContext moduleContext = ModuleContext.builder().withConfigMap(Map.of()).build();
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
         assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
     }
 
     @Test

@@ -7,8 +7,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -27,7 +25,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
     private final Object target;
     private final ContextLogger logger;
     private final String displayName;
-    private final CircuitBreaker circuitBreaker;
+    private final TLCircuitBreaker circuitBreaker;
 
     /**
      * Create a new circuit breaker proxy object.
@@ -72,23 +70,23 @@ public class CircuitBreakerProxy implements InvocationHandler {
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
             return ((Single<?>) method.invoke(target, args))
-                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
             return ((Maybe<?>) method.invoke(target, args))
-                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> {
                         return Maybe.error(mapException(ex));
                     });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
             return ((Completable) method.invoke(target, args))
-                    .compose(CircuitBreakerOperator.of(circuitBreaker))
+                    .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
-            CheckedFunction0<Try<?>> supplier = CircuitBreaker.decorateCheckedSupplier(circuitBreaker,
+            CheckedFunction0<Try<?>> supplier = circuitBreaker.decorateCheckedSupplier(
                     () -> (Try<?>) method.invoke(target, args));
 
             return io.vavr.control.Try.of(supplier);

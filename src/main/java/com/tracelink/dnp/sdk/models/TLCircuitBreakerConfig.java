@@ -21,9 +21,6 @@ public class TLCircuitBreakerConfig {
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
 
-    public TLCircuitBreakerConfig() {
-    }
-
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
      *
@@ -31,9 +28,20 @@ public class TLCircuitBreakerConfig {
      * @return A new TLCircuitBreakerConfig
      */
     public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config) {
-        if (config.containsKey(CONFIG_KEY)) {
+        return fromConfig(config, CONFIG_KEY);
+    }
+
+    /**
+     * Converts a JsonObject to a TLCircuitBreakerConfig.
+     *
+     * @param config    - Configuration object with properties that match a TLCircuitBreakerConfig
+     * @param configKey - Key in the configuration that points to the TLCircuitBreakerConfig
+     * @return A new TLCircuitBreakerConfig
+     */
+    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config, String configKey) {
+        if (config.containsKey(configKey)) {
             String json;
-            Object cbConfig = config.get(CONFIG_KEY);
+            Object cbConfig = config.get(configKey);
             if (cbConfig instanceof String) {
                 json = (String) cbConfig;
             } else {
@@ -45,6 +53,9 @@ public class TLCircuitBreakerConfig {
         } else {
             return new TLCircuitBreakerConfig();
         }
+    }
+
+    public TLCircuitBreakerConfig() {
     }
 
     public float getFailureRateThreshold() {

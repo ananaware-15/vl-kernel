@@ -18,6 +18,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 import java.util.Map;
@@ -156,7 +157,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Single<String> get(String key) {
+    public Maybe<String> get(String key) {
         return memcachedClientDelegate.get(key, contextLogger);
     }
 

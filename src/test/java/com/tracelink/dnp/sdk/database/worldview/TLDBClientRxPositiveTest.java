@@ -80,6 +80,7 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -180,7 +181,7 @@ public class TLDBClientRxPositiveTest {
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn("mockContextualOwnerId");
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
-        when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
+        when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)

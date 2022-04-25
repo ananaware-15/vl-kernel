@@ -80,7 +80,7 @@ public class MemcachedClientImpl extends BaseMemcachedClient implements Memcache
 
     @Override
     public Try<String> get(String key) {
-        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.get(key));
+        return ScheduledRxUtils.tryFromSingle(memcachedClientRx.get(key).toSingle());
     }
 
     @Override

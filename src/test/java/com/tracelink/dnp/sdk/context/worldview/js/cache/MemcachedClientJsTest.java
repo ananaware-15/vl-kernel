@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -71,8 +72,8 @@ public class MemcachedClientJsTest extends JsTestBase {
         String testErrorMessage = "Key error failure";
         RuntimeException testErrorException = new RuntimeException(testErrorMessage);
 
-        PowerMockito.when(memcachedClientRx.get(testSuccessKey)).thenReturn(Single.just(testSuccessValue));
-        PowerMockito.when(memcachedClientRx.get(testErrorKey)).thenReturn(Single.error(testErrorException));
+        PowerMockito.when(memcachedClientRx.get(testSuccessKey)).thenReturn(Maybe.just(testSuccessValue));
+        PowerMockito.when(memcachedClientRx.get(testErrorKey)).thenReturn(Maybe.error(testErrorException));
 
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);

@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -33,11 +32,9 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -570,35 +567,5 @@ public class MPFKafkaConsumer {
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
         contextLogger.debug("Kafka consumer resumed.");
-    }
-
-    /**
-     * Attempt to commit to Kafka after processing a message poll.
-     * If the commit fails due to the consumer timing out, the consumer will be recreated.
-     *
-     * @param consumerRecord the consumer record
-     * @return Completable result of committing to Kafka
-     */
-    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.fromCallable(() -> {
-            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-            consumerOffsetsMap.put(
-                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-            contextLogger.debug(() -> "Offsets added. " + consumerOffsetsMap
-                    + ", topic: " + consumerRecord.topic()
-                    + ", partition: " + consumerRecord.partition()
-                    + ", offset: " + consumerRecord.offset() + 1);
-            return consumerOffsetsMap;
-        })
-                .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
-                        kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
-                .onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException) {
-                        stop();
-                        return startPoll(true).andThen(Completable.error(e));
-                    }
-                    return Completable.error(e);
-                });
     }
 }

@@ -953,17 +953,11 @@ public class TLDBWorkflowHelper {
     private static Single<String> getBaseWorkflowData(DnpContextRx context,
                                                             String workflowVersionId,
                                                             RedisClient redisClient) {
-        //TODO TLNK-47497 DONE
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
                         List.of(workflowVersionId, REDIS_REBUILD_FLAG))
                 .flatMap(workflowDirectoryRedisMap ->
                         checkRebuildFlagForMap(context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE,
-                                workflowVersionId))
-                .onErrorResumeNext(e -> {
-                    context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
-                            workflowVersionId, e);
-                    return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
-                });
+                                workflowVersionId));
     }
 
     /**

@@ -305,7 +305,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.17.0</version>
+            <version>5.18.0-integration-TLNK-33453-support-single-clause-for-multiple-scope-fields-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

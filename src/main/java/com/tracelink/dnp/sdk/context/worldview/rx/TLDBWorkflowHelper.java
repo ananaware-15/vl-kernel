@@ -884,9 +884,7 @@ public class TLDBWorkflowHelper {
             case "false":
                 return pullWorkflowDataFromRedisMap(subKey, redisMap);
             default:
-                context.log().error("Failed to get workflow data for: " + subKey
-                        + " Suspending workflow processing while version cache is rebuilt");
-                return sendCacheRebuildMessage(context, rebuildMessage);
+                return Single.error(new WorkflowProcessingException("Error accessing workflow redis table"));
         }
     }
 
@@ -951,13 +949,18 @@ public class TLDBWorkflowHelper {
      * @return workflow data
      */
     private static Single<String> getBaseWorkflowData(DnpContextRx context,
-                                                            String workflowVersionId,
-                                                            RedisClient redisClient) {
+                                                      String workflowVersionId,
+                                                      RedisClient redisClient) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
                         List.of(workflowVersionId, REDIS_REBUILD_FLAG))
                 .flatMap(workflowDirectoryRedisMap ->
                         checkRebuildFlagForMap(context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE,
-                                workflowVersionId));
+                                workflowVersionId))
+                .onErrorResumeNext(e -> {
+                        context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
+                                workflowVersionId, e);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                });
     }
 
     /**

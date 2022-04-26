@@ -15,7 +15,7 @@ public class TLCircuitBreaker {
      * @param name                 - The name of the CircuitBreaker
      * @param circuitBreakerConfig - A custom CircuitBreaker configuration
      */
-    TLCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
+    public TLCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
         this.circuitBreaker = CircuitBreaker.of(name, circuitBreakerConfig);
     }
 

@@ -36,7 +36,6 @@ import org.powermock.reflect.Whitebox;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 
-import static com.tracelink.dnp.sdk.utils.TestUtils.getCallerMethodName;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;

@@ -957,9 +957,9 @@ public class TLDBWorkflowHelper {
                         checkRebuildFlagForMap(context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE,
                                 workflowVersionId))
                 .onErrorResumeNext(e -> {
-                        context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
-                                workflowVersionId, e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                    context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
+                            workflowVersionId, e);
+                    return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
                 });
     }
 

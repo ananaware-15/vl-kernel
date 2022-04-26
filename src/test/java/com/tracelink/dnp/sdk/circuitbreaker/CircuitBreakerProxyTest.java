@@ -82,9 +82,9 @@ public class CircuitBreakerProxyTest {
         PowerMockito.when(Utils.createStartUpLogger(any(String.class), any())).thenReturn(logger);
 
         moduleContext = ModuleContext.builder()
-                .withModuleName(getCallerMethodName(2))
+                .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getSimpleName())
+                .withAppName(getClass().getName())
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
                 .withConfigMap(Maps.newHashMap())

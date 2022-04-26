@@ -69,27 +69,38 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
-            return ((Single<?>) method.invoke(target, args))
+            return Single.just(proxy)
+                    .flatMap(p -> (Single<?>) method.invoke(target, args))
                     .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
-            return ((Maybe<?>) method.invoke(target, args))
+            return Maybe.just(proxy)
+                    .flatMap(p -> (Maybe<?>) method.invoke(target, args))
                     .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> {
                         return Maybe.error(mapException(ex));
                     });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
-            return ((Completable) method.invoke(target, args))
+            return Completable.complete()
+                    .andThen(Completable.defer(() -> (Completable) method.invoke(target, args)))
                     .compose(circuitBreaker.circuitBreakerOperator())
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
-            CheckedFunction0<Try<?>> supplier = circuitBreaker.decorateCheckedSupplier(
-                    () -> (Try<?>) method.invoke(target, args));
+            CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
+                try {
+                    return ((Try<?>) method.invoke(target, args)).get();
+                } catch (Throwable ex) {
+                    throw ex.getCause();
+                }
+            });
 
-            return io.vavr.control.Try.of(supplier);
+            return io.vavr.control.Try.of(supplier)
+                    .map(Try::success)
+                    .recover(ex -> Try.failure(mapException(ex)))
+                    .get();
 
         } else {
             throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());

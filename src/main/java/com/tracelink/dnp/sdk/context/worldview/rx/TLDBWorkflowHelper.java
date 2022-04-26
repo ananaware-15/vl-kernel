@@ -66,6 +66,8 @@ public class TLDBWorkflowHelper {
             "environment-manager:rebuildWorkflowVersionCacheMessage:v1";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
+    private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE =
+            "workflow-manager:rebuildWorkflowDataCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String BEGIN_STATE = "Begin";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
@@ -847,8 +849,11 @@ public class TLDBWorkflowHelper {
      */
     private static Single<String> checkWorkflowDirectory(DnpContextRx context, RedisClient redisClient,
                                                          JsonObject newObject) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, context.solution().id() + ":"
-                        + newObject.getString(JsonAttributes.OBJECT_TYPE))
+        String subKey = context.solution().id() + ":" + newObject.getString(JsonAttributes.OBJECT_TYPE);
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, List.of(subKey, REDIS_REBUILD_FLAG))
+                .flatMap(workflowDirectoryRedisMap ->
+                        checkRebuildFlagForMap(context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE,
+                                subKey))
                 .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
@@ -857,9 +862,44 @@ public class TLDBWorkflowHelper {
                     } else {
                         context.log().error("Error Accessing Workflow Directory for object: {}",
                                 newObject.getString(JsonAttributes.OBJECT_TYPE), e);
-                        return Single.error(e);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
                     }
                 });
+    }
+
+    /**
+     * Checks if the redis table being read is being rebuilt.
+     *
+     * @param context           context
+     * @param redisMap          map returned from multiHashfield read
+     * @param rebuildMessage    Message to send if the cache needs to be rebuilt
+     * @param subKey            key to value to be returned if the redis table is not being rebuilt.
+     * @return Single String of value read from the redis map
+     */
+    private static Single<String> checkRebuildFlagForMap(DnpContextRx context, Map<String, String> redisMap,
+                                                   String rebuildMessage, String subKey) {
+        switch (redisMap.get(REDIS_REBUILD_FLAG)) {
+            case "true":
+                return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+            case "false":
+                return pullWorkflowDataFromRedisMap(subKey, redisMap);
+            default:
+                return Single.error(new WorkflowProcessingException("Error accessing workflow redis table"));
+        }
+    }
+
+    /**
+     * Checks the map returned from the redis read for the provided key.
+     *
+     * @param subKey    key to workflow data
+     * @param redisMap  map of workflow data
+     * @return String value retrieved from map
+     */
+    public static Single<String> pullWorkflowDataFromRedisMap(String subKey, Map<String, String> redisMap) {
+        String workflowData = redisMap.get(subKey);
+        return StringUtils.isEmpty(workflowData)
+                ? Single.error(new KeyNotFoundException("Workflow data not found for key: " + subKey))
+                : Single.just(workflowData);
     }
 
     /**
@@ -894,6 +934,7 @@ public class TLDBWorkflowHelper {
                                                         String workflowVersionId, RedisClient redisClient) {
 
         return getBaseWorkflowData(context, workflowVersionId, redisClient)
+                .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
                 .flatMap(workflowData -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
                         ? getSubWorkflowData(context, workflowType, redisClient, workflowData)
                         : Single.just(workflowData));
@@ -907,15 +948,18 @@ public class TLDBWorkflowHelper {
      * @param redisClient - redis client
      * @return workflow data
      */
-    private static Single<WorkflowData> getBaseWorkflowData(DnpContextRx context,
-                                                            String workflowVersionId,
-                                                            RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH, workflowVersionId)
-                .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
+    private static Single<String> getBaseWorkflowData(DnpContextRx context,
+                                                      String workflowVersionId,
+                                                      RedisClient redisClient) {
+        return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
+                        List.of(workflowVersionId, REDIS_REBUILD_FLAG))
+                .flatMap(workflowDirectoryRedisMap ->
+                        checkRebuildFlagForMap(context, workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE,
+                                workflowVersionId))
                 .onErrorResumeNext(e -> {
                     context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
                             workflowVersionId, e);
-                    return Single.error(e);
+                    return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
                 });
     }
 
@@ -934,6 +978,7 @@ public class TLDBWorkflowHelper {
                 .flatMap(subWorkflowBlob -> Single.just(workflowData
                             .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class))))
                 .onErrorResumeNext(e -> {
+                    //TODO TLNK-51240 rebuild subworkflow redis
                     context.log().error("Error Accessing Sub Workflow Data for id: {}",
                             workflowType.split(":")[1], e);
                     return Single.error(e);

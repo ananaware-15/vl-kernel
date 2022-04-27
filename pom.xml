@@ -31,6 +31,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -163,7 +164,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.20.0</version>
+            <version>2.21.0-integration-TLNK-52495-redis-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>

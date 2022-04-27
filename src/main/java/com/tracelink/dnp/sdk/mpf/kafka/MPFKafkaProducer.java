@@ -52,7 +52,6 @@ public class MPFKafkaProducer {
 
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
-    private final Timer kafkaOffsetMetricTimer;
 
     /**
      * Initialization for mpf kafka producer.
@@ -97,7 +96,6 @@ public class MPFKafkaProducer {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");
         kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.request.latency");
-        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
     }
 
     /**

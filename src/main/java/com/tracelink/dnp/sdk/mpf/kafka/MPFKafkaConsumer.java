@@ -13,34 +13,41 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
-import java.util.HashMap;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -59,9 +66,11 @@ public class MPFKafkaConsumer {
     private MPFS3Client mpfs3Client;
 
     private final Timer messageProcessingTimer;
+    private final Timer kafkaOffsetMetricTimer;
 
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+    private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
@@ -83,9 +92,9 @@ public class MPFKafkaConsumer {
         this.config = config;
         this.mpfs3Client = mpfs3Client;
 
-        messageProcessingTimer = DefaultMetricRegistry.instance(moduleContext)
-                .timer(MPFKafkaConsumer.class, "message.process.latency");
-
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
+        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
         MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config, mpfs3Client);
     }
 
@@ -140,7 +149,7 @@ public class MPFKafkaConsumer {
 
             pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
                     (id) -> {
-                        if (isConsumerPaused.get() && !processing) {
+                        if (isConsumerPaused.get() && !isProcessing()) {
                             kafkaConsumer.poll(Duration.ZERO);
                             contextLogger.debug(
                                     () -> "Polling while paused to prevent consumer poll timeout expiration");
@@ -173,7 +182,7 @@ public class MPFKafkaConsumer {
                 ? init()
                 .doOnComplete(() ->
                         poll().subscribe(
-                                processDisposable -> {
+                                () -> {
                                     if (shuttingDown) {
                                         stop();
                                     }
@@ -181,7 +190,7 @@ public class MPFKafkaConsumer {
                         )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                .doOnComplete(() -> contextLogger.debug("Successfully init MPFConsumer"))
+                .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
                 : Completable.complete();
     }
 
@@ -194,7 +203,7 @@ public class MPFKafkaConsumer {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
-            if (processing) {
+            if (isProcessing()) {
                 stop();
             }
             Try.run(shutdownLatch::await);
@@ -228,50 +237,130 @@ public class MPFKafkaConsumer {
      *
      * @return observable disposable
      */
-    private Observable<Disposable> poll() {
+    private Completable poll() {
         return consumerRecordObservable
-                .doOnNext(record -> mpfStartProcess())
-                .flatMapSingle(consumerRecord -> {
-                    Timer.Sample timerStart = Timer.start();
-                    return MPFController.getInstance().processConsumerRecord(consumerRecord)
-                            .doOnSuccess(ign -> timerStart.stop(messageProcessingTimer))
-                            .map(hasProcessed -> hasProcessed ? commitToKafka(consumerRecord) : Completable.complete());
-                })
-                .map(completable -> completable.doFinally(this::mpfEndProcess)
-                                .subscribe(
-                                        () -> contextLogger.debug("Successfully end the process"),
-                                        err -> contextLogger.error("Failed to end the process", err)
-                                )
-                );
+                .buffer(config.getConsumerPollIntervalMs(),
+                        TimeUnit.MILLISECONDS, Schedulers.io(),
+                        config.getConsumerMaxPollRecords())
+                .filter(this::shouldProcessRecords)
+                .doOnNext(records -> pausePartitions())
+                .concatMapCompletable(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record ->
+                                wrapMetricInSingle(MPFController.getInstance()
+                                        .processConsumerRecord(record), messageProcessingTimer)
+                                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
+                                        .map(hasProcessed -> record))
+                        // TODO: TLNK-48569 Optimize to process by topic-partition
+                        .toList()
+                        .flatMapCompletable(this::consumerCommit)
+                        .doOnEvent(throwable -> {
+                            resumePartition();
+                            contextLogger.info("Completed processing {}", records.size());
+                        }))
+                .onErrorResumeNext(th -> {
+                    contextLogger.warn("Error encountered while consuming messages", th);
+                    return Completable.complete();
+                });
     }
 
     /**
-     * Marks the consumer as currently processing. We only want to process one message at a time.
+     * The partitions for which the records polled are paused. The processing flag is set to true
+     *
      */
-    private synchronized void mpfStartProcess() {
+    private void pausePartitions() {
         if (isConsumerPaused.get()) {
-            throw new IllegalStateException("Message processing should be paused");
-        } else if (!processing) {
-            processing = true;
-            kafkaConsumer.pause();
-            contextLogger.debug("Kafka consumer paused for processing.");
-        } else {
-            throw new IllegalStateException("old message process is not completed");
+            contextLogger.warn("Message processing should be paused");
+        }
+        isProcessing.incrementAndGet();
+        contextLogger.debug(() -> "Pausing consumption");
+        kafkaConsumer.pause();
+    }
+
+    /**
+     * The partitions that were paused as part of the batch processing are resumed here.
+     *
+     */
+    private void resumePartition() {
+        if (isProcessing.get() < 1) {
+            contextLogger.warn("Processing is not started to resume");
+        }
+        isProcessing.decrementAndGet();
+        if (!shuttingDown && !isConsumerPaused.get()) {
+            contextLogger.debug(() -> "Resuming consumption");
+            kafkaConsumer.resume();
         }
     }
 
     /**
-     * Marks the consumer as not processing. We only want to process one message at a time.
+     * Filter if the records should continue processing either if the records are available
+     * or if the consumers are not paused
+     *
+     * @param records the kafka records
+     * @return a boolean
      */
-    private synchronized void mpfEndProcess() {
-        if (processing) {
-            processing = false;
-            if (!shuttingDown && !isConsumerPaused.get()) {
-                resumeKafkaConsumer();
-            }
-        } else {
-            throw new IllegalStateException("message process not started");
+    private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
+        if (records == null || records.isEmpty()) {
+            contextLogger.trace("Records are empty. Skipping to poll next records");
+            return false;
+        } else if (isConsumerPaused.get()) {
+            contextLogger.warn("Messages were polled before the consumer was paused because of "
+                    + "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
+            return false;
         }
+        return true;
+    }
+
+    /**
+     * Commits the records processed from the list of KafkaConsumerRecord.
+     * The commit is asynchronous hence the subscribe method is called instead of waiting for the
+     * commit to complete.
+     *
+     * @param records list of KafkaConsumerRecords
+     * @return a Completable
+     */
+    private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
+        return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                        kafkaOffsetMetricTimer)
+                        .onErrorResumeNext(this::handleOffsetCommitError)
+                        .subscribe())
+                .onErrorResumeNext(this::handleOffsetCommitError);
+    }
+
+    /**
+     * Recreates the kafka consumer when the call to commit offset fails
+     *
+     * @param throwable the throwable
+     * @return Completable of complete
+     */
+    private Completable handleOffsetCommitError(Throwable throwable) {
+        contextLogger.error("Failed to commit offset. Reason: ", throwable);
+        return kafkaConsumer.rxUnsubscribe()
+                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
+                .doFinally(shutdownLatch::countDown)
+                .andThen(Completable.defer(() -> startPoll(true)));
+    }
+
+    /**
+     * This method takes a list of records of KafkaConsumerRecord and returns a
+     * map of TopicPartition and OffsetAndMetadata that has the largest value of offset
+     * for a given topic-partition. This is to avoid multiple offset commits for the same partitions
+     * in a single call and also to prevent older offset to commit last (which caused messages
+     * to be replayed).
+     *
+     * @param records list of KafkaConsumerRecord
+     * @return a map of TopicPartition and OffsetAndMetadata
+     */
+    private Map<TopicPartition, OffsetAndMetadata> sortedOffsetMap(List<KafkaConsumerRecord<String, String>> records) {
+        return records.stream()
+                .collect(Collectors.groupingBy(record -> record.topic() + "~" + record.partition(),
+                        Collectors.maxBy(Comparator.comparingLong(KafkaConsumerRecord::offset))))
+                .values().stream()
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .collect(Collectors.toMap(record -> new TopicPartition(record.topic(), record.partition()),
+                        record -> new OffsetAndMetadata().setOffset(record.offset() + 1)));
     }
 
     /**
@@ -286,6 +375,10 @@ public class MPFKafkaConsumer {
                 contextLogger.debug("Kafka consumer paused for either a health check or deployment.");
             }
         });
+    }
+
+    private boolean isProcessing() {
+        return isProcessing.get() > 0;
     }
 
     /**
@@ -328,7 +421,7 @@ public class MPFKafkaConsumer {
         if (kafkaConsumer == null) {
             return Single.just(false);
         }
-        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!processing
+        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!isProcessing()
                 && !pausedPartitionSet.isEmpty()));
     }
 
@@ -474,35 +567,5 @@ public class MPFKafkaConsumer {
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
         contextLogger.debug("Kafka consumer resumed.");
-    }
-
-    /**
-     * Attempt to commit to Kafka after processing a message poll.
-     * If the commit fails due to the consumer timing out, the consumer will be recreated.
-     *
-     * @param consumerRecord the consumer record
-     * @return Completable result of committing to Kafka
-     */
-    private Completable commitToKafka(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.fromCallable(() -> {
-            Map<TopicPartition, OffsetAndMetadata> consumerOffsetsMap = new HashMap<>();
-            consumerOffsetsMap.put(
-                    new TopicPartition(consumerRecord.topic(), consumerRecord.partition()),
-                    new OffsetAndMetadata().setOffset(consumerRecord.offset() + 1));
-            contextLogger.debug(() -> "Offsets added. " + consumerOffsetsMap
-                    + ", topic: " + consumerRecord.topic()
-                    + ", partition: " + consumerRecord.partition()
-                    + ", offset: " + consumerRecord.offset() + 1);
-            return consumerOffsetsMap;
-        })
-                .flatMapCompletable(map -> ScheduledRxUtils.completableFromFuture(
-                        kafkaConsumer.getDelegate().commit(map).toCompletionStage()))
-                .onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException) {
-                        stop();
-                        return startPoll(true).andThen(Completable.error(e));
-                    }
-                    return Completable.error(e);
-                });
     }
 }

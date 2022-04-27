@@ -12,7 +12,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>3.16.0-SNAPSHOT</version>
+    <version>3.17.0-SNAPSHOT</version>
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
@@ -20,7 +20,7 @@
         <tracelink.coverage>0.20</tracelink.coverage>
         <awssdk.version>2.13.55</awssdk.version>
         <vertx.version>4.0.3</vertx.version>
-        <powermock.version>2.0.0</powermock.version>
+        <powermock.version>2.0.9</powermock.version>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.8.0</version>
+            <version>3.10.0</version>
         </dependency>
 
         <dependency>
@@ -180,7 +180,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.14.0</version>
+            <version>1.15.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

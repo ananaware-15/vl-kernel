@@ -80,6 +80,7 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -180,7 +181,7 @@ public class TLDBClientRxPositiveTest {
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn("mockContextualOwnerId");
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
-        when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
+        when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
@@ -234,10 +235,12 @@ public class TLDBClientRxPositiveTest {
         when(cacheClient.createCache()).thenReturn(cache);
         when(cacheClient.getCache()).thenReturn(cache);
         doNothing().when(cache).put(any(), any());
-        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
-                anyString())).thenReturn(Single.just(WORKFLOW_DIRECTORY_NONE));
-        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
-                anyString())).thenReturn(Single.just(TLDBTestUtils.baseWorkflowBlob()));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSolutionId:MockObjectTypeId", WORKFLOW_DIRECTORY_NONE,
+                TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
+                TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob()));
 
@@ -317,8 +320,8 @@ public class TLDBClientRxPositiveTest {
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
         ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
-        verify(redisClient, times(1)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
+        verify(redisClient, times(3)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(1).get(0).contains(CONTEXTUAL_OWNER));
     }
 
     @Test
@@ -371,9 +374,9 @@ public class TLDBClientRxPositiveTest {
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
         ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
-        verify(redisClient, times(2)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
-        assertTrue(companyArg.getAllValues().get(1).get(0).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
+        verify(redisClient, times(4)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(1).get(0).contains(CONTEXTUAL_OWNER));
+        assertTrue(companyArg.getAllValues().get(2).get(0).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
     }
 
     @Test

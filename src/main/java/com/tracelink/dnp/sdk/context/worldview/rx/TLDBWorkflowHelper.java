@@ -860,9 +860,7 @@ public class TLDBWorkflowHelper {
                                 newObject.getString(JsonAttributes.OBJECT_TYPE));
                         return Single.just(WORKFLOW_DIRECTORY_NOT_FOUND);
                     } else {
-                        context.log().error("Error Accessing Workflow Directory for object: {}",
-                                newObject.getString(JsonAttributes.OBJECT_TYPE), e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                        return Single.error(e);
                     }
                 });
     }
@@ -877,14 +875,14 @@ public class TLDBWorkflowHelper {
      * @return Single String of value read from the redis map
      */
     private static Single<String> checkRebuildFlagForMap(DnpContextRx context, Map<String, String> redisMap,
-                                                   String rebuildMessage, String subKey) {
+                                                         String rebuildMessage, String subKey) {
         switch (redisMap.get(REDIS_REBUILD_FLAG)) {
             case "true":
                 return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
             case "false":
                 return pullWorkflowDataFromRedisMap(subKey, redisMap);
             default:
-                return Single.error(new WorkflowProcessingException("Error accessing workflow redis table"));
+                return sendCacheRebuildMessage(context, rebuildMessage);
         }
     }
 

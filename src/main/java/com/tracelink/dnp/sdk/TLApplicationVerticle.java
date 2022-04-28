@@ -63,6 +63,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -292,6 +293,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)
                                         .observeOn(Schedulers.io())
+                                        .delay(500, TimeUnit.MILLISECONDS)
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))

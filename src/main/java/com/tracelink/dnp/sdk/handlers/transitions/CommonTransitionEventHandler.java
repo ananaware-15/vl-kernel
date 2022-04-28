@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.handlers.transitions;
 
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.handlers.transitions.TLTransition;
@@ -26,10 +25,6 @@ import java.util.Map;
 /**
  * Handles delegation of transition events triggered by state changes in worldview.
  */
-@TLHandler(
-        input = "common:transition:v1",
-        output = "common:transition-response:v1"
-)
 public class CommonTransitionEventHandler
         extends DnpEventHandlerRx<CommonTransitionV1, CommonTransitionResponseV1> {
 

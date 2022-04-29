@@ -173,7 +173,7 @@ class WvClientRx {
         } else if (ex instanceof DnpException) {
             dnpException = getDnpException(prefix, (DnpException) ex);
         } else if (ex instanceof EncodeException || ex instanceof DecodeException) {
-            dnpException = getBadRequestException(ex);
+            dnpException = getBadRequestException(prefix + ex.getMessage(), ex);
         } else {
             dnpException = new InternalServerErrorException(prefix + ex.getMessage(), ex);
         }
@@ -187,8 +187,8 @@ class WvClientRx {
         return dnpException;
     }
 
-    private BadRequestException getBadRequestException(Throwable ex) {
-        return new BadRequestException(ex.getMessage(), ex);
+    private BadRequestException getBadRequestException(String message, Throwable ex) {
+        return new BadRequestException(message, ex);
     }
 
     private static boolean isNotFound(Throwable ex) {

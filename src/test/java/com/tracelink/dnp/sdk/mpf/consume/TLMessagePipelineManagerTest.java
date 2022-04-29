@@ -51,18 +51,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, MPFConfigRetrieverRegistry.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
-    private static final String PREFIX = "prefix";
-
     private static ModuleContext moduleContext;
-    private static ContextLogger contextLogger;
-
-    private static PrefixLookupManagerVertex prefixLookupManager;
-    private static TLMessageHandlerRegistry handlerRegistry;
-
-    private static MPFConsumer mpfConsumer;
-    private static int numberOfConsumers;
-    private static TLMessagePipeline spiedMessagePipeline;
-    private static ApplicationHealthCheck applicationHealthCheck;
     private static VertxUtils vertxUtils;
     private static MPFContextReqsCarrier contextReqs;
 

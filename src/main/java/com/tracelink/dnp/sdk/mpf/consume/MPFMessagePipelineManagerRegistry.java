@@ -44,8 +44,10 @@ public class MPFMessagePipelineManagerRegistry {
     public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
                                   TLMessageHandlerRegistry messageHandlerRegistry) {
         if (!initialized) {
+            contextLogger.info("Initializing TLMessagePipelineManager");
             tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, vertx, messageHandlerRegistry);
             initialized = true;
+            contextLogger.info("Successfully Initialized TLMessagePipelineManager");
         }
     }
 

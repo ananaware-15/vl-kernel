@@ -81,18 +81,21 @@ public class TLMessagePipelineManager {
             }
 
             this.contextReqs = contextReqs;
+            started = true;
             return getMessagePipelineConfigs()
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
                     .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
-                    .doOnError(err -> contextLogger.error("Fail to init", err))
+                    .doOnError(err -> {
+                        started = false;
+                        contextLogger.error("Fail to init", err);
+                    })
                     .doOnComplete(() -> {
                         vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange()
                                 .doOnError(err -> contextLogger.error("Fail to check and apply config"))
                                 .subscribe());
-                        started = true;
                         contextLogger.info("Successfully started message pipeline manager.");
                     });
         }

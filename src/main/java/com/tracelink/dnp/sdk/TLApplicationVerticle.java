@@ -293,7 +293,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)
                                         .observeOn(Schedulers.io())
-                                        .delay(500, TimeUnit.MILLISECONDS)
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))

@@ -61,10 +61,6 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
-    public boolean hasStarted() {
-        return started.get();
-    }
-
     public boolean hasMessagePipelines() {
         return !messagePipelines.isEmpty();
     }

@@ -331,7 +331,6 @@ public class MPFTestBaseHelper {
 
     public static void mockTlMessagePipelineManagerStart() {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
-        Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
         Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class)))
                 .thenReturn(Completable.complete());
     }

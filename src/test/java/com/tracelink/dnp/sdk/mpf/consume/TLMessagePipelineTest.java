@@ -163,7 +163,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFConsumerTest.class));
+        System.out.println(String.format("**** Begin Test %s", TLMessagePipelineTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -171,7 +171,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFConsumerTest.class));
+        System.out.println(String.format("**** End Test %s", TLMessagePipelineTest.class));
         System.out.println("*************************************************************");
     }
 

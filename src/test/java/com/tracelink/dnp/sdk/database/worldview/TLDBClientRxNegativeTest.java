@@ -285,7 +285,7 @@ public class TLDBClientRxNegativeTest {
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
 
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("new", "iewSub",
                         "baseDisplayName", "subDisplayName"))));
         when(dnpContext.transport().events().send(anyString(), anyString(),
@@ -313,7 +313,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "BaseWorkflow:mockWorkflowVersionId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "displayName"))));
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionConditionsV2.class),
@@ -338,7 +338,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "baseDisplayName", "subDisplayName"))));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
@@ -368,7 +368,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
@@ -403,7 +403,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
@@ -501,7 +501,7 @@ public class TLDBClientRxNegativeTest {
 
         when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
 
@@ -555,7 +555,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                         "basedisplayName", "subdisplayName"))));
 
@@ -609,7 +609,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "basedisplayName", "subdisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
@@ -657,7 +657,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "bdisplayName", "sdisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
@@ -704,7 +704,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
@@ -752,7 +752,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
@@ -801,7 +801,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
@@ -850,7 +850,7 @@ public class TLDBClientRxNegativeTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(
                 Map.of("solutionId:owner:type:v1", "SubWorkflow:mockSubWorkflowId", REDIS_REBUILD_FLAG, "false")));
-        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class)))
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
                 .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
                                 "baseDisplayName", "subDisplayName"))),
                         Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",

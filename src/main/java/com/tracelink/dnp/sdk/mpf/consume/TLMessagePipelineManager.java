@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -41,7 +42,7 @@ public class TLMessagePipelineManager {
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
-    private volatile boolean started = false;
+    private final AtomicBoolean started = new AtomicBoolean(false);
     private static final long CONFIG_CHECK_INTERVAL = 5000;
 
     /**
@@ -60,10 +61,6 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
-    public boolean hasStarted() {
-        return started;
-    }
-
     public boolean hasMessagePipelines() {
         return !messagePipelines.isEmpty();
     }
@@ -75,7 +72,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public synchronized Completable start(MPFContextReqsCarrier contextReqs) {
-        if (!hasStarted()) {
+        if (started.compareAndSet(false, true)) {
             if (!contextReqs.allNotNull()) {
                 contextLogger.warn("Starting pipeline manager with missing items: " + contextReqs.missing());
             }
@@ -87,12 +84,14 @@ public class TLMessagePipelineManager {
                     .flatMapObservable(Observable::fromIterable)
                     .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
-                    .doOnError(err -> contextLogger.error("Fail to init", err))
+                    .doOnError(err -> {
+                        started.set(false);
+                        contextLogger.error("Fail to init", err);
+                    })
                     .doOnComplete(() -> {
                         vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange()
                                 .doOnError(err -> contextLogger.error("Fail to check and apply config"))
                                 .subscribe());
-                        started = true;
                         contextLogger.info("Successfully started message pipeline manager.");
                     });
         }

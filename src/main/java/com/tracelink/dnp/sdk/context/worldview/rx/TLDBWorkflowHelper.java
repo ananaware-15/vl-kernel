@@ -175,12 +175,13 @@ public class TLDBWorkflowHelper {
             RedisClient redisClient, Timer.Sample timerMeasure, JsonObject newObject) {
         return checkWorkflowDirectory(context, redisClient, newObject)
                 .flatMapCompletable(workflowType -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_NONE)
-                                ? Completable.error(new WorkflowProcessingException("Workflow not found in cache"))
-                                : workflowVersionExistsInRedis(context, redisClient, newObject)
-                                        .flatMapCompletable(workflowVersionId ->
-                                                validateTransitionCondition(json, context, condition, tldb, redisClient,
-                                                    timerMeasure, newObject, workflowType,
-                                                    workflowVersionId)));
+                        ? getWorkflowNotFoundError(context.headers().event().contextualOwner(),
+                        newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        : workflowVersionExistsInRedis(context, redisClient, newObject)
+                                .flatMapCompletable(workflowVersionId ->
+                                        validateTransitionCondition(json, context, condition, tldb, redisClient,
+                                                timerMeasure, newObject, workflowType,
+                                                workflowVersionId)));
     }
 
     /**
@@ -214,10 +215,21 @@ public class TLDBWorkflowHelper {
                         timerMeasure.stop(workflowProcessTimer);
                     });
         } else {
-            context.log().error("Workflow not found in cache for: " + context.headers().event().contextualOwner()
-                    + ":" + newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE));
-            return Completable.error(new WorkflowProcessingException("Workflow not found in cache"));
+            return getWorkflowNotFoundError(context.headers().event().contextualOwner(),
+                    newObject.getString(JsonAttributes.OBJECT_TYPE));
         }
+    }
+
+    /**
+     * Formats an error for a workflow not being found for a company:objectType
+     *
+     * @param contextualOwner company for the workflow key
+     * @param objectType      object for the workflow key
+     * @return Error message
+     */
+    private static Completable getWorkflowNotFoundError(String contextualOwner, String objectType) {
+        return Completable.error(new WorkflowProcessingException("Workflow not found in cache for: "
+                + contextualOwner + ":" + objectType));
     }
 
     /**

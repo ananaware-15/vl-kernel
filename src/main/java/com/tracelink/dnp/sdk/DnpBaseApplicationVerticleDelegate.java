@@ -49,7 +49,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private final TLMessagePipelineManager messagePipelineManager;
+    private TLMessagePipelineManager messagePipelineManager;
     private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
@@ -59,9 +59,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
-                parent.getMessageHandlerRegistry());
-        messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
     }
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
@@ -423,10 +420,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
-        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                       || PropertiesUtils.disableLocalMessageHandlers()
-               ? Completable.complete()
-               : messagePipelineManager.start(parent.createContextReqsCarrier())
+        if (CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+                || PropertiesUtils.disableLocalMessageHandlers()) {
+            return Completable.complete();
+        }
+        parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
+                parent.getMessageHandlerRegistry());
+        messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
+        return messagePipelineManager.start(parent.createContextReqsCarrier())
                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }

@@ -232,12 +232,12 @@ public class MPFTestBaseHelper {
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
-        EventClientRx events = PowerMockito.mock(EventClientRx.class);
-        TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                "xyz"
-                ,logger
-                ,events ,"en_US","en-US");
-        Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    "xyz"
+                    ,logger
+                    ,events ,"en_US","en-US");
+            Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,

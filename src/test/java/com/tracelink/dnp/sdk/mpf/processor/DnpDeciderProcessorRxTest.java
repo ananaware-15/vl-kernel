@@ -10,6 +10,8 @@ package com.tracelink.dnp.sdk.mpf.processor;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -25,6 +27,8 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -69,6 +73,9 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
+    private Headers headers;
+    private EventHeaders eventHeaders;
+    private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
 
@@ -104,6 +111,10 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         super.init();
         deciderMessageHandlerRx = mock(Decider.class);
         context = mock(DnpContextRx.class);
+        headers = mock(Headers.class);
+        eventHeaders = (EventHeaders) mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);

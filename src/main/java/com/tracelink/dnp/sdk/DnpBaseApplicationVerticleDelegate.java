@@ -49,7 +49,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    private TLMessagePipelineManager messagePipelineManager;
+    private final TLMessagePipelineManager messagePipelineManager;
     private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;

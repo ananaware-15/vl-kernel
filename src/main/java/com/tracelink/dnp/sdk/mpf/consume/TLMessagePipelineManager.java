@@ -69,16 +69,17 @@ public class TLMessagePipelineManager {
      * The method to start TLMessagePipelineManager
      *
      * @param contextReqs - Required objects to create a context
+     * @param appName     - app used for finding configs.
      * @return Completable
      */
-    public synchronized Completable start(MPFContextReqsCarrier contextReqs) {
+    public synchronized Completable start(MPFContextReqsCarrier contextReqs, String appName) {
         if (started.compareAndSet(false, true)) {
             if (!contextReqs.allNotNull()) {
                 contextLogger.warn("Starting pipeline manager with missing items: " + contextReqs.missing());
             }
 
             this.contextReqs = contextReqs;
-            return getMessagePipelineConfigs()
+            return getMessagePipelineConfigs(appName)
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
@@ -89,7 +90,7 @@ public class TLMessagePipelineManager {
                         contextLogger.error("Fail to init", err);
                     })
                     .doOnComplete(() -> {
-                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange()
+                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange(appName)
                                 .doOnError(err -> contextLogger.error("Fail to check and apply config"))
                                 .subscribe());
                         contextLogger.info("Successfully started message pipeline manager.");
@@ -98,8 +99,8 @@ public class TLMessagePipelineManager {
         return Completable.complete();
     }
 
-    private Single<List<MessagePipeline>> getMessagePipelineConfigs() {
-        return Try.ofNullable(moduleContext.getAppName())
+    private Single<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {
+        return Try.ofNullable(appName)
                 .toSingle()
                 .doOnError(err -> contextLogger.error("App name is empty", err))
                 .flatMap(mpfConfigRetriever::getConfigForAppMesssageInfo)
@@ -185,8 +186,8 @@ public class TLMessagePipelineManager {
                 .collect(Collectors.toList()));
     }
 
-    private Completable checkAndConfigChange() {
-        return getMessagePipelineConfigs()
+    private Completable checkAndConfigChange(String appName) {
+        return getMessagePipelineConfigs(appName)
                 .flatMapCompletable(messagePipeConfigs -> {
 
                     Map<String, MessagePipeline> latestConfigs = new HashMap<>();

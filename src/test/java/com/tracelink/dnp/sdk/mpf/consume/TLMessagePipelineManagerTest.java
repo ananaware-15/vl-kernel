@@ -109,13 +109,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void startPipelineManagerTest() {
         Completable[] completables = new Completable[5];
         for (int i = 0; i < 5; i++) {
-            completables[i] = tlMessagePipelineManager.start(contextReqs);
+            completables[i] = tlMessagePipelineManager.start(contextReqs, "app");
         }
 
         Completable.mergeArray(completables).blockingAwait();
 
         verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString());
-        verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class));
+        verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class), anyString());
     }
 }
 

@@ -103,7 +103,9 @@ public class CircuitBreakerProxy implements InvocationHandler {
                     .get();
 
         } else {
-            throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());
+            // Just proxy the call, don't apply the circuit breaker
+            // For methods such as TLDBClient.createWriteBatch()
+            return method.invoke(target, args);
         }
     }
 

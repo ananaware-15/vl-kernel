@@ -1041,63 +1041,64 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
-        return Single.fromCallable(() -> {
-            final long start = System.currentTimeMillis();
-            URL obj = new URL(presignedUrl);
-
-            HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();
-            httpURLConnection.setRequestMethod("GET");
-            // httpURLConnection.setRequestProperty("User-Agent", USER_AGENT);
-            int responseCode = httpURLConnection.getResponseCode();
-//            System.out.println("GET Response Code :: " + responseCode);
-
-            // InputStreamReader reader = new
-            // InputStreamReader(httpURLConnection.getInputStream());
-            InputStream stream = httpURLConnection.getInputStream();
-
-//            System.out.println("Content-Length: " + httpURLConnection.getContentLength());
-            int size = stream.available();
-            //System.out.println("Size: " + size);
-            if (size == 0) {
-                size = httpURLConnection.getContentLength();
-            }
-
-            byte[] content = new byte[size];
-            int noOfBytesRead = 0;
-
-            int index = 0;
-            noOfBytesRead = stream.read(content);
-//            System.out.println("No of bytes read: " + noOfBytesRead);
-            while (index != size) {
-                index += noOfBytesRead;
-//                System.out.println("Index : " + index);
-                if (index != size) {
-//                    System.out.println("To be read now: " + (size - index));
-                    noOfBytesRead = stream.read(content, index, (size - index));
-//                    System.out.println("No of bytes read: " + noOfBytesRead);
-                }
-            }
-            //Thread.sleep(2000);
-
-            String record = new String(content);
-            stream.close();
-            httpURLConnection.disconnect();
-            var retValue = record.getBytes(StandardCharsets.UTF_8);
-            long finish = System.currentTimeMillis();
-            long elapsedTime = finish - start;
-            contextLogger.info("S3CLientRxImpl: Execution time {}", elapsedTime);
-            return retValue;
-        });
-//        Single<byte[]> action =
-//                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())
-//                        .flatMap(request -> {
-//                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
-//                                    .build()
-//                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-//                            return ScheduledRxUtils.singleFromFuture(response);
-//                        })
-//                        .map(HttpResponse::body)
-//                        .map(IOUtils::toByteArray);
+//        return Single.fromCallable(() -> {
+//            final long start = System.currentTimeMillis();
+//            URL obj = new URL(presignedUrl);
+//
+//            HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();
+//            httpURLConnection.setRequestMethod("GET");
+//            // httpURLConnection.setRequestProperty("User-Agent", USER_AGENT);
+//            int responseCode = httpURLConnection.getResponseCode();
+////            System.out.println("GET Response Code :: " + responseCode);
+//
+//            // InputStreamReader reader = new
+//            // InputStreamReader(httpURLConnection.getInputStream());
+//            InputStream stream = httpURLConnection.getInputStream();
+//
+////            System.out.println("Content-Length: " + httpURLConnection.getContentLength());
+//            int size = stream.available();
+//            //System.out.println("Size: " + size);
+//            if (size == 0) {
+//                size = httpURLConnection.getContentLength();
+//            }
+//
+//            byte[] content = new byte[size];
+//            int noOfBytesRead = 0;
+//
+//            int index = 0;
+//            noOfBytesRead = stream.read(content);
+////            System.out.println("No of bytes read: " + noOfBytesRead);
+//            while (index != size) {
+//                index += noOfBytesRead;
+////                System.out.println("Index : " + index);
+//                if (index != size) {
+////                    System.out.println("To be read now: " + (size - index));
+//                    noOfBytesRead = stream.read(content, index, (size - index));
+////                    System.out.println("No of bytes read: " + noOfBytesRead);
+//                }
+//            }
+//            //Thread.sleep(2000);
+//
+//            String record = new String(content);
+//            stream.close();
+//            httpURLConnection.disconnect();
+//            var retValue = record.getBytes(StandardCharsets.UTF_8);
+//            long finish = System.currentTimeMillis();
+//            long elapsedTime = finish - start;
+//            contextLogger.info("S3CLientRxImpl: Execution time {}", elapsedTime);
+//            return retValue;
+//        });
+        Single<byte[]> action =
+                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())
+                        .flatMap(request -> {
+                            CompletableFuture<HttpResponse<byte[]>> response = HttpClient.newBuilder()
+                                    .build()
+                                    .sendAsync(request, HttpResponse.BodyHandlers.buffering(
+                                            HttpResponse.BodyHandlers.ofByteArray(), 16448 * 1024));
+                            return ScheduledRxUtils.singleFromFuture(response);
+                        })
+                        .map(HttpResponse::body);
+                        //.map(IOUtils::toByteArray);
 //                        .map(is -> {
 //                            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 //
@@ -1112,7 +1113,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 //
 //                        });
 
-//        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
+        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
     }
 
     /**

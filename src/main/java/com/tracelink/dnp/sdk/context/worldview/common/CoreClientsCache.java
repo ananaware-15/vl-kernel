@@ -1,18 +1,24 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.cache.Cache;
+import com.google.common.cache.RemovalListener;
+import com.google.common.cache.RemovalNotification;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import io.vavr.control.Try;
 import software.amazon.awssdk.regions.Region;
 
+import java.io.Closeable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class CoreClientsCache implements TLCache {
+public class CoreClientsCache implements TLCache, RemovalListener<String, Object> {
 
-    private Cache<String, Object> cache;
-    private List<Class<?>> supportedClients;
+    private final Cache<String, Object> cache;
+    private final List<Class<?>> supportedClients;
+    private final ContextLogger logger;
 
     /**
      * Constructor
@@ -21,10 +27,16 @@ public class CoreClientsCache implements TLCache {
      * @param time             Time to live (#of units)
      * @param timeUnit         Time to live unit
      * @param supportedClients List of supported clients
+     * @param logger           Context logger
      */
-    public CoreClientsCache(int size, int time, TimeUnit timeUnit, List<Class<?>> supportedClients) {
-        this.cache = getCache(size, time, timeUnit);
+    public CoreClientsCache(int size,
+                            int time,
+                            TimeUnit timeUnit,
+                            List<Class<?>> supportedClients,
+                            ContextLogger logger) {
+        this.cache = getCache(size, time, timeUnit, this);
         this.supportedClients = supportedClients;
+        this.logger = logger;
     }
 
     /**
@@ -118,6 +130,25 @@ public class CoreClientsCache implements TLCache {
             }
         }
         return evictedKeys;
+    }
+
+    @Override
+    public void onRemoval(RemovalNotification<String, Object> notification) {
+        String key = notification.getKey();
+        logger.info("CoreClientsCache removing [{}]", key);
+
+        String failMsg = "CoreClientsCache failed to close [" + key + "]";
+        Object client = notification.getValue();
+        if (client instanceof Closeable) {
+            Try.run(((Closeable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
+        } else if (client instanceof AutoCloseable) {
+            Try.run(((AutoCloseable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
+        } else {
+            Try.of(() -> client.getClass().getDeclaredMethod("close"))
+                    .mapTry(method -> method.invoke(client))
+                    .onSuccess(ign -> logger.info("CoreClientsCache closed [{}]", client.getClass().getName()))
+                    .onFailure(ex -> logger.warn(failMsg, ex));
+        }
     }
 }
 

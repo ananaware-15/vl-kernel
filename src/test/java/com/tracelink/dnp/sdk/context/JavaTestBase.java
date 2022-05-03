@@ -6,11 +6,9 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -117,7 +115,7 @@ public class JavaTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
         dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()

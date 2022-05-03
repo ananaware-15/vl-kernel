@@ -27,7 +27,19 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.ObjectUtils;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+import static java.util.Objects.isNull;
 
 /**
  * The builder class to create different types of V1 message handler processors
@@ -40,6 +52,56 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    private MessageHandlerType messageHandlerType;
+    private ModuleContext moduleContext;
+    private MessageHandler jsMessageHandlerInfo;
+    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    private ScanRecord scanRecord;
+
+    /**
+     * Pass Vertx to message processor
+     *
+     * @param vertx - Vertx
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withVertx(Vertx vertx) {
+        this.vertx = vertx;
+        return this;
+    }
+
+    /**
+     * Pass Module context to message processor
+     *
+     * @param moduleContext - module context
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        return this;
+    }
+
+    /**
+     * Pass module config to message processor
+     *
+     * @param config - module config
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withModuleConfig(JsonObject config) {
+        this.config = config;
+        return this;
+    }
+
+    /**
+     * Pass licensePlate to message processor
+     *
+     * @param licensePlate - license plate
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withLicensePlate(String licensePlate) {
+        this.licensePlate = licensePlate;
+        return this;
+    }
 
     /**
      * Pass TLDeciderMessageHandler to non-reactive decider processor
@@ -145,6 +207,59 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         }
     }
 
+    /**
+     * Pass jsMessageHandlerInfo to js message processor
+     *
+     * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
+        this.jsMessageHandlerInfo = jsMessageHandlerInfo;
+        messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
+        return this;
+    }
+
+    /**
+     * Pass poolSupplier to js message processor
+     *
+     * @param poolSupplier - poolSupplier that will be used by the message handler.
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withJsContextPoolSupplier(
+            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
+        return this;
+    }
+
+    /**
+     * Pass memcachedClientDelegateMap to the processor
+     *
+     * @param memcachedClientDelegateMap - the mem cache client delegate
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        return this;
+    }
+
+    public DnpMessageProcessorBuilder withScanRecord(ScanRecord scanRecord) {
+        this.scanRecord = scanRecord;
+        return this;
+    }
+
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public JsonObject getConfig() {
+        return config;
+    }
+
+    public String getLicensePlate() {
+        return licensePlate;
+    }
+
     public TLDeciderMessageHandler getDeciderMessageHandler() {
         return deciderMessageHandler;
     }
@@ -167,6 +282,30 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
 
     public TLNotificationMessageHandlerRx getNotificationMessageHandlerRx() {
         return notificationMessageHandlerRx;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
+    }
+
+    public MessageHandlerType getMessageHandlerType() {
+        return messageHandlerType;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public MessageHandler getJsMessageHandlerInfo() {
+        return jsMessageHandlerInfo;
+    }
+
+    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
+    }
+
+    public ScanRecord getScanRecord() {
+        return scanRecord;
     }
 
     /**
@@ -263,6 +402,66 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
         }
         return messageProcessor;
+    }
+
+    private Try<TLMessageProcessor> buildProcessorJs() {
+        return Try.of(this::getTLMessageProcessorJs);
+    }
+
+    private Try<Void> preflightCheckJsComponents() {
+        return Try.run(() -> {
+            List<String> missing = Lists.newArrayList();
+            if (isNull(jsMessageHandlerInfo)) {
+                missing.add("jsMessageHandlerInfo");
+            }
+            if (isNull(jsContextPoolSupplier)) {
+                missing.add("jsContextPoolSupplier");
+            }
+            if (CollectionUtils.isNotEmpty(missing)) {
+                throw new IllegalArgumentException("Builder missing required components: " + missing);
+            }
+        });
+    }
+
+    private void preflightCheckMessageHandlerNotAssigned() {
+        if (messageHandlerType != null) {
+            throw new IllegalArgumentException("Builder already assigned a message handler");
+        }
+    }
+
+    /**
+     * Check required fields for message handler creation
+     *
+     * @return Try of Void
+     */
+    private Try<Void> preflightCheck() {
+        return Try.run(() -> {
+            if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext)
+                    || (isNull(messageHandlerType))) {
+
+                List<String> missing = Lists.newArrayList();
+                if (isNull(vertx)) {
+                    missing.add("vertx");
+                }
+                if (isNull(config)) {
+                    missing.add("config");
+                }
+                if (isNull(moduleContext)) {
+                    missing.add("moduleContext");
+                }
+                if (isNull(licensePlate)) {
+                    missing.add("licensePlate");
+                }
+                if (isNull(messageHandlerType)) {
+                    missing.add("messageHandlerType/messageHandlerTypeRx");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
+                }
+
+                throw new IllegalArgumentException("Builder missing required components: " + missing);
+            }
+        });
     }
 
     /**

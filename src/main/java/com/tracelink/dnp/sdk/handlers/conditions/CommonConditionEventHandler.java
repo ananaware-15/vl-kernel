@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.handlers.conditions;
 
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.conditions.TLCondition;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
@@ -19,19 +18,13 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-
-import java.util.HashMap;
-import java.util.Map;
-
 import io.reactivex.Single;
+
+import java.util.Map;
 
 /**
  * Handles condition events for passing or failing transitions based on condition evaluation.
  */
-@TLHandler(
-        input = "common:condition:v1",
-        output = "common:condition-response:v1"
-)
 public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
     private final Map<TransitionKey, Object> conditionMap;

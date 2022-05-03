@@ -165,7 +165,7 @@ class JavaApplicationVerticleDelegateHelper {
     private static <T> Try<T> createObject(Class<T> clazz) {
         return Try.of(() -> clazz.getDeclaredConstructor().newInstance())
                 .mapException(ex ->
-                        new InstantiationException("Failed to create new instance of class" + clazz.getSimpleName()));
+                        new InstantiationException("Failed to create new instance of class " + clazz.getSimpleName()));
     }
 
     private static <T> Try<T> createObjectAndCast(Class<?> clazz, Class<T> cast) {

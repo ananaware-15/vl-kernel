@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -167,7 +167,7 @@ public class JsVertxTestBase extends JsTestBase {
         parentVerticle.moduleContext = moduleContext;
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject();
-        parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
+        parentVerticle.vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = ContextPoolHelper.createConductor();
@@ -233,6 +233,7 @@ public class JsVertxTestBase extends JsTestBase {
                 .withVertx(jsVerticleDelegate.getVertex())
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(prefixLookupManager)
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
         return EventClientImplTest.createClient(contextBuilder);

@@ -9,20 +9,23 @@ package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -50,10 +53,9 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
-
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -73,6 +75,8 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
     private MessageInternal messageInternal;
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
     private DnpContext context = mock(DnpContext.class);
+    private Headers headers;
+    private EventHeaders eventHeaders;
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
@@ -109,10 +113,15 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
         super.init();
         deciderMessageHandler = mock(Decider.class);
         context = mock(DnpContext.class);
+        headers = mock(Headers.class);
+        eventHeaders = (EventHeaders) mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermediateMessage = new MPFIntermediateMessageV1(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);
@@ -152,6 +161,54 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
     @After
     public void clean() {
 
+    }
+
+    @Test
+    public void deciderTranslatePositiveTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        requestMessage.setPayload(messagePayload);
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
     }
 
     @Test

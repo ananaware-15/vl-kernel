@@ -91,7 +91,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
-
         if (!doc.containsKey("id")
                 || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
             doc.put(ID, Guid.type1());
@@ -375,6 +374,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         } catch (Throwable t) {
             return Single.error(t);
         }
+
     }
 
     /**
@@ -513,9 +513,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.isLinkingOn(),
                 wvAccessControls.getLinkingOffObjectTypes());
 
-        if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
+        var propertiesNode =
+                Optional.ofNullable(schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE));
+
+        if (propertiesNode.map(node -> node.get(PROCESS_NETWORK_ID))
+                .map(node -> isLinkingEnabled)
+                .orElse(false)) {
             return injectProcessNetworkMembership(schemaId);
-        } else if (isLinkingEnabled) {
+        } else if (propertiesNode.map(node -> node.get(PARTNER_NETWORK_NODE_ID))
+                .map(node -> isLinkingEnabled)
+                .orElse(false)) {
             return injectApplicationMembership(schemaId);
         } else {
             return injectOwnerAccessControl();
@@ -711,6 +718,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     public static String getIndexByType(ESIndexTypeEnum indexType) {
         switch (indexType) {
+            case MAT:
+                return "mat";
             case WRITE_ONCE:
                 return "write_once";
             case MUTABLE:
@@ -781,17 +790,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * load latest schema from redis to schema validator
+     * Call No-ops for now, since MDM is not ready for this change.
+     * Details can be found here: https://tracelink.jira.com/browse/TLNK-50522
      *
      * @param schemaId schemaId
      * @return schema
      */
     protected Completable loadLatestSchemaFromRedis(String schemaId) throws Exception {
-        return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+        return getNoOpsLatestCustomizationFromRedis(getSolutionId(), schemaId)
                 .doOnSuccess(customization -> {
-                    contextLogger.info("BaseElasticsearchClient: fetched and loaded latest schemas from Redis");
+                    contextLogger.debug("BaseElasticsearchClient: calling NoOps on customization");
                 })
                 .doOnError(e -> {
-                    contextLogger.error("BaseElasticsearchClient: failed to fetch latest schemas from Redis", e);
+                    contextLogger.error("BaseElasticsearchClient: failed to call NoOps on customization", e);
                 }).ignoreElement();
     }
 }

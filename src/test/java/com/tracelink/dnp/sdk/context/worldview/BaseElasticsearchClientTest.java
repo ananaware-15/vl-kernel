@@ -105,6 +105,8 @@ public class BaseElasticsearchClientTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
+        //If this test fails pulling the ELASTICSEARCH_DOCKER_IMAGE thats because the docker might not be running.
+        //Starting the docker service will solve the problem.
         ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
         container.start();
 
@@ -118,6 +120,7 @@ public class BaseElasticsearchClientTest {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT);
 
         schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 

@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -71,8 +73,8 @@ public class MemcachedClientJsTest extends JsTestBase {
         String testErrorMessage = "Key error failure";
         RuntimeException testErrorException = new RuntimeException(testErrorMessage);
 
-        PowerMockito.when(memcachedClientRx.get(testSuccessKey)).thenReturn(Single.just(testSuccessValue));
-        PowerMockito.when(memcachedClientRx.get(testErrorKey)).thenReturn(Single.error(testErrorException));
+        PowerMockito.when(memcachedClientRx.get(testSuccessKey)).thenReturn(Maybe.just(testSuccessValue));
+        PowerMockito.when(memcachedClientRx.get(testErrorKey)).thenReturn(Maybe.error(testErrorException));
 
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
@@ -143,8 +145,8 @@ public class MemcachedClientJsTest extends JsTestBase {
         String testErrorMessage = "Key error failure";
         RuntimeException testErrorException = new RuntimeException(testErrorMessage);
 
-        PowerMockito.when(memcachedClientRx.set(testSuccessKey, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
-        PowerMockito.when(memcachedClientRx.set(testErrorKey, testErrorValue)).thenReturn(Single.error(testErrorException));
+        PowerMockito.when(memcachedClientRx.set(testSuccessKey, 5, testSuccessValue)).thenReturn(Single.just(successSetOperationResult));
+        PowerMockito.when(memcachedClientRx.set(testErrorKey, 5, testErrorValue)).thenReturn(Single.error(testErrorException));
 
         final String message = "setValue";
         HelloRequest request = new HelloRequest(message);

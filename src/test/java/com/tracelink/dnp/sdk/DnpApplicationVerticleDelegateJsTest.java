@@ -445,7 +445,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
     }
 
     @Test
@@ -497,7 +497,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
     }
 
     @Test
@@ -549,7 +549,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, Mockito.mock(MPFContextReqsCarrier.class));
+        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
     }
 
     private void registerMessageHandlersForTest() {
@@ -563,5 +563,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertNoErrors();
+    }
+
+    private MPFContextReqsCarrier createMPFContextReqsCarrier(){
+        MPFContextReqsCarrier carrierMock = Mockito.mock(MPFContextReqsCarrier.class);
+        when(carrierMock.getVaultKeyLoader()).thenReturn(jsVerticleDelegate.parent.getVaultKeyLoader());
+        return carrierMock;
     }
 }

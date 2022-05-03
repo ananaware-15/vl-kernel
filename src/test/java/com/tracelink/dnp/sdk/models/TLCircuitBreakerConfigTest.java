@@ -44,8 +44,7 @@ public class TLCircuitBreakerConfigTest {
         String configMapJson = Json.encode(configMap);
         JsonObject config = JsonObject.fromJson(configMapJson).orElseThrow(ex -> ex);
 
-        TLCircuitBreakerConfig breakerConfig =
-                TLCircuitBreakerConfig.fromConfig(config.getJsonObject("eventCircuitBreakerConfig"));
+        TLCircuitBreakerConfig breakerConfig = TLCircuitBreakerConfig.fromConfig(config.getMap());
         assertThat(breakerConfig, is(notNullValue()));
         assertThat(breakerConfig.getFailureRateThreshold(), is(failureRateThreshold));
         assertThat(breakerConfig.getSlowCallRateThreshold(), is(slowCallRateThreshold));
@@ -62,5 +61,41 @@ public class TLCircuitBreakerConfigTest {
         Duration waitDurationInOpenState = breakerConfig.getWaitDurationInOpenState();
         assertThat(waitDurationInOpenState, is(notNullValue()));
         assertThat(waitDurationInOpenState.toMillis(), is(waitDurationInOpenStateMs));
+    }
+
+    @Test
+    public void testFromConfigString() throws Throwable {
+        float failureRateThreshold = 100.0F;
+        float slowCallRateThreshold = 100.0F;
+
+        Map<String, Object> breakerConfigMap = Map.of(
+                "failureRateThreshold", failureRateThreshold,
+                "slowCallRateThreshold", slowCallRateThreshold
+        );
+        Map<String, Object> configMap = Map.of(
+                "foo", "bar",
+                "eventCircuitBreakerConfig", Json.encode(breakerConfigMap)
+        );
+
+        String configMapJson = Json.encode(configMap);
+        JsonObject config = JsonObject.fromJson(configMapJson).orElseThrow(ex -> ex);
+
+        TLCircuitBreakerConfig breakerConfig = TLCircuitBreakerConfig.fromConfig(config.getMap());
+        assertThat(breakerConfig, is(notNullValue()));
+        assertThat(breakerConfig.getFailureRateThreshold(), is(failureRateThreshold));
+        assertThat(breakerConfig.getSlowCallRateThreshold(), is(slowCallRateThreshold));
+        assertThat(breakerConfig.getSlowCallDurationThresholdMs(), is(30000L));
+        assertThat(breakerConfig.getMinimumNumberOfCalls(), is(50));
+        assertThat(breakerConfig.getPermittedNumberOfCallsInHalfOpenState(), is(10));
+        assertThat(breakerConfig.getSlidingWindowSize(), is(50));
+        assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(5000L));
+
+        Duration slowCallDurationThreshold = breakerConfig.getSlowCallDurationThreshold();
+        assertThat(slowCallDurationThreshold, is(notNullValue()));
+        assertThat(slowCallDurationThreshold.toMillis(), is(30000L));
+
+        Duration waitDurationInOpenState = breakerConfig.getWaitDurationInOpenState();
+        assertThat(waitDurationInOpenState, is(notNullValue()));
+        assertThat(waitDurationInOpenState.toMillis(), is(5000L));
     }
 }

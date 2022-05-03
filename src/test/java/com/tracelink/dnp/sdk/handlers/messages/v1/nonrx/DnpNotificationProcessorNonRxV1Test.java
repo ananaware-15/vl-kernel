@@ -9,21 +9,24 @@ package com.tracelink.dnp.sdk.handlers.messages.v1.nonrx;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -54,8 +57,8 @@ import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -75,6 +78,8 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
     private MessageInternal messageInternal;
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
     private DnpContext context = mock(DnpContext.class);
+    private Headers headers;
+    private EventHeaders eventHeaders;
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
@@ -112,10 +117,15 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         super.init();
         notificationMessageHandler = mock(Notification.class);
         context = mock(DnpContext.class);
+        headers = mock(Headers.class);
+        eventHeaders = (EventHeaders) mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermediateMessage = new MPFIntermediateMessageV1(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);
@@ -175,6 +185,49 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
                 .assertNoErrors();
     }
 
+    @Test
+    public void deciderTranslatePositiveTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLFactMessage tlFactMessage = new TLFactMessage();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        tlFactMessage.setPayload(messagePayload);
+        returnSuccess.setFacts(List.of(tlFactMessage));
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        dnpNotificationProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() throws InterruptedException {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLFactMessage tlFactMessage = new TLFactMessage();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        tlFactMessage.setPayload(messagePayload);
+        returnSuccess.setFacts(List.of(tlFactMessage));
+        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        disableTranslateDnpNotificationProcessor
+                .processMessage(mpfIntermidateMessage).test()
+                .await()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+    }
 
     @Test
     public void deciderTranslatePositiveTest() throws InterruptedException {

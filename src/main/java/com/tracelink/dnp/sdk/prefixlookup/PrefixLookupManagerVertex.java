@@ -321,7 +321,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                             String olympusEnv = (String) configMap.get(OLYMPUS_ENV_NAME_KEY);
                             if (StringUtils.isEmpty(olympusEnv)) {
                                 String message = "App config for Olympus Env not found, please check configuration.";
-                                logger.error(message);
                                 return Single.error(new NotFoundException(message));
                             }
                             return Single.just(Pair.of(headerV2, EventUtils.formatFwdPrefix(olympusEnv)));

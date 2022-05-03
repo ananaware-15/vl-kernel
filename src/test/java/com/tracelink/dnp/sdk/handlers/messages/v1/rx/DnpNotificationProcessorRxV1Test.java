@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v1.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
@@ -76,6 +79,8 @@ public class DnpNotificationProcessorRxV1Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV1 mpfIntermediateMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private DnpContextRx context = mock(DnpContextRx.class);
+    private Headers headers;
+    private EventHeaders eventHeaders;
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
@@ -111,12 +116,16 @@ public class DnpNotificationProcessorRxV1Test extends MPFTestBaseHelper {
         super.init();
         notificationMessageHandlerRx = mock(Notification.class);
         context = mock(DnpContextRx.class);
+        headers = mock(Headers.class);
+        eventHeaders = (EventHeaders) mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermediateMessage = new MPFIntermediateMessageV1(messageInternal, mpfContext, contextReqs);
-
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorV1Builder messageProcessorBuilder =
@@ -190,6 +199,56 @@ public class DnpNotificationProcessorRxV1Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void notificationTranslatePositiveTestV2() {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
+        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        startProcessingMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        startProcessingMessage.setPayload(messagePayload);
+        returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+    }
+
+    @Test
+    public void disableTranslateFlagTestV2() {
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
+        initTranslationMocksV2(messageInternal, context, logger);
+        TLNotificationMessageReturnSuccess returnSuccess = new TLNotificationMessageReturnSuccess();
+        TLStartProcessingMessage startProcessingMessage = new TLStartProcessingMessage();
+        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        startProcessingMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, "incident.welcomeMessage");
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId(k1);
+        messagePayload.setName("LIBSDK");
+        startProcessingMessage.setPayload(messagePayload);
+        returnSuccess.setStartProcessingMessages(List.of(startProcessingMessage));
+        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        disableTranslateDnpNotificationProcessorRx
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+
     }
 
     @Test

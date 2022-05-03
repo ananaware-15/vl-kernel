@@ -249,7 +249,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(l -> Single.just(dataWrapper));
     }
 
-
     private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
         return Observable.fromIterable(payloads)
                 .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, WvUtils.QUERY_SCOPE_SCHEMA_ID))
@@ -304,7 +303,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return Single.fromCallable(() -> {
             WriteDataWrapper dataWrapper = WriteDataWrapper.createForObjectList(SAVE, List.of(params.getLeft()),
-                    defaultLogger);
+                            defaultLogger);
             return dataWrapper;
         })
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
@@ -314,7 +313,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
-                        ContextUtils.getChildWriteContext(params.getRight()))
+                                ContextUtils.getChildWriteContext(params.getRight()))
                         .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                         .map(res -> (WriteResult) res)
                         .map(dw::setWriteResult)

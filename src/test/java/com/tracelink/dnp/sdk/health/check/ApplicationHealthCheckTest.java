@@ -17,6 +17,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -25,8 +26,11 @@ import org.powermock.api.mockito.PowerMockito;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
 public class ApplicationHealthCheckTest {
@@ -152,6 +156,20 @@ public class ApplicationHealthCheckTest {
                 actualApplicationHealthyStatusSingle);
 
         getHealthCheckStatusOfNotFound();
+    }
+
+    @Test
+    public void testGetFailedHealthChecksNamesAndReasonsInvalidId() {
+        ApplicationHealthCheck.init(vertx, logger, updateFrequency + 1);
+        var unhealthy = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(12345);
+        assertThat(unhealthy, is(notNullValue()));
+        assertThat(unhealthy.size(), is(1));
+
+        Pair<String, String> pair = unhealthy.get(0);
+        InitializationHealthCheck check = new InitializationHealthCheck();
+
+        assertThat(pair.getLeft(), is(check.name));
+        assertThat(pair.getRight(), is(check.getFailureReason()));
     }
 
     private void getHealthCheckStatusOfNotFound() {

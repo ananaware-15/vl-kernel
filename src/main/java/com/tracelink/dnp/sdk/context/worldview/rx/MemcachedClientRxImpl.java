@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
@@ -16,6 +18,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 import java.util.Map;
@@ -154,7 +157,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Single<String> get(String key) {
+    public Maybe<String> get(String key) {
         return memcachedClientDelegate.get(key, contextLogger);
     }
 
@@ -164,8 +167,16 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     }
 
     @Override
-    public Single<Boolean> set(String key, String val) {
-        return memcachedClientDelegate.set(key, val, contextLogger);
+    public Single<Boolean> set(String key, int expirationInSeconds, String val) {
+        var bytes = val.getBytes().length;
+        if (expirationInSeconds > 1814400 || expirationInSeconds <= 0) {
+            return Single.error(new BadRequestException("Explicit cache validation failed,"
+                    + " expiration seconds outside limit (1-1814400)"));
+        } else if (bytes > 1048576) {
+            //1048576 = 1MegaByte
+            return Single.error(new BadRequestException("Explicit cache validation failed, Data size more than 1MB"));
+        }
+        return memcachedClientDelegate.set(key, val, expirationInSeconds, contextLogger);
     }
 
     @Override

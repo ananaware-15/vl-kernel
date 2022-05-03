@@ -92,7 +92,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
             CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
                 try {
                     return ((Try<?>) method.invoke(target, args)).get();
-                } catch (Throwable ex) {
+                } catch (Try.NonFatalException ex) {
                     throw ex.getCause();
                 }
             });

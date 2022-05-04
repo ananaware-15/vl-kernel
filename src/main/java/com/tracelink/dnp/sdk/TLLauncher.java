@@ -13,6 +13,7 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.redis.RedisClusterManager;
+import io.vertx.spi.cluster.redis.client.RedisClientConfig;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -68,7 +69,13 @@ public class TLLauncher extends TLLauncherInternal {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        this.clusterManager = new RedisClusterManager();
+        if (PropertiesUtils.isLocal()) {
+            var redisClientConfig = new RedisClientConfig().withLocal(true);
+            this.clusterManager = new RedisClusterManager(redisClientConfig);
+        } else { // run with default config
+            this.clusterManager = new RedisClusterManager();
+        }
+
         options.setMetricsOptions(micrometerMetricsOptions)
                 .setClusterManager(clusterManager)
                 .setHAEnabled(false)

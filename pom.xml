@@ -112,7 +112,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.0.0-integration-TLNK-44041-prototype-SNAPSHOT</version>
+            <version>1.0.0-integration-TLNK-49178-enable-local-testing-SNAPSHOT</version>
         </dependency>
 
         <dependency>

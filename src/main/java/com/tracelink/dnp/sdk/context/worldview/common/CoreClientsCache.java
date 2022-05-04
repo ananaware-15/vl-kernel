@@ -135,7 +135,7 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
     @Override
     public void onRemoval(RemovalNotification<String, Object> notification) {
         String key = notification.getKey();
-        logger.info("CoreClientsCache removing [{}]", key);
+        logger.debug("CoreClientsCache removing [{}]", key);
 
         String failMsg = "CoreClientsCache failed to close [" + key + "]";
         Object client = notification.getValue();
@@ -146,7 +146,7 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
         } else {
             Try.of(() -> client.getClass().getDeclaredMethod("close"))
                     .mapTry(method -> method.invoke(client))
-                    .onSuccess(ign -> logger.info("CoreClientsCache closed [{}]", client.getClass().getName()))
+                    .onSuccess(ign -> logger.debug("CoreClientsCache closed [{}]", client.getClass().getName()))
                     .onFailure(ex -> logger.warn(failMsg, ex));
         }
     }

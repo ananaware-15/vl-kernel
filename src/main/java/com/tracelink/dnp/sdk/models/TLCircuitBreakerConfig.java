@@ -66,6 +66,11 @@ public class TLCircuitBreakerConfig {
         this.failureRateThreshold = failureRateThreshold;
     }
 
+    public TLCircuitBreakerConfig withFailureRateThreshold(float failureRateThreshold) {
+        this.failureRateThreshold = failureRateThreshold;
+        return this;
+    }
+
     public float getSlowCallRateThreshold() {
         return slowCallRateThreshold;
     }
@@ -74,12 +79,22 @@ public class TLCircuitBreakerConfig {
         this.slowCallRateThreshold = slowCallRateThreshold;
     }
 
+    public TLCircuitBreakerConfig withSlowCallRateThreshold(float slowCallRateThreshold) {
+        this.slowCallRateThreshold = slowCallRateThreshold;
+        return this;
+    }
+
     public int getMinimumNumberOfCalls() {
         return minimumNumberOfCalls;
     }
 
     public void setMinimumNumberOfCalls(int minimumNumberOfCalls) {
         this.minimumNumberOfCalls = minimumNumberOfCalls;
+    }
+
+    public TLCircuitBreakerConfig withMinimumNumberOfCalls(int minimumNumberOfCalls) {
+        this.minimumNumberOfCalls = minimumNumberOfCalls;
+        return this;
     }
 
     public long getSlowCallDurationThresholdMs() {
@@ -95,6 +110,11 @@ public class TLCircuitBreakerConfig {
         this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
     }
 
+    public TLCircuitBreakerConfig withSlowCallDurationThresholdMs(long slowCallDurationThresholdMs) {
+        this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
+        return this;
+    }
+
     public int getPermittedNumberOfCallsInHalfOpenState() {
         return permittedNumberOfCallsInHalfOpenState;
     }
@@ -103,12 +123,22 @@ public class TLCircuitBreakerConfig {
         this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
     }
 
+    public TLCircuitBreakerConfig withPermittedNumberOfCallsInHalfOpenState(int permittedNumberOfCallsInHalfOpenState) {
+        this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
+        return this;
+    }
+
     public int getSlidingWindowSize() {
         return slidingWindowSize;
     }
 
     public void setSlidingWindowSize(int slidingWindowSize) {
         this.slidingWindowSize = slidingWindowSize;
+    }
+
+    public TLCircuitBreakerConfig withSlidingWindowSize(int slidingWindowSize) {
+        this.slidingWindowSize = slidingWindowSize;
+        return this;
     }
 
     public long getWaitDurationInOpenStateMs() {
@@ -122,6 +152,11 @@ public class TLCircuitBreakerConfig {
 
     public void setWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
         this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+    }
+
+    public TLCircuitBreakerConfig withWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
+        this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+        return this;
     }
 
     /**

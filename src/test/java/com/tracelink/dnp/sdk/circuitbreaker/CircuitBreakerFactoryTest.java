@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -80,8 +81,10 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, config);
+        ModuleContext moduleContext = ModuleContext.builder().withConfigMap(config).build();
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
         assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
     }
 
     @Test
@@ -103,8 +106,10 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        CircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, Map.of());
+        ModuleContext moduleContext = ModuleContext.builder().withConfigMap(Map.of()).build();
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(targetInterface, moduleContext);
         assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
     }
 
     @Test

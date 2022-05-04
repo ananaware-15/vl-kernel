@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -53,6 +54,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
+    private CircuitBreakerRegistry circuitBreakerRegistry;
     private final VerticleMessenger verticleMessenger = new VerticleMessenger();
     private PrefixLookupManagerVertex prefixLookupManager;
 
@@ -112,6 +114,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // Register messenger
         VerticleMessengerCollection.add(moduleContext, verticleMessenger);
 
+        // Create circuit breaker registry
+        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
+
         // Create logger
         String className;
         if (this instanceof TLApplicationVerticle) {
@@ -163,7 +168,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Register config monitor load configs");
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
-        DnpContextRxImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
+        DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
@@ -246,6 +251,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromAction(() -> circuitBreakerRegistry.close()))
                 .andThen(Completable.fromAction(() -> VerticleMessengerCollection.remove(moduleContext)))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))

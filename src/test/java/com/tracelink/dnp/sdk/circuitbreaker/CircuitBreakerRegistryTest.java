@@ -67,11 +67,11 @@ public class CircuitBreakerRegistryTest {
     public void testGetCircuitBreaker() {
         Class<?> targetInterface = TLDBClientRx.class;
 
-        CircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
 
         // Call get again, should return the same CB instance
-        CircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
         assertThat(cb, is(circuitBreaker));
     }
 
@@ -79,14 +79,14 @@ public class CircuitBreakerRegistryTest {
     public void testRemoveCircuitBreaker() {
         Class<?> targetInterface = TLDBClientRx.class;
 
-        CircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
 
         // Remove the breaker
         registry.removeCircuitBreaker(targetInterface);
 
         // Get again, should be a new instance
-        CircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
         assertThat(cb, is(not(circuitBreaker)));
     }
 }

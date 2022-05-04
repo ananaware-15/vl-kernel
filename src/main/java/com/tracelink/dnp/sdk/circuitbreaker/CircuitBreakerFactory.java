@@ -15,14 +15,18 @@ import org.apache.commons.collections4.SetUtils;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
-import java.util.function.BiFunction;
 
 
 public class CircuitBreakerFactory {
 
+    @FunctionalInterface
+    private interface CreateCircuitBreakerCallback {
+        TLCircuitBreaker apply(String name, CircuitBreakerConfig config, TLCircuitBreakerType type);
+    }
+
     private static final Set<Class<? extends Throwable>> DEFAULT_EXCEPTIONS;
     private static final Map<Class<?>, Set<Class<? extends Throwable>>> CUSTOM_EXCEPTIONS;
-    private static final Map<Class<?>, BiFunction<String, CircuitBreakerConfig, TLCircuitBreaker>> BREAKER_FACTORIES;
+    private static final Map<Class<?>, CreateCircuitBreakerCallback> BREAKER_FACTORIES;
     private static final String LOGGER_PACKAGE = CircuitBreakerFactory.class.getPackageName() + ".";
 
     static {
@@ -46,25 +50,25 @@ public class CircuitBreakerFactory {
     @SuppressWarnings("unchecked")
     public static TLCircuitBreaker createCircuitBreaker(Class<?> targetInterface, ModuleContext moduleContext) {
 
-        String circuitBreakerName = targetInterface.getSimpleName();
-        ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + circuitBreakerName, moduleContext);
+        String breakerName = targetInterface.getSimpleName();
+        ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + breakerName, moduleContext);
         Class<? extends Throwable>[] errorClasses =
                 SetUtils.union(DEFAULT_EXCEPTIONS, SetUtils.emptyIfNull(CUSTOM_EXCEPTIONS.get(targetInterface)))
                         .toArray(Class[]::new);
 
-        CircuitBreakerConfig circuitBreakerConfig =
+        CircuitBreakerConfig breakerConfig =
                 TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap(), getConfigKey(targetInterface))
                         .toResilience4jConfigBuilder()
                         .recordExceptions(errorClasses)
                         .build();
 
         var factory = BREAKER_FACTORIES.getOrDefault(targetInterface, CircuitBreakerFactory::createBreaker);
-        TLCircuitBreaker circuitBreaker = factory.apply(circuitBreakerName, circuitBreakerConfig);
+        TLCircuitBreaker circuitBreaker = factory.apply(breakerName, breakerConfig, TLCircuitBreakerType.RESOURCE);
         circuitBreaker.getEventPublisher()
                 .onStateTransition(event -> {
                     if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
                         logger.info("[{}] Circuit Breaker Event : {}, transition {} -> {}",
-                                circuitBreakerName,
+                                breakerName,
                                 event.getEventType().name(),
                                 event.getStateTransition().getFromState().name(),
                                 event.getStateTransition().getToState().name());
@@ -83,11 +87,15 @@ public class CircuitBreakerFactory {
         return "circuitBreaker." + targetInterface.getSimpleName();
     }
 
-    private static TLCircuitBreaker createBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
-        return new TLCircuitBreaker(name, circuitBreakerConfig);
+    private static TLCircuitBreaker createBreaker(String name,
+                                                  CircuitBreakerConfig circuitBreakerConfig,
+                                                  TLCircuitBreakerType type) {
+        return new TLCircuitBreaker(name, circuitBreakerConfig, type);
     }
 
-    private static TLCircuitBreaker createTLDBBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
+    private static TLCircuitBreaker createTLDBBreaker(String name,
+                                                      CircuitBreakerConfig circuitBreakerConfig,
+                                                      TLCircuitBreakerType type) {
         return new TLDBCircuitBreaker(name, circuitBreakerConfig);
     }
 }

@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistryCollection;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -191,7 +192,9 @@ public class ContextTestHelper {
         CircuitBreakerRegistry registry = mock(CircuitBreakerRegistry.class);
         when(registry.getCircuitBreaker(any())).thenAnswer(inv -> {
             Class<?> targetInterface = inv.getArgument(0);
-            return new TLCircuitBreaker(targetInterface.getSimpleName(), CircuitBreakerConfig.ofDefaults());
+            return new TLCircuitBreaker(targetInterface.getSimpleName(),
+                    CircuitBreakerConfig.ofDefaults(),
+                    TLCircuitBreakerType.RESOURCE);
         });
         mockStatic(CircuitBreakerRegistryCollection.class);
         when(CircuitBreakerRegistryCollection.get(any(ModuleContext.class))).thenReturn(registry);

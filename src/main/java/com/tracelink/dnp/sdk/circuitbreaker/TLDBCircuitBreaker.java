@@ -11,7 +11,7 @@ public class TLDBCircuitBreaker extends TLCircuitBreaker {
      * @param circuitBreakerConfig - A custom CircuitBreaker configuration
      */
     TLDBCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
-        super(name, circuitBreakerConfig);
+        super(name, circuitBreakerConfig, TLCircuitBreakerType.RESOURCE);
 
         /*
          TODO: TLNK-51627 - Initialization of TLDB Circuit Breaker

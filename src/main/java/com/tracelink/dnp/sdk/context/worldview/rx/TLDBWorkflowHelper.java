@@ -1265,8 +1265,7 @@ public class TLDBWorkflowHelper {
         return context.transport().messages()
             .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
             .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
-            .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended, "
-                    + "Please try again after 30 seconds")));
+            .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
     }
 
     /**

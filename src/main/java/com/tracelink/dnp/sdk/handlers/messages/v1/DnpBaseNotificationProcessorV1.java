@@ -6,20 +6,11 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
-import com.google.common.collect.Lists;
-import com.jayway.jsonpath.DocumentContext;
-import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
@@ -30,26 +21,14 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.utils.functional.Try;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.json.Json;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
-
-import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -103,7 +82,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
      * Get prefix for notification handler
      *
      * @return prefix
-     */                                                                                    intermediateMessage);
+     */
     public String getPrefix() {
         return moduleContext.getPrefix();
     }
@@ -116,9 +95,9 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                 .flatMap(this::populateHeader)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
-                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
+                .<MPFIntermediateMessageV1>flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
-                .flatMap(this::handleMessageBase)
+                .<TLNotificationMessageReturnSuccess>flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(messageReturn -> wrapMetricInSingle(
                         postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer));
@@ -145,7 +124,8 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                                      TLNotificationMessageReturnSuccess notificationMessageReturn
     ) {
         return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(mpfIntermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationMessageReturn));
+                .flatMap(intermediateMessage ->
+                        handleSuccessReturn((MPFIntermediateMessageV1) intermediateMessage, notificationMessageReturn));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
@@ -168,7 +148,8 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
+                                            disableTranslation ? Optional.empty()
+                                                    : Optional.of((TranslateClient) translateClient)
                                     );
                                 }).toList());
 
@@ -182,7 +163,8 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    disableTranslation ? Optional.empty() : Optional.of(translateClient)
+                                    disableTranslation ? Optional.empty()
+                                            : Optional.of((TranslateClient) translateClient)
                             );
                         }).toList());
 

@@ -8,12 +8,16 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -26,6 +30,8 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessor
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -52,7 +58,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
-    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private MessageHandlerType messageHandlerType;
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
@@ -65,7 +70,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param vertx - Vertx
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withVertx(Vertx vertx) {
+    public DnpMessageProcessorV1Builder withVertx(Vertx vertx) {
         this.vertx = vertx;
         return this;
     }
@@ -76,7 +81,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param moduleContext - module context
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withModuleContext(ModuleContext moduleContext) {
+    public DnpMessageProcessorV1Builder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         return this;
     }
@@ -87,7 +92,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param config - module config
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withModuleConfig(JsonObject config) {
+    public DnpMessageProcessorV1Builder withModuleConfig(JsonObject config) {
         this.config = config;
         return this;
     }
@@ -98,7 +103,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param licensePlate - license plate
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withLicensePlate(String licensePlate) {
+    public DnpMessageProcessorV1Builder withLicensePlate(String licensePlate) {
         this.licensePlate = licensePlate;
         return this;
     }
@@ -213,7 +218,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
+    public DnpMessageProcessorV1Builder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
         this.jsMessageHandlerInfo = jsMessageHandlerInfo;
         messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
         return this;
@@ -225,25 +230,15 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      * @param poolSupplier - poolSupplier that will be used by the message handler.
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withJsContextPoolSupplier(
+    public DnpMessageProcessorV1Builder withJsContextPoolSupplier(
             Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
 
-    /**
-     * Pass memcachedClientDelegateMap to the processor
-     *
-     * @param memcachedClientDelegateMap - the mem cache client delegate
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorBuilder withMemcachedClientDelegateMap(
-            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
-        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
-        return this;
-    }
 
-    public DnpMessageProcessorBuilder withScanRecord(ScanRecord scanRecord) {
+
+    public DnpMessageProcessorBuilderBase withScanRecord(ScanRecord scanRecord) {
         this.scanRecord = scanRecord;
         return this;
     }
@@ -284,9 +279,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         return notificationMessageHandlerRx;
     }
 
-    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
-        return memcachedClientDelegateMap;
-    }
+
 
     public MessageHandlerType getMessageHandlerType() {
         return messageHandlerType;
@@ -404,11 +397,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         return messageProcessor;
     }
 
-    private Try<TLMessageProcessor> buildProcessorJs() {
-        return Try.of(this::getTLMessageProcessorJs);
-    }
-
-    private Try<Void> preflightCheckJsComponents() {
+    protected Try<Void> preflightCheckJsComponents() {
         return Try.run(() -> {
             List<String> missing = Lists.newArrayList();
             if (isNull(jsMessageHandlerInfo)) {
@@ -423,7 +412,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         });
     }
 
-    private void preflightCheckMessageHandlerNotAssigned() {
+    protected void preflightCheckMessageHandlerNotAssigned() {
         if (messageHandlerType != null) {
             throw new IllegalArgumentException("Builder already assigned a message handler");
         }
@@ -434,7 +423,7 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
      *
      * @return Try of Void
      */
-    private Try<Void> preflightCheck() {
+    protected Try<Void> preflightCheck() {
         return Try.run(() -> {
             if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext)
                     || (isNull(messageHandlerType))) {
@@ -454,9 +443,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
                 }
                 if (isNull(messageHandlerType)) {
                     missing.add("messageHandlerType/messageHandlerTypeRx");
-                }
-                if (isNull(memcachedClientDelegateMap)) {
-                    missing.add("memcachedClientDelegateMap");
                 }
 
                 throw new IllegalArgumentException("Builder missing required components: " + missing);

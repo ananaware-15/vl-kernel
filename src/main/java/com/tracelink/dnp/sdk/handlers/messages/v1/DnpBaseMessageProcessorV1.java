@@ -28,11 +28,11 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -75,7 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandle
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
-public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslation = false;
@@ -128,7 +128,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
-        this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessor.class, "build.context.latency");
+        this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessorV1.class, "build.context.latency");
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
@@ -136,15 +136,15 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
 
     protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
-        boolean isBlocking = (this instanceof DnpActivityProcessor)
-                    || (this instanceof DnpDeciderProcessor)
-                    || (this instanceof DnpNotificationProcessor);
+        boolean isBlocking = (this instanceof DnpActivityProcessorNonRxV1)
+                    || (this instanceof DnpDeciderProcessorNonRxV1)
+                    || (this instanceof DnpNotificationProcessorNonRxV1);
         logger.info("handleMessage enter [{}] blocking?={}", messageType, isBlocking);
     }
 
-    protected abstract Single<T> handleMessage(MPFIntermidateMessage intermidateMessage);
+    protected abstract Single<T> handleMessage(MPFIntermediateMessageV1 intermidateMessage);
 
-    protected  Single<T> handleMessageBase(MPFIntermidateMessage intermidateMessage) {
+    protected Single<T> handleMessageBase(MPFIntermediateMessageV1 intermidateMessage) {
         return Single.just(input)
                     .doOnSuccess(in -> {
                         ContextLogger logger = intermidateMessage.getContext().log();
@@ -448,7 +448,7 @@ public abstract class DnpBaseMessageProcessorV1 implements TLMessageProcessor {
      * @param mpfIntermediateMessage MPF intermediat message containing headers and contextt
      * @return mpfIntermediateMessage
      */
-    protected Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage
+    protected Single<MPFIntermediateMessageV1> updateDnpMessageHeaderInternalFromContext(MPFIntermediateMessageV1
                                                                                               mpfIntermediateMessage) {
         var context = mpfIntermediateMessage.getContext();
         var coreHeaders = (CoreHeadersImpl) context.headers().event();

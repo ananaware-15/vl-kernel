@@ -421,8 +421,7 @@ public class MPFKafkaConsumer {
         if (kafkaConsumer == null) {
             return Single.just(false);
         }
-        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!isProcessing()
-                && !pausedPartitionSet.isEmpty()));
+        return Single.just(!(kafkaConsumer.demand() > 0 || isProcessing()));
     }
 
     /**

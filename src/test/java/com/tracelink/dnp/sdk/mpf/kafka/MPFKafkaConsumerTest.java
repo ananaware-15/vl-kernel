@@ -106,6 +106,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -523,17 +524,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void isMessageConsumptionPausedNoProcessingTest() {
-        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
-        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
-        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
-
         spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Single.just(true).delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
+
 
         spiedMpfKafkaConsumer.init().test().assertResult().awaitCount(1);
 
-        when(kafkaConsumer.rxPaused())
-                .thenReturn(Single.just(noPausedPartitionResult))
-                .thenReturn(Single.just(somePausedPartitionResult));
+        when(kafkaConsumer.demand())
+                .thenReturn(Long.MAX_VALUE)
+                .thenReturn(0L);
 
         spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
         spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(true);
@@ -542,13 +542,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void isMessageConsumptionPausedWithProcessingTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-
-        Set<io.vertx.kafka.client.common.TopicPartition> noPausedPartitionResult = new HashSet<>();
-        Set<io.vertx.kafka.client.common.TopicPartition> somePausedPartitionResult = new HashSet<>();
-        somePausedPartitionResult.add(new io.vertx.kafka.client.common.TopicPartition());
-        when(kafkaConsumer.rxPaused())
-                .thenReturn(Single.just(noPausedPartitionResult))
-                .thenReturn(Single.just(somePausedPartitionResult));
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class)))
+                .thenReturn(Single.just(true).delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS));
+        when(kafkaConsumer.demand())
+                .thenReturn(Long.MAX_VALUE)
+                .thenReturn(0L);
 
         spiedMpfKafkaConsumer.isMessageConsumptionPaused().test().assertResult(false);
 

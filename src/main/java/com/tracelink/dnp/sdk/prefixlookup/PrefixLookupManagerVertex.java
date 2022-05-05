@@ -19,6 +19,7 @@ import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -38,6 +40,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class PrefixLookupManagerVertex implements PrefixLookup {
 
+    private static final String EVENT_ROUTING_HASH = "EVENT_ROUTING_TABLE:";
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
@@ -110,6 +113,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         this.initialized = Objects.nonNull(redisClient);
     }
 
+    private static Map<String, String> addWorkflowEvents(Map<String, String> events,
+                                                         Map<String, String> workflowEvents) {
+        events.putAll(workflowEvents.entrySet().stream()
+                .filter(entry -> StringUtils.isNotEmpty(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+        return events;
+    }
+
     public String getRedisServerAddr() {
         return host;
     }
@@ -152,8 +163,18 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-        return getPrefix(key, contextLogger);
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
+        String oldKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+        return getPrefix(key, owner, contextLogger)
+                .filter(StringUtils::isNotEmpty)
+                .toSingle()
+                .onErrorResumeNext(getPrefix(oldKey, contextLogger));
+    }
+
+    private Single<String> getPrefix(String key, String companyId, ContextLogger contextLogger) {
+        contextLogger.debug("looking up prefix for key: {} and owner {}", key, companyId);
+        return redisClient.rxGetHashFieldValue(EVENT_ROUTING_HASH + companyId, key, contextLogger)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
     private Single<String> getPrefix(String key, ContextLogger contextLogger) {
@@ -265,34 +286,34 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
-        return Single.zip(oldHeader, getEventRoutes(keys, logger), Pair::of)
+        return Single.zip(oldHeader, getEventRoutes(headerV2, keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
-                .doOnSuccess(pair -> {
-                    var response = pair.getValue();
-                    response.forEach((kkey, value) -> logger.debug("found key {} mapped to {}", kkey, value));
-                })
-                .map(pair -> {
-                    var hdr = pair.getKey().getLeft();
-                    var custKey = pair.getKey().getMiddle();
-                    var promKey = pair.getKey().getRight();
-                    var response = pair.getValue();
-                    final String prefix;
-                    final String owner;
-                    if (!isEmpty(response.get(custKey))) {
-                        owner = hdr.getContextualOwner();
-                        prefix = response.get(custKey);
-                    } else if (!isEmpty(response.get(promKey))) {
-                        owner = PROMETHEUS_OWNER_ID;
-                        prefix = response.get(promKey);
-                    } else {
-                        throw new KeyNotFoundException(REDIS_ROUTERING_HASH, custKey);
-                    }
-
-                    HeaderContextV2 context = hdr.getContext();
-                    context.setOwnerId(owner);
-                    return Pair.of(hdr.withContext(context), prefix);
-                })
+                .doOnSuccess(pair -> pair.getValue()
+                        .forEach((rKey, value) -> logger.debug("found key {} mapped to {}", rKey, value)))
+                .map(this::mapResponse)
                 .doOnError(throwable -> logger.debug("Could not find any local prefix for key [{}]", key));
+    }
+
+    private Pair<HeadersInternalRequestHeaderV2, String> mapResponse(Pair<Triple<HeadersInternalRequestHeaderV2,
+            String, String>, Map<String, String>> pair) {
+        HeadersInternalRequestHeaderV2 hdr = pair.getKey().getLeft();
+        String custKey = pair.getKey().getMiddle();
+        String promKey = pair.getKey().getRight();
+        Map<String, String> response = pair.getValue();
+        final String prefix;
+        final String owner;
+        if (!isEmpty(response.get(custKey))) {
+            owner = hdr.getContextualOwner();
+            prefix = response.get(custKey);
+        } else if (!isEmpty(response.get(promKey))) {
+            owner = PROMETHEUS_OWNER_ID;
+            prefix = response.get(promKey);
+        } else {
+            throw new KeyNotFoundException(REDIS_ROUTERING_HASH, custKey);
+        }
+        HeaderContextV2 context = hdr.getContext();
+        context.setOwnerId(owner);
+        return Pair.of(hdr.withContext(context), prefix);
     }
 
     /**
@@ -428,21 +449,23 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     /**
      * Gets all event routes from the tables.
-     *
+     * @param headerV2 - the starting header
      * @param keys - keys
      * @param logger - context logger
      * @return Full list of event routes
      */
-    private Single<Map<String, String>> getEventRoutes(List<String> keys, ContextLogger logger) {
-        return Single.zip(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger),
-            redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
-            (events, workflowEvents) -> {
-                workflowEvents.forEach((key, value) -> {
-                    if (StringUtils.isNotEmpty(value)) {
-                        events.put(key, value);
-                    }
-                });
-                return events;
-            });
+    private Single<Map<String, String>> getEventRoutes(HeadersInternalRequestHeaderV2 headerV2,
+                                                       List<String> keys, ContextLogger logger) {
+        String appName = headerV2.getContext().getAppName();
+        String owner = StringUtils.isEmpty(headerV2.getContextualOwner()) ? PROMETHEUS_OWNER_ID :
+                headerV2.getContextualOwner();
+        String eventName = headerV2.getEventName();
+        return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
+                List.of(StringUtils.joinWith(COLON_DELIMITER, appName, eventName)), logger)
+                        .filter(MapUtils::isNotEmpty)
+                        .toSingle()
+                        .onErrorResumeNext(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)),
+                redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+                PrefixLookupManagerVertex::addWorkflowEvents);
     }
 }

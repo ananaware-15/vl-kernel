@@ -10,7 +10,6 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -45,7 +44,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, MPFConfigRetrieverRegistry.class})
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -54,7 +53,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static TLMessagePipelineManager tlMessagePipelineManager;
     private static MPFConfigRetriever mpfConfigRetriever;
-    private static MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry;
 
     private static ClassLoader classLoader;
 
@@ -92,15 +90,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
         mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        mpfConfigRetrieverRegistry = Mockito.mock(MPFConfigRetrieverRegistry.class);
         contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
         when(contextReqs.allNotNull()).thenReturn(true);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
-        PowerMockito.mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+        PowerMockito.mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
     }

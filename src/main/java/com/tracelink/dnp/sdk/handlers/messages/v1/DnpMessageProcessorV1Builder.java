@@ -58,55 +58,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
     private TLActivityMessageHandlerRx activityMessageHandlerRx;
     private TLNotificationMessageHandler notificationMessageHandler;
     private TLNotificationMessageHandlerRx notificationMessageHandlerRx;
-    private MessageHandlerType messageHandlerType;
-    private ModuleContext moduleContext;
-    private MessageHandler jsMessageHandlerInfo;
-    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-    private ScanRecord scanRecord;
-
-    /**
-     * Pass Vertx to message processor
-     *
-     * @param vertx - Vertx
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withVertx(Vertx vertx) {
-        this.vertx = vertx;
-        return this;
-    }
-
-    /**
-     * Pass Module context to message processor
-     *
-     * @param moduleContext - module context
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
-        return this;
-    }
-
-    /**
-     * Pass module config to message processor
-     *
-     * @param config - module config
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withModuleConfig(JsonObject config) {
-        this.config = config;
-        return this;
-    }
-
-    /**
-     * Pass licensePlate to message processor
-     *
-     * @param licensePlate - license plate
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-        return this;
-    }
 
     /**
      * Pass TLDeciderMessageHandler to non-reactive decider processor
@@ -212,49 +163,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
         }
     }
 
-    /**
-     * Pass jsMessageHandlerInfo to js message processor
-     *
-     * @param jsMessageHandlerInfo - jsMessageHandlerInfo that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsHandlerInfo(MessageHandler jsMessageHandlerInfo) {
-        this.jsMessageHandlerInfo = jsMessageHandlerInfo;
-        messageHandlerType = jsMessageHandlerInfo.getHandlerTypeAsEnum();
-        return this;
-    }
-
-    /**
-     * Pass poolSupplier to js message processor
-     *
-     * @param poolSupplier - poolSupplier that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorV1Builder withJsContextPoolSupplier(
-            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-
-
-    public DnpMessageProcessorBuilderBase withScanRecord(ScanRecord scanRecord) {
-        this.scanRecord = scanRecord;
-        return this;
-    }
-
-    public Vertx getVertx() {
-        return vertx;
-    }
-
-    public JsonObject getConfig() {
-        return config;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
     public TLDeciderMessageHandler getDeciderMessageHandler() {
         return deciderMessageHandler;
     }
@@ -277,28 +185,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
 
     public TLNotificationMessageHandlerRx getNotificationMessageHandlerRx() {
         return notificationMessageHandlerRx;
-    }
-
-
-
-    public MessageHandlerType getMessageHandlerType() {
-        return messageHandlerType;
-    }
-
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public MessageHandler getJsMessageHandlerInfo() {
-        return jsMessageHandlerInfo;
-    }
-
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
-    }
-
-    public ScanRecord getScanRecord() {
-        return scanRecord;
     }
 
     /**
@@ -395,59 +281,6 @@ public class DnpMessageProcessorV1Builder extends DnpMessageProcessorBuilderBase
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
         }
         return messageProcessor;
-    }
-
-    protected Try<Void> preflightCheckJsComponents() {
-        return Try.run(() -> {
-            List<String> missing = Lists.newArrayList();
-            if (isNull(jsMessageHandlerInfo)) {
-                missing.add("jsMessageHandlerInfo");
-            }
-            if (isNull(jsContextPoolSupplier)) {
-                missing.add("jsContextPoolSupplier");
-            }
-            if (CollectionUtils.isNotEmpty(missing)) {
-                throw new IllegalArgumentException("Builder missing required components: " + missing);
-            }
-        });
-    }
-
-    protected void preflightCheckMessageHandlerNotAssigned() {
-        if (messageHandlerType != null) {
-            throw new IllegalArgumentException("Builder already assigned a message handler");
-        }
-    }
-
-    /**
-     * Check required fields for message handler creation
-     *
-     * @return Try of Void
-     */
-    protected Try<Void> preflightCheck() {
-        return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext)
-                    || (isNull(messageHandlerType))) {
-
-                List<String> missing = Lists.newArrayList();
-                if (isNull(vertx)) {
-                    missing.add("vertx");
-                }
-                if (isNull(config)) {
-                    missing.add("config");
-                }
-                if (isNull(moduleContext)) {
-                    missing.add("moduleContext");
-                }
-                if (isNull(licensePlate)) {
-                    missing.add("licensePlate");
-                }
-                if (isNull(messageHandlerType)) {
-                    missing.add("messageHandlerType/messageHandlerTypeRx");
-                }
-
-                throw new IllegalArgumentException("Builder missing required components: " + missing);
-            }
-        });
     }
 
     /**

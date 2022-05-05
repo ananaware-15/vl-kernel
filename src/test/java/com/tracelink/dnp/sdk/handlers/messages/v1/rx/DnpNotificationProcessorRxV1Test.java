@@ -219,10 +219,10 @@ public class DnpNotificationProcessorRxV1Test extends MPFTestBaseHelper {
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -244,10 +244,10 @@ public class DnpNotificationProcessorRxV1Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpNotificationProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
 
     }
 

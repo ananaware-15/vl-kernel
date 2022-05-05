@@ -199,12 +199,12 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         messagePayload.setName("LIBSDK");
         tlFactMessage.setPayload(messagePayload);
         returnSuccess.setFacts(List.of(tlFactMessage));
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(notificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpNotificationProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -221,12 +221,12 @@ public class DnpNotificationProcessorNonRxV1Test extends MPFTestBaseHelper {
         messagePayload.setName("LIBSDK");
         tlFactMessage.setPayload(messagePayload);
         returnSuccess.setFacts(List.of(tlFactMessage));
-        Mockito.when(disableTranslateNotificationMessageHandlerRx.processMessage(any(), any(), any()))
+        Mockito.when(disableTranslateNotificationMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpNotificationProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test

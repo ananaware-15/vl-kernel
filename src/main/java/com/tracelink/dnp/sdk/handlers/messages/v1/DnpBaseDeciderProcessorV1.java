@@ -76,25 +76,21 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     protected abstract Single<TLDeciderMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 intermediateMessage);
 
-    public String getPrefix() {
-        return moduleContext.getPrefix();
-    }
-
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
-                .flatMap(this::populateHeader)
-                .flatMap(this::populateLogger)
-                .flatMap(this::pushMessageToCallStack)
-                .<MPFIntermediateMessageV1>flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message),
+                .flatMap(message -> populateHeader((MPFIntermediateMessageV1) message))
+                .flatMap(message -> populateLogger((MPFIntermediateMessageV1) message))
+                .flatMap(message -> pushMessageToCallStack((MPFIntermediateMessageV1) message))
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
+                .flatMap(message -> wrapMetricInSingle(preProcess((MPFIntermediateMessageV1) message),
                         preProcessingTimer))
-                .<TLDeciderMessageReturnSuccess>flatMap(this::handleMessageBase)
+                .flatMap(message -> handleMessageBase((MPFIntermediateMessageV1) message))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> wrapMetricInSingle(
-                        postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer));
+                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage,
+                        (TLDeciderMessageReturn) messageReturn), postProcessingTimer));
     }
 
     protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {

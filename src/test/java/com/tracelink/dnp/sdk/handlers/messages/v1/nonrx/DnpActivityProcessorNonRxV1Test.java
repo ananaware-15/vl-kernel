@@ -210,9 +210,9 @@ public class DnpActivityProcessorNonRxV1Test extends MPFTestBaseHelper {
         Mockito.when(disableTranslateActivityMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
 
@@ -232,9 +232,9 @@ public class DnpActivityProcessorNonRxV1Test extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpActivityProcessorRx
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
 
     }
 

@@ -182,9 +182,9 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         dnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -206,9 +206,9 @@ public class DnpDeciderProcessorNonRxV1Test extends MPFTestBaseHelper {
         Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
                 .thenReturn(returnSuccess);
         disableTranslateDnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage).test()
+                .processMessage(mpfIntermediateMessage).test()
                 .await()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test

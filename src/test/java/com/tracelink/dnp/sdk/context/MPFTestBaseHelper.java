@@ -102,6 +102,9 @@ public class MPFTestBaseHelper {
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
+    private static final String MSG_SERVICE = "app-name:activity-service:v1";
+    private static final String MSG_TYPE = "app-name:activity:v1";
+
 
     @Before
     public void init() {
@@ -162,8 +165,9 @@ public class MPFTestBaseHelper {
                         DETAILED_KEY_2, Json.encode(data2)));
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(messageInternal,
-                moduleContext, MSG_SERVICE_AND_TYPE);
+        HeadersInternalRequestHeaderV2 headers =
+                MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), MSG_TYPE,
+                moduleContext, MSG_SERVICE);
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
@@ -372,6 +376,8 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
+        MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
+        MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");
         MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, "summary");
     }
 

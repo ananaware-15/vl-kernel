@@ -199,10 +199,10 @@ public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermidateMessage)
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(),"hello apt"));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(),"hello apt"));
     }
 
     @Test
@@ -221,14 +221,14 @@ public class DnpDeciderProcessorRxV1Test extends MPFTestBaseHelper {
         requestMessage.setPayload(messagePayload);
         returnSuccess.setDeciderMessage(requestMessage);
 
-        Mockito.when(disableTranslateDeciderMessageHandler.processMessage(any(), any(), any()))
+        Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        disableTranslateDnpDeciderProcessor
-                .processMessage(mpfIntermidateMessage)
+        disableTranslateDnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> StringUtils.contains(value.get(0).getPayload(), k1));
+                .assertValue(value -> StringUtils.contains(((MessageInternal) value.get(0)).getPayload(), k1));
     }
 
     @Test

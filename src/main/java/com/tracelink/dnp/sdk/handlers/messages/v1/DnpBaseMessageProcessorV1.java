@@ -142,27 +142,27 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
         logger.info("handleMessage enter [{}] blocking?={}", messageType, isBlocking);
     }
 
-    protected abstract Single<T> handleMessage(MPFIntermediateMessageV1 intermidateMessage);
+    protected abstract Single<T> handleMessage(MPFIntermediateMessageV1 intermediateMessage);
 
-    protected Single<T> handleMessageBase(MPFIntermediateMessageV1 intermidateMessage) {
+    protected Single<T> handleMessageBase(MPFIntermediateMessageV1 intermediateMessage) {
         return Single.just(input)
                     .doOnSuccess(in -> {
-                        ContextLogger logger = intermidateMessage.getContext().log();
-                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
-                        TLObject payload = intermidateMessage.getPayload();
+                        ContextLogger logger = intermediateMessage.getContext().log();
+                        String messageType = intermediateMessage.getMpfContext().inputMessageType();
+                        TLObject payload = intermediateMessage.getPayload();
                         logMessage(logger, messageType, payload);
                     })
                     .flatMap(in -> {
                         long startTime = System.currentTimeMillis();
-                        return handleMessage(intermidateMessage)
+                        return handleMessage(intermediateMessage)
                                     .doOnSuccess(ign -> {
-                                        ContextLogger logger = intermidateMessage.getContext().log();
-                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        ContextLogger logger = intermediateMessage.getContext().log();
+                                        String messageType = intermediateMessage.getMpfContext().inputMessageType();
                                         logMessageResponse(logger, messageType, startTime);
                                     })
                                     .doOnError(ex -> {
-                                        ContextLogger logger = intermidateMessage.getContext().log();
-                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        ContextLogger logger = intermediateMessage.getContext().log();
+                                        String messageType = intermediateMessage.getMpfContext().inputMessageType();
                                         logMessageResponse(logger, messageType, startTime, ex);
                                     });
                     });
@@ -323,7 +323,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
 
     protected Single<MPFIntermediateMessageV1> appendChildLicensePlate(
             MPFIntermediateMessageV1 mpfIntermediateMessage) {
-        return Single.fromCallable(() -> {
+        return Single.<MPFIntermediateMessageV1>fromCallable(() -> {
             DNPMessageHeaderInternal internalHeader = mpfIntermediateMessage
                     .getMessageInternal()
                     .getDnpMessageHeaderInternal();

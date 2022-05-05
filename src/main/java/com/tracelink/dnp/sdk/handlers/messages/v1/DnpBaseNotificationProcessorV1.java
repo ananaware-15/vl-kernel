@@ -78,29 +78,21 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     protected abstract Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1
                                                                                         intermediateMessage);
 
-    /**
-     * Get prefix for notification handler
-     *
-     * @return prefix
-     */
-    public String getPrefix() {
-        return moduleContext.getPrefix();
-    }
-
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
-                .flatMap(this::populateHeader)
-                .flatMap(this::populateLogger)
-                .flatMap(this::pushMessageToCallStack)
-                .<MPFIntermediateMessageV1>flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
-                .<TLNotificationMessageReturnSuccess>flatMap(this::handleMessageBase)
+                .flatMap(message -> populateHeader((MPFIntermediateMessageV1) message))
+                .flatMap(message -> populateLogger((MPFIntermediateMessageV1) message))
+                .flatMap(message -> pushMessageToCallStack((MPFIntermediateMessageV1) message))
+                .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
+                .flatMap(message -> wrapMetricInSingle(preProcess((MPFIntermediateMessageV1) message),
+                        preProcessingTimer))
+                .flatMap(message -> handleMessageBase((MPFIntermediateMessageV1) message))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> wrapMetricInSingle(
-                        postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer));
+                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage,
+                        (TLNotificationMessageReturnSuccess) messageReturn), postProcessingTimer));
 
     }
 

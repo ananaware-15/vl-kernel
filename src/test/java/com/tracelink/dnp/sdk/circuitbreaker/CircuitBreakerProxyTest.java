@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Single;
@@ -53,7 +54,6 @@ public class CircuitBreakerProxyTest {
 
     private ContextLogger logger;
     private ModuleContext moduleContext;
-    private CircuitBreakerRegistry circuitBreakerRegistry;
 
     @BeforeClass
     public static void beforeAll() {
@@ -90,12 +90,12 @@ public class CircuitBreakerProxyTest {
                 .withConfigMap(Maps.newHashMap())
                 .build();
 
-        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, new CircuitBreakerRegistry(moduleContext));
     }
 
     @After
     public void afterEach() {
-        circuitBreakerRegistry.close();
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test

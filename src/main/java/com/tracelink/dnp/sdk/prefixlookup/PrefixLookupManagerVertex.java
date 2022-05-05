@@ -289,7 +289,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         return Single.zip(oldHeader, getEventRoutes(headerV2, keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> pair.getValue()
-                        .forEach((rKey, value) -> logger.debug("found key {} mapped to {}", rKey, value)))
+                        .forEach((rkey, value) -> logger.debug("found key {} mapped to {}", rkey, value)))
                 .map(this::mapResponse)
                 .doOnError(throwable -> logger.debug("Could not find any local prefix for key [{}]", key));
     }

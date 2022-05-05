@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -38,12 +40,14 @@ public class CoreClientsCacheTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", CoreClientsCacheTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + CoreClientsCacheTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(CoreClientsCacheTest.class);
+
         // initialize cache
-        clientsCache = new CoreClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3AsyncClient.class));
+        clientsCache = new CoreClientsCache(1000, 60, TimeUnit.MINUTES, Arrays.asList(S3Client.class, S3AsyncClient.class), logger);
         clientKeys = new ArrayList<>();
 
         // add dummy S3 clients
@@ -91,7 +95,7 @@ public class CoreClientsCacheTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", CoreClientsCacheTest.class.getSimpleName()));
+        System.out.println("**** End Test " + CoreClientsCacheTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 

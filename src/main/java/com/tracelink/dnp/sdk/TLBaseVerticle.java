@@ -168,7 +168,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Register config monitor load configs");
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
-        DnpContextRxImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
+        DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))

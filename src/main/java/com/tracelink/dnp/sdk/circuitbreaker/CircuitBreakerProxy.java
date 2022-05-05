@@ -92,7 +92,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
             CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
                 try {
                     return ((Try<?>) method.invoke(target, args)).get();
-                } catch (Throwable ex) {
+                } catch (Try.NonFatalException ex) {
                     throw ex.getCause();
                 }
             });
@@ -103,7 +103,9 @@ public class CircuitBreakerProxy implements InvocationHandler {
                     .get();
 
         } else {
-            throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());
+            // Just proxy the call, don't apply the circuit breaker
+            // For methods such as TLDBClient.createWriteBatch()
+            return method.invoke(target, args);
         }
     }
 

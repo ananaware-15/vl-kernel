@@ -81,7 +81,7 @@ public class MPFS3Client {
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
-        this.dynamicBucketName = getDynamicBucketName();
+        this.dynamicBucketName = getBucketName(DynamicS3.class);
         this.s3AsyncClient = CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.staticBucketName = getBucketName(StaticS3.class);
     }

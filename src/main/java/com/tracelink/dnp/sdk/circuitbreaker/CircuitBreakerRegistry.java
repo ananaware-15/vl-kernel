@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessengerCollection;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerStateChangeMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.ResourceCircuitBreakerStateChangeMessage;
@@ -27,12 +26,12 @@ public class CircuitBreakerRegistry {
     /**
      * Construct CircuitBreakerRegistry.
      *
-     * @param moduleContext - Module context
+     * @param moduleContext     - Module context
+     * @param verticleMessenger - Verticle messenger
      */
-    public CircuitBreakerRegistry(ModuleContext moduleContext) {
+    public CircuitBreakerRegistry(ModuleContext moduleContext, VerticleMessenger verticleMessenger) {
         this.moduleContext = moduleContext;
-        this.verticleMessenger = VerticleMessengerCollection.get(moduleContext);
-        CircuitBreakerRegistryCollection.add(moduleContext, this);
+        this.verticleMessenger = verticleMessenger;
     }
 
     /**
@@ -56,14 +55,6 @@ public class CircuitBreakerRegistry {
      */
     public void removeCircuitBreaker(Class<?> targetInterface) {
         circuitBreakerMap.remove(getKey(targetInterface));
-    }
-
-    /**
-     * Close the registry.
-     */
-    public void close() {
-        circuitBreakerMap.clear();
-        CircuitBreakerRegistryCollection.remove(moduleContext);
     }
 
     private static String getKey(Class<?> targetInterface) {

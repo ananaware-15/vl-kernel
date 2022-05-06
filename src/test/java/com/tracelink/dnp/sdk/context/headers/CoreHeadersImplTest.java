@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -30,15 +29,15 @@ public class CoreHeadersImplTest extends ContextTestHelper {
     private static final String USER_EMAIL = "foo@company";
     private static final String NETWORK_NODE_ID = uuid();
 
-    private ModuleContext moduleContext;
     private ContextLogger logger;
 
     @Mock
     private TLAuthzTokenClient tokenClient;
 
     @Before
-    public void beforeEach() {
-        moduleContext = ModuleContext.builder().build();
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
         tokenClient = PowerMockito.mock(TLAuthzTokenClient.class);

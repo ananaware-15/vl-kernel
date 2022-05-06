@@ -6,7 +6,7 @@ import com.tracelink.dnp.utils.parser.Json;
 public class EventScanRecord implements HandlerScanRecord<EventHandler> {
     private final EventHandler eventHandlerInfo;
 
-    EventScanRecord(EventHandler eventHandlerInfo) {
+    public EventScanRecord(EventHandler eventHandlerInfo) {
         this.eventHandlerInfo = eventHandlerInfo;
     }
 

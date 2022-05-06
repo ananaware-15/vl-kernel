@@ -13,10 +13,11 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionRespo
 import com.tracelink.dnp.pojos.common.transitionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.ApplicationVerticleType;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import io.reactivex.Single;
 
@@ -53,7 +54,11 @@ public class CommonTransitionEventHandler
      * @return ScanRecord
      */
     public ScanRecord getScanRecord() {
-        return new JavaClassScanRecord(getClass());
+        EventHandler eventHandler = new EventHandler()
+                .withInput("common:transition:v1")
+                .withOutput("common:transition-response:v1");
+
+        return new EventScanRecord(eventHandler);
     }
 
     @Override

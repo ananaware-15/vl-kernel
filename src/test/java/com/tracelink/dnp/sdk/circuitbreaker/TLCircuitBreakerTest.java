@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -68,7 +70,7 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        Optional.ofNullable(circuitBreakerRegistry).ifPresent(CircuitBreakerRegistry::close);
+        Optional.ofNullable(moduleContext).ifPresent(ModuleCollection::removeAll);
     }
 
     @Test
@@ -219,6 +221,8 @@ public class TLCircuitBreakerTest {
                 .withConfigMap(configMap)
                 .build();
 
-        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
+        var verticleMessenger = new VerticleMessenger();
+        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext, verticleMessenger);
+        ModuleCollection.addItems(moduleContext, verticleMessenger, circuitBreakerRegistry);
     }
 }

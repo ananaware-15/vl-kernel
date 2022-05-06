@@ -8,10 +8,10 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessengerCollection;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ResourceCircuitBreakerStateChangeMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Completable;
@@ -47,6 +47,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class CircuitBreakerRegistryTest {
 
     private VerticleMessenger verticleMessenger;
+    private ModuleContext moduleContext;
     private CircuitBreakerRegistry registry;
     private ContextLogger logger;
 
@@ -68,8 +69,9 @@ public class CircuitBreakerRegistryTest {
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
 
-        ModuleContext moduleContext = ModuleContext.builder()
+        moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
                 .withAppName(getClass().getName())
@@ -78,15 +80,13 @@ public class CircuitBreakerRegistryTest {
                 .build();
 
         verticleMessenger = new VerticleMessenger();
-        VerticleMessengerCollection.add(moduleContext, verticleMessenger);
-
-        registry = new CircuitBreakerRegistry(moduleContext);
-        logger = UnitTestUtils.createUnitTestLogger(getClass());
+        registry = new CircuitBreakerRegistry(moduleContext, verticleMessenger);
+        ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
     }
 
     @After
     public void afterEach() {
-        registry.close();
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test

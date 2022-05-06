@@ -301,16 +301,6 @@ public class MPFConsumer {
                 .subscribe();
     }
 
-    /*private Completable unsubscribeAndCloseConsumer() {
-        return kafkaConsumer.rxUnsubscribe()
-                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
-                .andThen(Completable.defer(() -> kafkaConsumer.rxClose())
-                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
-                .doFinally(shutdownLatch::countDown);
-    }*/
-
     /**
      * Checks whether polling is shutting down for this MPFConsumer.
      *

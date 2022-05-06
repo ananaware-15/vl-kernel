@@ -539,8 +539,6 @@ public class TLDBDelegatorTest {
 
         String key = randomKey();
 
-        CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
         WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
         WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
@@ -552,8 +550,6 @@ public class TLDBDelegatorTest {
         when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
 
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class)))
-                .thenReturn(Observable.just(cacheInvalidatorResult));
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
 
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
@@ -561,7 +557,6 @@ public class TLDBDelegatorTest {
                                                                                                                 contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(List.of(keyToExpect));
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -584,22 +579,14 @@ public class TLDBDelegatorTest {
 
         String key = randomKey();
 
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         int NUM_RECORDS = 5;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-        Observable.fromArray(cacheInvalidatorResults);
-
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class))).thenReturn(Observable.fromArray(cacheInvalidatorResults));
 
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
         WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
@@ -616,13 +603,6 @@ public class TLDBDelegatorTest {
                 delegator.saveMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -643,22 +623,15 @@ public class TLDBDelegatorTest {
         com.tracelink.wv.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         int NUM_RECORDS = 1;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
+
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-        Observable.fromArray(cacheInvalidatorResults);
-
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class))).thenReturn(Observable.fromArray(cacheInvalidatorResults));
 
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
         WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
@@ -675,7 +648,6 @@ public class TLDBDelegatorTest {
                 delegator.insertOne(jsonsToSave.get(0), contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
         verify(internalTLDB, times(1)).getScopeIndexesFromPayload(anyString(), anyString());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
@@ -698,22 +670,14 @@ public class TLDBDelegatorTest {
 
         String key = randomKey();
 
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         int NUM_RECORDS = 2;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-        Observable.fromArray(cacheInvalidatorResults);
-
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class))).thenReturn(Observable.fromArray(cacheInvalidatorResults));
         when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
 
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
@@ -729,14 +693,6 @@ public class TLDBDelegatorTest {
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
                 delegator.insertMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
-
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
 
         verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -760,36 +716,19 @@ public class TLDBDelegatorTest {
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         //prepare some data
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         int NUM_RECORDS = 5;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-
-        //mock external call results
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class))).thenReturn(Observable.fromArray(cacheInvalidatorResults));
-
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
                 delegator.deleteMany(keysToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        //verify calls that were made
-        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
-
-        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
-        List<String> actual = new ArrayList<String>(argument.getValue());
-        Collections.sort(actual);
-        Collections.sort(keysToSave);
-        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                   any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -809,30 +748,20 @@ public class TLDBDelegatorTest {
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
         //prepare some data
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         int NUM_RECORDS = 1;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-
-        //mock external call results
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class))).thenReturn(Observable.fromArray(cacheInvalidatorResults));
-
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
                 delegator.deleteOne(keysToSave.get(0), contextPack);
         writeResult.test().assertNoErrors();
 
         //verify calls that were made
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -853,18 +782,12 @@ public class TLDBDelegatorTest {
         com.tracelink.wv.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
 
-        //prepare some data
-        List<CacheInvalidator.Result> cacheInvalidatorResults = new ArrayList<>();
         //List<String> jsonsToSave = new ArrayList<>();
         List<String> keysToSave = new ArrayList<>();
         DataWrapper dataWrapperMock = Mockito.mock(DataWrapper.class);
         Map<String, DataWrapper> dataWrapperMap = new TreeMap<>();
         int NUM_RECORDS = 5;
         for(int i=1; i<=NUM_RECORDS; i++) {
-            CacheInvalidator.Result cacheInvalidatorResult = Mockito.mock(CacheInvalidator.Result.class);
-            Mockito.when(cacheInvalidatorResult.getEffectiveKey()).thenReturn("wv:abc#" + i);
-            Mockito.when(cacheInvalidatorResult.getSuccess()).thenReturn(true);
-            cacheInvalidatorResults.add(cacheInvalidatorResult);
             String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",String.valueOf(i));
             //jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
@@ -876,11 +799,6 @@ public class TLDBDelegatorTest {
 
         Mockito.when(tldbWriteBatch.getBatch()).thenReturn(dataWrapperMap);
         Mockito.when(writeBatch.toTLDBWriteBatch()).thenReturn(tldbWriteBatch);
-
-
-        //mock external call results
-        Mockito.when(cacheAdapter.invalidateByKeys(any(List.class)))
-               .thenReturn(Observable.fromArray(cacheInvalidatorResults));
 
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =

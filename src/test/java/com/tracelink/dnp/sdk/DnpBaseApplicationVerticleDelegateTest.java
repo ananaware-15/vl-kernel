@@ -76,7 +76,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .flatMapCompletable(results -> delegateRx.registerHandlersAndAppModules(moduleContext, results))
                 .doOnComplete(() -> {
                     assertThat(delegateRx.appModuleHolders.size(), is(1));
-                    assertThat(delegateRx.eventProcessors.size(), is(5));
+                    assertThat(delegateRx.eventProcessors.size(), is(7));
                     assertThat(delegateRx.messageProcessors.size(), is(3));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));

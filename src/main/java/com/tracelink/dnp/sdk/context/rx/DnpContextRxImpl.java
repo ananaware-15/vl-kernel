@@ -183,17 +183,29 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     /**
-     * Register a way to change the ownerId of a DnpContextRx
+     * Register miscellaneous functions for lib-admin-utils
      *
      * @param registerLogger the logger
      */
-    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
-        registerLogger.debug("Setup change owner id lambda");
+    public static void registerFunctionsForLibAdminUtil(ContextLogger registerLogger) {
+        registerLogger.debug("Setup change owner id, processNetwork, authZ lambda");
         EventHeaderUtils.changeOwnerId = (DnpContextRx dnpContextRx, String ownerToBe) -> {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             eventHeadersImpl.changeOwnerId(ownerToBe);
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) dnpContextRx.worldview().s3();
             s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+        EventHeaderUtils.changeProcessNetwork = (DnpContextRx dnpContextRx, String processNetworkToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeProcessNetwork(processNetworkToBe);
+        };
+        EventHeaderUtils.changeAuthZToken = (DnpContextRx dnpContextRx, String authZTokenToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeAuthZToken(authZTokenToBe);
+        };
+        EventHeaderUtils.getAuthZToken = (DnpContextRx dnpContextRx) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            return eventHeadersImpl.getAuthZToken();
         };
     }
 

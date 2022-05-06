@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.context.headers;
 
-import com.tracelink.dnp.adminutils.EventHeaderUtils;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.CoreHeaders;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -221,6 +218,34 @@ public class CoreHeadersImpl implements CoreHeaders {
         // by using contextualOwner instead of ownerId
         eventHeaders.withContextualOwner(ownerToBe);
     }
+
+    /**
+     * Change the processNetwork to a new processNetwork
+     *
+     * @param processNetworkToBe the owner ID to switch to
+     */
+    public void changeProcessNetwork(String processNetworkToBe) {
+        eventHeaders.withProcessNetworkId(processNetworkToBe);
+    }
+
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param authZTokenToBe the owner ID to switch to
+     */
+    public void changeAuthZToken(String authZTokenToBe) {
+        eventHeaders.getContext().withAuthzToken(authZTokenToBe);
+    }
+
+    /**
+     * Get the authZ token from the context
+     *
+     * @return authZToken the current token
+     */
+    public String getAuthZToken() {
+        return eventHeaders.getContext().getAuthzToken();
+    }
+
 }
 
 

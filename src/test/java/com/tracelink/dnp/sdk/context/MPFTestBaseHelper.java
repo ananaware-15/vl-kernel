@@ -232,12 +232,12 @@ public class MPFTestBaseHelper {
 
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
-        EventClientRx events = PowerMockito.mock(EventClientRx.class);
-        TranslateClient translateClient = new TranslateClientImpl(redisClient,
-                "xyz"
-                ,logger
-                ,events ,"en_US","en-US");
-        Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
+            EventClientRx events = PowerMockito.mock(EventClientRx.class);
+            TranslateClient translateClient = new TranslateClientImpl(redisClient,
+                    "xyz"
+                    ,logger
+                    ,events ,"en_US","en-US");
+            Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
@@ -300,7 +300,7 @@ public class MPFTestBaseHelper {
 
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
-        when(messagePipelineManager.start(any(MPFContextReqsCarrier.class))).thenReturn(Completable.complete());
+        when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
@@ -331,8 +331,7 @@ public class MPFTestBaseHelper {
 
     public static void mockTlMessagePipelineManagerStart() {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
-        Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
-        Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class)))
+        Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString()))
                 .thenReturn(Completable.complete());
     }
 

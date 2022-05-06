@@ -51,7 +51,6 @@ import static org.junit.Assert.assertTrue;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientImplTest extends JavaTestBase {
 
-    private static final String cacheName = "mod_manid";
     private DnpApplicationModuleHolderRx appModule;
     private Disposable disposable;
     private final String key = "key1";
@@ -85,7 +84,6 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
     @After
     public void afterEach() {
         Optional.ofNullable(disposable).ifPresent(Disposable::dispose);
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -59,7 +60,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
         this.displayName = matcher.find() ? matcher.group(1) : name;
 
-        CircuitBreakerRegistry registry = CircuitBreakerRegistryCollection.get(moduleContext);
+        CircuitBreakerRegistry registry = ModuleCollection.getItem(moduleContext, CircuitBreakerRegistry.class);
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 

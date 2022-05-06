@@ -12,7 +12,7 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>3.16.0-SNAPSHOT</version>
+    <version>3.18.0-SNAPSHOT</version>
 
     <properties>
         <compiler.dir>${project.build.directory}/compiler</compiler.dir>
@@ -39,10 +39,13 @@
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
         <docker.verticle.home>/usr/verticles</docker.verticle.home>
         <docker.compiler.home>${docker.verticle.home}/compiler</docker.compiler.home>
-        <docker.helmclient>/usr/local/bin</docker.helmclient>
+        <docker.local.bin>/usr/local/bin</docker.local.bin>
+        <docker.platform.os>linux-amd64</docker.platform.os>
+        <!-- Go to https://github.com/helm/helm/releases to find the desired docker.helm.version release. -->
+        <docker.helm.version>v3.8.2</docker.helm.version>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>3.16.0-integration-TLNK-49084-custom-selector-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>3.18.0-integration-TLNK-49178-enable-local-testing-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -186,11 +189,15 @@
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
                                 <runCmds>
-                                    <run>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm</run>
-                                    <run>chmod +x /usr/local/bin/helm</run>
+                                    <!-- Helm v2 Deprecated remove next two lines in following release -->
+                                    <run>wget -q https://get.helm.sh/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > ${docker.local.bin}/helm</run>
+                                    <run>chmod +x ${docker.local.bin}/helm</run>
+                                    <!-- Helm v3 cli -->
+                                    <run>wget -q https://get.helm.sh/helm-${docker.helm.version}-${docker.platform.os}.tar.gz -O - | tar -xzO ${docker.platform.os}/helm > ${docker.local.bin}/helmv3</run>
+                                    <run>chmod +x ${docker.local.bin}/helmv3</run>
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
-                                    <run>chown tlkernel ${docker.helmclient}</run>
+                                    <run>chown tlkernel ${docker.local.bin}</run>
                                     <run>chown tlkernel /usr/local</run>
                                 </runCmds>
                                 <user>tlkernel</user>

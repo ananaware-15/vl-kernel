@@ -1,13 +1,12 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.config;
 
+import com.google.common.cache.Cache;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -16,6 +15,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -31,12 +31,13 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+
 /**
  * Class to retrieve MPF metadata info from Redis
  */
-public class MPFConfigRetriever {
+public class MPFConfigRetriever implements TLCache {
 
-    private static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
     private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
@@ -47,6 +48,7 @@ public class MPFConfigRetriever {
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
+    private Cache<String, String> redisCache;
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
@@ -69,6 +71,7 @@ public class MPFConfigRetriever {
         if (!initialized) {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
+            this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
             initialized = true;
         }
     }
@@ -80,7 +83,7 @@ public class MPFConfigRetriever {
      * @return message type config
      */
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
+        return getHashFromCache(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -102,7 +105,7 @@ public class MPFConfigRetriever {
      * @return message service config
      */
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
+        return getHashFromCache(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
 
@@ -125,7 +128,7 @@ public class MPFConfigRetriever {
      * @return message topic config
      */
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
-        return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+        return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -147,7 +150,7 @@ public class MPFConfigRetriever {
      * @return app message info config
      */
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
-        return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
+        return getHashFromCache(APP_MESSAGE_INFO_TABLE, appName)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -186,6 +189,38 @@ public class MPFConfigRetriever {
         }
     }
 
+    private Single<String> getHashFromCache(String hashKey, String field) {
+        return getHashFromCacheEvent(hashKey, field);
+    }
+
+    /**
+     * Retrieves the cached data from instance cache. If not found, the data is retrieved from redis
+     *
+     * @param hashKey the Redis table name
+     * @param field   the field name
+     * @return a Single
+     */
+    private Single<String> getHashFromCacheEvent(String hashKey, String field) {
+        String key = hashKey + '~' + field;
+        switch (hashKey) {
+            case MESSAGE_TYPE_CONFIG_TABLE:
+            case MESSAGE_SERVICE_CONFIG_TABLE:
+            case MESSAGE_TOPIC_CONFIG_TABLE:
+            case APP_MESSAGE_INFO_TABLE:
+                String val = redisCache.getIfPresent(key);
+                if (val != null) {
+                    contextLogger.debug(() -> getCacheLog(true, hashKey, field));
+                    return Single.just(val);
+                } else {
+                    contextLogger.debug(() -> getCacheLog(false, hashKey, field));
+                    return redisClient.rxGetHashFieldValue(hashKey, field)
+                            .doOnSuccess(str -> redisCache.put(key, str));
+                }
+            default:
+                throw new RuntimeException("Invalid Redis cache entry");
+        }
+    }
+
     /**
      * Makes the call to redis to get the bootstrap server address.
      *
@@ -216,4 +251,8 @@ public class MPFConfigRetriever {
         contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
+
+    private String getCacheLog(boolean isFound, String hashKey, String field) {
+        return String.format("%s %s %s found in cache", hashKey, field, isFound ? "" : "NOT");
+    }
 }

@@ -61,9 +61,7 @@ public class MPFKafkaConsumer {
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
-    private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
-    private MPFS3Client mpfs3Client;
 
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
@@ -90,7 +88,6 @@ public class MPFKafkaConsumer {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
-        this.mpfs3Client = mpfs3Client;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
@@ -397,7 +394,7 @@ public class MPFKafkaConsumer {
             return startPoll(true);
         }
         return Completable.fromAction(() -> {
-            if (isConsumerPaused.getAndSet(false) && !processing) {
+            if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {

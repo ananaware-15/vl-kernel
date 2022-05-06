@@ -174,7 +174,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                     + " expiration seconds outside limit (1-1814400)"));
         } else if (bytes > 5242880) {
             //1048576 = 1MegaByte
-            return Single.error(new BadRequestException("Explicit cache validation failed, Data size more than 1MB"));
+            return Single.error(new BadRequestException("Explicit cache validation failed, Data size more than 5MB"));
         }
         return memcachedClientDelegate.set(key, val, expirationInSeconds, contextLogger);
     }

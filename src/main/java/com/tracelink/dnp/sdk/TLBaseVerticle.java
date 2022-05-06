@@ -229,23 +229,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStop() {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
-        //TODO LOOK INTO ->
-        /*
-                public void removeAllForNode(String nodeId) {
-            List<IgniteRegistrationInfo> toRemove = map.query(new ScanQuery<IgniteRegistrationInfo, Boolean>((k, v) ->
-             k.registrationInfo().nodeId().equals(nodeId)))
-              .getAll().stream()
-              .map(Cache.Entry::getKey)
-              .collect(Collectors.toList());
-            for (IgniteRegistrationInfo info : toRemove) {
-              try {
-                map.remove(info);
-              } catch (IllegalStateException | CacheException t) {
-                //ignore
-              }
-            }
-          }
-         */
+
         baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
@@ -255,7 +239,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .andThen(Completable.fromAction(() -> VerticleMessengerCollection.remove(moduleContext)))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Opus Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();

@@ -8,12 +8,14 @@ import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.impl.VertxInternal;
+import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.core.tracelink.TLLauncherInternal;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.redis.RedisClusterManager;
 import io.vertx.spi.cluster.redis.client.RedisClientConfig;
+import io.vertx.spi.cluster.redis.impl.RedisEnvironment;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -70,7 +72,8 @@ public class TLLauncher extends TLLauncherInternal {
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
         if (PropertiesUtils.isLocal()) {
-            var redisClientConfig = new RedisClientConfig().withLocal(true);
+            var redisClientConfig = RedisClientConfig.getDefaultConfig();
+            redisClientConfig.setLocal(true);
             this.clusterManager = new RedisClusterManager(redisClientConfig);
         } else { // run with default config
             this.clusterManager = new RedisClusterManager();

@@ -15,6 +15,7 @@
     <version>3.17.0-SNAPSHOT</version>
 
     <properties>
+        <skipTests>true</skipTests>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>

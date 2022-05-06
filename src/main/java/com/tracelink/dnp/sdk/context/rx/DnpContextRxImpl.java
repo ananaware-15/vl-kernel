@@ -207,6 +207,10 @@ public class DnpContextRxImpl implements DnpContextRx {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             return eventHeadersImpl.getAuthZToken();
         };
+        EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return dnpContextRxImpl.tokenClient.getUser();
+        };
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {

@@ -21,9 +21,6 @@ public class TLCircuitBreakerConfig {
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
 
-    public TLCircuitBreakerConfig() {
-    }
-
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
      *
@@ -31,9 +28,20 @@ public class TLCircuitBreakerConfig {
      * @return A new TLCircuitBreakerConfig
      */
     public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config) {
-        if (config.containsKey(CONFIG_KEY)) {
+        return fromConfig(config, CONFIG_KEY);
+    }
+
+    /**
+     * Converts a JsonObject to a TLCircuitBreakerConfig.
+     *
+     * @param config    - Configuration object with properties that match a TLCircuitBreakerConfig
+     * @param configKey - Key in the configuration that points to the TLCircuitBreakerConfig
+     * @return A new TLCircuitBreakerConfig
+     */
+    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config, String configKey) {
+        if (config.containsKey(configKey)) {
             String json;
-            Object cbConfig = config.get(CONFIG_KEY);
+            Object cbConfig = config.get(configKey);
             if (cbConfig instanceof String) {
                 json = (String) cbConfig;
             } else {
@@ -47,12 +55,20 @@ public class TLCircuitBreakerConfig {
         }
     }
 
+    public TLCircuitBreakerConfig() {
+    }
+
     public float getFailureRateThreshold() {
         return failureRateThreshold;
     }
 
     public void setFailureRateThreshold(float failureRateThreshold) {
         this.failureRateThreshold = failureRateThreshold;
+    }
+
+    public TLCircuitBreakerConfig withFailureRateThreshold(float failureRateThreshold) {
+        this.failureRateThreshold = failureRateThreshold;
+        return this;
     }
 
     public float getSlowCallRateThreshold() {
@@ -63,12 +79,22 @@ public class TLCircuitBreakerConfig {
         this.slowCallRateThreshold = slowCallRateThreshold;
     }
 
+    public TLCircuitBreakerConfig withSlowCallRateThreshold(float slowCallRateThreshold) {
+        this.slowCallRateThreshold = slowCallRateThreshold;
+        return this;
+    }
+
     public int getMinimumNumberOfCalls() {
         return minimumNumberOfCalls;
     }
 
     public void setMinimumNumberOfCalls(int minimumNumberOfCalls) {
         this.minimumNumberOfCalls = minimumNumberOfCalls;
+    }
+
+    public TLCircuitBreakerConfig withMinimumNumberOfCalls(int minimumNumberOfCalls) {
+        this.minimumNumberOfCalls = minimumNumberOfCalls;
+        return this;
     }
 
     public long getSlowCallDurationThresholdMs() {
@@ -84,6 +110,11 @@ public class TLCircuitBreakerConfig {
         this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
     }
 
+    public TLCircuitBreakerConfig withSlowCallDurationThresholdMs(long slowCallDurationThresholdMs) {
+        this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
+        return this;
+    }
+
     public int getPermittedNumberOfCallsInHalfOpenState() {
         return permittedNumberOfCallsInHalfOpenState;
     }
@@ -92,12 +123,22 @@ public class TLCircuitBreakerConfig {
         this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
     }
 
+    public TLCircuitBreakerConfig withPermittedNumberOfCallsInHalfOpenState(int permittedNumberOfCallsInHalfOpenState) {
+        this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
+        return this;
+    }
+
     public int getSlidingWindowSize() {
         return slidingWindowSize;
     }
 
     public void setSlidingWindowSize(int slidingWindowSize) {
         this.slidingWindowSize = slidingWindowSize;
+    }
+
+    public TLCircuitBreakerConfig withSlidingWindowSize(int slidingWindowSize) {
+        this.slidingWindowSize = slidingWindowSize;
+        return this;
     }
 
     public long getWaitDurationInOpenStateMs() {
@@ -111,6 +152,11 @@ public class TLCircuitBreakerConfig {
 
     public void setWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
         this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+    }
+
+    public TLCircuitBreakerConfig withWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
+        this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+        return this;
     }
 
     /**

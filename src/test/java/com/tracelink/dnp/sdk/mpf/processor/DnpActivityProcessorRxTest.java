@@ -10,6 +10,8 @@ package com.tracelink.dnp.sdk.mpf.processor;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -35,7 +38,6 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -50,7 +52,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
-
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,6 +72,8 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     private MessageInternal messageInternal;
     private MPFIntermidateMessage mpfIntermidateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
+    private EventHeaders eventHeaders;
+    private Headers headers;
     private MPFContext mpfContext = mock(MPFContext.class);
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
@@ -107,10 +110,15 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         super.init();
         activityMessageHandlerRx = mock(Activity.class);
         context = mock(DnpContextRx.class);
+        headers = mock(Headers.class);
+        eventHeaders = (EventHeaders) mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(logger);
-        mpfContext = mock(MPFContext.class);
+        MPFContext mpfContext = mock(MPFContext.class);
+        Mockito.when(mpfContext.inputMessageType()).thenReturn("debug:unit-test:v1");
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, mpfContext, contextReqs);
 
         Vertx vertx = mock(Vertx.class);

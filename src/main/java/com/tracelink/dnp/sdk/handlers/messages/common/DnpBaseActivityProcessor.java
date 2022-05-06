@@ -29,7 +29,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
+public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor<TLActivityMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
@@ -76,8 +76,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
         return moduleContext.getPrefix();
     }
 
-    protected abstract Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage);
-
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
@@ -87,7 +85,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermidateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
-                .flatMap(this::handleMessage)
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(activityMessageReturn ->
                     wrapMetricInSingle(postProcess(mpfIntermidateMessage, activityMessageReturn), postProcessingTimer))
@@ -113,7 +111,8 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return handleSuccessReturn(mpfIntermidateMessage, activityMessageReturnSuccess);
+        return updateDnpMessageHeaderInternalFromContext(mpfIntermidateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, activityMessageReturnSuccess));
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

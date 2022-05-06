@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -18,10 +19,13 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistryCollection;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -43,10 +47,10 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -82,6 +86,7 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -91,15 +96,13 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class})
+        SolutionIdCache.class, CircuitBreakerRegistryCollection.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
-    protected MetricTestUtils metricTestUtils;
     protected DnpContextBuilder dnpContextBuilder;
-
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -183,8 +186,15 @@ public class ContextTestHelper {
         doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
 
-        metricTestUtils = new MetricTestUtils();
         MPFTestBaseHelper.initMocks();
+
+        CircuitBreakerRegistry registry = mock(CircuitBreakerRegistry.class);
+        when(registry.getCircuitBreaker(any())).thenAnswer(inv -> {
+            Class<?> targetInterface = inv.getArgument(0);
+            return new TLCircuitBreaker(targetInterface.getSimpleName(), CircuitBreakerConfig.ofDefaults());
+        });
+        mockStatic(CircuitBreakerRegistryCollection.class);
+        when(CircuitBreakerRegistryCollection.get(any(ModuleContext.class))).thenReturn(registry);
     }
 
     public static void mockAWSClient() {

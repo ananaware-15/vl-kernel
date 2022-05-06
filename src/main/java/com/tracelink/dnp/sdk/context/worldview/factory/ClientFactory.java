@@ -34,7 +34,7 @@ public abstract class ClientFactory implements CoreClientFactory {
     protected final RedisClient redisClient;
     protected final SolutionClient solutionClient;
     //internally constructed
-    protected static AwsClientConfiguration awsClientConfiguration;
+    protected final AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
 
     protected ClientFactory(ContextLogger contextLogger,

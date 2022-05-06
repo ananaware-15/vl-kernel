@@ -22,8 +22,13 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -55,18 +60,20 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
-public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessor<T>
+        extends DnpBaseProcessor
+        implements TLMessageProcessor {
+
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslation = false;
-    protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
@@ -117,8 +124,54 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessor.class, "build.context.latency");
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
+        setBusinessContextLog(logger, messageType, payload);
+        boolean isBlocking = (this instanceof DnpActivityProcessor)
+                    || (this instanceof DnpDeciderProcessor)
+                    || (this instanceof DnpNotificationProcessor);
+        logger.info("handleMessage enter [{}] blocking?={}", messageType, isBlocking);
+    }
+
+    protected abstract Single<T> handleMessage(MPFIntermidateMessage intermidateMessage);
+
+    protected  Single<T> handleMessageBase(MPFIntermidateMessage intermidateMessage) {
+        return Single.just(input)
+                    .doOnSuccess(in -> {
+                        ContextLogger logger = intermidateMessage.getContext().log();
+                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                        TLObject payload = intermidateMessage.getPayload();
+                        logMessage(logger, messageType, payload);
+                    })
+                    .flatMap(in -> {
+                        long startTime = System.currentTimeMillis();
+                        return handleMessage(intermidateMessage)
+                                    .doOnSuccess(ign -> {
+                                        ContextLogger logger = intermidateMessage.getContext().log();
+                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        logMessageResponse(logger, messageType, startTime);
+                                    })
+                                    .doOnError(ex -> {
+                                        ContextLogger logger = intermidateMessage.getContext().log();
+                                        String messageType = intermidateMessage.getMpfContext().inputMessageType();
+                                        logMessageResponse(logger, messageType, startTime, ex);
+                                    });
+                    });
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.clearBusinessContext();
     }
 
     protected final void initMessageServiceAndType() {
@@ -367,6 +420,35 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     private void setTLMessageHandler(TLMessageHandler tlMessageHandler) {
         this.tlMessageHandler = tlMessageHandler;
+    }
+
+
+    /***
+     * During processing by the message handler, the application may use lib-admin-utils to change ownership,
+     * processNetwork, authZToken, etc. for outbound messages. We need to capture these changes into subsequent
+     * requests
+     * @param mpfIntermediateMessage MPF intermediat message containing headers and contextt
+     * @return mpfIntermediateMessage
+     */
+    protected Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage
+                                                                                              mpfIntermediateMessage) {
+        var context = mpfIntermediateMessage.getContext();
+        var coreHeaders = (CoreHeadersImpl) context.headers().event();
+        var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();
+
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
+            dnpMessageHeaderInternal.setContextualOwner(coreHeaders.contextualOwner());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getOwnerId(), coreHeaders.ownerId())) {
+            dnpMessageHeaderInternal.setOwnerId(context.headers().event().ownerId());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            dnpMessageHeaderInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getAuthzToken(),coreHeaders.getAuthZToken())) {
+            dnpMessageHeaderInternal.setAuthzToken(coreHeaders.getAuthZToken());
+        }
+        return Single.just(mpfIntermediateMessage);
     }
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {

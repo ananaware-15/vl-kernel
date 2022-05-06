@@ -197,7 +197,7 @@ public class TLMessagePipeline {
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt == pauseType) {
-                        contextLogger.info("Resuming message consumption for app " + moduleContext.getAppName()
+                        contextLogger.debug("Resuming message consumption for app " + moduleContext.getAppName()
                                 + " after pause for " + pauseType.name());
                     }
                 });

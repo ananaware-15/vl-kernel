@@ -219,6 +219,9 @@ public class MPFKafkaConsumer {
         return kafkaConsumer.rxUnsubscribe()
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
+                .andThen(Completable.defer(() -> kafkaConsumer.rxClose())
+                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
                 .doFinally(shutdownLatch::countDown)
                 .subscribe();
     }
@@ -319,11 +322,11 @@ public class MPFKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                         kafkaOffsetMetricTimer)
-                        .onErrorResumeNext(this::handleOffsetCommitError)
-                        .subscribe())
+                        .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
+                        .onErrorResumeNext(this::handleOffsetCommitError))
                 .onErrorResumeNext(this::handleOffsetCommitError);
     }
 

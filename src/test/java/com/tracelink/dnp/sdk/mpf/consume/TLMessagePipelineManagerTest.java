@@ -1,0 +1,113 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.consume;
+
+import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+
+import java.util.concurrent.TimeUnit;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
+
+/**
+ * Test class for TLMessagePipelineManager.
+ * <p>
+ * Create 29Apr2022
+ *
+ * @author vlimbare
+ */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, MPFConfigRetriever.class,
+        TLMessagePipelineManager.class})
+public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
+
+    private static ModuleContext moduleContext;
+    private static VertxUtils vertxUtils;
+    private static MPFContextReqsCarrier contextReqs;
+
+    private static TLMessagePipelineManager tlMessagePipelineManager;
+    private static TLMessagePipelineManager powerMockTlMessagePipelineManager;
+    private static MPFConfigRetriever mpfConfigRetriever;
+
+    private static ClassLoader classLoader;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", TLMessagePipelineManagerTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", TLMessagePipelineManagerTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+
+        Vertx vertx = Vertx.vertx();
+
+        classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
+
+        vertxUtils = mock(VertxUtils.class);
+        mockStatic(VertxUtils.class);
+        when(VertxUtils.getInstance()).thenReturn(vertxUtils);
+        when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
+
+        mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
+        contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
+        when(contextReqs.allNotNull()).thenReturn(true);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+
+        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+        powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+    }
+
+    @Test
+    public void stopPipelineManagerTest() throws Exception {
+        powerMockTlMessagePipelineManager.start(contextReqs).blockingAwait();
+        powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1)).invoke("shutdownAndDeleteMessagePipeline", any());
+    }
+}
+

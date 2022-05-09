@@ -460,7 +460,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String eventName = headerV2.getEventName();
         return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
                 List.of(StringUtils.joinWith(COLON_DELIMITER, appName, eventName)), logger)
-                        .doOnError(err -> logger.warn("Event routes not found in new table", err ))
+                        .doOnError(err -> logger.warn("Event routes not found in new table", err))
                         .onErrorResumeNext(err -> redisClient
                                 .rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)
                                 .doOnError(error -> logger.error("No event routes found", error))

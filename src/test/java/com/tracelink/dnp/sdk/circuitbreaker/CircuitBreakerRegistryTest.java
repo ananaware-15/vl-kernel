@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -28,6 +29,7 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({CircuitBreaker.class})
 public class CircuitBreakerRegistryTest {
 
+    private ModuleContext moduleContext;
     private CircuitBreakerRegistry registry;
 
     @BeforeClass
@@ -47,7 +49,7 @@ public class CircuitBreakerRegistryTest {
 
     @Before
     public void beforeEach() {
-        ModuleContext moduleContext = ModuleContext.builder()
+        moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
                 .withAppName(getClass().getName())
@@ -56,11 +58,12 @@ public class CircuitBreakerRegistryTest {
                 .build();
 
         registry = new CircuitBreakerRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, registry);
     }
 
     @After
     public void afterEach() {
-        registry.close();
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test

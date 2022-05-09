@@ -50,7 +50,7 @@ public class AwsHub implements SchemaRepoObserver {
     private AwsHub(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         // (cache size: 50, time to live: 60 minutes)
-        this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
+        this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
         this.logger = contextLogger;
         this.vertx = vertx;
     }

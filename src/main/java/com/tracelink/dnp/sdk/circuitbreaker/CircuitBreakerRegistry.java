@@ -12,7 +12,6 @@ public class CircuitBreakerRegistry {
 
     public CircuitBreakerRegistry(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
-        CircuitBreakerRegistryCollection.add(moduleContext, this);
     }
 
     /**
@@ -34,14 +33,6 @@ public class CircuitBreakerRegistry {
      */
     public void removeCircuitBreaker(Class<?> targetInterface) {
         circuitBreakerMap.remove(getKey(targetInterface));
-    }
-
-    /**
-     * Close the registry.
-     */
-    public void close() {
-        circuitBreakerMap.clear();
-        CircuitBreakerRegistryCollection.remove(moduleContext);
     }
 
     private static String getKey(Class<?> targetInterface) {

@@ -1031,8 +1031,8 @@ public class TLDBWorkflowHelper {
                                                      RedisClient redisClient) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
                         List.of(workflowType.split(":")[1], REDIS_REBUILD_FLAG))
-                .flatMap(subWorkflowDataMap -> checkRebuildFlagForMap(subWorkflowDataMap,
-                        workflowType.split(":")[1]))
+                .flatMap(subWorkflowDataMap -> checkRebuildFlagForMap(context, subWorkflowDataMap,
+                        WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowType.split(":")[1]))
                 .onErrorResumeNext(e -> {
                     context.log().error("Error Accessing Sub Workflow Data for id: {}",
                             workflowType.split(":")[1], e);

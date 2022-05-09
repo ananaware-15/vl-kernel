@@ -13,6 +13,28 @@ public class EnvironmentUtils {
     private static final boolean PUBLISH_HEALTH_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLE", false);
 
+    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
+    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
+                    "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
+
+    /**
+     * Gets the default number of retries for exception thrown by app-config not found in redis
+     * @return  appConfigExceptionRetryCount
+     */
+    public static long getDefaultAppConfigExceptionRetryCount() {
+        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+    }
+
+    /**
+     * Gets the default initial delay before retrying the exception caused by app-config not found in redis
+     * @return  initial delay for retying for exception thrown by app-config not found in redis
+     */
+    public static long getDefaultAppConfigExceptionRetryInitialDelayMs() {
+        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+    }
+
     /**
      * Get the current namespace (aka environment).
      *

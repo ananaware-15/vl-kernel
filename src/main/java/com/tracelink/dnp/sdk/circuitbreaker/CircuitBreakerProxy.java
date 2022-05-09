@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -59,7 +60,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
         Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
         this.displayName = matcher.find() ? matcher.group(1) : name;
 
-        CircuitBreakerRegistry registry = CircuitBreakerRegistryCollection.get(moduleContext);
+        CircuitBreakerRegistry registry = ModuleCollection.getItem(moduleContext, CircuitBreakerRegistry.class);
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 
@@ -92,7 +93,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
             CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
                 try {
                     return ((Try<?>) method.invoke(target, args)).get();
-                } catch (Throwable ex) {
+                } catch (Try.NonFatalException ex) {
                     throw ex.getCause();
                 }
             });
@@ -103,7 +104,9 @@ public class CircuitBreakerProxy implements InvocationHandler {
                     .get();
 
         } else {
-            throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());
+            // Just proxy the call, don't apply the circuit breaker
+            // For methods such as TLDBClient.createWriteBatch()
+            return method.invoke(target, args);
         }
     }
 

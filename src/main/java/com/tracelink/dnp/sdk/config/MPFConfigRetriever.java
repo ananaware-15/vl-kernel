@@ -23,6 +23,8 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 
@@ -156,7 +158,15 @@ public class MPFConfigRetriever {
                                    + "while retrieving app config for %s : ", exception, appName);
                     contextLogger.error(redisRetrievalException);
                 })
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(contextLogger))
+                .retryWhen(errors -> {
+                    ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                            .withExponentialDelay(
+                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                            .withMaximumRetryCount(
+                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                            .build();
+                    return backoff.apply(errors);
+                })
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {

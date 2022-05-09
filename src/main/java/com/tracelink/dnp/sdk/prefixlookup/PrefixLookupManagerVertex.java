@@ -166,8 +166,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
         String oldKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
         return getPrefix(key, owner, contextLogger)
-                .filter(StringUtils::isNotEmpty)
-                .toSingle()
                 .onErrorResumeNext(getPrefix(oldKey, contextLogger));
     }
 
@@ -462,8 +460,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String eventName = headerV2.getEventName();
         return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
                 List.of(StringUtils.joinWith(COLON_DELIMITER, appName, eventName)), logger)
-                        .filter(MapUtils::isNotEmpty)
-                        .toSingle()
                         .onErrorResumeNext(redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);

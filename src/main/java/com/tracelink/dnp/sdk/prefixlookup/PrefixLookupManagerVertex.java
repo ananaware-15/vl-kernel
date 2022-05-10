@@ -166,6 +166,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
         String oldKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
         return getPrefix(key, owner, contextLogger)
+                .filter(StringUtils::isNotBlank)
+                .toSingle()
                 .onErrorResumeNext(getPrefix(oldKey, contextLogger));
     }
 
@@ -460,12 +462,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String eventName = headerV2.getEventName();
         return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
                 List.of(StringUtils.joinWith(COLON_DELIMITER, appName, eventName)), logger)
+                        .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
+                        .toSingle()
                         .doOnError(err -> logger.warn("Event routes not found in new table", err))
                         .onErrorResumeNext(err -> redisClient
                                 .rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)
                                 .doOnError(error -> logger.error("No event routes found", error))
                                 .doOnSuccess(response -> keys.forEach(key -> logger
-                                                .debug("Event route found in old table: " + response.get(key)))))
+                                        .debug("Event route found in old table: " + response.get(key)))))
                         .doOnSuccess(response -> keys
                                 .forEach(key -> logger.debug("Event route found: ", response.get(key)))),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),

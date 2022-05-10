@@ -48,7 +48,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class})
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -104,7 +104,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
-        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
         powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
     }
 
@@ -123,7 +122,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void stopPipelineManagerTest() throws Exception {
-        powerMockTlMessagePipelineManager.start(contextReqs).blockingAwait();
+        powerMockTlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1)).invoke("shutdownAndDeleteMessagePipeline", any());
     }

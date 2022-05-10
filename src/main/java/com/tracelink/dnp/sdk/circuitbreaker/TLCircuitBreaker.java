@@ -8,15 +8,45 @@ import io.vavr.CheckedFunction0;
 public class TLCircuitBreaker {
 
     protected final CircuitBreaker circuitBreaker;
+    private final TLCircuitBreakerType type;
 
     /**
      * Construct a TLCircuitBreaker.
      *
      * @param name                 - The name of the CircuitBreaker
      * @param circuitBreakerConfig - A custom CircuitBreaker configuration
+     * @param type                 - Circuit breaker type
      */
-    public TLCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig) {
+    public TLCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig, TLCircuitBreakerType type) {
         this.circuitBreaker = CircuitBreaker.of(name, circuitBreakerConfig);
+        this.type = type;
+    }
+
+    /**
+     * Returns the name of this CircuitBreaker.
+     *
+     * @return CircuitBreaker name
+     */
+    public String getName() {
+        return circuitBreaker.getName();
+    }
+
+    /**
+     * Returns the type of this CircuitBreaker.
+     *
+     * @return CircuitBreaker type
+     */
+    public TLCircuitBreakerType getType() {
+        return type;
+    }
+
+    /**
+     * Returns the state of this CircuitBreaker.
+     *
+     * @return CircuitBreaker state
+     */
+    public CircuitBreaker.State getState() {
+        return circuitBreaker.getState();
     }
 
     /**

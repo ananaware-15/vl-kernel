@@ -3,8 +3,6 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -33,16 +31,15 @@ public class CircuitBreakerProxy implements InvocationHandler {
      *
      * @param target          - Proxy target (implementation object)
      * @param targetInterface - Proxy interface
-     * @param context         - Module context
      * @param <T>             - Proxy interface type
      * @return New proxy object
      */
     @SuppressWarnings("unchecked")
-    public static <T> T newProxyInstance(T target, Class<T> targetInterface, ModuleContext context) {
+    public static <T> T newProxyInstance(T target, Class<T> targetInterface) {
         return (T) Proxy.newProxyInstance(
                 CircuitBreakerProxy.class.getClassLoader(),
                 new Class[]{targetInterface},
-                new CircuitBreakerProxy(target, targetInterface, context));
+                new CircuitBreakerProxy(target, targetInterface));
     }
 
     /**
@@ -50,17 +47,16 @@ public class CircuitBreakerProxy implements InvocationHandler {
      *
      * @param target          - Implementation class to be called by the proxy
      * @param targetInterface - Proxy interface
-     * @param moduleContext   - Module context
      */
-    CircuitBreakerProxy(Object target, Class<?> targetInterface, ModuleContext moduleContext) {
+    CircuitBreakerProxy(Object target, Class<?> targetInterface) {
         this.target = target;
-        this.logger = Utils.createStartUpLogger(getClass(), moduleContext);
+        this.logger = Utils.createStartUpLogger(getClass(), null);
 
         String name = targetInterface.getSimpleName();
         Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
         this.displayName = matcher.find() ? matcher.group(1) : name;
 
-        CircuitBreakerRegistry registry = ModuleCollection.getItem(moduleContext, CircuitBreakerRegistry.class);
+        var registry = ResourceCircuitBreakerRegistry.getInstance();
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 

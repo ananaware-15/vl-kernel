@@ -515,7 +515,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         defaultLogger.info("Successfully stopped all ({}) {} application modules",
                                 appModuleHolders.size(), getType());
                         appModuleHolders.clear();
-                    });
+                    })
+                    .andThen(Completable.fromAction(() -> messagePipelineManager.stop().subscribe()));
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No {} application modules found to stop", getType()));

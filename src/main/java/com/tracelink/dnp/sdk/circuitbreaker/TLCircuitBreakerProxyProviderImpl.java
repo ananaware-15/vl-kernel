@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
-import com.tracelink.dnp.adminutils.circuitbreaker.TLProxyProvider;
+import com.tracelink.dnp.adminutils.circuitbreaker.TLCircuitBreakerProxyProvider;
 
-public class TLProxyProviderImpl implements TLProxyProvider {
+public class TLCircuitBreakerProxyProviderImpl implements TLCircuitBreakerProxyProvider {
 
     @Override
     public <T> T newProxyInstance(T target, Class<T> targetInterface) {

@@ -64,7 +64,6 @@ public class EmMpfMetadataInitializer {
                             .put("messagePipelineName", "environment-manager:environment-manager-messagePipeline")
                             .put("topicsToPoll", new JsonArray(List.of(
                                     "environment-manager:runtime-startup-complete",
-                                    "environment-manager:em-default-messageTopic",
                                     "environment-manager:rebuildTopic",
                                     "environment-manager:ccm-default-messageTopic",
                                     "environment-manager:updated-deploymentInformation"

@@ -13,10 +13,11 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.ApplicationVerticleType;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import io.reactivex.Single;
 
@@ -52,7 +53,11 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
      * @return ScanRecord
      */
     public ScanRecord getScanRecord() {
-        return new JavaClassScanRecord(getClass());
+        EventHandler eventHandler = new EventHandler()
+                .withInput("common:condition:v1")
+                .withOutput("common:condition-response:v1");
+
+        return new EventScanRecord(eventHandler);
     }
 
     @Override

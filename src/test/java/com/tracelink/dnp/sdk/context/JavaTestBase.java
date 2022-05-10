@@ -13,19 +13,15 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.Handler;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
@@ -43,34 +39,15 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class JavaTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
-    protected static Vertx vertx;
-    @Mock
-    protected static EventBus eventBus;
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
     @Mock
     protected ContextLogger contextLogger;
     protected DnpContextRx dnpContext;
-    protected ModuleContext moduleContext;
-
-    @BeforeClass
-    public static void beforeAll() {
-        eventBus = PowerMockito.mock(EventBus.class);
-
-        vertx = PowerMockito.mock(Vertx.class);
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-        PowerMockito.doAnswer(inv -> {
-            Handler<Void> handler = inv.getArgument(0);
-            handler.handle(null);
-            return null;
-        }).when(vertx).runOnContext(any());
-
-    }
 
     @Before
-    public void beforeEach()
-            throws Exception {
+    public void beforeEach() throws Exception {
         super.beforeEach();
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
@@ -102,13 +79,7 @@ public class JavaTestBase extends ContextTestHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        JsonObject defaultConfig = new JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
-        moduleContext = buildModuleContext();
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)

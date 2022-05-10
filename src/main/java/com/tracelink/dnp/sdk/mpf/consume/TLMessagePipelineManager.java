@@ -19,6 +19,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
@@ -97,6 +98,19 @@ public class TLMessagePipelineManager {
                     });
         }
         return Completable.complete();
+    }
+
+    /**
+     * The method to stop TLMessagePipelineManager
+     *
+     * @return a Completable
+     */
+    public Completable stop() {
+        return Observable.fromIterable(messagePipelines.values())
+                .doOnSubscribe(disposable -> contextLogger.info("Starting to close Message Pipeline"))
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown"))
+                .subscribeOn(Schedulers.io())
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
     }
 
     private Single<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {

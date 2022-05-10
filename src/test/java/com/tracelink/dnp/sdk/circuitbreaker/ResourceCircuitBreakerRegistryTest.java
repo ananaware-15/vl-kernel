@@ -112,7 +112,7 @@ public class ResourceCircuitBreakerRegistryTest {
     }
 
     @Test
-    public void testHandleStateTransitionResource() {
+    public void testHandleStateTransition() {
         // Configure mocking
         Map<String, CircuitBreaker> breakers = Maps.newHashMap();
 
@@ -172,6 +172,5 @@ public class ResourceCircuitBreakerRegistryTest {
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
         assertThat(changeMessage.getCulminationState(), is(CircuitBreaker.State.OPEN));
-        lastMessageData.set(null);
     }
 }

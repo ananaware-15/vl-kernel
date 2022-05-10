@@ -97,7 +97,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class, CircuitBreakerRegistryCollection.class})})
+        SolutionIdCache.class, MPFKafkaProducer.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;

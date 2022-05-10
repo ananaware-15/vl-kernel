@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
@@ -14,7 +13,6 @@ import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -63,7 +61,6 @@ public class TLAuthzTokenClient {
     private String language = "en-US";
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
-    private User user = new User();
     // map for app owner and app name to network node id set
     private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
@@ -123,15 +120,6 @@ public class TLAuthzTokenClient {
      */
     public String getUserEmail() {
         return userEmail;
-    }
-
-    /**
-     * The User object from the AuthZ token claims.
-     *
-     * @return The authz User claims record
-     */
-    public User getUser() {
-        return user;
     }
 
     /**
@@ -235,13 +223,6 @@ public class TLAuthzTokenClient {
                 .mapTry(token -> {
                     // NOTE: USER claim is optional
                     if (authzToken.containsKey(USER)) {
-                        // Store a copy of the entire User record for use by lib-admin-util
-                        this.user = Try.ofNullable(authzToken.get(USER))
-                                .flatMapTry(user -> Json.convertValue(user, User.class))
-                                .onFailure(ex ->
-                                        defaultLogger.error("Error deserializing User portion of the token: ", ex))
-                                .orElse((User) null);
-
                         Map<String, String> user = authzToken.get(USER, Map.class);
 
                         // NOTE: USER_ID claim is optional

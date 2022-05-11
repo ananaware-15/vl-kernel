@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -21,6 +23,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -69,6 +72,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private DnpContextRx context = mock(DnpContextRx.class);
+    private Headers headers;
+    private EventHeaders eventHeaders;
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
 
@@ -105,6 +110,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         context = mock(DnpContextRx.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
+        headers = mock(Headers.class);
+        eventHeaders = mock(EventHeadersImpl.class);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 

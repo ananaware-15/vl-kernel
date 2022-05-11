@@ -26,7 +26,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -35,6 +34,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -87,18 +88,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
+                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                .flatMap(deciderMessageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(messageV2, deciderMessageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                }).onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
+                .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
+                        postProcessingTimer))
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -107,7 +102,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLDeciderReturnV2 deciderReturn) {
-        return handleSuccessReturn(mpfIntermediateMessage, deciderReturn);
+        return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

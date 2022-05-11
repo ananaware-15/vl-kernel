@@ -19,15 +19,15 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
@@ -83,18 +83,11 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
+                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
                 .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                .flatMap(notificationReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(messageV2, notificationReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                });
+                .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn),
+                        postProcessingTimer));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -103,7 +96,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLNotificationReturnV2 notificationReturn) {
-        return handleSuccessReturn(mpfIntermediateMessage, notificationReturn);
+        return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

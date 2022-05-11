@@ -24,8 +24,10 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -34,6 +36,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -76,7 +79,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  * Base class for all V2 message processors
  * Created by itopping 17Dec2021
  */
-public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessorV2 extends DnpBaseProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslate = false;
@@ -371,6 +374,35 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
 
     private void setTLMessageHandler(TLMessageHandler tlMessageHandler) {
         this.tlMessageHandler = tlMessageHandler;
+    }
+
+    /***
+     * During processing by the message handler, the application may use lib-admin-utils to change ownership,
+     * processNetwork, authZToken, etc. for outbound messages. We need to capture these changes into subsequent
+     * requests
+     * @param mpfIntermediateMessage MPF intermediate message containing headers and context
+     * @return mpfIntermediateMessage
+     */
+    protected Single<MPFIntermediateMessageV2> updateMessageHeaderInternalFromContext(MPFIntermediateMessageV2
+                                                                                              mpfIntermediateMessage) {
+        var context = mpfIntermediateMessage.getContext();
+        var coreHeaders = (CoreHeadersImpl) context.headers().event();
+        HeadersInternalRequestHeaderV2 headerInternal = mpfIntermediateMessage.getMessage().getContext().getHeaders();
+
+        if (!StringUtils.equals(headerInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
+            headerInternal.setContextualOwner(coreHeaders.contextualOwner());
+        }
+        if (!StringUtils.equals(headerInternal.getContext().getOwnerId(), coreHeaders.ownerId())) {
+            headerInternal.getContext().setOwnerId(context.headers().event().ownerId());
+        }
+        if (!StringUtils.equals(headerInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            headerInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        }
+        if (!StringUtils.equals(headerInternal.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
+            headerInternal.getContext().setAuthzToken(coreHeaders.getAuthZToken());
+        }
+        mpfIntermediateMessage.setUpdatedHeader(headerInternal);
+        return Single.just(mpfIntermediateMessage);
     }
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {

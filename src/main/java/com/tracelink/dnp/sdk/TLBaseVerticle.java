@@ -4,7 +4,8 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
-import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -113,7 +114,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         // Register items with the module collection
         ModuleCollection.addItems(moduleContext,
-                verticleMessenger, new ContextCacheRepo(), new CircuitBreakerRegistry(moduleContext));
+                verticleMessenger,
+                new ContextCacheRepo(),
+                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
+        ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger
         String className;
@@ -249,6 +253,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromAction(() ->
+                        ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))
                 .andThen(Completable.fromAction(() -> ModuleCollection.removeAll(moduleContext)))
                 // close instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))

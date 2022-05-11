@@ -363,7 +363,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(walRxClientBuilder.build()).thenReturn(worldviewClientRxImpl);
 
         mockStatic(WorldviewClientRxImpl.class);
-        when(WorldviewClientRxImpl.builder(any(ModuleContext.class))).thenReturn(walRxClientBuilder);
+        when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),

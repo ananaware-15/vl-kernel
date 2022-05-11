@@ -11,9 +11,6 @@ package com.tracelink.dnp.sdk.redis;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -28,7 +25,7 @@ public class RedisClient {
     private final TLRedisClientConfig redisClientConfig;
     private volatile boolean initialized = false;
     private TLRedisClient redisClient;
-    private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
+
 
     /**
      * The constructor of RedisWrapper.
@@ -72,8 +69,6 @@ public class RedisClient {
      * @return the value associated with field
      */
     public Single<String> rxGetHashFieldValue(String hashKey, String field) {
-        //The following statement will be removed in the actual code
-        contextLogger.info("Retrieving the App config for the following app : " + field);
         return init()
                 .flatMap(client -> client.rxGetHashFieldValue(hashKey, field));
     }

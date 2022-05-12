@@ -1,4 +1,6 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.build;
+
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 
 public class TLDBCircuitBreaker extends TLCircuitBreaker {
 

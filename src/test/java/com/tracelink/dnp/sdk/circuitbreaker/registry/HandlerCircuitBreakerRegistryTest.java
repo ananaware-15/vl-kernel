@@ -1,9 +1,10 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;

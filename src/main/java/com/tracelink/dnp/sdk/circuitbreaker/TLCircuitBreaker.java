@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

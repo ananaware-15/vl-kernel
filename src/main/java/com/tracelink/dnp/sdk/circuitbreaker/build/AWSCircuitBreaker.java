@@ -1,5 +1,6 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.build;
 
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import software.amazon.awssdk.core.exception.NonRetryableException;

@@ -179,7 +179,7 @@ public class MPFConfigRetriever {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
                         // If app config is not found after retrying then restart the pod in kubernetes
                         LivenessManager.getInstance()
-                                .setAliveStatusFalse("Missing MPF config for App");
+                                .setAliveStatusFalse(errMsg);
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })

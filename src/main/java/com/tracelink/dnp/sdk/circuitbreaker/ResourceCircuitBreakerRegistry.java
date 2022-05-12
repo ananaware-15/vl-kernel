@@ -4,19 +4,15 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
-import com.tracelink.dnp.sdk.pubsub.messages.ResourceCircuitBreakerStateChangeMessage;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Circuit Breaker Registry for Resources
  */
 public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
-
-    private static final List<CircuitBreaker.State> STATES = List.of(
-            CircuitBreaker.State.CLOSED, CircuitBreaker.State.HALF_OPEN, CircuitBreaker.State.OPEN);
 
     private static final ResourceCircuitBreakerRegistry INSTANCE = new ResourceCircuitBreakerRegistry();
     private final List<VerticleMessenger> messengers = Lists.newArrayList();
@@ -60,7 +56,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         // TODO: Get resource config as part of https://tracelink.jira.com/browse/TLNK-51638
 
         // Create breaker
-        return getCircuitBreaker(breakerName, targetInterface, defaultConfig, TLCircuitBreakerType.RESOURCE);
+        return getCircuitBreaker(breakerName, targetInterface, defaultConfig, TLCircuitBreakerType.RESOURCE, Set.of());
     }
 
     /**
@@ -83,29 +79,8 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     }
 
     @Override
-    protected void handleStateTransition(TLCircuitBreaker breaker, CircuitBreakerOnStateTransitionEvent event) {
-        CircuitBreaker.StateTransition transition = event.getStateTransition();
-
-        CircuitBreaker.State culminationState = calculateResourceState();
-        ResourceCircuitBreakerStateChangeMessage changeMessage =
-                new ResourceCircuitBreakerStateChangeMessage(breaker.getName(),
-                        transition.getFromState(),
-                        transition.getToState(),
-                        culminationState);
-
-        messengers.forEach(messenger -> messenger.publish(VerticleTopic.RESOURCE_CIRCUIT_BREAKER_EVENT, changeMessage));
-    }
-
-    private CircuitBreaker.State calculateResourceState() {
-        int maxStateIndex = getAllBreakers().stream()
-                .filter(breaker -> breaker.getType() == TLCircuitBreakerType.RESOURCE)
-                .map(TLCircuitBreaker::getState)
-                .map(STATES::indexOf)
-                .mapToInt(Integer::intValue)
-                .max()
-                .orElse(0);
-
-        return STATES.get(maxStateIndex);
+    protected void publishMessage(CircuitBreakerTransitionMessage message) {
+        messengers.forEach(messenger -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
     }
 
     private static String getBreakerName(Class<?> targetInterface) {

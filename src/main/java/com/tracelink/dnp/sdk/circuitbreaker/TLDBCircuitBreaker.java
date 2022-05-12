@@ -1,18 +1,14 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-
 public class TLDBCircuitBreaker extends TLCircuitBreaker {
 
     /**
      * Construct a TLCircuitBreaker.
      *
-     * @param name                 - The name of the CircuitBreaker
-     * @param circuitBreakerConfig - A custom CircuitBreaker configuration
-     * @param type                 - Circuit Breaker type (ignored)
+     * @param builder - Circuit breaker builder
      */
-    TLDBCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig, TLCircuitBreakerType type) {
-        super(name, circuitBreakerConfig, TLCircuitBreakerType.RESOURCE);
+    TLDBCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
+        super(builder);
 
         /*
          TODO: TLNK-51627 - Initialization of TLDB Circuit Breaker
@@ -22,5 +18,20 @@ public class TLDBCircuitBreaker extends TLCircuitBreaker {
          TLDB health check endpoint, and once it returns healthy transition the circuit
          breaker to CLOSED and stop polling.
          */
+    }
+
+    public static TLCircuitBreakerBuilder<?> builder() {
+        return new TLDBCircuitBreakerBuilder();
+    }
+
+    public static class TLDBCircuitBreakerBuilder extends TLCircuitBreakerBuilder<TLDBCircuitBreakerBuilder> {
+
+        TLDBCircuitBreakerBuilder() {
+        }
+
+        @Override
+        public TLCircuitBreaker build() {
+            return new TLDBCircuitBreaker(this);
+        }
     }
 }

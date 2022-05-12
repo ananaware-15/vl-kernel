@@ -4,9 +4,13 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
-import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerStateChangeMessage;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Circuit Breaker Registry for Handlers
@@ -14,6 +18,8 @@ import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransiti
 public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     private final VerticleMessenger verticleMessenger;
+    private final Set<String> dependsOnBreakers;
+    private TLCircuitBreakerConfig config;
 
     /**
      * Construct HandlerCircuitBreakerRegistry.
@@ -23,6 +29,17 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      */
     public HandlerCircuitBreakerRegistry(ModuleContext moduleContext, VerticleMessenger verticleMessenger) {
         this.verticleMessenger = verticleMessenger;
+
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
+
+        // TODO: Get config as part of https://tracelink.jira.com/browse/TLNK-51638 from moduleContext.getConfigMap()
+        config = new TLCircuitBreakerConfig();
+
+        // For now just depend on all Resource breakers
+        dependsOnBreakers = Arrays.stream(ResourceCircuitBreakerType.values())
+                .map(ResourceCircuitBreakerType::getInterfaceTypeNames)
+                .flatMap(Set::stream)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -32,10 +49,7 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      * @return CircuitBreaker
      */
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
-        // TODO: Get resource config as part of https://tracelink.jira.com/browse/TLNK-51638
-        TLCircuitBreakerConfig config = new TLCircuitBreakerConfig();
-
-        return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
+        return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER, dependsOnBreakers);
     }
 
     /**
@@ -48,13 +62,24 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         super.removeCircuitBreaker(topicName);
     }
 
+    /**
+     * Set the config.  Used by unit tests.
+     *
+     * @param config - New circuit breaker config
+     */
+    void setConfig(TLCircuitBreakerConfig config) {
+        this.config = config;
+    }
+
     @Override
-    protected void handleStateTransition(TLCircuitBreaker breaker, CircuitBreakerOnStateTransitionEvent event) {
-        CircuitBreaker.StateTransition transition = event.getStateTransition();
-        CircuitBreakerStateChangeMessage changeMessage =
-                new CircuitBreakerStateChangeMessage(breaker.getName(),
-                        transition.getFromState(),
-                        transition.getToState());
-        verticleMessenger.publish(VerticleTopic.HANDLER_CIRCUIT_BREAKER_EVENT, changeMessage);
+    protected void publishMessage(CircuitBreakerTransitionMessage message) {
+        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+    }
+
+    private Completable handleBreakerTransitionEvent(JsonObject data) {
+        return Completable.fromAction(() -> {
+            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+            getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+        });
     }
 }

@@ -95,6 +95,7 @@ public class CircuitBreakerProxyTest {
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class);
         assertThat(client, is(notNullValue()));
         assertThat(client, is(instanceOf(TLDBClient.class)));
+        breakersToRemove.add(TLDBClient.class);
 
         checkDisplayName(client);
     }
@@ -114,6 +115,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(TLDBClientRx.class);
 
         checkDisplayName(client);
 
@@ -148,6 +150,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(TLDBClientRx.class);
 
         checkDisplayName(client);
 
@@ -169,7 +172,7 @@ public class CircuitBreakerProxyTest {
         InvocationHandler handler = Proxy.getInvocationHandler(target);
         assertThat(handler, is(notNullValue()));
 
-        String displayName = Whitebox.getInternalState(handler, "displayName", CircuitBreakerProxy.class);
-        assertThat(displayName, is("TLDB"));
+        TLCircuitBreaker circuitBreaker = Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
+        assertThat(circuitBreaker.getDisplayName(), is("TLDB"));
     }
 }

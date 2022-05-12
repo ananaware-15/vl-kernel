@@ -25,9 +25,9 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 12343);
     private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
-    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT =
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
-    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
                     "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
 
@@ -36,7 +36,7 @@ public class EnvironmentUtils {
      * @return  appConfigExceptionRetryCount
      */
     public static long getDefaultAppConfigExceptionRetryCount() {
-        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT;
     }
 
     /**
@@ -44,7 +44,7 @@ public class EnvironmentUtils {
      * @return  initial delay for retying for exception thrown by app-config not found in redis
      */
     public static long getDefaultAppConfigExceptionRetryInitialDelayMs() {
-        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS;
     }
 
     /**

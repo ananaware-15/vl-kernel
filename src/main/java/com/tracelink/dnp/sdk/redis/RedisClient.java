@@ -26,7 +26,6 @@ public class RedisClient {
     private volatile boolean initialized = false;
     private TLRedisClient redisClient;
 
-
     /**
      * The constructor of RedisWrapper.
      *

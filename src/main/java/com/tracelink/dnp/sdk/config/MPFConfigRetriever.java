@@ -153,11 +153,12 @@ public class MPFConfigRetriever {
 
         return Single.defer(() -> redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName))
                 .doOnError((exception) -> {
-                    String redisRetrievalException = String.format("Retrying Exception %s, "
-                                   + "while retrieving app config for %s : ", exception, appName);
-                    contextLogger.error(redisRetrievalException);
+                    String redisRetrievalException = String.format("Retrying the error occurred"
+                                   + "while retrieving app config for %s : ", appName);
+                    contextLogger.error(redisRetrievalException,exception);
                 })
                 .retryWhen(errors -> {
+
                     ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                             .withExponentialDelay(
                                     EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -176,6 +177,9 @@ public class MPFConfigRetriever {
                         return Single.error(new MPFBadRequestException(errMsg));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse("Missing MPF config for App");
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })

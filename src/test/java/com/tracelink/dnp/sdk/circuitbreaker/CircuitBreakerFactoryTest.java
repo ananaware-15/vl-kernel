@@ -20,6 +20,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.hamcrest.Matchers.is;
@@ -92,8 +93,8 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
     }
@@ -128,8 +129,8 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE, Set.of());
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
     }

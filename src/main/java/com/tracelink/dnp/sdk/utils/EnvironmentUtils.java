@@ -13,9 +13,9 @@ public class EnvironmentUtils {
     private static final boolean PUBLISH_HEALTH_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLE", false);
 
-    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT =
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
-    private static final long DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
                     "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
 
@@ -24,7 +24,7 @@ public class EnvironmentUtils {
      * @return  appConfigExceptionRetryCount
      */
     public static long getDefaultAppConfigExceptionRetryCount() {
-        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT;
     }
 
     /**
@@ -32,7 +32,7 @@ public class EnvironmentUtils {
      * @return  initial delay for retying for exception thrown by app-config not found in redis
      */
     public static long getDefaultAppConfigExceptionRetryInitialDelayMs() {
-        return DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT;
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS;
     }
 
     /**

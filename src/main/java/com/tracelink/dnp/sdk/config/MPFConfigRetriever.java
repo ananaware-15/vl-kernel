@@ -155,7 +155,7 @@ public class MPFConfigRetriever {
                 .doOnError((exception) -> {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                                    + "while retrieving app config for %s : ", appName);
-                    contextLogger.error(redisRetrievalException,exception);
+                    contextLogger.error(redisRetrievalException, exception);
                 })
                 .retryWhen(errors -> {
 

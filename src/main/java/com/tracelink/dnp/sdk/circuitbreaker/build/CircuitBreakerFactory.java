@@ -75,7 +75,7 @@ public class CircuitBreakerFactory {
         circuitBreaker.getEventPublisher()
                 .onStateTransition(event -> {
                     if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
-                        logger.info("[{}] Circuit Breaker Event : {}, transition {} -> {}",
+                        logger.info("Circuit Breaker [{}] Event : {}, transition {} -> {}",
                                 breakerName,
                                 event.getEventType().name(),
                                 event.getStateTransition().getFromState().name(),

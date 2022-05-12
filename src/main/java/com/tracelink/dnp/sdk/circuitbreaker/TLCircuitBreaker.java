@@ -209,8 +209,8 @@ public class TLCircuitBreaker {
                     break;
             }
 
-            logger.info("Circuit breaker [{}] state transition, transitioned [{}] to [{}]",
-                    dependencyName, getName(), state);
+            logger.info("Circuit Breaker [{}] explicit state transition due to [{}] transitioning to [{}]",
+                    getName(), dependencyName, state);
         }).onFailure(ex -> logger.warn("Failed to change state of circuit breaker: " + getName(), ex));
     }
 

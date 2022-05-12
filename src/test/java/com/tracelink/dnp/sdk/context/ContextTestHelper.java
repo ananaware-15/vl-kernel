@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
-import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -186,10 +186,11 @@ public class ContextTestHelper {
 
         MPFTestBaseHelper.initMocks();
 
+        var verticleMessenger = new VerticleMessenger();
         ModuleCollection.addItems(moduleContext,
-                new VerticleMessenger(),
+                verticleMessenger,
                 new ContextCacheRepo(),
-                new CircuitBreakerRegistry(moduleContext));
+                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
     }
 
     @After

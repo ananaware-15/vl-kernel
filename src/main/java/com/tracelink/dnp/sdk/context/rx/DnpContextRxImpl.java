@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.adminutils.EventHeaderUtils;
+import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -60,6 +61,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -207,6 +209,14 @@ public class DnpContextRxImpl implements DnpContextRx {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             return eventHeadersImpl.getAuthZToken();
         };
+        EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get("User"))
+                            .flatMapTry(user -> Json.convertValue(user, User.class))
+                            .onFailure(ex ->
+                                    dnpContextRxImpl.log().error("Error deserializing User portion of the token: ", ex))
+                            .orElse((User) null);
+        };
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
@@ -223,7 +233,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClientRx ->
-                        Pair.of(WorldviewClientRxImpl.builder(moduleContext)
+                        Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
                                                 getS3CacheAdapter(memcachedClientRx, moduleContext), this))

@@ -187,7 +187,7 @@ public class DnpContextImpl implements DnpContext {
 
         return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
-                             Pair.of(WorldviewClientImpl.builder(moduleContext)
+                             Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
                                               .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
                                               .withElasticsearch(getElasticsearch(vertx,

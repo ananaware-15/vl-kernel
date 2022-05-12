@@ -7,11 +7,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -28,8 +26,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Map;
-import java.util.Optional;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -48,9 +45,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 public class TLCircuitBreakerTest {
 
-    private final int minimumNumberOfCalls = 10;
-    private ModuleContext moduleContext;
-    private CircuitBreakerRegistry circuitBreakerRegistry;
+    private static final int minimumNumberOfCalls = 10;
+    private static ResourceCircuitBreakerRegistry registry;
+    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
 
     @BeforeClass
     public static void beforeAll() {
@@ -58,6 +55,9 @@ public class TLCircuitBreakerTest {
         System.out.println("**** Begin Test " + TLCircuitBreakerTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        registry = ResourceCircuitBreakerRegistry.getInstance();
+        registry.setConfig(createConfig());
     }
 
     @AfterClass
@@ -69,13 +69,13 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        Optional.ofNullable(moduleContext).ifPresent(ModuleCollection::removeAll);
+        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.clear();
     }
 
     @Test
     public void tldbIntegrationTest() {
         final Class<TLDBClient> targetInterface = TLDBClient.class;
-        initialize(targetInterface);
 
         final int runCount = 20;
         AtomicInteger readCount = new AtomicInteger();
@@ -92,11 +92,12 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, moduleContext);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(targetInterface);
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        TLCircuitBreaker breaker = circuitBreakerRegistry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
@@ -138,7 +139,6 @@ public class TLCircuitBreakerTest {
     @Test
     public void tldbRxIntegrationTest() {
         final Class<TLDBClientRx> targetInterface = TLDBClientRx.class;
-        initialize(targetInterface);
 
         final int runCount = 20;
         AtomicInteger readCount = new AtomicInteger();
@@ -155,11 +155,12 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, moduleContext);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(targetInterface);
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        TLCircuitBreaker breaker = circuitBreakerRegistry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
@@ -202,25 +203,11 @@ public class TLCircuitBreakerTest {
         assertFalse(circuitBreakerOpen.get());
     }
 
-    void initialize(Class<?> targetInterface) {
-        String configKey = CircuitBreakerFactory.getConfigKey(targetInterface);
-        Map<String, Object> configMap = Map.of(
-                configKey, Map.of(
-                        "failureRateThreshold", 10.0F,
-                        "minimumNumberOfCalls", minimumNumberOfCalls,
-                        "slidingWindowSize", minimumNumberOfCalls,
-                        "waitDurationInOpenStateMs", 250));
-
-        moduleContext = ModuleContext.builder()
-                .withModuleName(getClass().getSimpleName())
-                .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getName())
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .withConfigMap(configMap)
-                .build();
-
-        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
-        ModuleCollection.addItems(moduleContext, circuitBreakerRegistry);
+    private static TLCircuitBreakerConfig createConfig() {
+        return new TLCircuitBreakerConfig()
+                .withFailureRateThreshold(10.0F)
+                .withMinimumNumberOfCalls(minimumNumberOfCalls)
+                .withSlidingWindowSize(minimumNumberOfCalls)
+                .withWaitDurationInOpenStateMs(250);
     }
 }

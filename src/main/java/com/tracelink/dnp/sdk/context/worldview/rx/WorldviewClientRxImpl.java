@@ -28,7 +28,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final TLDBClientRx tldbClient;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
-        this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class, builder.moduleContext);
+        this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
         this.dynamoClient = builder.dynamoClient;
         this.esClient = builder.esClient;
         this.glueClient = builder.glueClient;
@@ -36,7 +36,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redisClient = builder.redisClient;
         this.redshiftClient = builder.redshiftClient;
         this.s3Client = builder.s3Client;
-        this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class, builder.moduleContext);
+        this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
     }
 
     @Override
@@ -84,19 +84,18 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         return tldbClient;
     }
 
-    private <T> T getProxy(T target, Class<T> interfaceType, ModuleContext moduleContext) {
+    private <T> T getProxy(T target, Class<T> interfaceType) {
         return Optional.ofNullable(target)
-                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType, moduleContext))
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
                 .orElse(target);
     }
 
-    public static WALRxClientBuilder builder(ModuleContext moduleContext) {
-        return new WALRxClientBuilder(moduleContext);
+    public static WALRxClientBuilder builder() {
+        return new WALRxClientBuilder();
     }
 
     public static final class WALRxClientBuilder {
 
-        private final ModuleContext moduleContext;
         private AthenaClientRx athenaClient;
         private DynamoClientRx dynamoClient;
         private ElasticsearchClientRx esClient;
@@ -107,8 +106,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private S3ClientRx s3Client;
         private TLDBClientRx tldbClient;
 
-        private WALRxClientBuilder(ModuleContext moduleContext) {
-            this.moduleContext = moduleContext;
+        private WALRxClientBuilder() {
         }
 
         public WALRxClientBuilder withAthena(AthenaClientRx athena) {

@@ -305,7 +305,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         final String owner;
         if (!isEmpty(response.get(newCustKey))) {
             owner = hdr.getContextualOwner();
-            prefix = response.get(custKey);
+            prefix = response.get(newCustKey);
         } else if (!isEmpty(response.get(custKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(custKey);

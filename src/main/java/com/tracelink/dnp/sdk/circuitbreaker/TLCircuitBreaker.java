@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.vavr.CheckedFunction0;
 
@@ -35,7 +36,7 @@ public class TLCircuitBreaker {
      * @param builder - Circuit breaker builder
      */
     public TLCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
-        this.circuitBreaker = CircuitBreaker.of(builder.getName(), builder.getConfig());
+        this.circuitBreaker = createCircuitBreaker(builder.getName(), builder.getConfigBuilder());
         this.type = builder.getType();
         this.logger = builder.getLogger();
         this.dependsOn = builder.getDependsOn();
@@ -156,6 +157,17 @@ public class TLCircuitBreaker {
      */
     public <T> CheckedFunction0<T> decorateCheckedSupplier(CheckedFunction0<T> supplier) {
         return CircuitBreaker.decorateCheckedSupplier(circuitBreaker, supplier);
+    }
+
+    /**
+     * Create the underlying CircuitBreaker.
+     *
+     * @param name          - The name of the CircuitBreaker
+     * @param configBuilder - A custom CircuitBreaker configuration builder
+     * @return a CircuitBreaker with a custom CircuitBreaker configuration
+     */
+    protected CircuitBreaker createCircuitBreaker(String name, CircuitBreakerConfig.Builder configBuilder) {
+        return CircuitBreaker.of(name, configBuilder.build());
     }
 
     /**

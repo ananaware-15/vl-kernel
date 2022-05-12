@@ -154,7 +154,7 @@ public class MPFConfigRetriever {
         return Single.defer(() -> redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName))
                 .doOnError((exception) -> {
                     String redisRetrievalException = String.format("Retrying the error occurred"
-                                   + "while retrieving app config for %s : ", appName);
+                                   + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
                 })
                 .retryWhen(errors -> {

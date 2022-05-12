@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -30,7 +29,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessorV1 {
+public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessorV1<TLActivityMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
@@ -74,17 +73,16 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
-                .flatMap(message -> populateHeader((MPFIntermediateMessageV1) message))
-                .flatMap(message -> populateLogger((MPFIntermediateMessageV1) message))
-                .flatMap(message -> pushMessageToCallStack((MPFIntermediateMessageV1) message))
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> wrapMetricInSingle(preProcess((MPFIntermediateMessageV1) message),
+                .flatMap(message -> wrapMetricInSingle(preProcess(message),
                         preProcessingTimer))
-                .flatMap(message -> handleMessageBase((MPFIntermediateMessageV1) message))
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(messageReturn ->
-                    wrapMetricInSingle(postProcess(mpfIntermediateMessage,
-                            (TLActivityMessageReturnSuccess) messageReturn), postProcessingTimer))
+                        wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer))
                 .map(List::of);
     }
 
@@ -108,15 +106,14 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     private Single<MessageInternal> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn((MPFIntermediateMessageV1) intermediateMessage,
-                        activityMessageReturnSuccess));
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, activityMessageReturnSuccess));
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getTranslateClient(mpfIntermediateMessage).flatMap(translateClient -> ActivityMessageUtils
                 .createActivityMessageInternal(this.defaultLogger, disableTranslation ? Optional.empty()
-                                : Optional.of((TranslateClient) translateClient), mpfIntermediateMessage,
+                                : Optional.of(translateClient), mpfIntermediateMessage,
                         activityMessageReturnSuccess));
     }
 

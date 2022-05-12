@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -74,6 +75,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private DnpContextRx context = mock(DnpContextRx.class);
     private Headers headers;
     private EventHeaders eventHeaders;
+    private MessageHeaders messageHeaders;
     private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
 
@@ -112,10 +114,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(context.log()).thenReturn(logger);
         headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
+        messageHeaders = mock(MessageHeaders.class);
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
+        Mockito.when(context.headers().message()).thenReturn(messageHeaders);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

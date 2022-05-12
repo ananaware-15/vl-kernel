@@ -33,7 +33,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  * Created by itopping 17Dec2021
  */
-public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProcessorV2 {
+public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProcessorV2<TLNotificationReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
@@ -52,10 +52,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable
                 .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
-                .andThen(Completable.fromRunnable(() -> {
-                    messageHandlerRegistry.getNotificationHandlers()
-                            .addNotificationMessageService(messageService, messageType);
-                }));
+                .andThen(Completable.fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers()
+                        .addNotificationMessageService(messageService, messageType)));
     }
 
     /**
@@ -84,7 +82,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
-                .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
+                .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn),
                         postProcessingTimer));

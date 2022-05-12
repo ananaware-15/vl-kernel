@@ -41,7 +41,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  * Created by itopping 17Dec2021
  */
-public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2 {
+public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV2<TLDeciderReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
@@ -89,7 +89,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
-                .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
+                .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))

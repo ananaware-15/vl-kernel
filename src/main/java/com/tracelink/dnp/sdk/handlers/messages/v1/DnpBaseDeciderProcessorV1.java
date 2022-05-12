@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -37,7 +36,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
-public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV1 {
+public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV1<TLDeciderMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE = "decider";
 
@@ -81,16 +80,15 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
-                .flatMap(message -> populateHeader((MPFIntermediateMessageV1) message))
-                .flatMap(message -> populateLogger((MPFIntermediateMessageV1) message))
-                .flatMap(message -> pushMessageToCallStack((MPFIntermediateMessageV1) message))
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> wrapMetricInSingle(preProcess((MPFIntermediateMessageV1) message),
-                        preProcessingTimer))
-                .flatMap(message -> handleMessageBase((MPFIntermediateMessageV1) message))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage,
-                        (TLDeciderMessageReturn) messageReturn), postProcessingTimer));
+                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
+                        postProcessingTimer));
     }
 
     protected Single<MPFIntermediateMessageV1> preProcess(MPFIntermediateMessageV1 mpfIntermediateMessage) {
@@ -112,7 +110,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                       TLDeciderMessageReturn deciderMessageReturn) {
         return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn((MPFIntermediateMessageV1) intermediateMessage,
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage,
                         (TLDeciderMessageReturnSuccess) deciderMessageReturn));
     }
 
@@ -137,8 +135,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),
-                                            disableTranslation ? Optional.empty()
-                                                    : Optional.of((TranslateClient) translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 })
                                 .toList());
@@ -149,7 +146,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                             MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal().clone();
                             return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
                                     messageInternal, tlDeciderMessage, disableTranslation ? Optional.empty()
-                                            : Optional.of((TranslateClient) translateClient));
+                                            : Optional.of(translateClient));
                         }));
 
         return decisionInternal.zipWith(factsInternal, (decision, facts) -> {

@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
@@ -36,7 +35,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProcessorV1 {
+public abstract class DnpBaseNotificationProcessorV1
+        extends DnpBaseMessageProcessorV1<TLNotificationMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
@@ -55,10 +55,8 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable
                 .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
-                .andThen(Completable.fromRunnable(() -> {
-                    messageHandlerRegistry.getNotificationHandlers()
-                            .addNotificationMessageService(messageService, messageType);
-                }));
+                .andThen(Completable.fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers()
+                        .addNotificationMessageService(messageService, messageType)));
     }
 
     /**
@@ -83,16 +81,15 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
         MPFIntermediateMessageV1 mpfIntermediateMessage = (MPFIntermediateMessageV1) intermediateMessage;
         return Single.just(mpfIntermediateMessage)
                 .flatMap(this::appendChildLicensePlate)
-                .flatMap(message -> populateHeader((MPFIntermediateMessageV1) message))
-                .flatMap(message -> populateLogger((MPFIntermediateMessageV1) message))
-                .flatMap(message -> pushMessageToCallStack((MPFIntermediateMessageV1) message))
+                .flatMap(this::populateHeader)
+                .flatMap(this::populateLogger)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> wrapMetricInSingle(preProcess((MPFIntermediateMessageV1) message),
-                        preProcessingTimer))
-                .flatMap(message -> handleMessageBase((MPFIntermediateMessageV1) message))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage,
-                        (TLNotificationMessageReturnSuccess) messageReturn), postProcessingTimer));
+                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
+                        postProcessingTimer));
 
     }
 
@@ -117,7 +114,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     ) {
         return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage ->
-                        handleSuccessReturn((MPFIntermediateMessageV1) intermediateMessage, notificationMessageReturn));
+                        handleSuccessReturn(intermediateMessage, notificationMessageReturn));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
@@ -140,8 +137,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
                                             tlStartProcessingMessage.getPayload(),
-                                            disableTranslation ? Optional.empty()
-                                                    : Optional.of((TranslateClient) translateClient)
+                                            disableTranslation ? Optional.empty() : Optional.of(translateClient)
                                     );
                                 }).toList());
 
@@ -155,8 +151,7 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),
-                                    disableTranslation ? Optional.empty()
-                                            : Optional.of((TranslateClient) translateClient)
+                                    disableTranslation ? Optional.empty() : Optional.of(translateClient)
                             );
                         }).toList());
 

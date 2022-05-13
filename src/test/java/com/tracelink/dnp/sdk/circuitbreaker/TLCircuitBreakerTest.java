@@ -2,12 +2,16 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -25,6 +29,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -121,7 +126,7 @@ public class TLCircuitBreakerTest {
         // CB should now be open
         assertTrue(circuitBreakerOpen.get());
 
-        // The actual TLDB client method should have only been called minimumNumberOfCalls times
+        // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
@@ -187,7 +192,7 @@ public class TLCircuitBreakerTest {
         // CB should now be open
         assertTrue(circuitBreakerOpen.get());
 
-        // The actual TLDB client method should have only been called minimumNumberOfCalls times
+        // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
@@ -196,6 +201,72 @@ public class TLCircuitBreakerTest {
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
             client.getOne(key, readContext)
+                    .test()
+                    .assertNoErrors();
+        }
+
+        assertFalse(circuitBreakerOpen.get());
+    }
+
+    @Test
+    public void s3RxIntegrationTest() {
+        final Class<S3ClientRx> targetInterface = S3ClientRx.class;
+
+        final int runCount = 20;
+        AtomicInteger readCount = new AtomicInteger();
+
+        S3Exception s3Exception = PowerMockito.mock(S3Exception.class);
+        PowerMockito.when(s3Exception.isThrottlingException()).thenReturn(true);
+
+        S3ClientRxImpl clientImpl = PowerMockito.mock(S3ClientRxImpl.class);
+        PowerMockito.when(clientImpl.doesObjectExist(any(S3TypeEnum.class), anyString())).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(s3Exception);
+            } else {
+                return Single.just(true);
+            }
+        });
+
+        S3ClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        assertThat(client, is(notNullValue()));
+        breakersToRemove.add(targetInterface);
+
+        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
+        assertThat(breaker, is(notNullValue()));
+        breaker.getEventPublisher().onStateTransition(event -> {
+            if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
+                circuitBreakerOpen.set(event.getStateTransition().getToState() == CircuitBreaker.State.OPEN);
+            }
+        });
+
+        // Send 20 requests, all will fail.  Will be S3Exception until the CB opens.
+        String key = uuid();
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            client.doesObjectExist(S3TypeEnum.DYNAMIC, key)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return ex instanceof S3Exception;
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        // CB should now be open
+        assertTrue(circuitBreakerOpen.get());
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_CLOSED state
+        TestUtils.sleep(500);
+
+        // Next results should succeed
+        for (int i = 0; i < runCount; i++) {
+            client.doesObjectExist(S3TypeEnum.DYNAMIC, key)
                     .test()
                     .assertNoErrors();
         }

@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 
 import java.util.Optional;
 
@@ -29,13 +28,13 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
         this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
-        this.dynamoClient = builder.dynamoClient;
-        this.esClient = builder.esClient;
-        this.glueClient = builder.glueClient;
-        this.memcachedClient = builder.memcachedClient;
-        this.redisClient = builder.redisClient;
-        this.redshiftClient = builder.redshiftClient;
-        this.s3Client = builder.s3Client;
+        this.dynamoClient = getProxy(builder.dynamoClient, DynamoClientRx.class);
+        this.esClient = getProxy(builder.esClient, ElasticsearchClientRx.class);
+        this.glueClient = getProxy(builder.glueClient, GlueClientRx.class);
+        this.memcachedClient = getProxy(builder.memcachedClient, MemcachedClientRx.class);
+        this.redisClient = getProxy(builder.redisClient, RedisClientRx.class);
+        this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClientRx.class);
+        this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
     }
 

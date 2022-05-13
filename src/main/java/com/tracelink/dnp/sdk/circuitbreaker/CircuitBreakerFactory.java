@@ -10,57 +10,35 @@ import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
 
 public class CircuitBreakerFactory {
 
-    @FunctionalInterface
-    private interface CreateCircuitBreakerCallback {
-        TLCircuitBreaker apply(String name, CircuitBreakerConfig config, TLCircuitBreakerType type);
-    }
-
-    private static final Map<Class<?>, CreateCircuitBreakerCallback> BREAKER_FACTORIES;
+    private static final Map<Class<?>, Supplier<TLCircuitBreakerBuilder<?>>> BREAKER_BUILDERS;
     private static final String LOGGER_PACKAGE = CircuitBreakerFactory.class.getPackageName() + ".";
 
     static {
-        BREAKER_FACTORIES = Map.of(
-                TLDBClient.class, TLDBCircuitBreaker::new,
-                TLDBClientRx.class, TLDBCircuitBreaker::new);
+        BREAKER_BUILDERS = Map.of(
+                TLDBClient.class, TLDBCircuitBreaker::builder,
+                TLDBClientRx.class, TLDBCircuitBreaker::builder);
     }
 
     /**
      * Create a new circuit breaker.
      *
      * @param breakerName     - Circuit breaker name
-     * @param targetInterface - Interface of the proxy class which will use the breaker
-     * @param config          - Configuration
+     * @param targetInterface - Target interface, for special circuit breakers (can be null)
+     * @param config          - Circuit breaker configuration
      * @param breakerType     - Circuit breaker type
+     * @param dependsOn       - List of circuit breakers this breaker depends on
      * @return New CircuitBreaker
      */
     public static TLCircuitBreaker createCircuitBreaker(String breakerName,
                                                         Class<?> targetInterface,
                                                         TLCircuitBreakerConfig config,
-                                                        TLCircuitBreakerType breakerType) {
-
-        CreateCircuitBreakerCallback callback = Optional.ofNullable(targetInterface)
-                .map(BREAKER_FACTORIES::get)
-                .orElse(TLCircuitBreaker::new);
-
-        return createCircuitBreaker(breakerName, config, breakerType, callback);
-    }
-
-    /**
-     * Create a new circuit breaker.
-     *
-     * @param breakerName - Circuit breaker name
-     * @param config      - Configuration
-     * @param breakerType - Circuit breaker type
-     * @param callback    - Factory method to use
-     * @return New CircuitBreaker
-     */
-    private static TLCircuitBreaker createCircuitBreaker(String breakerName,
-                                                         TLCircuitBreakerConfig config,
-                                                         TLCircuitBreakerType breakerType,
-                                                         CreateCircuitBreakerCallback callback) {
+                                                        TLCircuitBreakerType breakerType,
+                                                        Set<String> dependsOn) {
 
         String logName;
         if (breakerName.contains(".")) {
@@ -72,7 +50,17 @@ public class CircuitBreakerFactory {
         ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + logName, null);
 
         CircuitBreakerConfig breakerConfig = config.toResilience4jConfigBuilder().build();
-        TLCircuitBreaker circuitBreaker = callback.apply(breakerName, breakerConfig, breakerType);
+        TLCircuitBreaker circuitBreaker = Optional.ofNullable(targetInterface)
+                .map(BREAKER_BUILDERS::get)
+                .orElse(TLCircuitBreaker::builder)
+                .get()
+                .withConfig(breakerConfig)
+                .withDependsOn(dependsOn)
+                .withLogger(logger)
+                .withName(breakerName)
+                .withType(breakerType)
+                .build();
+
         circuitBreaker.getEventPublisher()
                 .onStateTransition(event -> {
                     if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {

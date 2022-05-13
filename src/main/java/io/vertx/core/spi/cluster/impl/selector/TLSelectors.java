@@ -41,7 +41,6 @@ public class TLSelectors {
         this.clusterManager = clusterManager;
     }
 
-
     /**
      * Choose a selector.
      *
@@ -59,9 +58,9 @@ public class TLSelectors {
                 logger.trace("OCM: New Selector Entry: " + addr);
                 return new TLSelectorEntry();
             } else {
-                logger.info("OCM: Existing Selector [" + map.size() + "] Entry: " + addr);
+                logger.trace("OCM: Existing Selector [" + map.size() + "] Entry: " + addr);
                 if (curr.isNotReady()) {
-                    logger.info("OCM: Existing Selector [" + map.size() + "]  is not ready [" + curr.counter + "]: "
+                    logger.trace("OCM: Existing Selector [" + map.size() + "]  is not ready [" + curr.counter + "]: "
                             + addr);
                 }
                 return (curr.isNotReady() ? curr.increment() : curr);
@@ -84,7 +83,7 @@ public class TLSelectors {
     }
 
     private void initialize(String address) {
-        logger.info("OCM: Initializing selector [" + address + "]");
+        logger.trace("OCM: Initializing selector [" + address + "]");
         Promise<List<RegistrationInfo>> getPromise = Promise.promise();
         clusterManager.getRegistrations(address, getPromise);
         getPromise.future().onComplete(ar -> {

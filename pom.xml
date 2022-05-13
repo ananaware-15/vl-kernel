@@ -137,7 +137,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.50.0</version>
+            <version>1.52.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.15.0</version>
+            <version>1.16.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -305,7 +305,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.17.0</version>
+            <version>5.18.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 
 import java.util.Optional;
 
@@ -27,17 +26,16 @@ public class WorldviewClientImpl implements WorldviewClient {
     private final S3Client s3Client;
     private final TLDBClient tldbClient;
 
-
     private WorldviewClientImpl(WALClientBuilder builder) {
-        this.athenaClient = getProxy(builder.athenaClient, AthenaClient.class, builder.moduleContext);
-        this.dynamoClient = builder.dynamoClient;
-        this.esClient = builder.esClient;
-        this.glueClient = builder.glueClient;
-        this.memcachedClient = builder.memcachedClient;
-        this.redisClient = builder.redisClient;
-        this.redshiftClient = builder.redshiftClient;
-        this.s3Client = builder.s3Client;
-        this.tldbClient = getProxy(builder.tldbClient, TLDBClient.class, builder.moduleContext);
+        this.athenaClient = getProxy(builder.athenaClient, AthenaClient.class);
+        this.dynamoClient = getProxy(builder.dynamoClient, DynamoClient.class);
+        this.esClient = getProxy(builder.esClient, ElasticsearchClient.class);
+        this.glueClient = getProxy(builder.glueClient, GlueClient.class);
+        this.memcachedClient = getProxy(builder.memcachedClient, MemcachedClient.class);
+        this.redisClient = getProxy(builder.redisClient, RedisClient.class);
+        this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClient.class);
+        this.s3Client = getProxy(builder.s3Client, S3Client.class);
+        this.tldbClient = getProxy(builder.tldbClient, TLDBClient.class);
     }
 
     @Override
@@ -85,19 +83,18 @@ public class WorldviewClientImpl implements WorldviewClient {
         return tldbClient;
     }
 
-    private <T> T getProxy(T target, Class<T> interfaceType, ModuleContext moduleContext) {
+    private <T> T getProxy(T target, Class<T> interfaceType) {
         return Optional.ofNullable(target)
-                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType, moduleContext))
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
                 .orElse(target);
     }
 
-    public static WALClientBuilder builder(ModuleContext moduleContext) {
-        return new WALClientBuilder(moduleContext);
+    public static WALClientBuilder builder() {
+        return new WALClientBuilder();
     }
 
     public static final class WALClientBuilder {
 
-        private final ModuleContext moduleContext;
         private AthenaClient athenaClient;
         private DynamoClient dynamoClient;
         private ElasticsearchClient esClient;
@@ -108,8 +105,7 @@ public class WorldviewClientImpl implements WorldviewClient {
         private S3Client s3Client;
         private TLDBClient tldbClient;
 
-        private WALClientBuilder(ModuleContext moduleContext) {
-            this.moduleContext = moduleContext;
+        private WALClientBuilder() {
         }
 
         public WALClientBuilder withAthena(AthenaClient athena) {

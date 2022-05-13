@@ -13,7 +13,7 @@ public class AWSCircuitBreaker extends TLCircuitBreaker {
      *
      * @param builder - Circuit breaker builder
      */
-    public AWSCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
+    private AWSCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
         super(builder);
     }
 

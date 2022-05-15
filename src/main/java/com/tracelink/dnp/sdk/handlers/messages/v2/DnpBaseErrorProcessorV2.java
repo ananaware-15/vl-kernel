@@ -169,7 +169,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                             : Optional.of(translateClient),
                     stack, deciderReturn.getPauseDuration());
         } else {
-            deciderResponseMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
+            deciderResponseMessage = getMessageWithUpdatedHistory(messageProcessingId, messageProcessingStartedTime,
+                mpfIntermediateMessage).flatMap(message ->
+                    RequestMessageUtils.createResponseMessage(this.defaultLogger,
                     tlRequestMessage.getMessageType(),
                     messageService,
                     tlRequestMessage.getPayload(),
@@ -179,7 +181,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     disableTranslate
                             ? Optional.empty()
                             : Optional.of(translateClient),
-                    stack);
+                    stack, message.getS3Details().getHistory()));
         }
         return deciderResponseMessage;
     }

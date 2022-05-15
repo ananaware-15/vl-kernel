@@ -119,8 +119,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfIntermediateMessage.getMessage().getStack()
-                        ))))
+                                mpfIntermediateMessage.getMessage().getStack(),
+                        mpfIntermediateMessage.getMessage().getS3Details().getHistory()))))
                 .map(Optional::of)
                 : Single.just(Optional.empty());
     }

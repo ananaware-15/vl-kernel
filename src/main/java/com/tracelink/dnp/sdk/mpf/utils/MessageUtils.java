@@ -19,8 +19,6 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.v2.payload.MessageError;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -46,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -54,11 +53,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -73,7 +69,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -633,12 +628,13 @@ public class MessageUtils {
                                          TLObject payload, HeadersInternalRequestHeaderV2 header,
                                          MessageType redisMessageType, String messageProcessingId,
                                          long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
-                                         List<MessageStackEntry> stack) {
+                                         List<MessageStackEntry> stack,
+                                                List<MessageHistoryEntry> messageHistoryEntry) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return (Message) MessageUtils.createNewMessage(stack, header)
+        Message message = (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -654,6 +650,8 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+        message.getS3Details().setHistory(messageHistoryEntry);
+        return message;
     }
 
     /**

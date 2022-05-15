@@ -20,17 +20,16 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-
-import io.reactivex.Completable;
-import io.reactivex.Single;
 
 /**
  * Util class for decider message
@@ -287,11 +286,11 @@ public class RequestMessageUtils {
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
-                                                        List<MessageStackEntry> stack) {
+                                                        List<MessageStackEntry> stack, List<MessageHistoryEntry> historyEntry) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                translateClient, stack)
+                                translateClient, stack, historyEntry)
                         .withS3MessageFile("s3-file-url"));
     }
 

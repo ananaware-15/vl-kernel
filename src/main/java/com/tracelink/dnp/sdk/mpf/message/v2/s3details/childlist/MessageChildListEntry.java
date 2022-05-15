@@ -143,4 +143,8 @@ public class MessageChildListEntry extends BaseMessageDetail {
     public static MessageChildListEntry convertToChildListEntry(BaseMessageDetail message) {
         return (MessageChildListEntry) BaseMessageDetail.clone(message, new MessageChildListEntry());
     }
+
+    public static MessageChildListEntry clone(MessageChildListEntry message, MessageChildListEntry cloneMessage) {
+        return cloneMessage;
+    }
 }

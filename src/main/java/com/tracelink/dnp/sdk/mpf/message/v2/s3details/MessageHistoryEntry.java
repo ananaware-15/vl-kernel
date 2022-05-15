@@ -54,7 +54,7 @@ public class MessageHistoryEntry extends MessageChildListEntry {
      */
 
     //TODO: Change it to derive it from clone of childListEntry
-    public MessageHistoryEntry convertToHistoryEntry(MessageChildListEntry childListEntry) {
+    public static MessageHistoryEntry convertToHistoryEntry(MessageChildListEntry childListEntry) {
 
         MessageHistoryEntry messageHistoryEntry =  new MessageHistoryEntry();
         messageHistoryEntry.setResponseReceivedTime(System.currentTimeMillis());

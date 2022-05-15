@@ -453,7 +453,7 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
             mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Single<String> parentS3File = mpfS3Helper.getMPFMessageFromS3(parentMessageProcessingId, dnpMessageHeaderInternal,
             parentMessageProcessingStartedTime, mpfS3Client);
-            //If activity request sent response, then simply copy over the childList to history
+            //If activity request sent response, then simply copy over the childList to history as the response is coming from a terminal state
             if (mpfIntermediateMessage.getMessage().getMessageClass().equals(ACTIVITY_RESPONSE)) {
                 return parentS3File.map(message -> {
                     Message parentS3 = Json.decodeValue(message, Message.class).orElseThrow(ex ->
@@ -461,8 +461,15 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                     List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream().filter(child ->
                         mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(child.getMessageProcessingId()))
                         .collect(Collectors.toList());
+                    if(childList.isEmpty()) {
+                        defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
+                                mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    } else if(childList.size() > 1) {
+                        defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    }
                     List<MessageHistoryEntry> currentHistory = parentS3.getS3Details().getHistory();
-                    currentHistory.add(new MessageHistoryEntry().convertToHistoryEntry(childList.get(0)));
+                    currentHistory.add(MessageHistoryEntry.convertToHistoryEntry(childList.get(0)));
                     parentS3.getS3Details().withHistory(currentHistory);
                     return parentS3;
                 });
@@ -476,9 +483,22 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
                     Message childS3 = Json.decodeValue(child, Message.class).orElseThrow(ex ->
                         new FileNotFoundException("S3 file not found for message processing id {}" +
                             mpfIntermediateMessage.getMessage().getMessageProcessingId()));
+
+                    //find the matching child, convert it to a history entry
+                    List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream().filter(childListEntry ->
+                        mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(childListEntry.getMessageProcessingId()))
+                        .collect(Collectors.toList());
+                    if(childList.isEmpty()) {
+                        defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    } else if(childList.size() > 1) {
+                        defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    }
                     List<MessageHistoryEntry> childHistory = childS3.getS3Details().getHistory();
-                    parentS3.getS3Details().getHistory().addAll(childHistory);
-                    parentS3.getS3Details().setHistory(childHistory);
+                    MessageHistoryEntry childHistoryEntry =  MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
+                    childHistoryEntry.withChildHistoryList(childHistory);
+                    parentS3.getS3Details().getHistory().add(childHistoryEntry);
                     return parentS3;
                 });
             }

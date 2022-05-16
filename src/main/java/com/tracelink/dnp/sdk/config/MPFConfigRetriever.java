@@ -18,9 +18,12 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.M
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 
@@ -147,14 +150,36 @@ public class MPFConfigRetriever {
      * @return app message info config
      */
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
-        return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
+
+        return Single.defer(() -> redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName))
+                .doOnError((exception) -> {
+                    String redisRetrievalException = String.format("Retrying the error occurred"
+                                   + " while retrieving app config for %s : ", appName);
+                    contextLogger.error(redisRetrievalException, exception);
+                })
+                .retryWhen(errors -> {
+
+                    ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                            .withExponentialDelay(
+                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                            .withMaximumRetryCount(
+                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                            .build();
+                    return backoff.apply(errors);
+                })
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse("Missing MPF config for App");
                         return Single.error(new MPFBadRequestException(errMsg));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse(errMsg);
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })

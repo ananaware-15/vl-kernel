@@ -29,12 +29,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.utils.parser.Json;
 
-import org.apache.commons.lang3.StringUtils;
-
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -43,9 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 
 /**
  * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
@@ -83,25 +77,18 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return decodeAndValidatePayload(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
-                .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
+                .flatMap(message -> wrapMetricInSingle(decodeAndValidatePayload(message), preProcessingTimer))
+                .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                .flatMap(deciderMessageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return handleErrorDeciderReturn(messageV2, deciderMessageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                });
+                .flatMap(deciderMessageReturn -> wrapMetricInSingle(handleErrorDeciderReturn(messageV2,
+                        deciderMessageReturn), postProcessingTimer));
     }
 
     /**
      * Handle the return from a decider error processor.
      *
      * @param mpfIntermediateMessage Intermediate message
-     * @param deciderReturn Decider return object
+     * @param deciderReturn          Decider return object
      * @return Single list of messages to publish
      */
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -109,7 +96,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        Single<List<Message>> factList = getTranslateClient(mpfIntermediateMessage)
+        Single<List<Message>> factList = updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(this::getTranslateClient)
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
@@ -236,13 +224,13 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
     /**
      * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.
      *
-     * @param mpfIntermediateMessage Intermediate message
-     * @param tlRequestMessage Request message to send
-     * @param messageService Message service to send to
-     * @param messageProcessingId Message processing ID
+     * @param mpfIntermediateMessage       Intermediate message
+     * @param tlRequestMessage             Request message to send
+     * @param messageService               Message service to send to
+     * @param messageProcessingId          Message processing ID
      * @param messageProcessingStartedTime Start time of message processing
-     * @param deciderReturn Decider return object
-     * @param translateClient Translate client
+     * @param deciderReturn                Decider return object
+     * @param translateClient              Translate client
      * @return Single of Message
      */
     private Single<Message> createDeciderErrorResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,

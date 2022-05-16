@@ -40,8 +40,7 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
                         .onErrorComplete()
                         .andThen(Completable.defer(() -> applicationModule.start(context1)))
                         .doOnError(err -> context.log()
-                                .error("Error while executing start of " + appModuleName, err))
-                        .onErrorComplete());
+                                .error("Error while executing start of " + appModuleName, err)));
     }
 
     @Override

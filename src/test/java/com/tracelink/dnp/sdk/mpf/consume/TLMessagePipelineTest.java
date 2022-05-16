@@ -22,7 +22,7 @@ import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -166,7 +166,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFKafkaConsumerTest.class));
+        System.out.println(String.format("**** Begin Test %s", TLMessagePipelineTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -174,7 +174,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFKafkaConsumerTest.class));
+        System.out.println(String.format("**** End Test %s", TLMessagePipelineTest.class));
         System.out.println("*************************************************************");
     }
 
@@ -239,7 +239,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+        contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
@@ -378,7 +378,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
-        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();

@@ -24,23 +24,22 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -53,7 +52,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -61,13 +59,12 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
-import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -76,7 +73,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  * Base class for all V2 message processors
  * Created by itopping 17Dec2021
  */
-public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslate = false;
@@ -120,8 +117,52 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
+        setBusinessContextLog(logger, messageType, payload);
+        logger.info("handleMessage enter [{}] blocking?={}", messageType, false);
+    }
+
+    protected abstract <S extends TLObject> Single<T> handleMessage(MPFIntermediateMessageV2 intermediateMessage,
+                                                                    S payload);
+
+    protected <S extends TLObject> Single<T> handleMessageBase(MPFIntermediateMessageV2 intermediateMessage,
+                                                               S payload) {
+        return Single.just(input)
+                .doOnSuccess(in -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageType = intermediateMessage.getContext().headers().message().messageType();
+                    logMessage(logger, messageType, payload);
+                })
+                .flatMap(in -> {
+                    long startTime = System.currentTimeMillis();
+                    return handleMessage(intermediateMessage, payload)
+                            .doOnSuccess(ign -> {
+                                ContextLogger logger = intermediateMessage.getContext().log();
+                                String messageType = intermediateMessage.getContext().headers().message().messageType();
+                                logMessageResponse(logger, messageType, startTime);
+                            })
+                            .doOnError(ex -> {
+                                ContextLogger logger = intermediateMessage.getContext().log();
+                                String messageType = intermediateMessage.getContext().headers().message().messageType();
+                                logMessageResponse(logger, messageType, startTime, ex);
+                            });
+                });
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+    }
+
+    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+        long diff = System.currentTimeMillis() - startTime;
+        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.clearBusinessContext();
     }
 
     protected final void initMessageServiceAndType() {
@@ -373,6 +414,35 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         this.tlMessageHandler = tlMessageHandler;
     }
 
+    /***
+     * During processing by the message handler, the application may use lib-admin-utils to change ownership,
+     * processNetwork, authZToken, etc. for outbound messages. We need to capture these changes into subsequent
+     * requests
+     * @param mpfIntermediateMessage MPF intermediate message containing headers and context
+     * @return mpfIntermediateMessage
+     */
+    protected Single<MPFIntermediateMessageV2> updateMessageHeaderInternalFromContext(MPFIntermediateMessageV2
+                                                                                              mpfIntermediateMessage) {
+        var context = mpfIntermediateMessage.getContext();
+        var coreHeaders = (CoreHeadersImpl) context.headers().event();
+        HeadersInternalRequestHeaderV2 headerInternal = mpfIntermediateMessage.getMessage().getContext().getHeaders();
+
+        if (!StringUtils.equals(headerInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
+            headerInternal.setContextualOwner(coreHeaders.contextualOwner());
+        }
+        if (!StringUtils.equals(headerInternal.getContext().getOwnerId(), coreHeaders.ownerId())) {
+            headerInternal.getContext().setOwnerId(context.headers().event().ownerId());
+        }
+        if (!StringUtils.equals(headerInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            headerInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        }
+        if (!StringUtils.equals(headerInternal.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
+            headerInternal.getContext().setAuthzToken(coreHeaders.getAuthZToken());
+        }
+        mpfIntermediateMessage.setUpdatedHeader(headerInternal);
+        return Single.just(mpfIntermediateMessage);
+    }
+
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx
                 ? Single.just(((DnpContextRx) mpfIntermediateMessage.getContext()).translate())
@@ -392,8 +462,8 @@ public abstract class DnpBaseMessageProcessorV2 implements TLMessageProcessor {
         return moduleContext;
     }
 
-    protected <T extends TLObject> SingleMessage<T> buildSingleMessage(MPFIntermediateMessageV2 intermediateMessage,
-                                                                       T payload) {
+    protected <S extends TLObject> SingleMessage<S> buildSingleMessage(MPFIntermediateMessageV2 intermediateMessage,
+                                                                       S payload) {
         return new SingleMessageImpl<>(intermediateMessage, payload);
     }
 

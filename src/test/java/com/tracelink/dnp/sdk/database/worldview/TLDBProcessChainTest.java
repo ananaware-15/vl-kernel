@@ -43,6 +43,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -100,7 +101,7 @@ public class TLDBProcessChainTest {
     public void before() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
-        when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
+        when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)

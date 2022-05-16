@@ -7,7 +7,7 @@ public class JavaClassScanRecord implements ScanRecord {
 
     private final Class<?> annotatedClass;
 
-    public JavaClassScanRecord(Class<?> annotatedClass) {
+    JavaClassScanRecord(Class<?> annotatedClass) {
         this.annotatedClass = annotatedClass;
     }
 

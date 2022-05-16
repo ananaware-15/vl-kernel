@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.getCallerMethodName;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
@@ -55,7 +56,7 @@ public class JsWrapperTest extends JsTestBase {
 
     @Test
     public void testWrapPojoForJavaScript() {
-        MyPojo myPojo = generateMyPojo(23, "testWrapPojoForJavaScript");
+        MyPojo myPojo = generateMyPojo(23);
 
         Value value = jsWrapper.wrapPojoForJavaScript(myPojo);
         assertThat(value, is(notNullValue()));
@@ -73,7 +74,7 @@ public class JsWrapperTest extends JsTestBase {
 
     @Test
     public void testWrapJsonForJavaScript() {
-        MyPojo myPojo = generateMyPojo(42, "testWrapJsonForJavaScript");
+        MyPojo myPojo = generateMyPojo(42);
 
         Value value = jsWrapper.wrapJsonForJavaScript(myPojo.toString());
         assertThat(value, is(notNullValue()));
@@ -92,7 +93,7 @@ public class JsWrapperTest extends JsTestBase {
     @Test
     public void testWrapListForJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 5))
-                .mapToObj(i -> generateMyPojo(i, "testWrapListForJavaScript"))
+                .mapToObj(i -> generateMyPojo(i))
                 .collect(Collectors.toList());
 
         Value value = jsWrapper.wrapListForJavaScript(myPojos, true);
@@ -114,7 +115,7 @@ public class JsWrapperTest extends JsTestBase {
 
     @Test
     public void testPojoInJavaScript() {
-        MyPojo myPojo = generateMyPojo(99, "testPojoInJavaScript");
+        MyPojo myPojo = generateMyPojo(99);
 
         PolicyClientJs policyClient = PowerMockito.mock(PolicyClientJs.class);
         PowerMockito.when(policyClient.verify(anyString()))
@@ -146,7 +147,7 @@ public class JsWrapperTest extends JsTestBase {
     @Test
     public void testListInJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 6))
-                .mapToObj(i -> generateMyPojo(i, "testListInJavaScript"))
+                .mapToObj(i -> generateMyPojo(i))
                 .collect(Collectors.toList());
 
         PolicyClientJs policyClient = PowerMockito.mock(PolicyClientJs.class);
@@ -188,10 +189,14 @@ public class JsWrapperTest extends JsTestBase {
                 .assertNoErrors();
     }
 
-    private static MyPojo generateMyPojo(int index, String testName) {
+    private static MyPojo generateMyPojo(int index) {
+        String name = getCallerMethodName(2)
+                .replace("lambda$", "")
+                .replaceFirst("\\$\\d$", "");
+
         return new MyPojo()
                 .withIndex(index)
-                .withMessage("Hi from " + testName)
+                .withMessage("Hi from " + name)
                 .withStuff(generateStuff());
     }
 

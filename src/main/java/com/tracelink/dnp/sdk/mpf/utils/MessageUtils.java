@@ -44,7 +44,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -628,13 +627,12 @@ public class MessageUtils {
                                          TLObject payload, HeadersInternalRequestHeaderV2 header,
                                          MessageType redisMessageType, String messageProcessingId,
                                          long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
-                                         List<MessageStackEntry> stack,
-                                                List<MessageHistoryEntry> messageHistoryEntry) {
+                                         List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message message = (Message) MessageUtils.createNewMessage(stack, header)
+        return (Message) MessageUtils.createNewMessage(stack, header)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -650,8 +648,6 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        message.getS3Details().setHistory(messageHistoryEntry);
-        return message;
     }
 
     /**

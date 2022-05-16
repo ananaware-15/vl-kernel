@@ -447,7 +447,7 @@ public class MPFErrorHandlingUtil {
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
                                     messageService, payload, header, redisMessageType, messageProcessingId,
-                                    messageProcessingStartedTime, translateClient, stack, history)
+                                    messageProcessingStartedTime, translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(new MessageError()

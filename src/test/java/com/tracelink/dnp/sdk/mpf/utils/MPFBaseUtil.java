@@ -517,8 +517,7 @@ public class MPFBaseUtil {
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, messageProcessingId, messageProcessingStartedTime,
-                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new ArrayList<>())
+                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack)
                 .blockingGet();
     }
 

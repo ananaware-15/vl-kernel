@@ -360,22 +360,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 }
 
-                List<MessageHistoryEntry> currentHistory = parentS3.getS3Details().getHistory();
+                //DECIDER_REQUEST history is populated with its child history
+                List<MessageHistoryEntry> parentHistory = parentS3.getS3Details().getHistory();
                 MessageHistoryEntry requestHistoryEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
                 requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
-                MessageChildListEntry deciderResponse = MessageChildListEntry.convertToChildListEntry(mpfIntermediateMessage.getMessage());
-                currentHistory.add(requestHistoryEntry);
-                currentHistory.add(MessageHistoryEntry.convertToHistoryEntry(deciderResponse));
-                parentS3.getS3Details().setHistory(currentHistory);
+                parentHistory.add(requestHistoryEntry);
+                MessageChildListEntry deciderResponseEntry = MessageChildListEntry.convertToChildListEntry(mpfIntermediateMessage.getMessage());
+                parentHistory.add(MessageHistoryEntry.convertToHistoryEntry(deciderResponseEntry));
+                parentS3.getS3Details().setHistory(parentHistory);
                 parentS3.getS3Details().getChildList().removeIf(childEntry -> childEntry.getMessageProcessingId()
                     .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
-
-                //find the matching child, convert it to a history entry
-                List<MessageHistoryEntry> childHistory = childS3.getS3Details().getHistory();
-                MessageHistoryEntry childHistoryEntry =  MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
-                childHistoryEntry.withChildHistoryList(childHistory);
-                parentS3.getS3Details().getHistory().add(childHistoryEntry);
                 return parentS3;
+
             }).flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                 parentMessageProcessingId, parentMessageProcessingStartedTime, mpfS3Client)
                 .ignoreElement().toSingleDefault(mpfIntermediateMessage));
@@ -386,13 +382,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @return
      */
     private Completable updateChildListInS3(MPFIntermediateMessageV2 mpfIntermediateMessage, List<MPFPayloadBase> childRequests) {
+        if(childRequests.isEmpty()) {
+            return Completable.complete();
+        }
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        if(mpfIntermediateMessage.getMessage().getMessageClass().equals(DECIDER_RESPONSE) ||
-                mpfIntermediateMessage.getMessage().getMessageClass().equals(ERROR_RESPONSE)) {
-            return Completable.complete();
-        } else if (mpfIntermediateMessage.getMessage().getMessageClass().equals(ACTIVITY_RESPONSE)) {
-            List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
+        List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
+        if (stack.size() > 0 && (mpfIntermediateMessage.getMessage().getMessageClass().equals(ACTIVITY_RESPONSE) ||
+            mpfIntermediateMessage.getMessage().getMessageClass().equals(DECIDER_RESPONSE) ||
+            mpfIntermediateMessage.getMessage().getMessageClass().equals(ERROR_RESPONSE))) {
             messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
             messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
 

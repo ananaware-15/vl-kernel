@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -43,7 +42,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -349,8 +347,6 @@ public class MPFErrorHandlingUtil {
                     entry.getMessageService(),
                     currentRetryCount,
                     err);
-            //TODO: Replace with right appended list
-             List<MessageHistoryEntry> historyEntries = new ArrayList<>();
             return createMpfErrorMessage(messageV2.getContext().log(),
                     entry.getMessageService(),
                     getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
@@ -359,7 +355,6 @@ public class MPFErrorHandlingUtil {
                     messageInError.getContext().getHeaders(),
                     getTranslateClient(messageV2, disableTranslate),
                     messageInError.getStack(),
-                    historyEntries,
                     messageInError.getRetrialConfiguration(),
                     currentRetryCount,
                     messageInError.getStepName(),
@@ -440,7 +435,7 @@ public class MPFErrorHandlingUtil {
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
-                                                        List<MessageStackEntry> stack, List<MessageHistoryEntry> history,
+                                                        List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
                                                         int currentRetryCount, String stepName, Throwable err) {
         return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)

@@ -48,14 +48,11 @@ public class MessageHistoryEntry extends MessageChildListEntry {
 
     /**
      *
-     *
-     * @param childListEntry
-     * @return
+     * Populates a new instance of MessageHistoryEntry class with the supplied MessageChildList instance
+     * @param childListEntry childListEntry from s3Details
+     * @return new instance of MessageHistoryEntry
      */
-
-    //TODO: Change it to derive it from clone of childListEntry
     public static MessageHistoryEntry convertToHistoryEntry(MessageChildListEntry childListEntry) {
-
         MessageHistoryEntry messageHistoryEntry =  new MessageHistoryEntry();
         messageHistoryEntry.setResponseReceivedTime(System.currentTimeMillis());
         messageHistoryEntry.setRequestTimedOutTime(childListEntry.getRequestTimedOutTime());

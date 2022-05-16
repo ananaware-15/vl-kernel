@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -13,10 +14,8 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -168,7 +167,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         JsonObject moduleConfig = mock(JsonObject.class);
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
-        messageHandler.setMessageType(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandler.setMessageType(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
         messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);

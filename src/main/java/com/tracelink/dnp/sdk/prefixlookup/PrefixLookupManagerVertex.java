@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
@@ -11,16 +12,13 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.redisclient.utils.RedisEnvironment;
-import com.tracelink.dnp.api.messages.MpfConstants;
-
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -483,11 +481,11 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         Map<String, String> keyMap = new HashMap<>();
         if (!isOwnerPrometheus) {
             keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService,
-                    MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
+                    MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
         }
         keyMap.put(PROM_KEY, StringUtils
                 .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService,
-                        MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
+                        MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
 
         return keyMap;
     }

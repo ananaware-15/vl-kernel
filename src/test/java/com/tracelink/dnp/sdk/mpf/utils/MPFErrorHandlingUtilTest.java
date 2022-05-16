@@ -7,12 +7,12 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -114,7 +114,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                        .equals(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1);

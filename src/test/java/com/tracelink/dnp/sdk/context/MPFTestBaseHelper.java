@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -21,7 +22,6 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
-import com.tracelink.dnp.api.messages.MpfConstants;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -480,7 +480,7 @@ public class MPFTestBaseHelper {
         MessageScanRecord record;
         if (Objects.nonNull(tlMessageHandler)) {
             MessageHandler messageHandler = PowerMockito.mock(MessageHandler.class);
-            PowerMockito.when(messageHandler.getMessageType()).thenReturn(MpfConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
+            PowerMockito.when(messageHandler.getMessageType()).thenReturn(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
             PowerMockito.when(messageHandler.getMessageService()).thenReturn(tlMessageHandler.messageService());
             PowerMockito.when(messageHandler.isDisableTranslation()).thenReturn(tlMessageHandler.disableTranslation());
             PowerMockito.when(messageHandler.getEnforcementPoints()).thenReturn(tlMessageHandler.enforcementPoints());

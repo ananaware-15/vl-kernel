@@ -10,6 +10,10 @@ import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+
+import java.util.Optional;
 
 public class WorldviewClientRxImpl implements WorldviewClientRx {
 
@@ -24,8 +28,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final TLDBClientRx tldbClient;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
-
-        this.athenaClient = builder.athenaClient;
+        this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
         this.dynamoClient = builder.dynamoClient;
         this.esClient = builder.esClient;
         this.glueClient = builder.glueClient;
@@ -33,8 +36,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redisClient = builder.redisClient;
         this.redshiftClient = builder.redshiftClient;
         this.s3Client = builder.s3Client;
-        this.tldbClient = builder.tldbClient;
-
+        this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
     }
 
     @Override
@@ -82,6 +84,12 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         return tldbClient;
     }
 
+    private <T> T getProxy(T target, Class<T> interfaceType) {
+        return Optional.ofNullable(target)
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
+                .orElse(target);
+    }
+
     public static WALRxClientBuilder builder() {
         return new WALRxClientBuilder();
     }
@@ -97,6 +105,9 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         private RedshiftClientRx redshiftClient;
         private S3ClientRx s3Client;
         private TLDBClientRx tldbClient;
+
+        private WALRxClientBuilder() {
+        }
 
         public WALRxClientBuilder withAthena(AthenaClientRx athena) {
             this.athenaClient = athena;

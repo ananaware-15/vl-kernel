@@ -90,7 +90,6 @@ import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.Date;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1876,14 +1875,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Single<CacheInvalidator.Result> lockCacheKey(String cacheKey) {
-        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
         contextLogger.debug("expiry time from configMap:" + expiryTime);
         return cacheAdapter.getCacheInvalidator()
                 .lockKey(cacheAdapter.getMemcachedClient(), cacheKey, expiryTime);
     }
 
     private Observable<CacheInvalidator.Result> lockCacheKeys(List<String> cacheKeys) {
-        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheLockExpiryTimeS3();
+        int expiryTime = cacheAdapter.getWvCacheConfig().getCacheWriteLockExpiryTimeS3();
         contextLogger.debug("expiry time from configMap:" + expiryTime);
         return cacheAdapter.getCacheInvalidator()
                 .lockKeys(cacheAdapter.getMemcachedClient(), cacheKeys, expiryTime);

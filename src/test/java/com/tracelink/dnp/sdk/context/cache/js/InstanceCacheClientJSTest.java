@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.cache.RemoveFromCacheRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
@@ -38,7 +37,6 @@ import static org.junit.Assert.fail;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientJSTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
-    private static final String cacheName = "modname_manid";
     private TLDBClientRx tldbClient;
 
     @Spy
@@ -60,7 +58,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
 
     @After
     public void afterEach() {
-        RemoveFromCacheRepo.removeCache(cacheName);
+        // Intentionally left blank
     }
 
     @Test

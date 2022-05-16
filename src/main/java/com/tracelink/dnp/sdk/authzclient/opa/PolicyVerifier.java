@@ -1,12 +1,14 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
+import io.vertx.reactivex.ext.web.client.HttpRequest;
 import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
@@ -226,7 +228,7 @@ public class PolicyVerifier {
         }
     }
 
-    private static class TLOpaClient {
+    public static class TLOpaClient {
         private static final int OPA_CLIENT_PORT = 8181;
         private static final String OPA_CLIENT_HOST = "localhost";
         private static final String VERSION_PREFIX = "/v1";
@@ -251,11 +253,9 @@ public class PolicyVerifier {
          */
         public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
             return Single.fromCallable(() -> httpClient
-                    .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                    .as(BodyCodec.string()))
-                    .flatMap(request -> request.rxSendBuffer(Buffer.buffer(input)))
-                    .map(HttpResponse::body)
-                    .map(JsonObject::new);
+                            .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                            .as(BodyCodec.string()))
+                    .flatMap(request -> this.send(request, input));
         }
 
         /**
@@ -264,11 +264,16 @@ public class PolicyVerifier {
          */
         public Single<JsonObject> getDataForPath(String dataPath) {
             return Single.fromCallable(() -> httpClient
-                    .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                    .as(BodyCodec.string()))
-                    .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
+                            .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                            .as(BodyCodec.string()))
+                    .flatMap(request -> this.send(request, StringUtils.EMPTY));
+        }
+
+        Single<JsonObject> send(HttpRequest<String> request, String opaInput) {
+            return request.rxSendBuffer(Buffer.buffer(opaInput))
                     .map(HttpResponse::body)
-                    .map(JsonObject::new);
+                    .map(JsonObject::fromJson)
+                    .flatMap(Try::toSingle);
         }
 
         private String buildFullOpaDataPath(String partialDataPath) {
@@ -308,8 +313,8 @@ public class PolicyVerifier {
          */
         public Single<JsonObject> getPolicy(String policyFullName) {
             return Single.fromCallable(() -> httpClient
-                    .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))
-                    .as(BodyCodec.string()))
+                            .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))
+                            .as(BodyCodec.string()))
                     .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
                     .flatMap(response -> {
                         if (response.statusCode() > 300) {
@@ -325,7 +330,8 @@ public class PolicyVerifier {
                         return Single.just(response);
                     })
                     .map(HttpResponse::body)
-                    .map(JsonObject::new);
+                    .map(JsonObject::fromJson)
+                    .flatMap(Try::toSingle);
         }
 
         private String buildFullOpaPolicyPath(String partialDataPath) {

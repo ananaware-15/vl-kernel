@@ -1,14 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.rx.datacache.DataCacheConfig;
 import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
-import org.apache.commons.collections4.CollectionUtils;
 
-import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Carries the config parameters for the Wv Cache.
@@ -22,7 +18,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private boolean enableS3DataCache = true;
     private Integer cacheMaxValueSize = 1048576;
     private List<String> excludedSchemaIds;
-    private  Integer cacheLockExpiryTimeS3 = 5;
+    private Integer cacheWriteLockExpiryTimeS3 = 5;
+    private Integer cacheReadLockExpiryTime = 10;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -33,7 +30,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         enableS3DataCache = builder.enableS3Cache;
         cacheMaxValueSize = builder.cacheMaxValueSize;
         excludedSchemaIds = builder.excludedSchemaIds;
-        cacheLockExpiryTimeS3 = builder.cacheLockExpiryTimeS3;
+        cacheWriteLockExpiryTimeS3 = builder.cacheWriteLockExpiryTimeS3;
+        cacheReadLockExpiryTime = builder.cacheReadLockExpiryTime;
 
     }
 
@@ -70,8 +68,12 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         return cacheMaxValueSize;
     }
 
-    public Integer getCacheLockExpiryTimeS3() {
-        return cacheLockExpiryTimeS3;
+    public Integer getCacheWriteLockExpiryTimeS3() {
+        return cacheWriteLockExpiryTimeS3;
+    }
+
+    public Integer getCacheReadLockExpiryTime() {
+        return cacheReadLockExpiryTime;
     }
 
     public static Builder builder() {
@@ -90,7 +92,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private static final String ENABLE_TLDB_DATA_CACHE_TEST_MODE = "enableTLDBDataCacheTestMode";
         private static final String CACHE_MAX_VALUE_SIZE = "cacheMaxValueSize";
         private static final String EXCLUDED_SCHEMA_IDS = "excludedSchemaIds";
-        private static final String CACHE_LOCK_EXPIRY_TIME_S3 = "cacheLockExpiryTimeS3";
+        private static final String CACHE_WRITE_LOCK_EXPIRY_TIME_S3 = "cacheWriteLockExpiryTimeS3";
+        private static final String CACHE_READ_LOCK_EXPIRY_TIME = "cacheReadLockExpiryTime";
 
         private boolean enableTLDBDataCache = false;
         private Integer tldbDataCacheTTL = 86400;
@@ -100,7 +103,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private boolean cacheTestMode = false;
         private Integer cacheMaxValueSize = 1048576;
         private List<String> excludedSchemaIds = List.of();
-        private Integer cacheLockExpiryTimeS3 = 5;
+        private Integer cacheWriteLockExpiryTimeS3 = 5;
+        private Integer cacheReadLockExpiryTime = 10;
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.
@@ -118,7 +122,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
             cacheMaxValueSize = configMapAsJsonObject.getInteger(CACHE_MAX_VALUE_SIZE, 1048576);
             excludedSchemaIds = configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS) == null ? List.of() :
                     (List<String>) configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS).getList();
-            cacheLockExpiryTimeS3 = configMapAsJsonObject.getInteger(CACHE_LOCK_EXPIRY_TIME_S3, 5);
+            cacheWriteLockExpiryTimeS3 = configMapAsJsonObject.getInteger(CACHE_WRITE_LOCK_EXPIRY_TIME_S3, 5);
+            cacheReadLockExpiryTime = configMapAsJsonObject.getInteger(CACHE_READ_LOCK_EXPIRY_TIME, 10);
             return this;
         }
 
@@ -162,8 +167,13 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
             return this;
         }
 
-        public Builder withCacheLockExpiryTimeS3(Integer cacheLockExpiryTimeS3) {
-            this.cacheLockExpiryTimeS3 = cacheLockExpiryTimeS3;
+        public Builder withCacheWriteLockExpiryTimeS3(Integer cacheWriteLockExpiryTimeS3) {
+            this.cacheWriteLockExpiryTimeS3 = cacheWriteLockExpiryTimeS3;
+            return this;
+        }
+
+        public Builder withCacheReadLockExpiryTime(Integer cacheReadLockExpiryTime) {
+            this.cacheReadLockExpiryTime = cacheReadLockExpiryTime;
             return this;
         }
 

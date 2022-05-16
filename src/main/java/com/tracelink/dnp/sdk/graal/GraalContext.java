@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.graal.GraalEngine.GraalFunction;
 import com.tracelink.dnp.sdk.models.Cancelable;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
@@ -19,7 +18,6 @@ public class GraalContext implements Cancelable {
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
 
     GraalContext(Context context,

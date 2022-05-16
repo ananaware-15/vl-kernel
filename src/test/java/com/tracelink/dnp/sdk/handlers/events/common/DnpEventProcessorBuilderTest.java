@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -55,7 +56,7 @@ public class DnpEventProcessorBuilderTest {
         vertx = mock(Vertx.class);
         EventBus eventBus = mock(EventBus.class);
         when(vertx.eventBus()).thenReturn(eventBus);
-        vaultKeyLoader = mock(VaultKeyLoader.class);
+        vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         MetricTestUtils.setupRegistry();
     }
 

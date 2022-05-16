@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.adminutils.EventHeaderUtils;
+import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -60,6 +61,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -188,17 +190,37 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     /**
-     * Register a way to change the ownerId of a DnpContextRx
+     * Register miscellaneous functions for lib-admin-utils
      *
      * @param registerLogger the logger
      */
-    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
-        registerLogger.debug("Setup change owner id lambda");
+    public static void registerFunctionsForLibAdminUtil(ContextLogger registerLogger) {
+        registerLogger.debug("Setup change owner id, processNetwork, authZ lambda");
         EventHeaderUtils.changeOwnerId = (DnpContextRx dnpContextRx, String ownerToBe) -> {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             eventHeadersImpl.changeOwnerId(ownerToBe);
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) dnpContextRx.worldview().s3();
             s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+        EventHeaderUtils.changeProcessNetwork = (DnpContextRx dnpContextRx, String processNetworkToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeProcessNetwork(processNetworkToBe);
+        };
+        EventHeaderUtils.changeAuthZToken = (DnpContextRx dnpContextRx, String authZTokenToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeAuthZToken(authZTokenToBe);
+        };
+        EventHeaderUtils.getAuthZToken = (DnpContextRx dnpContextRx) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            return eventHeadersImpl.getAuthZToken();
+        };
+        EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
+            DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
+            return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get("User"))
+                            .flatMapTry(user -> Json.convertValue(user, User.class))
+                            .onFailure(ex ->
+                                    dnpContextRxImpl.log().error("Error deserializing User portion of the token: ", ex))
+                            .orElse((User) null);
         };
     }
 
@@ -319,9 +341,10 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
-        logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={} ",
+        logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={},"
+                        + "cacheReadLockExpiryTime={}",
                      wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
-                     cacheCfg.isCacheTestMode());
+                     cacheCfg.isCacheTestMode(), cacheCfg.getCacheReadLockExpiryTime());
 
 
         if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {

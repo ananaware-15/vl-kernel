@@ -24,18 +24,10 @@ import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
-import java.io.File;
-import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.math.BigDecimal;
-import java.net.MalformedURLException;
-import java.net.URI;
-import java.net.URL;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -52,12 +44,19 @@ import java.util.stream.Collectors;
 
 public class GraalEngine {
 
+    public static class ContextBuildOption {
+        public static final String ADDITIONAL_MODULE_LOAD_DIRECTORY = "_additionalModuleLoadDirectory";
+        public static final String SKIP_FILE_WRITE = "_skipFileWrite";
+        public static final String ENABLE_HOT_RELOAD = "_enableHotReload";
+    }
+
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
 
     private final GraalVertx vertx;
     private final ContextLoggerJs loggerJs;
     private final HostAccess hostAccess;
     private final Engine engine;
+    private final Source jvmNpmSource;
     // lazy install the codec
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final Map<String, Object> writeFileLock = Maps.newConcurrentMap();
@@ -148,63 +147,6 @@ public class GraalEngine {
                 accept(value);
                 after.accept(value);
             };
-        }
-    }
-
-    @FunctionalInterface
-    public interface GraalFunction<T, R> {
-
-        /**
-         * Applies this function to the given argument.
-         *
-         * @param value the function argument
-         * @return the function result
-         */
-        @HostAccess.Export
-        R apply(T value);
-
-        /**
-         * Returns a composed function that first applies the {@code before}
-         * function to its input, and then applies this function to the result.
-         * If evaluation of either function throws an exception, it is relayed to
-         * the caller of the composed function.
-         *
-         * @param <V>    the type of input to the {@code before} function, and to the
-         *               composed function
-         * @param before the function to apply before this function is applied
-         * @return a composed function that first applies the {@code before} function and then applies this function
-         * @throws NullPointerException if before is null
-         */
-        default <V> GraalFunction<V, R> compose(GraalFunction<? super V, ? extends T> before) {
-            Objects.requireNonNull(before);
-            return (V value) -> apply(before.apply(value));
-        }
-
-        /**
-         * Returns a composed function that first applies this function to
-         * its input, and then applies the {@code after} function to the result.
-         * If evaluation of either function throws an exception, it is relayed to
-         * the caller of the composed function.
-         *
-         * @param <V>   the type of output of the {@code after} function, and of the
-         *              composed function
-         * @param after the function to apply after this function is applied
-         * @return a composed function that first applies this function and then applies the {@code after} function
-         * @throws NullPointerException if after is null
-         */
-        default <V> GraalFunction<T, V> andThen(GraalFunction<? super R, ? extends V> after) {
-            Objects.requireNonNull(after);
-            return (T value) -> after.apply(apply(value));
-        }
-
-        /**
-         * Returns a function that always returns its input argument.
-         *
-         * @param <T> the type of the input and output objects to the function
-         * @return a function that always returns its input argument
-         */
-        static <T> GraalFunction<T, T> identity() {
-            return value -> value;
         }
     }
 
@@ -359,6 +301,12 @@ public class GraalEngine {
             contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
         }
         engine = builder.build();
+
+        jvmNpmSource = GraalSource.builder()
+                .withResource("/js/jvm-npm.js")
+                .withName("jvm-npm")
+                .build()
+                .getSource();
     }
 
     /**
@@ -464,118 +412,18 @@ public class GraalEngine {
         var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
-                .map(bo -> bo.get("_additionalModuleLoadDirectory"))
+                .map(bo -> bo.get(ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
-        String[] deployedAtParts = deployedAt.split("/");
-        final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
-        final String deployedAtCacheDir = deployedAtDir + "__cache";
-        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
-
         // Override the default load function to allow proper mapping of file for debugging
-        GraalFunction<Object, Value> loadFunction = new GraalFunction<>() {
-            @Override
-            public Value apply(Object value) {
-
-                try {
-                    final Source source;
-
-                    if (value instanceof String) {
-                        // a path or url in string format
-                        try {
-                            // try to parse as URL
-                            return apply(new URL((String) value));
-                        } catch (MalformedURLException murle) {
-                            // on failure fallback to file
-                            return apply(new File((String) value));
-                        }
-                    } else if (value instanceof URL) {
-                        // a url
-                        source = Source.newBuilder("js", (URL) value).build();
-                    } else if (value instanceof File) {
-                        // a local file
-                        source = Source.newBuilder("js", (File) value).build();
-                    } else if (value instanceof Map) {
-                        // a json document
-                        final String script = (String) ((Map) value).get("script");
-                        // might be optional
-                        final String name = (String) ((Map) value).get("name");
-
-                        if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || skipFileWrite) {
-                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
-                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
-                        } else {
-                            final URI uri;
-                            if (name.charAt(0) != '/') {
-                                // relative uri
-                                uri = new File(io.getCwd(), name).toURI();
-                            } else {
-                                // absolute uri
-                                uri = new File(name).toURI();
-                            }
-
-                            // Write script contents to a temp file
-                            // Passing the File object to the Graal Source give a better debug experience as it will
-                            // update the debug window with new code as soon as it is detected
-                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
-                            File tempFile = tempFilePath.toFile();
-
-                            String tempFilePathStr = tempFilePath.toString();
-                            String contentType = tempFilePathStr.endsWith(".mjs")
-                                    ? "application/javascript+module"
-                                    : "application/javascript";
-
-                            // If hot reload is enabled we want to disable hot reload for anything in
-                            // node_modules unless it is a TraceLink module
-                            boolean hotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false)
-                                    && (!tempFilePathStr.contains("/node_modules/")
-                                    || tempFilePathStr.contains("/node_modules/@tracelink/"));
-
-                            synchronized (writeFileLock.computeIfAbsent(tempFilePathStr, ign -> new Object())) {
-                                if (!tempFile.exists() || hotReload) {
-                                    Files.createDirectories(tempFilePath.getParent());
-                                    Files.writeString(tempFilePath,
-                                            script,
-                                            StandardCharsets.UTF_8,
-                                            StandardOpenOption.CREATE,
-                                            StandardOpenOption.WRITE,
-                                            StandardOpenOption.TRUNCATE_EXISTING);
-                                }
-
-                                source = builtSources.compute(tempFilePathStr, (fn, graalSource) -> {
-                                    boolean exists = Objects.nonNull(graalSource);
-                                    if (!exists || hotReload) {
-                                        graalSource = Try.of(() -> Source.newBuilder(JsUtils.LANG, tempFile)
-                                                .mimeType(contentType)
-                                                .name(uri.getPath())
-                                                .build())
-                                                .onFailure(ex -> loggerJs.error("Failed to build Source object for ["
-                                                        + tempFilePathStr + "] replace=" + exists
-                                                        + " hotReload=" + hotReload, ex))
-                                                .orElseThrow(RuntimeException::new);
-                                    }
-
-                                    return graalSource;
-                                });
-                            }
-                        }
-                    } else {
-                        throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
-                    }
-
-                    Value result = context.eval(source);
-                    if (result.isException()) {
-                        throw new RuntimeException(JsUtils.jsErrorToException(result));
-                    } else if (result.isNull()) {
-                        throw new RuntimeException("Unexpected null eval result");
-                    }
-
-                    return result;
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
-                }
-            }
-        };
+        var loadFunction = new GraalSourceLoadFunction(
+                context,
+                io,
+                writeFileLock,
+                builtSources,
+                buildOptions,
+                deployedAt,
+                loggerJs);
 
         bindings.putMember("load", loadFunction);
 
@@ -584,12 +432,6 @@ public class GraalEngine {
         bindings.putMember("log", loggerJs);
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
-
-        Source jvmNpmSource = GraalSource.builder()
-                .withResource("/js/jvm-npm.js")
-                .withName("jvm-npm")
-                .build()
-                .getSource();
 
         context.enter();
         var jvmNPM = context.eval(jvmNpmSource);

@@ -14,7 +14,7 @@ import org.graalvm.polyglot.HostAccess;
 
 import java.util.Optional;
 
-@JsClass(displayName = "WorldviewReadResultEntry")
+@JsClass(displayName = "TLDBReadResultEntry")
 public class WorldviewReadResultEntryImpl implements ReadResultEntry {
 
     private String primaryKey;

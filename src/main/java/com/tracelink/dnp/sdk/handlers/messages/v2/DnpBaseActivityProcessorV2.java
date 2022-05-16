@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -25,11 +24,13 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  * Created by itopping 17Dec2021
  */
-public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessorV2 {
+public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessorV2<TLActivityReturnV2> {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
@@ -76,18 +77,12 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
-                .flatMap(intMessage -> handleMessage(intMessage, intMessage.getDecodedPayload()))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
+                .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
-                .flatMap(activityReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(messageV2, activityReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                }).map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
+                .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
+                        postProcessingTimer))
+                .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
     }
 
@@ -97,7 +92,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     private Single<Optional<Message>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
-        return handleSuccessReturn(mpfIntermediateMessage, activityReturn);
+        return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn));
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

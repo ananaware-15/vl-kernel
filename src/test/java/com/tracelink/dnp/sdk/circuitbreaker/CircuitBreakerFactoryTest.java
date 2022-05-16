@@ -1,0 +1,136 @@
+package com.tracelink.dnp.sdk.circuitbreaker;
+
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.utils.Utils;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.function.Predicate;
+
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+
+@SuppressWarnings("deprecation")
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Utils.class, CircuitBreaker.class})
+public class CircuitBreakerFactoryTest {
+
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + CircuitBreakerFactoryTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + CircuitBreakerFactoryTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
+    @Test
+    public void testCreateCircuitBreakerKnownType() {
+        Class<?> targetInterface = TLDBClientRx.class;
+        String breakerName = targetInterface.getName();
+
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createStartUpLogger(anyString(), any())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, startsWith(getClass().getPackageName()));
+
+            name = name.replace(getClass().getPackageName(), "");
+            assertThat(name, is("." + targetInterface.getSimpleName()));
+
+            return UnitTestUtils.createUnitTestLogger(getClass());
+        });
+
+        float rateThreshold = 100.0F;
+        int numCalls = 1;
+        TLCircuitBreakerConfig breakerConfig = new TLCircuitBreakerConfig()
+                .withFailureRateThreshold(rateThreshold)
+                .withSlowCallRateThreshold(rateThreshold)
+                .withMinimumNumberOfCalls(1);
+        breakerConfig.getRecordExceptions().add(TLDBServerBusyException.class.getName());
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, is(breakerName));
+
+            CircuitBreakerConfig cfg = inv.getArgument(1);
+            assertThat(cfg.getFailureRateThreshold(), is(rateThreshold));
+            assertThat(cfg.getMinimumNumberOfCalls(), is(numCalls));
+
+            Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
+            assertThat(exceptionPredicate.test(new InternalServerErrorException("")), is(true));
+            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(true));
+            assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
+
+            return inv.callRealMethod();
+        });
+
+        TLCircuitBreaker breaker = CircuitBreakerFactory
+                .createCircuitBreaker(breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE);
+        assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
+    }
+
+    @Test
+    public void testCreateCircuitBreakerUnknownType() {
+        Class<?> targetInterface = WorldviewClientRx.class;
+        String breakerName = targetInterface.getName();
+
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createStartUpLogger(anyString(), any())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, startsWith(getClass().getPackageName()));
+
+            name = name.replace(getClass().getPackageName(), "");
+            assertThat(name, is("." + targetInterface.getSimpleName()));
+
+            return UnitTestUtils.createUnitTestLogger(getClass());
+        });
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, is(breakerName));
+
+            CircuitBreakerConfig cfg = inv.getArgument(1);
+            Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
+            assertThat(exceptionPredicate.test(new InternalServerErrorException("")), is(true));
+            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(false));
+            assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
+
+            return inv.callRealMethod();
+        });
+
+        TLCircuitBreaker breaker = CircuitBreakerFactory
+                .createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE);
+        assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
+    }
+}

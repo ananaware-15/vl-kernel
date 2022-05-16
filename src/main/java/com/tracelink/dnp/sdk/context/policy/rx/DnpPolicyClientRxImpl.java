@@ -26,10 +26,10 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     public DnpPolicyClientRxImpl(DnpContextBuilder builder,
                                  TLAuthzTokenClient tokenClient,
                                  SolutionClient solutionClient) {
-        JsonObject tokenJson = tokenClient.getAuthzClaims();
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig, builder.getLogger());
+        this.dnpOpaInput = DnpOpaInput.generate(tokenClient.getAuthzClaims(), headers,
+                moduleConfig, builder.getLogger());
         this.policyVerifier = builder.getPolicyVerifier();
         this.solutionClient = solutionClient;
     }
@@ -50,7 +50,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     @Override
     public Single<JsonObject> evaluate(String policyName) {
         return policyVerifier.evaluate(this.dnpOpaInput, this.solutionClient.id(), policyName)
-                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
                 .observeOn(Schedulers.io());
     }
 
@@ -58,7 +57,6 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
     public Single<JsonObject> evaluate(String policyName, JsonObject data) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
         return policyVerifier.evaluate(dnpOpaInputWithData, this.solutionClient.id(), policyName)
-                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
                 .observeOn(Schedulers.io());
     }
 }

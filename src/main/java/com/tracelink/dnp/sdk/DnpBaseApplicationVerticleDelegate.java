@@ -494,11 +494,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                       || PropertiesUtils.disableLocalMessageHandlers()
-               ? Completable.complete()
-               : messagePipelineManager.start(parent.createContextReqsCarrier())
-                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                || PropertiesUtils.disableLocalMessageHandlers()
+                ? Completable.complete()
+                : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getAppName())
+                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override
@@ -537,7 +537,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         defaultLogger.info("Successfully stopped all ({}) {} application modules",
                                 appModuleHolders.size(), getType());
                         appModuleHolders.clear();
-                    });
+                    })
+                    .andThen(Completable.fromAction(() -> messagePipelineManager.stop().subscribe()));
         }
         return Completable.complete()
                 .doOnComplete(() -> defaultLogger.info("No {} application modules found to stop", getType()));
@@ -616,7 +617,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.onStart(startupContext);
+        return moduleHolder.onStart(startupContext)
+                .doOnError(e -> this.moduleHealthChecks.stream()
+                        .filter(h -> h.getModuleHash() == parent.moduleContext.moduleHash())
+                        // TLNK-48965 permanently set module health check to failed
+                        .findFirst().ifPresentOrElse(h -> h.setHealthCheckPermanently("Module start failed", e),
+                                () -> defaultLogger.error("Module start failed and no module healthcheck registered")));
     }
 
     private Completable createAndRegisterModuleHealthCheck(TLApplicationModuleHolder moduleHolder) {

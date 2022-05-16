@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.handlers.messages.v1;
@@ -19,7 +17,6 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
@@ -27,10 +24,12 @@ import org.apache.commons.io.FilenameUtils;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessorV1 {
+public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessorV1<TLActivityMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE = "activity";
 
@@ -78,18 +77,12 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
-                .flatMap(this::handleMessage)
+                .flatMap(message -> wrapMetricInSingle(preProcess(message),
+                        preProcessingTimer))
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, messageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                })
+                .flatMap(messageReturn ->
+                        wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer))
                 .map(List::of);
     }
 
@@ -112,7 +105,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<MessageInternal> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return handleSuccessReturn(mpfIntermediateMessage, activityMessageReturnSuccess);
+        return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, activityMessageReturnSuccess));
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,

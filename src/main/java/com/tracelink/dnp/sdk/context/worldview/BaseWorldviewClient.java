@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
@@ -62,6 +63,7 @@ public abstract class BaseWorldviewClient {
     protected final SolutionClient solutionClient;
     protected final RedisClient redisClient;
     protected final TLCustomizationCache tlCustomizationCache;
+    protected final TLAuthzTokenClient tokenClient;
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
@@ -84,6 +86,7 @@ public abstract class BaseWorldviewClient {
         this.redisClient = redisClient;
         this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
         this.solutionClient = solutionClient;
+        this.tokenClient = wvAccessControls.getTokenClient();
     }
 
     /**
@@ -176,6 +179,17 @@ public abstract class BaseWorldviewClient {
         }
     }
 
+    /**
+     * No-ops customization
+     *
+     * @param solutionId solutionId
+     * @param schemaId   schemaId
+     * @return Customization
+     */
+    protected Single<TLCustomizationCache.Customization> getNoOpsLatestCustomizationFromRedis(
+            String solutionId, String schemaId) {
+        return Single.just(new TLCustomizationCache.Customization());
+    }
 
     /**
      * Get latest customizations from redis
@@ -218,6 +232,15 @@ public abstract class BaseWorldviewClient {
             throw new WvClientException("SolutionClient passed to worldview client is null");
         }
         return solutionClient.id();
+    }
+
+    /**
+     * Get userId from tokenClient
+     *
+     * @return userId
+     */
+    protected String getUserId() {
+        return tokenClient.getUserId();
     }
 
 }

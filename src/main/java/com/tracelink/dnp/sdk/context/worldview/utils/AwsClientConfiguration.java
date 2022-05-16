@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -19,20 +21,8 @@ public class AwsClientConfiguration {
     private final AwsCredentialsProvider credentialsProvider;
     private final ClientOverrideConfiguration clientOverrides;
     private final Region region;
-    private S3Configuration s3Configuration;
-    private ElasticsearchConfiguration elasticsearchConfiguration;
-    private ContextLogger contextLogger;
-
-    /**
-     * Constructor for Default Config
-     * @param contextLogger {@link ContextLogger}
-     */
-    private AwsClientConfiguration(ContextLogger contextLogger) {
-        this.credentialsProvider = null;
-        this.clientOverrides = null;
-        this.region = Region.US_EAST_1;
-        this.contextLogger = contextLogger;
-    }
+    private final S3Configuration s3Configuration;
+    private final ElasticsearchConfiguration elasticsearchConfiguration;
 
     /**
      *  Constructor for Provided Config
@@ -68,6 +58,38 @@ public class AwsClientConfiguration {
 
     public ElasticsearchConfiguration getElasticsearchConfiguration() {
         return elasticsearchConfiguration;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (!(other instanceof AwsClientConfiguration)) {
+            return false;
+        }
+
+        AwsClientConfiguration that = (AwsClientConfiguration) other;
+
+        return new EqualsBuilder()
+                .append(credentialsProvider, that.credentialsProvider)
+                .append(clientOverrides, that.clientOverrides)
+                .append(region, that.region)
+                .append(s3Configuration, that.s3Configuration)
+                .append(elasticsearchConfiguration, that.elasticsearchConfiguration)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(credentialsProvider)
+                .append(clientOverrides)
+                .append(region)
+                .append(s3Configuration)
+                .append(elasticsearchConfiguration)
+                .toHashCode();
     }
 
     /*

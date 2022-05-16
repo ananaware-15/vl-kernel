@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.tracelink.dnp.adminutils.WorkflowUtils;
+import com.tracelink.dnp.api.context.cache.ContextCache;
+import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -14,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
@@ -37,6 +41,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -44,23 +49,28 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.doNothing;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({Schedulers.class, WorkflowUtils.class})
 public class TLDBContextTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -80,6 +90,8 @@ public class TLDBContextTest {
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private static MetricClient metric;
     private static Timer timer;
+    private static InstanceCacheClient cacheClient;
+    private static ContextCache cache;
 
     @Before
     public void before() {
@@ -134,6 +146,12 @@ public class TLDBContextTest {
         MeterRegistry registry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
         timer = Timer.builder("temp").register(registry);
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
+
+        cacheClient = mock(InstanceCacheClient.class);
+        cache = mock(ContextCache.class);
+        PowerMockito.mockStatic(WorkflowUtils.class);
+        when(dnpContext.instanceCache()).thenReturn(cacheClient);
+        when(cacheClient.createCache()).thenReturn(cache);
     }
 
     @After
@@ -191,7 +209,7 @@ public class TLDBContextTest {
                             return Single.just(writeResult);
                         });
 
-        clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
+        clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockContext, true).blockingGet();
         assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 
@@ -209,7 +227,7 @@ public class TLDBContextTest {
                             return Single.just(writeResult);
                         });
 
-        clientRx.saveMany(generateRandomDnpUsers(2), mockContext).blockingGet();
+        clientRx.saveMany(generateRandomDnpUsers(2), mockContext, true).blockingGet();
         assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 

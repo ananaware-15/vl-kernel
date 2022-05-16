@@ -25,6 +25,27 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 12343);
     private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
+    private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
+                    "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
+
+    /**
+     * Gets the default number of retries for exception thrown by app-config not found in redis
+     * @return  appConfigExceptionRetryCount
+     */
+    public static long getDefaultAppConfigExceptionRetryCount() {
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT;
+    }
+
+    /**
+     * Gets the default initial delay before retrying the exception caused by app-config not found in redis
+     * @return  initial delay for retying for exception thrown by app-config not found in redis
+     */
+    public static long getDefaultAppConfigExceptionRetryInitialDelayMs() {
+        return DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS;
+    }
 
     /**
      * Get the current namespace (aka environment).

@@ -82,6 +82,7 @@ public class TLLauncher extends TLLauncherInternal {
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(vertxPrometheusOptions)
+                        .setJvmMetricsEnabled(true)
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 

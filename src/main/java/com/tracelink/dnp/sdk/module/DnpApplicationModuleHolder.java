@@ -32,8 +32,7 @@ public class DnpApplicationModuleHolder extends JavaApplicationModuleHolder impl
     @Override
     public Completable onStart(TLContext context) {
         return getContext(context).andThen(applicationModule::onStart).toMaybe().ignoreElement()
-                .doOnError(ex -> context.log().error("Error while executing onStart of " + appModuleName, ex))
-                .onErrorComplete();
+                .doOnError(ex -> context.log().error("Error while executing onStart of " + appModuleName, ex));
     }
 
     @Override

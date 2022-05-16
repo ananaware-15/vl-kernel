@@ -100,6 +100,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
+                        .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withScanRecord(scanRecord)

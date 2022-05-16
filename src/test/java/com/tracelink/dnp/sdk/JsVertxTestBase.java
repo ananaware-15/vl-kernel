@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -72,13 +72,11 @@ public class JsVertxTestBase extends JsTestBase {
     protected ContextLogger contextLogger;
     private final String appName;
     private final String moduleName;
-    protected ModuleContext moduleContext;
     protected DnpApplicationVerticleDelegateJs jsVerticleDelegate;
     protected io.vertx.reactivex.core.Vertx coreVertx;
     protected TLDBClientRxImpl tldbClientRx;
     protected TLApplicationVerticle parentVerticle;
     private io.vertx.core.Vertx vertx;
-    private com.tracelink.dnp.utils.parser.JsonObject defaultConfig;
 
     @Mock
     protected TLDBDelegator tldbDelegator;
@@ -151,23 +149,13 @@ public class JsVertxTestBase extends JsTestBase {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-        defaultConfig.put("moduleHealthcheck",
-                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
-                        .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
-
-        moduleContext = createModuleContext();
-
         parentVerticle = new TLApplicationVerticle();
         this.vertx = Vertx.vertx();
         parentVerticle.init(this.vertx, Mockito.mock(Context.class));
         parentVerticle.moduleContext = moduleContext;
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject();
-        parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
+        parentVerticle.vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = ContextPoolHelper.createConductor();
@@ -233,12 +221,27 @@ public class JsVertxTestBase extends JsTestBase {
                 .withVertx(jsVerticleDelegate.getVertex())
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(prefixLookupManager)
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
         return EventClientImplTest.createClient(contextBuilder);
     }
 
-    private ModuleContext createModuleContext() {
+    @Override
+    protected com.tracelink.dnp.utils.parser.JsonObject getDefaultConfig() {
+        var config = new com.tracelink.dnp.utils.parser.JsonObject();
+        config.put("initialOwner", "test");
+        config.put("initialInternalDataSpace", "test");
+        config.put("initialOutboundDataSpace", "test");
+        config.put("moduleHealthcheck",
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                        .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
+
+        return config;
+    }
+
+    @Override
+    protected ModuleContext buildModuleContext(com.tracelink.dnp.utils.parser.JsonObject moduleConfig) {
         return ModuleContext.builder()
                 .withModuleType("javascript")
                 .withApplicationId(uuid())
@@ -248,7 +251,7 @@ public class JsVertxTestBase extends JsTestBase {
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
-                .withConfigMap(defaultConfig.getMap())
+                .withConfigMap(moduleConfig.getMap())
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
     }

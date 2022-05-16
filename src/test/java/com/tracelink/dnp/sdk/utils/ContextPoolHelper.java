@@ -77,9 +77,9 @@ public class ContextPoolHelper {
         poolConfig.setMaxTotal(1000);
 
         Map<String, String> buildOptions =
-                Map.of("_additionalModuleLoadDirectory",
+                Map.of(GraalEngine.ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY,
                         Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString(),
-                        "_skipFileWrite", "true");
+                        GraalEngine.ContextBuildOption.SKIP_FILE_WRITE, "true");
 
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class))
                 .withBuildOptions(buildOptions);

@@ -9,7 +9,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerP
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -52,7 +51,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.junit.MatcherAssert;
-import org.jetbrains.annotations.NotNull;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -122,7 +120,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     }
 
     @Before
-    public void init() {
+    public void init() throws Exception {
+        super.beforeEach();
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
@@ -227,7 +226,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
-                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -306,7 +305,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
-                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -359,7 +358,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
-                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -520,7 +519,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
-                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();

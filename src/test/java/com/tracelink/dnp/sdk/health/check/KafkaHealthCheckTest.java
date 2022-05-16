@@ -59,7 +59,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({DefaultMetricRegistry.class, TLKafkaClient.class, AdminClient.class, TLRedisClientRegistry.class, KafkaHealthCheck.class})
 public class KafkaHealthCheckTest {
-    private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(RedisHealthCheckTest.class);
+    private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(KafkaHealthCheckTest.class);
     private static Vertx vertx;
     private static TLKafkaClient kafkaClient;
     private KafkaHealthCheck kafkaHealthCheck;

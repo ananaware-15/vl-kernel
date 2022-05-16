@@ -2,21 +2,28 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.reactivex.Single;
+import org.elasticsearch.action.get.MultiGetItemResponse;
+import org.elasticsearch.action.get.MultiGetResponse;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -27,11 +34,14 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
-import java.util.Map;
-import java.util.Optional;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -41,6 +51,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
@@ -48,9 +59,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 public class TLCircuitBreakerTest {
 
-    private final int minimumNumberOfCalls = 10;
-    private ModuleContext moduleContext;
-    private CircuitBreakerRegistry circuitBreakerRegistry;
+    private static final int runCount = 20;
+    private static final int minimumNumberOfCalls = 10;
+    private static ResourceCircuitBreakerRegistry registry;
+    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
 
     @BeforeClass
     public static void beforeAll() {
@@ -58,6 +70,9 @@ public class TLCircuitBreakerTest {
         System.out.println("**** Begin Test " + TLCircuitBreakerTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        registry = ResourceCircuitBreakerRegistry.getInstance();
+        registry.setConfig(createConfig());
     }
 
     @AfterClass
@@ -69,15 +84,14 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        Optional.ofNullable(moduleContext).ifPresent(ModuleCollection::removeAll);
+        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.clear();
     }
 
     @Test
     public void tldbIntegrationTest() {
         final Class<TLDBClient> targetInterface = TLDBClient.class;
-        initialize(targetInterface);
 
-        final int runCount = 20;
         AtomicInteger readCount = new AtomicInteger();
         ReadResult readResult = PowerMockito.mock(ReadResult.class);
         PowerMockito.when(readResult.documents()).thenReturn(Lists.newArrayList());
@@ -92,11 +106,12 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, moduleContext);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(targetInterface);
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        TLCircuitBreaker breaker = circuitBreakerRegistry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
@@ -120,7 +135,7 @@ public class TLCircuitBreakerTest {
         // CB should now be open
         assertTrue(circuitBreakerOpen.get());
 
-        // The actual TLDB client method should have only been called minimumNumberOfCalls times
+        // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
@@ -137,11 +152,8 @@ public class TLCircuitBreakerTest {
 
     @Test
     public void tldbRxIntegrationTest() {
-        final Class<TLDBClientRx> targetInterface = TLDBClientRx.class;
-        initialize(targetInterface);
-
-        final int runCount = 20;
         AtomicInteger readCount = new AtomicInteger();
+
         ReadResult readResult = PowerMockito.mock(ReadResult.class);
         PowerMockito.when(readResult.documents()).thenReturn(Lists.newArrayList());
         PowerMockito.when(readResult.pagingInfo()).thenAnswer(inv -> String.valueOf(readCount.get()));
@@ -155,11 +167,67 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, moduleContext);
+        String key = uuid();
+        ReadContext readContext = ReadContext.builder().build();
+        rxClientTest(clientImpl, TLDBClientRx.class, readCount, InternalServerErrorException.class,
+                client -> client.getOne(key, readContext));
+    }
+
+    @Test
+    public void s3RxIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        S3Exception s3Exception = PowerMockito.mock(S3Exception.class);
+        PowerMockito.when(s3Exception.isThrottlingException()).thenReturn(true);
+
+        S3ClientRxImpl clientImpl = PowerMockito.mock(S3ClientRxImpl.class);
+        PowerMockito.when(clientImpl.doesObjectExist(any(S3TypeEnum.class), anyString())).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(s3Exception);
+            } else {
+                return Single.just(true);
+            }
+        });
+
+        String key = uuid();
+        rxClientTest(clientImpl, S3ClientRx.class, readCount, S3Exception.class,
+                client -> client.doesObjectExist(S3TypeEnum.DYNAMIC, key));
+    }
+
+    @Test
+    public void elasticsearchRxIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        ElasticsearchException esException = PowerMockito.mock(ElasticsearchException.class);
+        PowerMockito.when(esException.isThrottlingException()).thenReturn(true);
+
+        ElasticsearchClientRxImpl clientImpl = PowerMockito.mock(ElasticsearchClientRxImpl.class);
+        PowerMockito.when(clientImpl.get(any(ESIndexTypeEnum.class), anyList())).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(esException);
+            } else {
+                MultiGetItemResponse[] responses = {};
+                return Single.just(new MultiGetResponse(responses));
+            }
+        });
+
+        List<String> keys = Collections.singletonList(uuid());
+        rxClientTest(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
+                client -> client.get(ESIndexTypeEnum.MAT, keys));
+    }
+
+    private <T> void rxClientTest(T clientImpl,
+                                  Class<T> targetInterface,
+                                  AtomicInteger readCount,
+                                  Class<? extends Throwable> initialFailureClass,
+                                  Function<T, Single<?>> clientCallback) {
+
+        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(targetInterface);
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        TLCircuitBreaker breaker = circuitBreakerRegistry.getCircuitBreaker(targetInterface);
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
@@ -167,16 +235,14 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        // Send 20 requests, all will fail.  Will be InternalServerErrorException until the CB opens.
-        String key = uuid();
-        ReadContext readContext = ReadContext.builder().build();
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
             int idx = i;
-            client.getOne(key, readContext)
+            clientCallback.apply(client)
                     .test()
                     .assertError(ex -> {
                         if (idx < minimumNumberOfCalls) {
-                            return ex instanceof InternalServerErrorException;
+                            return initialFailureClass.isAssignableFrom(ex.getClass());
                         } else {
                             return ex instanceof ServiceTemporaryUnavailableException;
                         }
@@ -186,7 +252,7 @@ public class TLCircuitBreakerTest {
         // CB should now be open
         assertTrue(circuitBreakerOpen.get());
 
-        // The actual TLDB client method should have only been called minimumNumberOfCalls times
+        // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
@@ -194,7 +260,7 @@ public class TLCircuitBreakerTest {
 
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
-            client.getOne(key, readContext)
+            clientCallback.apply(client)
                     .test()
                     .assertNoErrors();
         }
@@ -202,25 +268,11 @@ public class TLCircuitBreakerTest {
         assertFalse(circuitBreakerOpen.get());
     }
 
-    void initialize(Class<?> targetInterface) {
-        String configKey = CircuitBreakerFactory.getConfigKey(targetInterface);
-        Map<String, Object> configMap = Map.of(
-                configKey, Map.of(
-                        "failureRateThreshold", 10.0F,
-                        "minimumNumberOfCalls", minimumNumberOfCalls,
-                        "slidingWindowSize", minimumNumberOfCalls,
-                        "waitDurationInOpenStateMs", 250));
-
-        moduleContext = ModuleContext.builder()
-                .withModuleName(getClass().getSimpleName())
-                .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getName())
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .withConfigMap(configMap)
-                .build();
-
-        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
-        ModuleCollection.addItems(moduleContext, circuitBreakerRegistry);
+    private static TLCircuitBreakerConfig createConfig() {
+        return new TLCircuitBreakerConfig()
+                .withFailureRateThreshold(10.0F)
+                .withMinimumNumberOfCalls(minimumNumberOfCalls)
+                .withSlidingWindowSize(minimumNumberOfCalls)
+                .withWaitDurationInOpenStateMs(250);
     }
 }

@@ -1,13 +1,19 @@
 package com.tracelink.dnp.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
@@ -20,6 +26,9 @@ public class TLCircuitBreakerConfig {
     private int permittedNumberOfCallsInHalfOpenState = 10;
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
+    private List<String> recordExceptions = Lists.newArrayList(
+            InternalServerErrorException.class.getName(),
+            TimeoutException.class.getName());
 
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
@@ -159,6 +168,37 @@ public class TLCircuitBreakerConfig {
         return this;
     }
 
+    public List<String> getRecordExceptions() {
+        return recordExceptions;
+    }
+
+    public void setRecordExceptions(List<String> recordExceptions) {
+        this.recordExceptions = recordExceptions;
+    }
+
+    public TLCircuitBreakerConfig withRecordExceptions(List<String> recordExceptions) {
+        this.recordExceptions = recordExceptions;
+        return this;
+    }
+
+    /**
+     * Convert list of record exceptions class names to an array of Class objects.
+     *
+     * @return Array of Class objects
+     */
+    @SuppressWarnings("unchecked")
+    @JsonIgnore
+    public Class<? extends Throwable>[] getErrorClasses() {
+        return recordExceptions.stream()
+                .filter(StringUtils::isNotEmpty)
+                .map(name -> Try.success(name)
+                        .mapTry(Class::forName)
+                        .filter(Throwable.class::isAssignableFrom)
+                        .getOrElseGet(ex -> null))
+                .filter(Objects::nonNull)
+                .toArray(Class[]::new);
+    }
+
     /**
      * Create a CircuitBreakerConfig.Builder and initialize with the current values.
      *
@@ -175,6 +215,7 @@ public class TLCircuitBreakerConfig {
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(this.getSlidingWindowSize())
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
-                .automaticTransitionFromOpenToHalfOpenEnabled(true);
+                .automaticTransitionFromOpenToHalfOpenEnabled(true)
+                .recordExceptions(this.getErrorClasses());
     }
 }

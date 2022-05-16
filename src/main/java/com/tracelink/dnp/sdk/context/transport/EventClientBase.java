@@ -64,7 +64,7 @@ public class EventClientBase {
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;
-    private final ContextLogger logger;
+    protected final ContextLogger logger;
     private final EventUtils utils;
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
     private final PrefixLookupManagerVertex prefixLookupManager;

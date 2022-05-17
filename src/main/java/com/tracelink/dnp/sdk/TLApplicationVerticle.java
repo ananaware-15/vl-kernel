@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -24,7 +23,6 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.ElasticsearchHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
-import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
 import com.tracelink.dnp.sdk.health.check.S3HealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -79,7 +77,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private ContextPoolConductor contextPoolConductor;
-    private CircuitBreakerRegistry circuitBreakerRegistry;
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
                                      TLMessageHandlerRegistry messageHandlerRegis) {
@@ -152,7 +149,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        circuitBreakerRegistry = new CircuitBreakerRegistry(moduleContext);
         return Completable.fromAction(() -> JavaScriptClientSourceCache.initializeModule(moduleContext))
                 .andThen(Completable.defer(this::startAppHealthChecks))
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
@@ -169,7 +165,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStop() {
         return Observable.fromIterable(internalDelegates)
                 .flatMapCompletable(InternalDelegate::onStop)
-                .andThen(Completable.fromAction(() -> circuitBreakerRegistry.close()))
                 .andThen(Completable.fromAction(() -> JavaScriptClientSourceCache.cleanupModule(moduleContext)))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
@@ -397,9 +392,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
-        }
-        if (PropertiesUtils.enableRedisHealthCheck()) {
-            ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableS3HealthCheck", false)) {
             ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxRef.get()));

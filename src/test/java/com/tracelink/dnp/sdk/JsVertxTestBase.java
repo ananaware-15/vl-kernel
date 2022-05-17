@@ -73,13 +73,11 @@ public class JsVertxTestBase extends JsTestBase {
     protected ContextLogger contextLogger;
     private final String appName;
     private final String moduleName;
-    protected ModuleContext moduleContext;
     protected DnpApplicationVerticleDelegateJs jsVerticleDelegate;
     protected io.vertx.reactivex.core.Vertx coreVertx;
     protected TLDBClientRxImpl tldbClientRx;
     protected TLApplicationVerticle parentVerticle;
     private io.vertx.core.Vertx vertx;
-    private com.tracelink.dnp.utils.parser.JsonObject defaultConfig;
 
     @Mock
     protected TLDBDelegator tldbDelegator;
@@ -143,16 +141,6 @@ public class JsVertxTestBase extends JsTestBase {
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-
-        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-        defaultConfig.put("moduleHealthcheck",
-                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
-                        .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
-
-        moduleContext = createModuleContext();
 
         parentVerticle = new TLApplicationVerticle();
         this.vertx = Vertx.vertx();
@@ -232,7 +220,21 @@ public class JsVertxTestBase extends JsTestBase {
         return EventClientImplTest.createClient(contextBuilder);
     }
 
-    private ModuleContext createModuleContext() {
+    @Override
+    protected com.tracelink.dnp.utils.parser.JsonObject getDefaultConfig() {
+        var config = new com.tracelink.dnp.utils.parser.JsonObject();
+        config.put("initialOwner", "test");
+        config.put("initialInternalDataSpace", "test");
+        config.put("initialOutboundDataSpace", "test");
+        config.put("moduleHealthcheck",
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                        .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
+
+        return config;
+    }
+
+    @Override
+    protected ModuleContext buildModuleContext(com.tracelink.dnp.utils.parser.JsonObject moduleConfig) {
         return ModuleContext.builder()
                 .withModuleType("javascript")
                 .withApplicationId(uuid())
@@ -242,7 +244,7 @@ public class JsVertxTestBase extends JsTestBase {
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
-                .withConfigMap(defaultConfig.getMap())
+                .withConfigMap(moduleConfig.getMap())
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
     }

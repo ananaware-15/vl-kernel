@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.AthenaClient;
 import com.tracelink.dnp.api.context.worldview.DynamoClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
@@ -11,12 +10,9 @@ import com.tracelink.dnp.api.context.worldview.RedshiftClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import software.amazon.awssdk.regions.Region;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 
-import java.util.Map;
+import java.util.Optional;
 
 public class WorldviewClientImpl implements WorldviewClient {
 
@@ -30,18 +26,16 @@ public class WorldviewClientImpl implements WorldviewClient {
     private final S3Client s3Client;
     private final TLDBClient tldbClient;
 
-
     private WorldviewClientImpl(WALClientBuilder builder) {
-
-        this.athenaClient = builder.athenaClient;
-        this.dynamoClient = builder.dynamoClient;
-        this.esClient = builder.esClient;
-        this.glueClient = builder.glueClient;
-        this.memcachedClient = builder.memcachedClient;
-        this.redisClient = builder.redisClient;
-        this.redshiftClient = builder.redshiftClient;
-        this.s3Client = builder.s3Client;
-        this.tldbClient = builder.tldbClient;
+        this.athenaClient = getProxy(builder.athenaClient, AthenaClient.class);
+        this.dynamoClient = getProxy(builder.dynamoClient, DynamoClient.class);
+        this.esClient = getProxy(builder.esClient, ElasticsearchClient.class);
+        this.glueClient = getProxy(builder.glueClient, GlueClient.class);
+        this.memcachedClient = getProxy(builder.memcachedClient, MemcachedClient.class);
+        this.redisClient = getProxy(builder.redisClient, RedisClient.class);
+        this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClient.class);
+        this.s3Client = getProxy(builder.s3Client, S3Client.class);
+        this.tldbClient = getProxy(builder.tldbClient, TLDBClient.class);
     }
 
     @Override
@@ -89,6 +83,12 @@ public class WorldviewClientImpl implements WorldviewClient {
         return tldbClient;
     }
 
+    private <T> T getProxy(T target, Class<T> interfaceType) {
+        return Optional.ofNullable(target)
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
+                .orElse(target);
+    }
+
     public static WALClientBuilder builder() {
         return new WALClientBuilder();
     }
@@ -106,7 +106,6 @@ public class WorldviewClientImpl implements WorldviewClient {
         private TLDBClient tldbClient;
 
         private WALClientBuilder() {
-
         }
 
         public WALClientBuilder withAthena(AthenaClient athena) {

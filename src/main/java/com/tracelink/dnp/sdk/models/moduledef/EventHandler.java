@@ -15,7 +15,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
     private boolean disableTranslation = false;
     private List<String> extendedTypeNames = Lists.newArrayList();
 
-    EventHandler() {
+    public EventHandler() {
     }
 
     public String getInput() {
@@ -26,12 +26,22 @@ public class EventHandler extends HandlerInfo<EventHandler> {
         this.input = input;
     }
 
+    public EventHandler withInput(String input) {
+        this.input = input;
+        return this;
+    }
+
     public String getOutput() {
         return output;
     }
 
     public void setOutput(String output) {
         this.output = output;
+    }
+
+    public EventHandler withOutput(String output) {
+        this.output = output;
+        return this;
     }
 
     public boolean isDisableTranslation() {
@@ -42,6 +52,11 @@ public class EventHandler extends HandlerInfo<EventHandler> {
         this.disableTranslation = disableTranslation;
     }
 
+    public EventHandler withDisableTranslation(boolean disableTranslation) {
+        this.disableTranslation = disableTranslation;
+        return this;
+    }
+
     public List<String> getExtendedTypeNames() {
         return extendedTypeNames;
     }
@@ -50,51 +65,9 @@ public class EventHandler extends HandlerInfo<EventHandler> {
         this.extendedTypeNames = extendedTypeNames;
     }
 
-    /**
-     * @return a TLHandler containing the info of this object.
-     */
-    public TLHandler toTLHandler() {
-        return new TLHandler() {
-            @Override
-            public Class<? extends Annotation> annotationType() {
-                return TLHandler.class;
-            }
-
-            @Override
-            public String input() {
-                return input;
-            }
-
-            @Override
-            public boolean disableTranslation() {
-                return disableTranslation;
-            }
-
-            @Override
-            public String output() {
-                return output;
-            }
-
-            @Override
-            public String[] publish() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] uses() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] policies() {
-                return new String[0];
-            }
-
-            @Override
-            public String[] enforcementPoints() {
-                return enforcementPoints;
-            }
-        };
+    public EventHandler withExtendedTypeNames(List<String> extendedTypeNames) {
+        this.extendedTypeNames = extendedTypeNames;
+        return this;
     }
 
     @Override

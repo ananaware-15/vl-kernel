@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
@@ -419,6 +420,35 @@ public abstract class DnpBaseMessageProcessor<T>
 
     private void setTLMessageHandler(TLMessageHandler tlMessageHandler) {
         this.tlMessageHandler = tlMessageHandler;
+    }
+
+
+    /***
+     * During processing by the message handler, the application may use lib-admin-utils to change ownership,
+     * processNetwork, authZToken, etc. for outbound messages. We need to capture these changes into subsequent
+     * requests
+     * @param mpfIntermediateMessage MPF intermediat message containing headers and contextt
+     * @return mpfIntermediateMessage
+     */
+    protected Single<MPFIntermidateMessage> updateDnpMessageHeaderInternalFromContext(MPFIntermidateMessage
+                                                                                              mpfIntermediateMessage) {
+        var context = mpfIntermediateMessage.getContext();
+        var coreHeaders = (CoreHeadersImpl) context.headers().event();
+        var dnpMessageHeaderInternal = mpfIntermediateMessage.getMessageInternal().getDnpMessageHeaderInternal();
+
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
+            dnpMessageHeaderInternal.setContextualOwner(coreHeaders.contextualOwner());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getOwnerId(), coreHeaders.ownerId())) {
+            dnpMessageHeaderInternal.setOwnerId(context.headers().event().ownerId());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            dnpMessageHeaderInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        }
+        if (!StringUtils.equals(dnpMessageHeaderInternal.getAuthzToken(),coreHeaders.getAuthZToken())) {
+            dnpMessageHeaderInternal.setAuthzToken(coreHeaders.getAuthZToken());
+        }
+        return Single.just(mpfIntermediateMessage);
     }
 
     protected Single<TranslateClient> getTranslateClient(MPFIntermidateMessage mpfIntermidateMessage) {

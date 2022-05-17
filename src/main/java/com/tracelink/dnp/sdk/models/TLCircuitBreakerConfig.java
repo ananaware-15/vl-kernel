@@ -1,13 +1,21 @@
 package com.tracelink.dnp.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
@@ -20,6 +28,11 @@ public class TLCircuitBreakerConfig {
     private int permittedNumberOfCallsInHalfOpenState = 10;
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
+    private List<String> recordExceptions = Lists.newArrayList(
+            InternalServerErrorException.class.getName(),
+            TimeoutException.class.getName(),
+            TLDBServerBusyException.class.getName(),
+            RedisTimeoutException.class.getName());
 
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
@@ -66,6 +79,11 @@ public class TLCircuitBreakerConfig {
         this.failureRateThreshold = failureRateThreshold;
     }
 
+    public TLCircuitBreakerConfig withFailureRateThreshold(float failureRateThreshold) {
+        this.failureRateThreshold = failureRateThreshold;
+        return this;
+    }
+
     public float getSlowCallRateThreshold() {
         return slowCallRateThreshold;
     }
@@ -74,12 +92,22 @@ public class TLCircuitBreakerConfig {
         this.slowCallRateThreshold = slowCallRateThreshold;
     }
 
+    public TLCircuitBreakerConfig withSlowCallRateThreshold(float slowCallRateThreshold) {
+        this.slowCallRateThreshold = slowCallRateThreshold;
+        return this;
+    }
+
     public int getMinimumNumberOfCalls() {
         return minimumNumberOfCalls;
     }
 
     public void setMinimumNumberOfCalls(int minimumNumberOfCalls) {
         this.minimumNumberOfCalls = minimumNumberOfCalls;
+    }
+
+    public TLCircuitBreakerConfig withMinimumNumberOfCalls(int minimumNumberOfCalls) {
+        this.minimumNumberOfCalls = minimumNumberOfCalls;
+        return this;
     }
 
     public long getSlowCallDurationThresholdMs() {
@@ -95,6 +123,11 @@ public class TLCircuitBreakerConfig {
         this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
     }
 
+    public TLCircuitBreakerConfig withSlowCallDurationThresholdMs(long slowCallDurationThresholdMs) {
+        this.slowCallDurationThresholdMs = slowCallDurationThresholdMs;
+        return this;
+    }
+
     public int getPermittedNumberOfCallsInHalfOpenState() {
         return permittedNumberOfCallsInHalfOpenState;
     }
@@ -103,12 +136,22 @@ public class TLCircuitBreakerConfig {
         this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
     }
 
+    public TLCircuitBreakerConfig withPermittedNumberOfCallsInHalfOpenState(int permittedNumberOfCallsInHalfOpenState) {
+        this.permittedNumberOfCallsInHalfOpenState = permittedNumberOfCallsInHalfOpenState;
+        return this;
+    }
+
     public int getSlidingWindowSize() {
         return slidingWindowSize;
     }
 
     public void setSlidingWindowSize(int slidingWindowSize) {
         this.slidingWindowSize = slidingWindowSize;
+    }
+
+    public TLCircuitBreakerConfig withSlidingWindowSize(int slidingWindowSize) {
+        this.slidingWindowSize = slidingWindowSize;
+        return this;
     }
 
     public long getWaitDurationInOpenStateMs() {
@@ -122,6 +165,42 @@ public class TLCircuitBreakerConfig {
 
     public void setWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
         this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+    }
+
+    public TLCircuitBreakerConfig withWaitDurationInOpenStateMs(long waitDurationInOpenStateMs) {
+        this.waitDurationInOpenStateMs = waitDurationInOpenStateMs;
+        return this;
+    }
+
+    public List<String> getRecordExceptions() {
+        return recordExceptions;
+    }
+
+    public void setRecordExceptions(List<String> recordExceptions) {
+        this.recordExceptions = recordExceptions;
+    }
+
+    public TLCircuitBreakerConfig withRecordExceptions(List<String> recordExceptions) {
+        this.recordExceptions = recordExceptions;
+        return this;
+    }
+
+    /**
+     * Convert list of record exceptions class names to an array of Class objects.
+     *
+     * @return Array of Class objects
+     */
+    @SuppressWarnings("unchecked")
+    @JsonIgnore
+    public Class<? extends Throwable>[] getErrorClasses() {
+        return recordExceptions.stream()
+                .filter(StringUtils::isNotEmpty)
+                .map(name -> Try.success(name)
+                        .mapTry(Class::forName)
+                        .filter(Throwable.class::isAssignableFrom)
+                        .getOrElseGet(ex -> null))
+                .filter(Objects::nonNull)
+                .toArray(Class[]::new);
     }
 
     /**
@@ -140,6 +219,7 @@ public class TLCircuitBreakerConfig {
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(this.getSlidingWindowSize())
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
-                .automaticTransitionFromOpenToHalfOpenEnabled(true);
+                .automaticTransitionFromOpenToHalfOpenEnabled(true)
+                .recordExceptions(this.getErrorClasses());
     }
 }

@@ -55,11 +55,10 @@ import static org.mockito.Mockito.doReturn;
 @PrepareForTest({RedisClientHolder.class})
 public class EventUtilsTest extends JavaTestBase {
 
-
-
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);

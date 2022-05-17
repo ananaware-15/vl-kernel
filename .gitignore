@@ -9,7 +9,7 @@ target/
 examples/
 ignite/
 __MACOSX/
-build/
+/build/
 src/main/resources/localConfig.json
 *.iml
 *.ipr

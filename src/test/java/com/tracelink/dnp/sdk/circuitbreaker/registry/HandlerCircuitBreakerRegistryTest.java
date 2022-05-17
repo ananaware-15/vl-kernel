@@ -115,7 +115,7 @@ public class HandlerCircuitBreakerRegistryTest {
         assertThat(circuitBreaker, is(notNullValue()));
 
         // Remove the breaker
-        registry.removeCircuitBreaker(topic);
+        circuitBreaker.close();
 
         // Get again, should be a new instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(topic);

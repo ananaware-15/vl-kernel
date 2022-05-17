@@ -27,16 +27,18 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-import io.micrometer.core.instrument.DistributionSummary;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
+
+import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -168,7 +170,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
         Single<String> s3Id;
-        messageLogger.info("Writing message to s3 with id : {}", ((Message) message).getMessageProcessingId());
+
         if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
                 moduleContext.getAppName())) {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(

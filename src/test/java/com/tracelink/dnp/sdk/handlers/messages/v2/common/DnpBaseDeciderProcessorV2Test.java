@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
@@ -18,14 +17,12 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -38,7 +35,8 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.Collections;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 
 /**
  * The test class for DnpBaseDeciderProcessor
@@ -52,7 +50,6 @@ public class DnpBaseDeciderProcessorV2Test {
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
-    private DnpMessageProcessorV2Builder messageProcessorV2Builder;
 
     @BeforeClass
     public static void before() {
@@ -77,12 +74,6 @@ public class DnpBaseDeciderProcessorV2Test {
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
         MetricTestUtils.setupRegistry();
-        DnpMessageProcessorV2Builder builder = (DnpMessageProcessorV2Builder)
-            new DnpMessageProcessorV2Builder()
-                .withVertx(vertx)
-                .withModuleConfig(moduleConfig)
-                .withModuleContext(moduleContext)
-                .withLicensePlate(licensePlate);
     }
 
     @After
@@ -124,11 +115,16 @@ public class DnpBaseDeciderProcessorV2Test {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
-
+        DnpMessageProcessorV2Builder builder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV2(messageProcessorV2Builder, "d1");
+                new DeciderTestProcessorV2(builder, "d1");
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessorV2(messageProcessorV2Builder, "d2");
+                new DeciderTestProcessorV2(builder, "d2");
 
         Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
@@ -141,8 +137,14 @@ public class DnpBaseDeciderProcessorV2Test {
 
     @Test
     public void prefixFQNTest() {
+        DnpMessageProcessorV2Builder messageProcessorBuilder = (DnpMessageProcessorV2Builder)
+                new DnpMessageProcessorV2Builder()
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV2(messageProcessorV2Builder, "d1");
+                new DeciderTestProcessorV2(messageProcessorBuilder, "d1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseDeciderProcessor1.getPrefix();
@@ -156,21 +158,6 @@ public class DnpBaseDeciderProcessorV2Test {
 
         fqn = dnpBaseDeciderProcessor1.getFQN();
         Assert.assertEquals(fqn, name);
-
-    }
-
-    @Test
-    public void testHistoryPopulation() {
-        MPFIntermediateMessageV2 mpfIntermediateMessageV2 = new MPFIntermediateMessageV2(new Message());
-        TLDeciderReturnV2 tlDeciderReturnV2 = new TLDeciderReturnV2();
-        tlDeciderReturnV2.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        TLRequestMessageV2 requestMessageList = new TLRequestMessageV2();
-
-        tlDeciderReturnV2.setRequestList(Collections.singletonList(requestMessageList));
-/*        new DnpDeciderProcessorRxV2(messageProcessorV2Builder)
-                .handleSuccessReturn(mpfIntermediateMessageV2, tlDeciderReturnV2)
-            .test()
-        ;*/
 
     }
 }

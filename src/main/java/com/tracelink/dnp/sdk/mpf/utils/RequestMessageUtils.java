@@ -22,13 +22,15 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
-import io.reactivex.Completable;
-import io.reactivex.Single;
+
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import io.reactivex.Completable;
+import io.reactivex.Single;
 
 /**
  * Util class for decider message

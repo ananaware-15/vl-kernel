@@ -427,8 +427,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageChildListEntry> messageChildListEntries = children.stream().map(childMessage ->
                 MessageChildListEntry.convertToChildListEntry((Message)childMessage)).collect(Collectors.toList());
         message.getS3Details().getChildList().addAll(messageChildListEntries);
-        message.getS3Details().withSubscribingAppDetails(currentMessage.getMessage().getS3Details()
-                .getSubscribingApps().get(0));
         return Single.just(message);
     }
 

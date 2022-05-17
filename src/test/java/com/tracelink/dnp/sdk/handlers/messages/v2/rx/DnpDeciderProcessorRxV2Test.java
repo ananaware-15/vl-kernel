@@ -174,6 +174,11 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(message)));
 
+        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.contains(message.getMessageProcessingId()),
+            any(DNPMessageHeaderInternal.class),
+            anyString(), anyLong(), any(MPFS3Client.class)))
+            .thenReturn(Single.just(message.getMessageProcessingId()));
+
         when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class)))

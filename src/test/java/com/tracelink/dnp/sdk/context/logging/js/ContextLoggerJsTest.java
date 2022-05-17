@@ -129,10 +129,11 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(3)).debug(msgCaptor.capture());
-            assertThat(msgCaptor.getAllValues().get(0), is("Hello debug"));
-            assertThat(msgCaptor.getAllValues().get(1), is("Hello debug supplier"));
-            assertThat(msgCaptor.getAllValues().get(2), is("Console debug"));
+            Mockito.verify(contextLogger, Mockito.atLeast(3)).debug(msgCaptor.capture());
+            int captorValuesSize = msgCaptor.getAllValues().size();
+            assertThat(msgCaptor.getAllValues().get(captorValuesSize - 3), is("Hello debug"));
+            assertThat(msgCaptor.getAllValues().get(captorValuesSize - 2), is("Hello debug supplier"));
+            assertThat(msgCaptor.getAllValues().get(captorValuesSize - 1), is("Console debug"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
@@ -198,7 +199,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(contextLogger, Mockito.atLeast(1)).info(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello info format"));
             assertThat(argCaptor1.getValue(), is("info"));
 
@@ -398,7 +399,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(15)).getBusinessContext();
+            Mockito.verify(contextLogger, Mockito.atLeast(15)).getBusinessContext();
             Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("ohh Wow, business context in show!!!"));
             assertThat(msgCaptor.getAllValues().get(1), is("ohh Nooo, business context gone!!!"));

@@ -238,8 +238,9 @@ public class TimerClientJsTest extends JsTestBase {
         ArgumentCaptor<Object> valCaptor = ArgumentCaptor.forClass(Object.class);
         Mockito.verify(contextLogger, Mockito.atLeast(2)).info(msgCaptor.capture(), valCaptor.capture());
         List<String> msgs = msgCaptor.getAllValues();
-        for (int i = 0; i < msgs.size(); i++) {
-            assertThat(msgs.get(i), is("setInterval callback count=" + i + " now={}"));
+        int setIntervalCallsCount = (int) msgCaptor.getAllValues().stream().filter(val -> val.contains("setInterval")).count();
+        for (int i = msgs.size() - 1; i >= msgs.size() - setIntervalCallsCount; i--) {
+            assertThat(msgs.get(i), is("setInterval callback count=" + (i - 1) + " now={}"));
         }
 
         List<Long> vals = valCaptor.getAllValues().stream().map(Long.class::cast).collect(Collectors.toList());

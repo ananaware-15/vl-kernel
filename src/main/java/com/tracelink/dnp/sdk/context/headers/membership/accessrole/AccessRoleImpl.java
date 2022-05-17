@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.util.TLCollection;
@@ -28,13 +29,31 @@ public class AccessRoleImpl implements AccessRole {
      * @param authzAccessRole - Access Role in AuthZ flavor
      * @return Access Role in API flavor
      */
-    public static AccessRole from(com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole authzAccessRole) {
+    public static AccessRole from(com.tracelink.dnp.pojos.authorization.rolev3.AuthorizationRoleV3 authzAccessRole) {
+
+        var appAction = authzAccessRole.getApplicationActions().stream()
+                .map(name -> createPermission(name, "APPLICATION_ACTION"))
+                .collect(Collectors.toList());
+
+        var expTask = authzAccessRole.getExperienceTasks().stream()
+                .map(name -> createPermission(name, "EXPERIENCE_TASK"))
+                .collect(Collectors.toList());
+
+        var allPermissions = Lists.newArrayList(appAction);
+        allPermissions.addAll(expTask);
+
+
         return new AccessRoleImpl()
                 .withId(authzAccessRole.getId())
                 .withName(authzAccessRole.getName())
-                .withNetworkNodeId(authzAccessRole.getNetworkNodeId())
-                .withPermissions(authzAccessRole.getPermissions()
-                        .stream().map(PermissionImpl::from).collect(Collectors.toList()));
+                .withPermissions(allPermissions);
+    }
+
+    private static Permission createPermission(String name, String type) {
+        return new PermissionImpl()
+                .withPermissionName(name)
+                .withDisplayName(name)
+                .withPermissionType(type);
     }
 
     @Override

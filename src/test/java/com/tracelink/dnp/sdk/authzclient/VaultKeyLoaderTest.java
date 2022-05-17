@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.junit.Before;
@@ -27,8 +28,8 @@ import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -42,7 +43,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
-@PrepareForTest({VaultClient.class, VaultKeyLoader.class, LivenessManager.class})
+@PrepareForTest({VaultClient.class, LivenessManager.class})
 public class VaultKeyLoaderTest {
 
     @Mock
@@ -75,13 +76,14 @@ public class VaultKeyLoaderTest {
         when(vaultClient.getGlobalSecret(anyString(), anyString())).thenReturn(Single.just(pemKey));
         VaultKeyLoader vaultKeyLoader = new VaultKeyLoaderImpl(vaultClient, context.log());
 
-        vaultKeyLoader.loadSecretFromVault()
-                    .doOnSuccess(publicKey -> {
-                        assertThat(publicKey.getAlgorithm(), is(not(emptyOrNullString())));
-                    })
-                    .test()
-                    .assertNoErrors()
-                    .awaitDone(10, TimeUnit.SECONDS);
+        vaultKeyLoader.reload()
+                .doOnSuccess(parser -> {
+                    PublicKey publicKey = (PublicKey) FieldUtils.readDeclaredField(vaultKeyLoader, "publicKey", true);
+                    assertThat(publicKey.getAlgorithm(), is(not(emptyOrNullString())));
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test

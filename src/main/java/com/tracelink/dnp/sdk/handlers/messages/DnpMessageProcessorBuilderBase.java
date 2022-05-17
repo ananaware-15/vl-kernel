@@ -17,12 +17,15 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -37,6 +40,7 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected JsonObject config;
     protected String licensePlate;
     protected MessageHandlerType messageHandlerType;
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected ModuleContext moduleContext;
     protected MessageHandler jsMessageHandlerInfo;
     protected Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
@@ -50,6 +54,18 @@ public abstract class DnpMessageProcessorBuilderBase {
      */
     public DnpMessageProcessorBuilderBase withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return this;
+    }
+
+    /**
+     * Pass memcachedClientDelegateMap to the processor
+     *
+     * @param memcachedClientDelegateMap - the mem cache client delegate
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilderBase withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
         return this;
     }
 
@@ -131,6 +147,10 @@ public abstract class DnpMessageProcessorBuilderBase {
         return messageHandlerType;
     }
 
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
+    }
+
     public ModuleContext getModuleContext() {
         return moduleContext;
     }
@@ -163,6 +183,9 @@ public abstract class DnpMessageProcessorBuilderBase {
                 }
                 if (isNull(config)) {
                     missing.add("config");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
                 }
                 if (isNull(moduleContext)) {
                     missing.add("moduleContext");

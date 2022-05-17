@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.tracelink.dnp.utils.functional.Try;
+import io.jsonwebtoken.JwtParser;
 import io.reactivex.Single;
 
 import java.security.PublicKey;
@@ -15,16 +15,16 @@ public interface VaultKeyLoader {
     Single<PublicKey> initialize();
 
     /**
-     * Get the current public key.
+     * Gets the token parser.
      *
-     * @return Public key
+     * @return The JwtParser that already uses the loaded vault public key
      */
-    Try<PublicKey> getPublicKey();
+    Single<JwtParser> getTokenParser();
 
     /**
-     * Load public key from vault.
+     * Reloads the token parser.
      *
-     * @return The newly loaded public key
+     * @return The JwtParser with updated vault public key
      */
-    Single<PublicKey> loadSecretFromVault();
+    Single<JwtParser> reload();
 }

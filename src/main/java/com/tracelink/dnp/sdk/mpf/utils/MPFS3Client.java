@@ -38,11 +38,13 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -54,6 +56,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class MPFS3Client {
 
+    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> CLIENT_MAP = Maps.newConcurrentMap();
     private final S3AsyncClient s3AsyncClient;
     private final S3Configuration s3Configuration;
     private final Map<String, S3BucketConfiguration> bucketMap;
@@ -79,13 +82,18 @@ public class MPFS3Client {
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         this.dynamicBucketName = getBucketName(DynamicS3.class);
+        this.s3AsyncClient = CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.staticBucketName = getBucketName(StaticS3.class);
+    }
 
-        this.s3AsyncClient = S3AsyncClient.builder()
+    private S3AsyncClient createS3Client(AwsClientConfiguration awsClientConfiguration) {
+        return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                        .connectionTimeout(Duration.ofSeconds(10))
                         .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
+                        .connectionAcquisitionTimeout(Duration.ofSeconds(60))
                         .maxPendingConnectionAcquires(20_000))
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())

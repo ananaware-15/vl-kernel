@@ -1,15 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
-import com.google.common.collect.Lists;
-import com.jayway.jsonpath.Configuration;
-import com.jayway.jsonpath.DocumentContext;
-import com.jayway.jsonpath.JsonPath;
-import com.jayway.jsonpath.ParseContext;
-import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
-import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
-import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,8 +16,8 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -36,9 +29,9 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
@@ -77,43 +70,33 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.util.Date;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
-public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> implements TLEventProcessor {
+public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject>
+        extends DnpBaseProcessor
+        implements TLEventProcessor {
 
-    private static final ParseContext PARSE_CONTEXT;
-
-    static {
-        Configuration jpConfig = Configuration.builder()
-                .jsonProvider(new JacksonJsonProvider())
-                .mappingProvider(new JacksonMappingProvider())
-                .build();
-
-        PARSE_CONTEXT = JsonPath.using(jpConfig);
-    }
+    private static final ConcurrentMap<Integer, Boolean> LOGGED_CIRCUIT_BREAKER_CONFIG = Maps.newConcurrentMap();
 
     protected final Vertx vertx;
     protected JsonObject moduleConfig;
     protected ModuleContext moduleContext;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
-    protected ContextLogger defaultLogger;
     protected Counter handleEventSuccess;
     protected Counter handleEventFailed;
     protected Timer handleEventTimer;
@@ -134,7 +117,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private String eventTopic;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
-    private BusinessContextConfiguration businessContextCfg;
     private TLHandler tlHandler;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
@@ -173,18 +155,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
             this.handlerEnforcement = isEnableHandlerEnforcement();
         });
-    }
-
-    private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
-        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
-                .filter(Objects::nonNull)
-                .getOrElseGet(ex -> {
-                    if (!(ex instanceof NoSuchElementException)) {
-                        defaultLogger.error("Failed to parse logging.businessContext config", ex);
-                    }
-                    return new BusinessContextConfiguration();
-                });
     }
 
     private boolean isEnableHandlerEnforcement() {
@@ -345,12 +315,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String circuitBreakerName = String.format("cb-%s", eventTopic);
                     CircuitBreakerConfig circuitBreakerConfig =
-                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getJsonObject("eventCircuitBreakerConfig"))
+                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getMap())
                             .toResilience4jConfigBuilder()
                             .recordExceptions(TLDBServerBusyException.class,
                                     InternalServerErrorException.class,
                                     TimeoutException.class)
                             .build();
+
+                    LOGGED_CIRCUIT_BREAKER_CONFIG.computeIfAbsent(moduleContext.moduleHash(), hash -> {
+                        defaultLogger.info(() -> "CircuitBreakerConfig: " + Json.encode(circuitBreakerConfig));
+                        return true;
+                    });
 
                     circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
                     circuitBreaker.getEventPublisher()
@@ -753,41 +728,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         long diff = System.currentTimeMillis() - startTime;
         logger.error("handleEvent exit [" + topic + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
-    }
-
-    private void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
-        List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
-        if (!rules.isEmpty()) {
-            DocumentContext context = PARSE_CONTEXT.parse(Json.encode(payload));
-            Map<String, String> businessContext =
-                    rules.stream()
-                            .filter(rule -> StringUtils.isNoneEmpty(rule.getName(), rule.getExpression()))
-                            .map(rule -> Pair.of(rule.getName(),
-                                    Try.of(() -> context.read(rule.getExpression())).getOrElseGet(ex -> null)))
-                            .filter(pair -> Objects.nonNull(pair.getRight()))
-                            .collect(Collectors.toMap(pair -> pair.getLeft(), pair -> pair.getRight().toString()));
-            logger.addBusinessContext(businessContext);
-        }
-    }
-
-    /**
-     * Get the rules against .
-     */
-    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
-        List<BusinessContextConfiguration.Rule> rulesForTopicName = businessContextCfg.getOrDefault(topicName,
-                Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
-        }
-
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (topicName.equals(nonVersionTopicName)) {
-            return rulesForTopicName;
-        }
-
-        List<BusinessContextConfiguration.Rule> rulesForNonVersionTopicName = businessContextCfg
-                .getOrDefault(nonVersionTopicName, Lists.newArrayList());
-        return rulesForNonVersionTopicName;
     }
 
     protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {

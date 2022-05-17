@@ -61,9 +61,7 @@ public class MPFKafkaConsumer {
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
-    private volatile boolean processing = false;
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
-    private MPFS3Client mpfs3Client;
 
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
@@ -90,7 +88,6 @@ public class MPFKafkaConsumer {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
-        this.mpfs3Client = mpfs3Client;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
@@ -219,6 +216,9 @@ public class MPFKafkaConsumer {
         return kafkaConsumer.rxUnsubscribe()
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
+                .andThen(Completable.defer(() -> kafkaConsumer.rxClose())
+                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
                 .doFinally(shutdownLatch::countDown)
                 .subscribe();
     }
@@ -319,11 +319,11 @@ public class MPFKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.fromAction(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                         kafkaOffsetMetricTimer)
-                        .onErrorResumeNext(this::handleOffsetCommitError)
-                        .subscribe())
+                        .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
+                        .onErrorResumeNext(this::handleOffsetCommitError))
                 .onErrorResumeNext(this::handleOffsetCommitError);
     }
 
@@ -397,7 +397,7 @@ public class MPFKafkaConsumer {
             return startPoll(true);
         }
         return Completable.fromAction(() -> {
-            if (isConsumerPaused.getAndSet(false) && !processing) {
+            if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {
@@ -421,8 +421,7 @@ public class MPFKafkaConsumer {
         if (kafkaConsumer == null) {
             return Single.just(false);
         }
-        return kafkaConsumer.rxPaused().flatMap(pausedPartitionSet -> Single.just(!isProcessing()
-                && !pausedPartitionSet.isEmpty()));
+        return Single.just(!(kafkaConsumer.demand() > 0 || isProcessing()));
     }
 
     /**

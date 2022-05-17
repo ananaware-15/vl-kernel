@@ -260,7 +260,9 @@ public class ContextPoolConductor {
             handlers = contextOptions.getHandlers();
             enableHotReload = jsConfigOptions.isEnableHotReload();
 
-            contextOptions.setAdditionalProperty("_enableHotReload", enableHotReload);
+            contextOptions.setAdditionalProperty(
+                    GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
+                    enableHotReload);
             return this;
         }
 

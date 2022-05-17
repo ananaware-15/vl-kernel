@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -18,6 +19,7 @@ class ModuleHealthCheck extends HealthCheck<Void> {
     private final ModuleContext moduleContext;
     private final TLApplicationModuleHolder holder;
     private final Supplier<Maybe<TLContext>> contextCreator;
+    private Exception failPermanently;
 
     /**
      * Construct ModuleHealthCheck.
@@ -57,9 +59,30 @@ class ModuleHealthCheck extends HealthCheck<Void> {
         return healthStatus;
     }
 
+    /**
+     * Get the module hash for the health check.
+     */
+    public int getModuleHash() {
+        return this.moduleContext.moduleHash();
+    }
+
+    /**
+     * Permanently set the health check to failed with message.
+     * @param message The message.
+     */
+    public void setHealthCheckPermanently(String message, Throwable original) {
+        this.failPermanently = new InternalServerErrorException(message, original);
+    }
+
     @Override
     protected Handler<Promise<Void>> getCheckCommand() {
         return voidPromise -> contextCreator.get()
+                .flatMap(c -> {
+                    if (this.failPermanently != null) {
+                        return Maybe.error(this.failPermanently);
+                    }
+                    return Maybe.just(c);
+                })
                 .flatMapCompletable(holder::onHealthCheck)
                 .doOnComplete(voidPromise::complete)
                 .doOnError(voidPromise::fail)

@@ -3,14 +3,17 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
+import com.tracelink.dnp.sdk.circuitbreaker.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -73,13 +76,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     @Override
     public Completable rxStart() {
-
         return startupRoutine()
                 .doOnComplete(() -> baseLogger.info("Completed start up routine"))
                 .doOnError(ex -> baseLogger.error("Failed to start module ! ", ex))
                 // if there is an error starting the app, call rxStop
-                .onErrorResumeNext(ex -> rxStop())
-                .onErrorComplete();
+                .onErrorResumeNext(ex -> rxStop().onErrorComplete()
+                        .andThen(Completable.error(ex)));
     }
 
     /**
@@ -110,8 +112,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
-        // Register messenger
-        VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
+        // Register items with the module collection
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                new ContextCacheRepo(),
+                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
+        ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger
         String className;
@@ -156,14 +162,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         });
     }
 
-    /**
-     * Extract a String value from the Config Map nested in the Vert.x Config object.
-     */
-    private String getStringFromConfigMap(String key, String def) {
-        JsonObject configMap = config.getJsonObject("moduleConfigMap");
-        return configMap == null ? def : configMap.getString(key, def);
-    }
-
     private Completable registerAndInitModule() {
         TitleBanner.logSection(baseLogger, "SETUP, INITIALIZE, REGISTER MODULE");
 
@@ -172,7 +170,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Register config monitor load configs");
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
-        DnpContextRxImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
+        DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
@@ -255,8 +253,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
-                .andThen(Completable.fromAction(() -> VerticleMessengerRegistry.unregister(moduleContext)))
-                // close hazelcast instance cleanly
+                .andThen(Completable.fromAction(() ->
+                        ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))
+                .andThen(Completable.fromAction(() -> ModuleCollection.removeAll(moduleContext)))
+                // close instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised

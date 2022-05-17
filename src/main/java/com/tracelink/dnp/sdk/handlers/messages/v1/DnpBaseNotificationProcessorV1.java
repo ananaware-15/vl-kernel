@@ -20,22 +20,23 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-
 import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProcessorV1 {
+public abstract class DnpBaseNotificationProcessorV1
+        extends DnpBaseMessageProcessorV1<TLNotificationMessageReturnSuccess> {
 
     protected static final String MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE = "notification";
 
@@ -54,10 +55,8 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable
                 .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
-                .andThen(Completable.fromRunnable(() -> {
-                    messageHandlerRegistry.getNotificationHandlers()
-                            .addNotificationMessageService(messageService, messageType);
-                }));
+                .andThen(Completable.fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers()
+                        .addNotificationMessageService(messageService, messageType)));
     }
 
     /**
@@ -86,18 +85,11 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
-                .flatMap(message -> {
-                    Timer.Sample sample = Timer.start();
-                    return preProcess(message)
-                            .doOnEvent((resp, ex) -> sample.stop(preProcessingTimer));
-                })
-                .flatMap(this::handleMessage)
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(this::handleMessageBase)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
-                .flatMap(messageReturn -> {
-                    Timer.Sample sample = Timer.start();
-                    return postProcess(mpfIntermediateMessage, messageReturn)
-                            .doOnEvent((messageInternals, throwable) -> sample.stop(postProcessingTimer));
-                });
+                .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
+                        postProcessingTimer));
 
     }
 
@@ -120,7 +112,9 @@ public abstract class DnpBaseNotificationProcessorV1 extends DnpBaseMessageProce
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                      TLNotificationMessageReturnSuccess notificationMessageReturn
     ) {
-        return handleSuccessReturn(mpfIntermediateMessage, notificationMessageReturn);
+        return updateDnpMessageHeaderInternalFromContext(mpfIntermediateMessage)
+                .flatMap(intermediateMessage ->
+                        handleSuccessReturn(intermediateMessage, notificationMessageReturn));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,

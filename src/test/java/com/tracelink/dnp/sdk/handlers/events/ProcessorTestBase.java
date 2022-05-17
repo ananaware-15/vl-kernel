@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -33,7 +30,6 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.spy;
 
 @SuppressWarnings({"unchecked"})
 @PrepareForTest({ApplicationHealthCheck.class})
@@ -57,8 +53,6 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
-    protected VaultKeyLoader vaultKeyLoader;
-
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
@@ -76,8 +70,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         vertx = mock(Vertx.class);
         eventBus = mock(EventBus.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-
-        vaultKeyLoader = mock(VaultKeyLoader.class);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

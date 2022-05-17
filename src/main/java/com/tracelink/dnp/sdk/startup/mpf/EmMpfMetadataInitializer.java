@@ -15,12 +15,14 @@ import com.tracelink.kafka.client.admin.TLKafkaClient;
 import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonArray;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.kafka.common.errors.TopicExistsException;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import io.vertx.core.json.JsonObject;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
@@ -42,11 +44,39 @@ public class EmMpfMetadataInitializer {
 
     // EM startup MPF data to initialize in Redis
     private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
-    private static final String STARTUP_MESSAGE_TYPE_VALUE = "{\"messageTypeFqn\":\"environment-manager:msg-runtime-"
-            + "startup-complete:v1\",\"applicationName\":\"environment-manager\",\"messageTypeVersion\":1,\""
-            + "objectTypeId\":\"5b88ac88-b8d7-4edb-a21a-18d35baa7ea4\",\"payloadSchemaName\":\"environment-manager:"
-            + "runtimeDeploymentDefinition:v1.json\",\"defaultTopicFqn\":\"environment-manager:runtime-startup-complete"
-            + "\",\"readAccess\":\"public\",\"writeAccess\":\"public\",\"isDeleted\":false}";
+    private static final String STARTUP_MESSAGE_TYPE_VALUE = new JsonObject()
+            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v1")
+            .put("applicationName", "environment-manager")
+            .put("messageTypeVersion", 1)
+            .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
+            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
+            .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
+            .put("readAccess", "public")
+            .put("writeAccess", "public")
+            .put("isDeleted", false).toString();
+
+    private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    private static final String EM_APP_MESSAGE_INFO_KEY = "environment-manager";
+    private static final String EM_APP_MESSAGE_INFO_VALUE = new JsonObject()
+            .put("applicationName", "environment-manager")
+            .put("messagePipelineList", new JsonArray(List.of(
+                    new JsonObject()
+                            .put("messagePipelineName", "environment-manager:environment-manager-messagePipeline")
+                            .put("topicsToPoll", new JsonArray(List.of(
+                                    "environment-manager:runtime-startup-complete",
+                                    "environment-manager:rebuildTopic",
+                                    "environment-manager:ccm-default-messageTopic",
+                                    "environment-manager:updated-deploymentInformation"
+                            )))
+                            .put("numberOfConsumers", 1)
+                            .put("consumerPollIntervalMs", 5000)
+                            .put("consumerMaxPollRecords", 10)
+                            .put("maxMessageProcessingTimeInMins", 2)
+                            .put("isDeleted", false)
+            )))
+            .put("deadLetterQueue", "environment-manager:dead-letter-topic")
+            .put("provider", "tracelink")
+            .put("applicationType", "System").toString();
 
     // EM startup MPF data to initialize in Kafka
     private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
@@ -85,16 +115,14 @@ public class EmMpfMetadataInitializer {
      */
     public Completable createEMStartupMPFMetadataIfNotExists() {
         if (isModuleMCA()) {
-            return createEMStartupRedisMetadata().onErrorResumeNext(err ->
-                            Completable.fromAction(() -> contextLogger.error("Failed setting message type "
-                                    + STARTUP_MESSAGE_TYPE_KEY + " in Redis", err)))
+            return createEMStartupRedisMetadata()
+                    .andThen(createEMAppMessageInfoRedisMetadata())
                     .andThen(Completable.defer(() -> createEMStartupKafkaTopic().onErrorResumeNext(err ->
                             Completable.fromAction(() -> contextLogger.error("Failed setting topic "
                                     + STARTUP_TOPIC_NAME + " in Kafka.", err)))));
         } else {
             return Completable.complete();
         }
-
     }
 
     /**
@@ -108,18 +136,41 @@ public class EmMpfMetadataInitializer {
     }
 
     /**
+     * Create the MPF metadata in Redis if it does not exist.
+     * @param redisTable - The redis table.
+     * @param redisKey - The redis key.
+     * @param redisValue - The redis value.
+     * @return Completable
+     */
+    private Completable createRedisMetadata(String redisTable, String redisKey, String redisValue) {
+        RedisClient redisClient = RedisClientHolder.getInstance(vertx);
+        return redisClient.rxSetHashWithKeyValueIfNotExist(redisTable, redisKey,
+                        redisValue)
+                .ignoreElement()
+                .doOnComplete(() -> contextLogger.debug("Table: [" + redisTable + "] Key: [" + redisKey
+                        + "] exists in Redis."))
+                // Skip if redis returns error
+                .onErrorResumeNext(err ->
+                        Completable.fromAction(() -> contextLogger.error("Failed setting Table: [" + redisTable
+                                + "] Key: [" + redisKey + "] in Redis.", err)));
+    }
+
+    /**
+     * Create the EM Application Message Info in Redis if it does not exist.
+     * @return Completable
+     */
+    private Completable createEMAppMessageInfoRedisMetadata() {
+        return createRedisMetadata(APP_MESSAGE_INFO_TABLE, EM_APP_MESSAGE_INFO_KEY,
+                EM_APP_MESSAGE_INFO_VALUE);
+    }
+
+    /**
      * Create EM startup MPF metadata in Redis if it does not exist.
      *
      * @return Completable
      */
     private Completable createEMStartupRedisMetadata() {
-        RedisClient redisClient = RedisClientHolder.getInstance(vertx);
-        return redisClient.rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY,
-                        STARTUP_MESSAGE_TYPE_VALUE)
-                .ignoreElement()
-                .doOnComplete(() -> contextLogger.debug(STARTUP_MESSAGE_TYPE_KEY + " exists in Redis."))
-                .doOnError(err -> contextLogger.error("Failed to set " + STARTUP_MESSAGE_TYPE_KEY
-                        + " in Redis.", err));
+        return createRedisMetadata(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
     }
 
     /**
@@ -162,7 +213,7 @@ public class EmMpfMetadataInitializer {
      */
     private Completable createKafkaTopicIfNotExist(TLKafkaClient kafkaClient, TLNewTopic topic) {
         return kafkaClient.listAllTopicNames()
-                .flatMapCompletable(existingTopics -> existingTopics.contains(STARTUP_TOPIC_NAME)
+                .flatMapCompletable(existingTopics -> existingTopics.contains(topic.getName())
                         ? Completable.fromAction(() ->
                         contextLogger.debug(topic.getName() + " topic already exists in Kafka."))
                         : kafkaClient.createTopics(List.of(topic))
@@ -172,7 +223,10 @@ public class EmMpfMetadataInitializer {
                         .onErrorResumeNext(err -> err instanceof TopicExistsException
                                 ? Completable.fromAction(() ->
                                 contextLogger.debug(topic.getName() + " topic already exists in Kafka."))
-                                : Completable.error(err)));
+                                : Completable.error(err)))
+                .onErrorResumeNext(err ->
+                        Completable.fromAction(() -> contextLogger.error("Failed setting topic "
+                                + topic.getName() + " in Kafka.", err)));
     }
 
     /**

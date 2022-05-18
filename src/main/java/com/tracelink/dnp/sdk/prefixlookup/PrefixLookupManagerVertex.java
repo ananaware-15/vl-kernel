@@ -19,7 +19,6 @@ import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -165,21 +164,18 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         }
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
         String oldKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-        return getPrefix(key, owner, contextLogger)
+        return getPrefixFromRedis(key, owner, contextLogger, true)
                 .filter(StringUtils::isNotBlank)
                 .toSingle()
-                .onErrorResumeNext(getPrefix(oldKey, contextLogger));
+                .onErrorResumeNext(getPrefixFromRedis(oldKey, owner ,contextLogger, false));
     }
 
-    private Single<String> getPrefix(String key, String companyId, ContextLogger contextLogger) {
+    private Single<String> getPrefixFromRedis(String key, String companyId,
+                                              ContextLogger contextLogger, boolean newTable) {
         contextLogger.debug("looking up prefix for key: {} and owner {}", key, companyId);
-        return redisClient.rxGetHashFieldValue(EVENT_ROUTING_HASH + companyId, key, contextLogger)
-                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
-    }
-
-    private Single<String> getPrefix(String key, ContextLogger contextLogger) {
-        contextLogger.debug("looking up prefix for key: {}", key);
-        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key, contextLogger)
+        return newTable ? redisClient.rxGetHashFieldValue(EVENT_ROUTING_HASH + companyId, key, contextLogger)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res))
+                : redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key, contextLogger)
                 .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
@@ -471,7 +467,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                 , EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient
                                 .rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)
-                                .doOnError(error -> logger.error("No event routes found", error))
+                                .doOnError(error -> keys.forEach(key ->
+                                        logger.error("Event route {} not found in old table {}", key,
+                                                REDIS_ROUTERING_HASH)))
                                 .doOnSuccess(response -> keys.forEach(key -> logger
                                         .debug("Event route found in old table: " + response.get(key))))),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),

@@ -74,6 +74,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -957,7 +958,7 @@ public class TLDBClientRxNegativeTest {
     @Test
     public void batchWriteNegativeTest() {
         try {
-            clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext()).blockingGet();
+            clientRx.batchWrite(clientRx.createWriteBatch(), mockWriteContext(), true).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));

@@ -305,9 +305,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return TLDBWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.batchWrite(batch, packContext))
-                .flatMap(batchWriteResult ->  TLDBWorkflowHelper
-                        .processMultipleTransitions(dnpContext, batchWriteResult.getDocuments(), bulkOperationHelper)
-                        .map(response -> batchWriteResult));
+                .flatMap(batchWriteResult ->  bulkOperationHelper.getModifiedJsons() != null
+                        && !bulkOperationHelper.getModifiedJsons().isEmpty()
+                        ? TLDBWorkflowHelper.processMultipleTransitions(dnpContext,
+                            batchWriteResult.getDocuments(), bulkOperationHelper).map(response -> batchWriteResult)
+                        : Single.just(batchWriteResult));
     }
 
     @Override

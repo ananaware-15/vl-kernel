@@ -51,8 +51,10 @@ import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
+import software.amazon.awssdk.utils.CollectionUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -144,22 +146,44 @@ public class TLDBWorkflowHelper {
      */
     public static Single<Map<FactGenerator.Action, List<String>>> bulkProcessWorkflowsForBatchWrite(
             DnpContextRx context, BulkOperationHelper helper) {
-        List<String> createJsons = helper.getJsonMap().get(FactGenerator.Action.CREATE);
-        List<String> updateJsons = helper.getJsonMap().get(FactGenerator.Action.UPDATE);
-        helper.setModifiedJsons(createJsons);
-        return beginMultipleTransitions(context, helper)
-                .flatMap(newCreateJsons -> {
+        helper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.CREATE));
+        return processBatchWriteCreate(context, helper)
+                .flatMap(updatedHelper -> {
+                    updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
+                    return processBatchWriteUpdate(context, updatedHelper);
+                });
+    }
+
+    private static Single<BulkOperationHelper> processBatchWriteCreate(DnpContextRx context,
+                                                                       BulkOperationHelper helper) {
+        return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
+                ? beginMultipleTransitions(context, helper).flatMap(newCreateJsons -> {
                     helper.getJsonMap().replace(FactGenerator.Action.CREATE, newCreateJsons);
-                    helper.setModifiedJsons(updateJsons);
                     return Single.just(helper);
                 })
-                .flatMap(updatedHelper -> bulkProcessWorkflow(context, helper).andThen(Single.just(updatedHelper)))
+                : Single.just(helper);
+    }
+
+    private static Single<Map<FactGenerator.Action, List<String>>> processBatchWriteUpdate(DnpContextRx context,
+                                                                                           BulkOperationHelper helper) {
+        return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
+                ? bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                 .map(updatedHelper -> {
-                    helper.setModifiedJsons(Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE)
-                                    .stream(), updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
-                            .collect(Collectors.toList()));
+                    List<String> jsons = new ArrayList<>();
+                    if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
+                            && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
+                        jsons = Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE).stream(),
+                                        updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
+                                .collect(Collectors.toList());
+                    } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null) {
+                        jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE);
+                    } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
+                        jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
+                    }
+                    helper.setModifiedJsons(jsons);
                     return updatedHelper.getJsonMap();
-                });
+                })
+                : Single.just(helper.getJsonMap());
     }
 
     /**
@@ -1357,8 +1381,23 @@ public class TLDBWorkflowHelper {
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
             this.redisClient = redisClient;
-            this.conditionMap = buildConditionMap(Stream.concat(jsonMap.get(FactGenerator.Action.CREATE).stream(),
-                    jsonMap.get(FactGenerator.Action.UPDATE).stream()).collect(Collectors.toList()));
+            this.conditionMap = buildConditionMap(getBatchWriteWorkflowJsons(jsonMap));
+        }
+
+        private List<String> getBatchWriteWorkflowJsons(Map<FactGenerator.Action, List<String>> jsonMap) {
+            List<String> createJsons = new ArrayList<>();
+            List<String> updateJsons = new ArrayList<>();
+
+            if (jsonMap.get(FactGenerator.Action.CREATE) != null
+                    && !jsonMap.get(FactGenerator.Action.CREATE).isEmpty()) {
+                createJsons = jsonMap.get(FactGenerator.Action.CREATE);
+            }
+
+            if (jsonMap.get(FactGenerator.Action.UPDATE) != null
+                    && !jsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+                updateJsons = jsonMap.get(FactGenerator.Action.UPDATE);
+            }
+            return Stream.concat(createJsons.stream(), updateJsons.stream()).collect(Collectors.toList());
         }
 
         private Map<String, CommonConditionV1> buildConditionMap(List<String> modifiedJsons) {

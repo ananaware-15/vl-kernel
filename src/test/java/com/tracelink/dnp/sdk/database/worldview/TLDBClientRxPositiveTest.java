@@ -889,7 +889,7 @@ public class TLDBClientRxPositiveTest {
     public void batchWritePositiveTest() throws DnpException {
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(generateRandomDnpUsers(10));
-        BatchWriteResult result = clientRx.batchWrite(batch, mockWriteContext()).blockingGet();
+        BatchWriteResult result = clientRx.batchWrite(batch, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(result, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
     }
 

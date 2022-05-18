@@ -111,7 +111,8 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor<T
     // A place holder method that can be extended to have more logic, like marking metrics
     private Single<MessageInternal> postProcess(MPFIntermidateMessage mpfIntermidateMessage,
                                                 TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
-        return handleSuccessReturn(mpfIntermidateMessage, activityMessageReturnSuccess);
+        return updateDnpMessageHeaderInternalFromContext(mpfIntermidateMessage)
+                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, activityMessageReturnSuccess));
     }
 
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermidateMessage mpfIntermidateMessage,

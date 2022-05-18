@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
@@ -16,15 +14,10 @@ import io.vavr.CheckedFunction0;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class CircuitBreakerProxy implements InvocationHandler {
 
-    private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
     private final Object target;
-    private final ContextLogger logger;
-    private final String displayName;
     private final TLCircuitBreaker circuitBreaker;
 
     /**
@@ -32,16 +25,15 @@ public class CircuitBreakerProxy implements InvocationHandler {
      *
      * @param target          - Proxy target (implementation object)
      * @param targetInterface - Proxy interface
-     * @param context         - Module context
      * @param <T>             - Proxy interface type
      * @return New proxy object
      */
     @SuppressWarnings("unchecked")
-    public static <T> T newProxyInstance(T target, Class<T> targetInterface, ModuleContext context) {
+    public static <T> T newProxyInstance(T target, Class<T> targetInterface) {
         return (T) Proxy.newProxyInstance(
                 CircuitBreakerProxy.class.getClassLoader(),
                 new Class[]{targetInterface},
-                new CircuitBreakerProxy(target, targetInterface, context));
+                new CircuitBreakerProxy(target, targetInterface));
     }
 
     /**
@@ -49,23 +41,18 @@ public class CircuitBreakerProxy implements InvocationHandler {
      *
      * @param target          - Implementation class to be called by the proxy
      * @param targetInterface - Proxy interface
-     * @param moduleContext   - Module context
      */
-    CircuitBreakerProxy(Object target, Class<?> targetInterface, ModuleContext moduleContext) {
+    CircuitBreakerProxy(Object target, Class<?> targetInterface) {
         this.target = target;
-        this.logger = Utils.createStartUpLogger(getClass(), moduleContext);
 
-        String name = targetInterface.getSimpleName();
-        Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-        this.displayName = matcher.find() ? matcher.group(1) : name;
-
-        CircuitBreakerRegistry registry = CircuitBreakerRegistryCollection.get(moduleContext);
+        var registry = ResourceCircuitBreakerRegistry.getInstance();
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
     }
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        logger.trace("Invoking {} proxy for method {}", displayName, method.getName());
+        circuitBreaker.getLogger().trace("Invoking {} proxy for method {}",
+                circuitBreaker.getDisplayName(), method.getName());
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
@@ -92,7 +79,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
             CheckedFunction0<?> supplier = circuitBreaker.decorateCheckedSupplier(() -> {
                 try {
                     return ((Try<?>) method.invoke(target, args)).get();
-                } catch (Throwable ex) {
+                } catch (Try.NonFatalException ex) {
                     throw ex.getCause();
                 }
             });
@@ -103,7 +90,9 @@ public class CircuitBreakerProxy implements InvocationHandler {
                     .get();
 
         } else {
-            throw new UnsupportedOperationException("Cannot proxy with return type " + returnType.getName());
+            // Just proxy the call, don't apply the circuit breaker
+            // For methods such as TLDBClient.createWriteBatch()
+            return method.invoke(target, args);
         }
     }
 
@@ -118,12 +107,12 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private DnpException res4jExceptionToDnpException(CallNotPermittedException ex) {
-        String msg = "Circuit breaker open for resource [" + displayName + "]";
+        String msg = "Circuit breaker open for resource " + circuitBreaker.getFailureReasons();
         return new ServiceTemporaryUnavailableException(msg, ex);
     }
 
     private DnpException res4jExceptionToDnpException(RequestNotPermitted ex) {
-        String msg = "Rate limiter in effect for resource [" + displayName + "]";
+        String msg = "Rate limiter in effect for resource " + circuitBreaker.getFailureReasons();
         return new ServiceTemporaryUnavailableException(msg, ex);
     }
 }

@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -55,6 +56,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class MPFS3Client {
 
+    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> CLIENT_MAP = Maps.newConcurrentMap();
     private final S3AsyncClient s3AsyncClient;
     private final S3Configuration s3Configuration;
     private final Map<String, S3BucketConfiguration> bucketMap;
@@ -79,8 +81,11 @@ public class MPFS3Client {
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         this.dynamicBucketName = getDynamicBucketName();
+        this.s3AsyncClient = CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
+    }
 
-        this.s3AsyncClient = S3AsyncClient.builder()
+    private S3AsyncClient createS3Client(AwsClientConfiguration awsClientConfiguration) {
+        return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
                         .connectionTimeout(Duration.ofSeconds(10))

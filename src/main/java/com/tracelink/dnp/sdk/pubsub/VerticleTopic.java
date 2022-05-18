@@ -20,5 +20,10 @@ public enum VerticleTopic {
     /**
      * Remote JavaScript debugging feature has been toggled on or off
      */
-    REMOTE_DEBUG_TOGGLE
+    REMOTE_DEBUG_TOGGLE,
+
+    /**
+     * Circuit breaker transition event
+     */
+    CIRCUIT_BREAKER_TRANSITION_EVENT
 }

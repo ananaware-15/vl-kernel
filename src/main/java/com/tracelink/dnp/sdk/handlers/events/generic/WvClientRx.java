@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
+import com.tracelink.dnp.utils.exceptions.EncodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
@@ -170,6 +172,8 @@ class WvClientRx {
             dnpException = getNotFoundException(prefix, ex);
         } else if (ex instanceof DnpException) {
             dnpException = getDnpException(prefix, (DnpException) ex);
+        } else if (ex instanceof EncodeException || ex instanceof DecodeException) {
+            dnpException = getBadRequestException(prefix + ex.getMessage(), ex);
         } else {
             dnpException = new InternalServerErrorException(prefix + ex.getMessage(), ex);
         }
@@ -181,6 +185,10 @@ class WvClientRx {
 
         context.log().error(msg, ex);
         return dnpException;
+    }
+
+    private BadRequestException getBadRequestException(String message, Throwable ex) {
+        return new BadRequestException(message, ex);
     }
 
     private static boolean isNotFound(Throwable ex) {

@@ -1555,7 +1555,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 : "";
         String reasonForChange = "";
         Boolean isAudited = ProcessChainUtils.isAudited(model);
-        contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
+        contextLogger.info("BaseS3Client object level isAudited flag value is : {}", isAudited);
         int schemaVersion = 0;
 
         JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)

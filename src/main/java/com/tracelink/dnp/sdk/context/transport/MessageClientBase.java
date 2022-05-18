@@ -134,7 +134,7 @@ public class MessageClientBase {
                     .withUpdatedData(factGeneratorObject.getUpdatedPayload())
                     .withReasonForChange(factGeneratorObject.getReasonForChange())
                     //ToDo : This flag should be set properly once lib-admin-utils changes are done
-                    .withIsAudited(Boolean.FALSE)
+                    .withIsAudited(Boolean.TRUE)
                     .build();
             DatameshPipelineManagerDataMeshFactV2 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();

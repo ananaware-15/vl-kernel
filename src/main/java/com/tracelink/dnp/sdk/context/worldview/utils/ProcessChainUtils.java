@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 public class ProcessChainUtils {
-    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
 
     /**
      * extract schemaId from TLDB request payload
@@ -150,6 +150,25 @@ public class ProcessChainUtils {
                 JsonNode dataMeshNode = dataNode.get("dataMesh");
                 if (dataMeshNode != null) {
                     return dataMeshNode.get("isDataMeshFact").asBoolean();
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * To get isAudited flag from data model
+     *
+     * @param jsonNode data model
+     * @return isAudited field
+     */
+    public static boolean isAudited(JsonNode jsonNode) {
+        if (jsonNode != null) {
+            JsonNode dataNode = jsonNode.get("data");
+            if (dataNode != null) {
+                JsonNode dataMeshNode = dataNode.get("dataMesh");
+                if (dataMeshNode != null) {
+                    return dataMeshNode.get("isAudited").asBoolean();
                 }
             }
         }

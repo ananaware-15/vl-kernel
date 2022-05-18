@@ -159,7 +159,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param contextLogger - the logger
      * @return the prefix value based on application name, owner and event name
      */
-    public Single<String> getPrefix(String appName, String owner, String eventName, ContextLogger contextLogger) {
+    public Single<String> getEventPrefix(String appName, String owner, String eventName, ContextLogger contextLogger) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
@@ -467,7 +467,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 List.of(newKey), logger)
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
-                        .doOnError(err -> logger.warn("Event routes not found in new table"))
+                        .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey
+                                , EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient
                                 .rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)
                                 .doOnError(error -> logger.error("No event routes found", error))

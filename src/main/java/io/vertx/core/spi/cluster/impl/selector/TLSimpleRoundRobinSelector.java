@@ -41,7 +41,9 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
         logger.info("OCM: IN SELECT FOR SEND, NODES: " + generateNodeListString(nodeIds));
         if (index == null) {
             logger.info("OCM: INDEX IS NULL");
-            return nodeIds.get(0);
+            var nodeId = nodeIds.get(0);
+            logger.info("OCM: FOUND NODE ID " + nodeId);
+            return nodeId;
         }
         return nodeIds.get(index.nextVal());
     }

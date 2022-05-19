@@ -168,6 +168,7 @@ public class JsUtilsTest extends JsTestBase {
         String message = "Expected not found";
 
         Value value = PowerMockito.mock(Value.class);
+        PowerMockito.when(value.hasMember(anyString())).thenReturn(true);
         PowerMockito.when(value.getMember("name")).thenReturn(Value.asValue(name));
         PowerMockito.when(value.getMember("message")).thenReturn(Value.asValue(message));
 

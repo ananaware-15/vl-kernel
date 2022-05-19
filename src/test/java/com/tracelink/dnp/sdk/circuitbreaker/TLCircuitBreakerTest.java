@@ -1,6 +1,10 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -19,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.reactivex.Single;
@@ -214,6 +219,26 @@ public class TLCircuitBreakerTest {
         List<String> keys = Collections.singletonList(uuid());
         rxClientTest(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
+    }
+
+    @Test
+    public void tlRedisIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        RedisTimeoutException rtException = new RedisTimeoutException("Expected");
+
+        TLRedisClientNoOpImpl clientImpl = PowerMockito.mock(TLRedisClientNoOpImpl.class);
+        PowerMockito.when(clientImpl.rxPing(any(ContextLogger.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(rtException);
+            } else {
+                return Single.just("PONG");
+            }
+        });
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        rxClientTest(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
+                client -> client.rxPing(logger));
     }
 
     private <T> void rxClientTest(T clientImpl,

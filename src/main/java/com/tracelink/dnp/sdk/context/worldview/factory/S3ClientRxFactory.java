@@ -7,11 +7,9 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
-import java.time.Duration;
 import java.util.Arrays;
 
 /**
@@ -73,8 +71,6 @@ public class S3ClientRxFactory extends ClientFactory implements CoreClientFactor
                     .build());
         } else if (clientClass == S3AsyncClient.class) {
             return clientClass.cast(S3AsyncClient.builder()
-                    .httpClientBuilder(NettyNioAsyncHttpClient.builder()
-                            .connectionAcquisitionTimeout(Duration.ofSeconds(60)))
                     .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                     .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                     .region(awsClientConfiguration.getRegion())

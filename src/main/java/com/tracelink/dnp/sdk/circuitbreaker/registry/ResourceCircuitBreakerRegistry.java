@@ -1,6 +1,8 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -74,7 +76,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      *
      * @param config - New circuit breaker config
      */
-    void setConfig(TLCircuitBreakerConfig config) {
+    public void setConfig(TLCircuitBreakerConfig config) {
         defaultConfig = config;
     }
 

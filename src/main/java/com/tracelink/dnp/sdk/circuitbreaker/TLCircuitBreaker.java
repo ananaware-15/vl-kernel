@@ -3,9 +3,11 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.vavr.CheckedFunction0;
 
@@ -35,7 +37,7 @@ public class TLCircuitBreaker {
      * @param builder - Circuit breaker builder
      */
     public TLCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
-        this.circuitBreaker = CircuitBreaker.of(builder.getName(), builder.getConfig());
+        this.circuitBreaker = createCircuitBreaker(builder.getName(), builder.getConfigBuilder());
         this.type = builder.getType();
         this.logger = builder.getLogger();
         this.dependsOn = builder.getDependsOn();
@@ -159,6 +161,17 @@ public class TLCircuitBreaker {
     }
 
     /**
+     * Create the underlying CircuitBreaker.
+     *
+     * @param name          - The name of the CircuitBreaker
+     * @param configBuilder - A custom CircuitBreaker configuration builder
+     * @return a CircuitBreaker with a custom CircuitBreaker configuration
+     */
+    protected CircuitBreaker createCircuitBreaker(String name, CircuitBreakerConfig.Builder configBuilder) {
+        return CircuitBreaker.of(name, configBuilder.build());
+    }
+
+    /**
      * Safely change the state of the circuit breaker.
      *
      * @param state          - New circuit breaker state
@@ -196,8 +209,8 @@ public class TLCircuitBreaker {
                     break;
             }
 
-            logger.info("Circuit breaker [{}] state transition, transitioned [{}] to [{}]",
-                    dependencyName, getName(), state);
+            logger.info("Circuit Breaker [{}] explicit state transition due to [{}] transitioning to [{}]",
+                    getName(), dependencyName, state);
         }).onFailure(ex -> logger.warn("Failed to change state of circuit breaker: " + getName(), ex));
     }
 

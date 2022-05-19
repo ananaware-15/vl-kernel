@@ -1,15 +1,17 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -21,7 +23,8 @@ public class CircuitBreakerFactory {
     static {
         BREAKER_BUILDERS = Map.of(
                 TLDBClient.class, TLDBCircuitBreaker::builder,
-                TLDBClientRx.class, TLDBCircuitBreaker::builder);
+                TLDBClientRx.class, TLDBCircuitBreaker::builder,
+                AwsClient.class, AWSCircuitBreaker::builder);
     }
 
     /**
@@ -49,12 +52,20 @@ public class CircuitBreakerFactory {
         }
         ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + logName, null);
 
-        CircuitBreakerConfig breakerConfig = config.toResilience4jConfigBuilder().build();
-        TLCircuitBreaker circuitBreaker = Optional.ofNullable(targetInterface)
-                .map(BREAKER_BUILDERS::get)
-                .orElse(TLCircuitBreaker::builder)
-                .get()
-                .withConfig(breakerConfig)
+        TLCircuitBreakerBuilder<?> builder;
+        if (Objects.nonNull(targetInterface)) {
+            builder = BREAKER_BUILDERS.entrySet().stream()
+                    .filter(entry -> entry.getKey().isAssignableFrom(targetInterface))
+                    .map(Map.Entry::getValue)
+                    .findFirst()
+                    .orElse(TLCircuitBreaker::builder)
+                    .get();
+        } else {
+            builder = TLCircuitBreaker.builder();
+        }
+
+        TLCircuitBreaker circuitBreaker = builder
+                .withConfigBuilder(config.toResilience4jConfigBuilder())
                 .withDependsOn(dependsOn)
                 .withLogger(logger)
                 .withName(breakerName)
@@ -64,7 +75,7 @@ public class CircuitBreakerFactory {
         circuitBreaker.getEventPublisher()
                 .onStateTransition(event -> {
                     if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
-                        logger.info("[{}] Circuit Breaker Event : {}, transition {} -> {}",
+                        logger.info("Circuit Breaker [{}] Event : {}, transition {} -> {}",
                                 breakerName,
                                 event.getEventType().name(),
                                 event.getStateTransition().getFromState().name(),

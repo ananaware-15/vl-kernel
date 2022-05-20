@@ -13,7 +13,6 @@ import io.vertx.core.json.Json;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -36,7 +35,6 @@ public class CircuitBreakerFactory {
      * @param targetInterface - Target interface, for special circuit breakers (can be null)
      * @param config          - Circuit breaker configuration
      * @param breakerType     - Circuit breaker type
-     * @param dependsOn       - List of circuit breakers this breaker depends on
      * @param closeCallback   - Callback to perform when closing the circuit breaker
      * @return New CircuitBreaker
      */
@@ -44,7 +42,6 @@ public class CircuitBreakerFactory {
                                                         Class<?> targetInterface,
                                                         TLCircuitBreakerConfig config,
                                                         TLCircuitBreakerType breakerType,
-                                                        Set<String> dependsOn,
                                                         Consumer<TLCircuitBreaker> closeCallback) {
 
         String logName;
@@ -73,7 +70,7 @@ public class CircuitBreakerFactory {
 
         TLCircuitBreaker circuitBreaker = builder
                 .withConfigBuilder(config.toResilience4jConfigBuilder())
-                .withDependsOn(dependsOn)
+                .withDependsOn(config.getDependsOn())
                 .withLogger(logger)
                 .withName(breakerName)
                 .withType(breakerType)

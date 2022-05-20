@@ -27,7 +27,7 @@ public class HandlerConfigurationHelper {
         return Try.ofNullable(config.getJsonObject(topicName))
                 .flatMap(obj -> Json.convertValue(obj.getMap(), HandlerCircuitBreakerConfigurationTypeDefinition.class))
                 .map(TLCircuitBreakerConfig::fromConfig)
-                .orElse(new TLCircuitBreakerConfig().withDependsAll());
+                .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }
 
     /**

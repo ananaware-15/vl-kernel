@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
-import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
@@ -12,10 +11,6 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 
-import java.util.Arrays;
-import java.util.Set;
-import java.util.stream.Collectors;
-
 /**
  * Circuit Breaker Registry for Handlers
  */
@@ -23,7 +18,6 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     private final VerticleMessenger verticleMessenger;
     private final HandlerConfigurationHelper configurationHelper;
-    private final Set<String> dependsOnBreakers;
 
     /**
      * Construct HandlerCircuitBreakerRegistry.
@@ -37,12 +31,6 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
         verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
         verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::handleAppConfigChangeEvent);
-
-        // For now just depend on all Resource breakers
-        dependsOnBreakers = Arrays.stream(ResourceCircuitBreakerType.values())
-                .map(ResourceCircuitBreakerType::getInterfaceTypeNames)
-                .flatMap(Set::stream)
-                .collect(Collectors.toSet());
     }
 
     /**
@@ -53,7 +41,7 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      */
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
         TLCircuitBreakerConfig config = configurationHelper.getConfig(topicName);
-        return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER, dependsOnBreakers);
+        return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
     }
 
     @Override

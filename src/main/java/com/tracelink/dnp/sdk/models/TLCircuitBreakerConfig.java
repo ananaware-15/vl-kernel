@@ -3,15 +3,12 @@ package com.tracelink.dnp.sdk.models;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
-import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.apache.commons.collections4.SetUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -112,7 +109,7 @@ public class TLCircuitBreakerConfig {
 
                     return cfg.withDependsOn(dependsOn);
                 })
-                .orElse(new TLCircuitBreakerConfig().withDependsAll());
+                .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }
 
     public TLCircuitBreakerConfig() {
@@ -245,8 +242,13 @@ public class TLCircuitBreakerConfig {
         return this;
     }
 
+    /**
+     * Set that this breaker depends on all resourece breakers.
+     *
+     * @return The current TLCircuitBreakerConfig, for chaining
+     */
     @JsonIgnore
-    public TLCircuitBreakerConfig withDependsAll() {
+    public TLCircuitBreakerConfig withDependsAllResources() {
         return withDependsOn(Arrays.stream(ResourceCircuitBreakerType.values())
                 .map(ResourceCircuitBreakerType::name)
                 .collect(Collectors.toSet()));

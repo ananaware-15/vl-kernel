@@ -23,7 +23,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.hamcrest.Matchers.is;
@@ -172,6 +171,6 @@ public class CircuitBreakerFactoryTest {
 
     private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
         return CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, Set.of(), null);
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, null);
     }
 }

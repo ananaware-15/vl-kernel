@@ -58,7 +58,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         TLCircuitBreakerConfig config = resourceConfigCollection.getConfig(targetInterface);
 
         // Create breaker
-        return getCircuitBreaker(breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, Set.of());
+        return getCircuitBreaker(breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE);
     }
 
     /**

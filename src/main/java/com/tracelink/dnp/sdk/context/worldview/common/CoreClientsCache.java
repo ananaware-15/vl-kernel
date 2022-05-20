@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class CoreClientsCache implements TLCache, RemovalListener<String, Object> {
+public class CoreClientsCache implements TLCache /*, RemovalListener<String, Object> */ {
 
     private final Cache<String, Object> cache;
     private final List<Class<?>> supportedClients;
@@ -36,7 +36,7 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
                             TimeUnit timeUnit,
                             List<Class<?>> supportedClients,
                             ContextLogger logger) {
-        this.cache = getCache(size, time, timeUnit, this);
+        this.cache = getCache(size, time, timeUnit);
         this.supportedClients = supportedClients;
         this.logger = logger;
     }
@@ -134,7 +134,7 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
         return evictedKeys;
     }
 
-    @Override
+/*    @Override
     public void onRemoval(@NotNull RemovalNotification<String, Object> notification) {
         Schedulers.io().scheduleDirect(
                 () -> onRemoval(notification.getKey(), notification.getValue()),
@@ -155,5 +155,5 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
                     .onSuccess(ign -> logger.info("CoreClientsCache closed [{}]", client.getClass().getName()))
                     .onFailure(ex -> logger.warn(failMsg, ex));
         }
-    }
+    }*/
 }

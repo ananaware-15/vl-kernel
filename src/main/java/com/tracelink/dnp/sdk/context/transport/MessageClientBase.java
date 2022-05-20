@@ -280,6 +280,6 @@ public class MessageClientBase {
 
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, mpfs3Client);
     }
 }

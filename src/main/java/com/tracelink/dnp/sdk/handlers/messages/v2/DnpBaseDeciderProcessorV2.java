@@ -108,7 +108,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        defaultLogger.info("[INSIDE DECIDER PROCESSOR] messageProcessingId: "
+        defaultLogger.debug(() -> "[INSIDE DECIDER PROCESSOR] messageProcessingId: "
                 + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
                 + mpfIntermediateMessage.getMessage().getS3MessageFile());
         return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
@@ -356,9 +356,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 return parentS3;
+                //TODO TLNK-35975 Update for Scatter/Gather
             } else if (childList.size() > 1) {
                 defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}."
-                        + "Picking the first one for history updation",
+                        + " Picking the first one for history updation",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
             }
 
@@ -464,6 +465,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 mpfIntermediateMessage.setMessage(parentS3);
                 return Single.just(mpfIntermediateMessage);
+            //TODO TLNK-35975 Update for Scatter/Gather
             } else if (childList.size() > 1) {
                 defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
@@ -501,8 +503,4 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     return outgoingResponse;
             });
     }
-
-/*    private Pair<String, Long> getFinalProcessingIdAndTime(MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
-
-    }*/
 }

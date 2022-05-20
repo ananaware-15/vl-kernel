@@ -155,7 +155,7 @@ public class CircuitBreakerFactoryTest {
             CircuitBreakerConfig cfg = inv.getArgument(1);
             Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
             assertThat(exceptionPredicate.test(new InternalServerErrorException("")), is(true));
-            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(true));
+            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(false));
             assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
 
             return inv.callRealMethod();

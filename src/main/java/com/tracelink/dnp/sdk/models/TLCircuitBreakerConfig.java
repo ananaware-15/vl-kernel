@@ -2,20 +2,30 @@ package com.tracelink.dnp.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import org.apache.commons.collections4.SetUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
@@ -30,9 +40,8 @@ public class TLCircuitBreakerConfig {
     private long waitDurationInOpenStateMs = 5000;
     private List<String> recordExceptions = Lists.newArrayList(
             InternalServerErrorException.class.getName(),
-            TimeoutException.class.getName(),
-            TLDBServerBusyException.class.getName(),
-            RedisTimeoutException.class.getName());
+            TimeoutException.class.getName());
+    private Set<String> dependsOn = Sets.newHashSet();
 
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.
@@ -66,6 +75,47 @@ public class TLCircuitBreakerConfig {
         } else {
             return new TLCircuitBreakerConfig();
         }
+    }
+
+    /**
+     * Create a circuit breaker config from a ResourceCircuitBreakerConfigurationTypeDefinition.
+     *
+     * @param config - ResourceCircuitBreakerConfigurationTypeDefinition
+     * @return A new TLCircuitBreakerConfig
+     */
+    public static TLCircuitBreakerConfig fromConfig(ResourceCircuitBreakerConfigurationTypeDefinition config) {
+        return Try.ofNullable(config)
+                .flatMap(cfg -> Json.IMPL.convertValueRelaxed(cfg, TLCircuitBreakerConfig.class))
+                .orElse(new TLCircuitBreakerConfig());
+    }
+
+    /**
+     * Create a circuit breaker config from a HandlerCircuitBreakerConfigurationTypeDefinition.
+     *
+     * @param config - HandlerCircuitBreakerConfigurationTypeDefinition
+     * @return A new TLCircuitBreakerConfig
+     */
+    public static TLCircuitBreakerConfig fromConfig(HandlerCircuitBreakerConfigurationTypeDefinition config) {
+        return Try.ofNullable(config)
+                .flatMap(cfg -> Json.IMPL.convertValueRelaxed(cfg, TLCircuitBreakerConfig.class))
+                .map(cfg -> {
+                    Set<ResourceCircuitBreakerType> allTypes =
+                            new HashSet<>(Arrays.asList(ResourceCircuitBreakerType.values()));
+
+                    Set<ResourceCircuitBreakerType> optOut = config.getOptOutResourceBreakers().stream()
+                            .map(ResourceCircuitBreakerType::fromOptOutResourceBreaker)
+                            .collect(Collectors.toSet());
+
+                    Set<String> dependsOn = SetUtils.difference(allTypes, optOut).stream()
+                            .map(ResourceCircuitBreakerType::name)
+                            .collect(Collectors.toSet());
+
+                    return cfg.withDependsOn(dependsOn);
+                })
+                .orElse(new TLCircuitBreakerConfig()
+                        .withDependsOn(Arrays.stream(ResourceCircuitBreakerType.values())
+                                .map(ResourceCircuitBreakerType::name)
+                                .collect(Collectors.toSet())));
     }
 
     public TLCircuitBreakerConfig() {
@@ -182,6 +232,19 @@ public class TLCircuitBreakerConfig {
 
     public TLCircuitBreakerConfig withRecordExceptions(List<String> recordExceptions) {
         this.recordExceptions = recordExceptions;
+        return this;
+    }
+
+    public Set<String> getDependsOn() {
+        return dependsOn;
+    }
+
+    public void setDependsOn(Set<String> dependsOn) {
+        this.dependsOn = dependsOn;
+    }
+
+    public TLCircuitBreakerConfig withDependsOn(Set<String> dependsOn) {
+        this.dependsOn = dependsOn;
         return this;
     }
 

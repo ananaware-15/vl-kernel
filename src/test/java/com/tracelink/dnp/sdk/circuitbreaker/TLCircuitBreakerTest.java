@@ -15,12 +15,13 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
@@ -80,7 +81,7 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
 
         registry = ResourceCircuitBreakerRegistry.getInstance();
-        registry.setConfig(createConfig());
+        registry.updateConfiguration(createKernelConfig());
     }
 
     @AfterClass
@@ -303,11 +304,21 @@ public class TLCircuitBreakerTest {
         return Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
     }
 
-    private static TLCircuitBreakerConfig createConfig() {
-        return new TLCircuitBreakerConfig()
+    private static KernelConfigurationSettingsTypeDefinition createKernelConfig() {
+        return new KernelConfigurationSettingsTypeDefinition()
+                .withTldbCircuitBreaker(createResourceConfig())
+                .withOpaCircuitBreaker(createResourceConfig())
+                .withRedisCircuitBreaker(createResourceConfig())
+                .withS3CircuitBreaker(createResourceConfig())
+                .withElasticsearchCircuitBreaker(createResourceConfig())
+                .withKafkaCircuitBreaker(createResourceConfig());
+    }
+
+    private static ResourceCircuitBreakerConfigurationTypeDefinition createResourceConfig() {
+        return new ResourceCircuitBreakerConfigurationTypeDefinition()
                 .withFailureRateThreshold(10.0F)
                 .withMinimumNumberOfCalls(minimumNumberOfCalls)
                 .withSlidingWindowSize(minimumNumberOfCalls)
-                .withWaitDurationInOpenStateMs(250);
+                .withWaitDurationInOpenStateMs(250L);
     }
 }

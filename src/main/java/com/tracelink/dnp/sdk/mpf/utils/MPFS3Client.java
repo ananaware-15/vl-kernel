@@ -30,7 +30,6 @@ import io.reactivex.Single;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -87,12 +86,12 @@ public class MPFS3Client {
     private S3AsyncClient createS3Client(AwsClientConfiguration awsClientConfiguration) {
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
-                .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                /*.httpClientBuilder(NettyNioAsyncHttpClient.builder()
                         .connectionTimeout(Duration.ofSeconds(10))
                         .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
                         .connectionAcquisitionTimeout(Duration.ofSeconds(60))
-                        .maxPendingConnectionAcquires(20_000))
+                        .maxPendingConnectionAcquires(20_000))*/
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())
                 .build();

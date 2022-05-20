@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -21,8 +22,8 @@ import java.util.stream.Collectors;
 public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     private final VerticleMessenger verticleMessenger;
+    private final HandlerConfigurationHelper configurationHelper;
     private final Set<String> dependsOnBreakers;
-    private TLCircuitBreakerConfig config;
 
     /**
      * Construct HandlerCircuitBreakerRegistry.
@@ -32,11 +33,10 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      */
     public HandlerCircuitBreakerRegistry(ModuleContext moduleContext, VerticleMessenger verticleMessenger) {
         this.verticleMessenger = verticleMessenger;
+        this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
 
         verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
-
-        // TODO: Get config as part of https://tracelink.jira.com/browse/TLNK-51638 from moduleContext.getConfigMap()
-        config = new TLCircuitBreakerConfig();
+        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::handleAppConfigChangeEvent);
 
         // For now just depend on all Resource breakers
         dependsOnBreakers = Arrays.stream(ResourceCircuitBreakerType.values())
@@ -52,16 +52,8 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      * @return CircuitBreaker
      */
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
+        TLCircuitBreakerConfig config = configurationHelper.getConfig(topicName);
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER, dependsOnBreakers);
-    }
-
-    /**
-     * Set the config.  Used by unit tests.
-     *
-     * @param config - New circuit breaker config
-     */
-    void setConfig(TLCircuitBreakerConfig config) {
-        this.config = config;
     }
 
     @Override
@@ -73,6 +65,16 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
             getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+        });
+    }
+
+    private Completable handleAppConfigChangeEvent(JsonObject data) {
+        return Completable.fromAction(() -> {
+            // Update configuration
+            if (configurationHelper.updateConfig(data)) {
+                // Remove current breakers so they get recreated with the new configuration
+                getAllBreakers().forEach(TLCircuitBreaker::close);
+            }
         });
     }
 }

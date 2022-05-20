@@ -112,10 +112,7 @@ public class TLCircuitBreakerConfig {
 
                     return cfg.withDependsOn(dependsOn);
                 })
-                .orElse(new TLCircuitBreakerConfig()
-                        .withDependsOn(Arrays.stream(ResourceCircuitBreakerType.values())
-                                .map(ResourceCircuitBreakerType::name)
-                                .collect(Collectors.toSet())));
+                .orElse(new TLCircuitBreakerConfig().withDependsAll());
     }
 
     public TLCircuitBreakerConfig() {
@@ -246,6 +243,13 @@ public class TLCircuitBreakerConfig {
     public TLCircuitBreakerConfig withDependsOn(Set<String> dependsOn) {
         this.dependsOn = dependsOn;
         return this;
+    }
+
+    @JsonIgnore
+    public TLCircuitBreakerConfig withDependsAll() {
+        return withDependsOn(Arrays.stream(ResourceCircuitBreakerType.values())
+                .map(ResourceCircuitBreakerType::name)
+                .collect(Collectors.toSet()));
     }
 
     /**

@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -95,6 +96,7 @@ public class CircuitBreakerProxyTest {
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class);
         assertThat(client, is(notNullValue()));
         assertThat(client, is(instanceOf(TLDBClient.class)));
+        breakersToRemove.add(TLDBClient.class);
 
         checkDisplayName(client);
     }
@@ -114,6 +116,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(TLDBClientRx.class);
 
         checkDisplayName(client);
 
@@ -148,6 +151,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(TLDBClientRx.class);
 
         checkDisplayName(client);
 
@@ -169,7 +173,7 @@ public class CircuitBreakerProxyTest {
         InvocationHandler handler = Proxy.getInvocationHandler(target);
         assertThat(handler, is(notNullValue()));
 
-        String displayName = Whitebox.getInternalState(handler, "displayName", CircuitBreakerProxy.class);
-        assertThat(displayName, is("TLDB"));
+        TLCircuitBreaker circuitBreaker = Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
+        assertThat(circuitBreaker.getDisplayName(), is("TLDB"));
     }
 }

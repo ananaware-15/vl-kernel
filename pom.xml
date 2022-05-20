@@ -123,12 +123,6 @@
         </dependency>
 
         <dependency>
-            <artifactId>netty-nio-client</artifactId>
-            <groupId>software.amazon.awssdk</groupId>
-            <version>${awssdk.version}</version>
-        </dependency>
-
-        <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
             <version>1.4.0</version>

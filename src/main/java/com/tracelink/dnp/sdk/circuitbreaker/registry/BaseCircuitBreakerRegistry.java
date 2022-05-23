@@ -35,12 +35,13 @@ abstract class BaseCircuitBreakerRegistry {
                                                  Set<String> dependsOn) {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
             TLCircuitBreaker breaker = CircuitBreakerFactory
-                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, dependsOn);
+                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, dependsOn,
+                            (brkr) -> removeCircuitBreaker(breakerName));
             return registerCircuitBreaker(breaker);
         });
     }
 
-    protected void removeCircuitBreaker(String breakerName) {
+    private void removeCircuitBreaker(String breakerName) {
         circuitBreakerMap.remove(breakerName);
     }
 

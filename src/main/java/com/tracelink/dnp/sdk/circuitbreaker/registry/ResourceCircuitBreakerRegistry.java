@@ -62,16 +62,6 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     }
 
     /**
-     * Remove specific circuit breaker from the registry.
-     *
-     * @param targetInterface - Interface of the proxy class which will use the breaker
-     */
-    public void removeCircuitBreaker(Class<?> targetInterface) {
-        String breakerName = getBreakerName(targetInterface);
-        super.removeCircuitBreaker(breakerName);
-    }
-
-    /**
      * Set the config.  Used by unit tests.
      *
      * @param config - New circuit breaker config

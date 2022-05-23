@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -22,6 +21,8 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -34,12 +35,12 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -48,10 +49,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
-import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -80,7 +78,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -89,8 +86,6 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject>
         extends DnpBaseProcessor
         implements TLEventProcessor {
-
-    private static final ConcurrentMap<Integer, Boolean> LOGGED_CIRCUIT_BREAKER_CONFIG = Maps.newConcurrentMap();
 
     protected final Vertx vertx;
     protected JsonObject moduleConfig;
@@ -111,7 +106,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
     protected PolicyVerifier policyVerifier;
-    protected CircuitBreaker circuitBreaker;
+    protected TLCircuitBreaker circuitBreaker;
 
     private final String className;
     private String eventTopic;
@@ -196,11 +191,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseRegister() {
-        return registerTry().toSingle().ignoreElement();
+        return registerTry().toCompletable();
     }
 
     protected Completable baseUnregister() {
-        return Maybe.fromAction(() -> this.consumerDisposable.dispose())
+        return Completable.fromAction(() -> Optional.ofNullable(circuitBreaker).ifPresent(TLCircuitBreaker::close))
+                .andThen(Maybe.fromAction(() -> this.consumerDisposable.dispose()))
                 .doOnError(err -> defaultLogger.error("Error while disposing event consumer:", err))
                 .flatMapCompletable(ign -> messageConsumer.rxUnregister())
                 .doOnError(err -> defaultLogger.error("Error while unregistering event consumer:", err))
@@ -313,21 +309,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = eventTopic;
                     }
 
-                    String circuitBreakerName = String.format("cb-%s", eventTopic);
-                    CircuitBreakerConfig circuitBreakerConfig =
-                            TLCircuitBreakerConfig.fromConfig(moduleConfig.getMap())
-                            .toResilience4jConfigBuilder()
-                            .recordExceptions(TLDBServerBusyException.class,
-                                    InternalServerErrorException.class,
-                                    TimeoutException.class)
-                            .build();
+                    HandlerCircuitBreakerRegistry registry =
+                            ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
 
-                    LOGGED_CIRCUIT_BREAKER_CONFIG.computeIfAbsent(moduleContext.moduleHash(), hash -> {
-                        defaultLogger.info(() -> "CircuitBreakerConfig: " + Json.encode(circuitBreakerConfig));
-                        return true;
-                    });
-
-                    circuitBreaker = CircuitBreaker.of(circuitBreakerName, circuitBreakerConfig);
+                    circuitBreaker = registry.getCircuitBreaker(eventTopic);
                     circuitBreaker.getEventPublisher()
                             .onError(event -> defaultLogger.error("Circuit Breaker Error", event.getThrowable()))
                             .onStateTransition(event -> {
@@ -402,15 +387,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
-                .compose(CircuitBreakerOperator.of(circuitBreaker))
+                .compose(circuitBreaker.circuitBreakerOperator())
                 .flatMapCompletable(this::replyOnSuccess)
                 .onErrorResumeNext(ex -> {
                     Throwable replyEx;
                     if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
                         ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
                         String msg = ex instanceof CallNotPermittedException
-                                ? "CircuitBreaker Tripped"
-                                : "RateLimiter Tripped";
+                                ? res4jCallNotPermittedMessage()
+                                : res4jRequestNotPermittedMessage();
                         replyEx = errorHandlingUtils.createDnpError(
                                 new ServiceTemporaryUnavailableException(msg, ex),
                                 request,
@@ -699,6 +684,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         options.addHeader("headerJson", Json.encode(responseHeaderV1));
 
         return Pair.of(options, Json.encode(input.payload()));
+    }
+
+    private String res4jCallNotPermittedMessage() {
+        return String.format("The %s service is unavailable at this time. "
+                        + "Please try again later. Open circuit breakers %s",
+                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
+    }
+
+    private String res4jRequestNotPermittedMessage() {
+        return String.format("The %s service is unavailable at this time. "
+                        + "Please try again later. Rate limiters are in effect %s",
+                moduleContext.getAppName(), circuitBreaker.getFailureReasons());
     }
 
     private Completable replyOnFailure(Message<String> event,

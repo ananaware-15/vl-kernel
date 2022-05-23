@@ -17,6 +17,11 @@ public class HandlerConfigurationHelper {
     private final HandlerCircuitBreakerConfigurationTypeDefinition defaultHandlerConfig;
     private JsonObject config;
 
+    /**
+     * Construct HandlerConfigurationHelper.
+     *
+     * @param moduleContext - Module context
+     */
     public HandlerConfigurationHelper(ModuleContext moduleContext) {
         JsonObject configMap = JsonObject.of(moduleContext.getConfigMap());
         this.config = configMap.getJsonObject(CFG_KEY, new JsonObject());

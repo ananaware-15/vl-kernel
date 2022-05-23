@@ -118,9 +118,7 @@ public class TimerClientRxImpl implements TimerClientRx {
         public void run(long id) {
             ContextLogger childLogger = builder.getLogger().createChildLogger();
             Maybe.fromCallable(() -> new DnpContextRxImpl(context, childLogger))
-                    .doOnSuccess(ctx -> childLogger.info("S3 client before init {}", ctx.worldview().s3()))
                     .flatMap(context -> context.initialize(builder))
-                    .doOnSuccess(ctx -> childLogger.info("S3 client after init {}", ctx.worldview().s3()))
                     .flatMap(context -> Try.run(() -> handler.accept(context)).toMaybe())
                     .subscribeOn(Schedulers.io())
                     .subscribe(Functions.emptyConsumer(),

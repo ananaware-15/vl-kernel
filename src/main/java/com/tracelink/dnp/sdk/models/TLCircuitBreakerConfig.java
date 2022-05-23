@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.SetUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -18,7 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
@@ -26,7 +26,6 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
-    private static final String CONFIG_KEY = "eventCircuitBreakerConfig";
 
     private float failureRateThreshold = 30.0F;
     private float slowCallRateThreshold = 30.0F;
@@ -35,10 +34,8 @@ public class TLCircuitBreakerConfig {
     private int permittedNumberOfCallsInHalfOpenState = 10;
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
-    private List<String> recordExceptions = Lists.newArrayList(
-            InternalServerErrorException.class.getName(),
-            TimeoutException.class.getName());
-    private Set<String> dependsOn = Sets.newHashSet();
+    private List<String> recordExceptions = getDefaultRecordExceptions();
+    private Set<String> dependsOn = getDefaultDependsOn();
 
     /**
      * Create a circuit breaker config from a ResourceCircuitBreakerConfigurationTypeDefinition.
@@ -60,6 +57,12 @@ public class TLCircuitBreakerConfig {
      */
     public static TLCircuitBreakerConfig fromConfig(HandlerCircuitBreakerConfigurationTypeDefinition config) {
         return Try.ofNullable(config)
+                .map(cfg -> {
+                    if (CollectionUtils.isEmpty(config.getRecordExceptions())) {
+                        config.setRecordExceptions(getDefaultRecordExceptions());
+                    }
+                    return config;
+                })
                 .flatMap(cfg -> Json.IMPL.convertValueRelaxed(cfg, TLCircuitBreakerConfig.class))
                 .map(cfg -> {
                     Set<ResourceCircuitBreakerType> allTypes =
@@ -270,5 +273,15 @@ public class TLCircuitBreakerConfig {
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
                 .automaticTransitionFromOpenToHalfOpenEnabled(true)
                 .recordExceptions(this.getErrorClasses());
+    }
+
+    private static List<String> getDefaultRecordExceptions() {
+        return Lists.newArrayList(
+                InternalServerErrorException.class.getName(),
+                TimeoutException.class.getName());
+    }
+
+    private static Set<String> getDefaultDependsOn() {
+        return Sets.newHashSet();
     }
 }

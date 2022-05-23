@@ -6,6 +6,7 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -104,6 +105,70 @@ public class HandlerConfigurationHelperTest {
         breakerConfig = configurationHelper.getConfig(topic);
         assertThat(breakerConfig, is(notNullValue()));
         assertThat(breakerConfig.getFailureRateThreshold(), is(threshold));
+    }
+
+    @Test
+    public void testGetConfigDefaultFromKernelConfig() {
+        String topic = "foo:bar:v1";
+
+        // Initialize
+        HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig =
+                new HandlerCircuitBreakerConfigurationTypeDefinition()
+                        .withFailureRateThreshold(20.0F)
+                        .withSlowCallRateThreshold(30.0F)
+                        .withMinimumNumberOfCalls(40);
+
+        KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition()
+                .withDefaultHandlerCircuitBreaker(handlerConfig);
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(Maps.newHashMap())
+                .withKernelConfiguration(kernelConfig)
+                .build();
+
+        HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        assertThat(breakerConfig, is(notNullValue()));
+
+        // Verify explicit values
+        assertThat(breakerConfig.getFailureRateThreshold(), is(handlerConfig.getFailureRateThreshold()));
+        assertThat(breakerConfig.getSlowCallRateThreshold(), is(handlerConfig.getSlowCallRateThreshold()));
+        assertThat(breakerConfig.getMinimumNumberOfCalls(), is(handlerConfig.getMinimumNumberOfCalls()));
+
+        // Verify implicit values
+        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig().withDependsAllResources();
+        assertThat(breakerConfig.getSlowCallDurationThresholdMs(), is(defaultConfig.getSlowCallDurationThresholdMs()));
+        assertThat(breakerConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
+        assertThat(breakerConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
+        assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
+        assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
+        assertThat(breakerConfig.getDependsOn(), is(defaultConfig.getDependsOn()));
+    }
+
+    @Test
+    public void testGetConfigDefaultNoKernelConfig() {
+        String topic = "foo:bar:v1";
+
+        // Initialize
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(Maps.newHashMap())
+                .build();
+
+        HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        assertThat(breakerConfig, is(notNullValue()));
+
+        // Verify implicit values
+        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig().withDependsAllResources();
+        assertThat(breakerConfig.getFailureRateThreshold(), is(defaultConfig.getFailureRateThreshold()));
+        assertThat(breakerConfig.getSlowCallRateThreshold(), is(defaultConfig.getSlowCallRateThreshold()));
+        assertThat(breakerConfig.getMinimumNumberOfCalls(), is(defaultConfig.getMinimumNumberOfCalls()));
+        assertThat(breakerConfig.getSlowCallDurationThresholdMs(), is(defaultConfig.getSlowCallDurationThresholdMs()));
+        assertThat(breakerConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
+        assertThat(breakerConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
+        assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
+        assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
+        assertThat(breakerConfig.getDependsOn(), is(defaultConfig.getDependsOn()));
     }
 
     private Map<String, Object> createConfigMap(String topic,

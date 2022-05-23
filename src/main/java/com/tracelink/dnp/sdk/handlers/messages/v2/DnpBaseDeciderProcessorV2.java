@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -36,7 +37,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.FileNotFoundException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -342,9 +342,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(), mpfS3Client);
         return parentS3File.zipWith(childS3File, (parent, child) -> {
             Message parentS3 = Json.decodeValue(parent, Message.class).orElseThrow(ex ->
-                    new FileNotFoundException("Decoding to Message class failed for parent message processing id"));
+                    new DecodeException("Decoding to Message class failed for parent message processing id"));
             Message childS3 = Json.decodeValue(child, Message.class).orElseThrow(ex ->
-                    new FileNotFoundException("Decoding to Message class failed for child message processing id {}"
+                    new DecodeException("Decoding to Message class failed for child message processing id {}"
                             + mpfIntermediateMessage.getMessage().getMessageProcessingId()));
 
             //Add request message from childList to history
@@ -356,7 +356,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 return parentS3;
-                //TODO TLNK-35975 Update for Scatter/Gather
             } else if (childList.size() > 1) {
                 defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}."
                         + " Picking the first one for history updation",
@@ -406,18 +405,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
         String finalMessageProcessingId = messageProcessingId;
         long finalMessageProcessingStartedTime = messageProcessingStartedTime;
-        defaultLogger.info("Writing children to messageProcessingId: {}", messageProcessingId);
+        defaultLogger.debug("Writing children to messageProcessingId: {}", messageProcessingId);
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
-        return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, dnpMessageHeaderInternal,
-            messageProcessingStartedTime ,mpfS3Client)
+        return mpfS3Helper.getMPFMessageFromS3(finalMessageProcessingId, dnpMessageHeaderInternal,
+            finalMessageProcessingStartedTime ,mpfS3Client)
             .map(responseString -> Json.decodeValue(responseString, Message.class)
                 .map(decodedValue -> {
                     decodedValue.setS3MessageFile(mpfIntermediateMessage.getMessage().getS3MessageFile());
                     return decodedValue;
                 }))
             .flatMap(message ->  updateChildList(message.orElseThrow(ex ->
-                    new FileNotFoundException("S3 file not found ")), mpfIntermediateMessage, childRequests))
+                    new DecodeException("S3 file not found ")), mpfIntermediateMessage, childRequests))
             .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     finalMessageProcessingId, finalMessageProcessingStartedTime, mpfS3Client)).ignoreElement();
     }
@@ -429,14 +428,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 MessageChildListEntry.convertToChildListEntry((Message)childMessage)).collect(Collectors.toList());
         message.getS3Details().getChildList().addAll(messageChildListEntries);
         return Single.just(message);
-    }
-
-    private Completable saveMessageToS3(Message message, DNPMessageHeaderInternal dnpMessageHeaderInternal) {
-        defaultLogger.info("Saving message with id {} to s3", message.getMessageProcessingId());
-        return mpfS3Helper.saveMPFMessageToS3(
-            Json.encode(message).get(), dnpMessageHeaderInternal,
-            message.getMessageProcessingId(), message.getMessageProcessingStartedTime(), mpfS3Client).ignoreElement()
-            .doOnError(err -> defaultLogger.warn("Failed to write history. Error: {}", err));
     }
 
     /**
@@ -456,7 +447,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 messageProcessingStartedTime, mpfS3Client);
         return parentS3File.flatMap(message -> {
             Message parentS3 = Json.decodeValue(message, Message.class).orElseThrow(ex ->
-                    new FileNotFoundException("S3 file not found"));
+                    new DecodeException("Failed to decode parent s3 file to Message class with id: {}"
+                            + messageProcessingId));
             List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream().filter(child ->
                     mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(child.getMessageProcessingId()))
                             .collect(Collectors.toList());
@@ -465,7 +457,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 mpfIntermediateMessage.setMessage(parentS3);
                 return Single.just(mpfIntermediateMessage);
-            //TODO TLNK-35975 Update for Scatter/Gather
             } else if (childList.size() > 1) {
                 defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
@@ -478,7 +469,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             parentS3.getS3Details().withHistory(currentHistory);
             parentS3.getS3Details().getChildList().removeIf(child -> child.getMessageProcessingId()
                     .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
-            return saveMessageToS3(parentS3, dnpMessageHeaderInternal).toSingleDefault(mpfIntermediateMessage);
+            return mpfS3Helper.saveMPFMessageToS3(
+                Json.encode(parentS3).get(), dnpMessageHeaderInternal,
+                parentS3.getMessageProcessingId(), parentS3.getMessageProcessingStartedTime(), mpfS3Client)
+                    .ignoreElement()
+                    .doOnError(err -> defaultLogger.warn("Failed to write history. Error: {}", err))
+                    .toSingleDefault(mpfIntermediateMessage);
         });
     }
 
@@ -489,7 +485,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, dnpMessageHeaderInternal,
             messageProcessingStartedTime, mpfS3Client).map(message ->
                 Json.decodeValue(message, Message.class).orElseThrow(ex ->
-                new FileNotFoundException("S3 file not found")));
+                new DecodeException("Failed to decode to Message class for message processing id: "
+                        + messageProcessingId)));
 
     }
 

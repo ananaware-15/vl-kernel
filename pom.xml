@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.16.0</version>
+            <version>1.17.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -305,7 +305,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.18.0</version>
+            <version>5.19.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -631,12 +631,12 @@
         <dependency>
             <groupId>com.launchdarkly</groupId>
             <artifactId>launchdarkly-java-server-sdk</artifactId>
-            <version>5.3.0</version>
+            <version>5.8.1</version>
         </dependency>
         <dependency>
             <groupId>com.launchdarkly</groupId>
             <artifactId>launchdarkly-java-server-sdk-redis-store</artifactId>
-            <version>1.0.1</version>
+            <version>1.1.0</version>
         </dependency>
 
         <!-- Checkstyle, Code Coverage, Find Bugs -->

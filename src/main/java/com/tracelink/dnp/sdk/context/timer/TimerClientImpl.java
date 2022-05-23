@@ -9,15 +9,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public class TimerClientImpl implements TimerClient {
 
-    private final Vertx vertx;
-    private final ContextLogger logger;
+    private final DnpContextBuilder builder;
     private final DnpContextImpl context;
 
     /**
@@ -27,8 +25,7 @@ public class TimerClientImpl implements TimerClient {
      * @param context - Owning context
      */
     public TimerClientImpl(DnpContextBuilder builder, DnpContextImpl context) {
-        this.vertx = builder.getVertx();
-        this.logger = builder.getLogger();
+        this.builder = builder;
         this.context = context;
     }
 
@@ -36,8 +33,8 @@ public class TimerClientImpl implements TimerClient {
     public long schedulePeriodicTask(long delay, Consumer<DnpContext> handler) {
         checkDelay(delay);
 
-        final var child = new ChildRunnable(logger, context, handler);
-        long timerId = vertx.setPeriodic(delay, child::run);
+        final var child = new ChildRunnable(builder, context, handler);
+        long timerId = builder.getVertx().setPeriodic(delay, child::run);
         return TimerManager.addTimer(timerId);
     }
 
@@ -45,8 +42,9 @@ public class TimerClientImpl implements TimerClient {
     public AtomicLong schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContext> handler) {
         checkDelay(periodicDelay);
 
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(builder, context, handler);
         var result = new AtomicLong();
+        var vertx = builder.getVertx();
 
         long generatedTimerId;
         if (initialDelay < 1) {
@@ -72,7 +70,8 @@ public class TimerClientImpl implements TimerClient {
 
     @Override
     public long timer(long delay, Consumer<DnpContext> handler) {
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(builder, context, handler);
+        var vertx = builder.getVertx();
         long timerId;
         if (delay < 1) {
             // Run immediately
@@ -87,7 +86,7 @@ public class TimerClientImpl implements TimerClient {
     @Override
     public boolean cancelTimer(long id) {
         return TimerManager.getTimer(id)
-                .map(vertx::cancelTimer)
+                .map(builder.getVertx()::cancelTimer)
                 .peek(ign -> TimerManager.removeTimer(id))
                 .orElse(false);
     }
@@ -100,12 +99,12 @@ public class TimerClientImpl implements TimerClient {
 
     private static class ChildRunnable {
 
-        private final ContextLogger logger;
+        private final DnpContextBuilder builder;
         private final DnpContextImpl context;
         private final Consumer<DnpContext> handler;
 
-        ChildRunnable(ContextLogger logger, DnpContextImpl context, Consumer<DnpContext> handler) {
-            this.logger = logger;
+        ChildRunnable(DnpContextBuilder builder, DnpContextImpl context, Consumer<DnpContext> handler) {
+            this.builder = builder;
             this.context = context;
             this.handler = handler;
         }
@@ -116,8 +115,9 @@ public class TimerClientImpl implements TimerClient {
 
         @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
-            ContextLogger childLogger = logger.createChildLogger();
+            ContextLogger childLogger = builder.getLogger().createChildLogger();
             Maybe.fromCallable(() -> new DnpContextImpl(context, childLogger))
+                    .flatMap(context -> context.initialize(builder))
                     .flatMap(context -> Try.run(() -> handler.accept(context)).toMaybe())
                     .subscribeOn(Schedulers.io())
                     .subscribe(Functions.emptyConsumer(),

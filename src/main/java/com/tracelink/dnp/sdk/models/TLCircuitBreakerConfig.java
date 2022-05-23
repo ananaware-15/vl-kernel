@@ -41,40 +41,6 @@ public class TLCircuitBreakerConfig {
     private Set<String> dependsOn = Sets.newHashSet();
 
     /**
-     * Converts a JsonObject to a TLCircuitBreakerConfig.
-     *
-     * @param config - Configuration object with properties that match a TLCircuitBreakerConfig
-     * @return A new TLCircuitBreakerConfig
-     */
-    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config) {
-        return fromConfig(config, CONFIG_KEY);
-    }
-
-    /**
-     * Converts a JsonObject to a TLCircuitBreakerConfig.
-     *
-     * @param config    - Configuration object with properties that match a TLCircuitBreakerConfig
-     * @param configKey - Key in the configuration that points to the TLCircuitBreakerConfig
-     * @return A new TLCircuitBreakerConfig
-     */
-    public static TLCircuitBreakerConfig fromConfig(Map<String, Object> config, String configKey) {
-        if (config.containsKey(configKey)) {
-            String json;
-            Object cbConfig = config.get(configKey);
-            if (cbConfig instanceof String) {
-                json = (String) cbConfig;
-            } else {
-                json = Json.encode(cbConfig).orElse(StringUtils.EMPTY);
-            }
-
-            return Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class)
-                    .orElse(new TLCircuitBreakerConfig());
-        } else {
-            return new TLCircuitBreakerConfig();
-        }
-    }
-
-    /**
      * Create a circuit breaker config from a ResourceCircuitBreakerConfigurationTypeDefinition.
      *
      * @param config - ResourceCircuitBreakerConfigurationTypeDefinition
@@ -240,6 +206,20 @@ public class TLCircuitBreakerConfig {
     public TLCircuitBreakerConfig withDependsOn(Set<String> dependsOn) {
         this.dependsOn = dependsOn;
         return this;
+    }
+
+    /**
+     * Returns getDependsOn() but full interface names for each dependency.
+     *
+     * @return Interface dependencies
+     */
+    @JsonIgnore
+    public Set<String> getDependsOnFullNames() {
+        return dependsOn.stream()
+                .map(ResourceCircuitBreakerType::valueOf)
+                .map(ResourceCircuitBreakerType::getInterfaceTypeNames)
+                .flatMap(Set::stream)
+                .collect(Collectors.toSet());
     }
 
     /**

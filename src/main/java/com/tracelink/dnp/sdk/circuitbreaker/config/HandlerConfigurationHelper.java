@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 public class HandlerConfigurationHelper {
 
     static final String CFG_KEY = "circuitbreakers";
+    private static final String ANY_TOPIC_KEY = "default";
     private JsonObject config;
 
     public HandlerConfigurationHelper(ModuleContext moduleContext) {
@@ -24,7 +25,7 @@ public class HandlerConfigurationHelper {
      * @return TLCircuitBreakerConfig
      */
     public TLCircuitBreakerConfig getConfig(String topicName) {
-        return Try.ofNullable(config.getJsonObject(topicName))
+        return Try.ofNullable(getTopicConfig(topicName))
                 .flatMap(obj -> Json.convertValue(obj.getMap(), HandlerCircuitBreakerConfigurationTypeDefinition.class))
                 .map(TLCircuitBreakerConfig::fromConfig)
                 .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
@@ -47,5 +48,18 @@ public class HandlerConfigurationHelper {
         }
 
         return changed;
+    }
+
+    private JsonObject getTopicConfig(String topicName) {
+        if (config.containsKey(topicName)) {
+            return config.getJsonObject(topicName);
+        }
+
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (config.containsKey(nonVersionTopicName)) {
+            return config.getJsonObject(nonVersionTopicName);
+        }
+
+        return config.getJsonObject(ANY_TOPIC_KEY);
     }
 }

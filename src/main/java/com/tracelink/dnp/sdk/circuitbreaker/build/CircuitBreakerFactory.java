@@ -70,7 +70,7 @@ public class CircuitBreakerFactory {
 
         TLCircuitBreaker circuitBreaker = builder
                 .withConfigBuilder(config.toResilience4jConfigBuilder())
-                .withDependsOn(config.getDependsOn())
+                .withDependsOn(config.getDependsOnFullNames())
                 .withLogger(logger)
                 .withName(breakerName)
                 .withType(breakerType)

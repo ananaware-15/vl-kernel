@@ -217,7 +217,7 @@ public class TLCircuitBreakerConfig {
      * @return Interface dependencies
      */
     @JsonIgnore
-    public Set<String> getDependsOnFullNames() {
+    public Set<String> getDependsOnInterfaceNames() {
         return dependsOn.stream()
                 .map(ResourceCircuitBreakerType::valueOf)
                 .map(ResourceCircuitBreakerType::getInterfaceTypeNames)

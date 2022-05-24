@@ -1,13 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.cache.Cache;
-import com.google.common.cache.RemovalListener;
-import com.google.common.cache.RemovalNotification;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import io.reactivex.schedulers.Schedulers;
 import io.vavr.control.Try;
-import org.jetbrains.annotations.NotNull;
 import software.amazon.awssdk.regions.Region;
 
 import java.io.Closeable;
@@ -16,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class CoreClientsCache implements TLCache /*, RemovalListener<String, Object> */ {
+public class CoreClientsCache implements TLCache {
 
     private final Cache<String, Object> cache;
     private final List<Class<?>> supportedClients;
@@ -133,27 +129,6 @@ public class CoreClientsCache implements TLCache /*, RemovalListener<String, Obj
         }
         return evictedKeys;
     }
-
-/*    @Override
-    public void onRemoval(@NotNull RemovalNotification<String, Object> notification) {
-        Schedulers.io().scheduleDirect(
-                () -> onRemoval(notification.getKey(), notification.getValue()),
-                10, TimeUnit.MINUTES);
-    }
-
-    private void onRemoval(String key, Object client) {
-        logger.debug("CoreClientsCache removing [{}]", key);
-
-        String failMsg = "CoreClientsCache failed to close [" + key + "]";
-        if (client instanceof Closeable) {
-            Try.run(((Closeable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
-        } else if (client instanceof AutoCloseable) {
-            Try.run(((AutoCloseable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
-        } else {
-            Try.of(() -> client.getClass().getDeclaredMethod("close"))
-                    .mapTry(method -> method.invoke(client))
-                    .onSuccess(ign -> logger.info("CoreClientsCache closed [{}]", client.getClass().getName()))
-                    .onFailure(ex -> logger.warn(failMsg, ex));
-        }
-    }*/
 }
+
+

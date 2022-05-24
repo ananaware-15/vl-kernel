@@ -56,6 +56,7 @@ import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
@@ -268,6 +269,7 @@ public class TLEventBusClientTest {
     }
 
     @Test
+    @Ignore // Enable with https://tracelink.jira.com/browse/TLNK-51638
     public void testCircuitBreakerSlowHandler() {
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
@@ -300,6 +302,7 @@ public class TLEventBusClientTest {
     }
 
     @Test
+    @Ignore // Enable with https://tracelink.jira.com/browse/TLNK-51638
     public void testCircuitBreakerHandlerErrors() {
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);

@@ -96,8 +96,7 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
     }
@@ -127,8 +126,7 @@ public class CircuitBreakerFactoryTest {
         });
 
         TLCircuitBreakerConfig breakerConfig = new TLCircuitBreakerConfig();
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(AWSCircuitBreaker.class));
     }
@@ -163,9 +161,17 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface) {
+        return createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig());
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
+        return CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, Set.of(), null);
     }
 }

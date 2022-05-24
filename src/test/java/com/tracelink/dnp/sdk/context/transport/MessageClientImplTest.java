@@ -209,7 +209,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -224,7 +224,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -235,7 +235,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -247,7 +247,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -259,7 +259,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -271,7 +271,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -333,7 +333,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void publishFactS3FailureTest() {
         TLObject tlObject = new HelloRequest();
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(MPFContextReqsCarrier.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
         try {
             spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject)
@@ -346,7 +346,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -365,17 +365,17 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
     public void startMessageProcessingS3FailureTest() {
         TLObject tlObject = new HelloRequest();
         Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal(contextLogger));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFS3Client.class),
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFContextReqsCarrier.class),
                 any(Timer.Sample.class)))
                 .thenReturn(messageInternal);
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class), any(MPFContextReqsCarrier.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         try {
@@ -389,7 +389,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -412,7 +412,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFS3Client.class));
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test

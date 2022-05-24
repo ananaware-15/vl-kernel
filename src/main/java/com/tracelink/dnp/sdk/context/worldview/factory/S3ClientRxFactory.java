@@ -7,10 +7,12 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.Arrays;
+import java.time.Duration;
 
 /**
  * Factory class for creating rx S3Client
@@ -65,6 +67,8 @@ public class S3ClientRxFactory extends ClientFactory implements CoreClientFactor
     public <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration) {
         if (clientClass == software.amazon.awssdk.services.s3.S3Client.class) {
             return clientClass.cast(software.amazon.awssdk.services.s3.S3Client.builder()
+                    .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                            .connectionAcquisitionTimeout(Duration.ofSeconds(60)))
                     .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                     .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                     .region(awsClientConfiguration.getRegion())

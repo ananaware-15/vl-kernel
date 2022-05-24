@@ -108,17 +108,17 @@ public class S3ClientRxFactoryTest {
         //mock the hub
         AwsHub awsHubMock = mock(AwsHub.class);
         //mock the 2 aws client types
-        S3AsyncClient awsS3AsyncClientMock = Mockito.mock(S3AsyncClient.class);
-        S3Client awsS3ClientMock = Mockito.mock(S3Client.class);
+//        S3AsyncClient awsS3AsyncClientMock = Mockito.mock(S3AsyncClient.class);
+//        S3Client awsS3ClientMock = Mockito.mock(S3Client.class);
 
         //ensure the hub returns the appropriate aws s3Client.
-        when(awsHubMock.getClient(Mockito.anyString(), Mockito.any(S3ClientRxFactory.class),
-                Mockito.eq(S3AsyncClient.class), Mockito.any(ContextLogger.class),
-                Mockito.any(AwsClientConfiguration.class))).thenReturn(awsS3AsyncClientMock);
-
-        when(awsHubMock.getClient(Mockito.anyString(), Mockito.any(S3ClientRxFactory.class),
-                Mockito.eq(S3Client.class), Mockito.any(ContextLogger.class),
-                Mockito.any(AwsClientConfiguration.class))).thenReturn(awsS3ClientMock);
+//        when(awsHubMock.getClient(Mockito.anyString(), Mockito.any(S3ClientRxFactory.class),
+//                Mockito.eq(S3AsyncClient.class), Mockito.any(ContextLogger.class),
+//                Mockito.any(AwsClientConfiguration.class))).thenReturn(awsS3AsyncClientMock);
+//
+//        when(awsHubMock.getClient(Mockito.anyString(), Mockito.any(S3ClientRxFactory.class),
+//                Mockito.eq(S3Client.class), Mockito.any(ContextLogger.class),
+//                Mockito.any(AwsClientConfiguration.class))).thenReturn(awsS3ClientMock);
 
         //ensure the hub returns the schemaValidator when asked
         when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(schemaValidatorMock);

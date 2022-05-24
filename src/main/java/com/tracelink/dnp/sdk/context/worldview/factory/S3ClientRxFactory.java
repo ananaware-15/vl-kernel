@@ -67,14 +67,14 @@ public class S3ClientRxFactory extends ClientFactory implements CoreClientFactor
     public <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration) {
         if (clientClass == software.amazon.awssdk.services.s3.S3Client.class) {
             return clientClass.cast(software.amazon.awssdk.services.s3.S3Client.builder()
-                    .httpClientBuilder(NettyNioAsyncHttpClient.builder()
-                            .connectionAcquisitionTimeout(Duration.ofSeconds(60)))
                     .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                     .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                     .region(awsClientConfiguration.getRegion())
                     .build());
         } else if (clientClass == S3AsyncClient.class) {
             return clientClass.cast(S3AsyncClient.builder()
+                    .httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                            .connectionAcquisitionTimeout(Duration.ofSeconds(60)))
                     .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                     .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                     .region(awsClientConfiguration.getRegion())

@@ -129,6 +129,12 @@
         </dependency>
 
         <dependency>
+            <artifactId>netty-nio-client</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awssdk.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
             <version>1.52.0</version>

@@ -174,27 +174,6 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
 
     /**
      * Cannot be called from message handlers.
-     * Submits a timer to publish a V2 message to a Decider,
-     * Activity, or Message Flow handler with specified Message config options. at a later time.
-     *
-     * @param timerName      Name of the timer being submitted
-     * @param messageType    Message Type of payload
-     * @param messageService Message Service of payload
-     * @param messageOptions Message config options
-     * @param payload        Payload to publish
-     * @param msUntilExecute Time in milliseconds until the timer executes
-     * @return Try that indicates success or failure of the operation
-     */
-    @Override
-    public Try<Void> submitMessageTimer(String timerName, String messageType, String messageService,
-                                        MessageOptions messageOptions, TLObject payload, long msUntilExecute) {
-        return ScheduledRxUtils.tryFromCompletable(
-                        submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0))
-                .onFailure(ex -> logger.error("Fail to send submit message timer", ex));
-    }
-
-    /**
-     * Cannot be called from message handlers.
      * Submits a timer to publish a fact at a later time, then repeat the message indefinitely at a set interval.
      *
      * @param timerName      Name of the timer being submitted

@@ -272,9 +272,10 @@ public class MPFErrorHandlingUtil {
      * @param timerName      Name of the message timer
      * @param payload        Payload
      * @param msUntilExecute Time in milliseconds until timer executes
+     * @param messageService Message Service
      * @return Completable
      */
-    static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
+    public static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
                                                          long msUntilExecute, String messageService) {
         return Completable.fromAction(() -> {
             if (StringUtils.isBlank(timerName)) {

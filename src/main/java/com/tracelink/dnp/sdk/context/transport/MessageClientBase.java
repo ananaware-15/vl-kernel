@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -125,6 +126,10 @@ public class MessageClientBase {
                 ((MessageClientRxImpl) (timerFactHolder).getMessageClient())
                         .timerPublishFact(timerFactHolder);
 
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishRequest = (timerRequestHolder) ->
+                ((MessageClientRxImpl) (timerRequestHolder).getMessageClient())
+                        .timerPublishRequest(timerRequestHolder);
+
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
@@ -202,6 +207,29 @@ public class MessageClientBase {
                         MessageUtils.createDNPTimerMessageHeader(header, factHolder),
                         factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
+    }
+
+    /**
+     * The method to publish Request via a timer payload.
+     * Also sets the inherited timer values
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return - Completable
+     */
+    protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
+        if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
+            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
+        }
+        if (StringUtils.isEmpty(requestHolder.getMessageService())) {
+            return Completable.error(new IllegalArgumentException("messageService is empty"));
+        }
+        return RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
+                        requestHolder.getMessageService(), requestHolder.getPayload())
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger,
+                        requestHolder.getMessageType(),
+                        requestHolder.getMessageService(), requestHolder.getPayload(), header,
+                        Optional.empty())))
+                .flatMapCompletable(message -> sendKafkaMessage(message, false));
     }
 
     /**

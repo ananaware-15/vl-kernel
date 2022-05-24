@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -221,5 +222,17 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     public Completable timerPublishFact(TimerFactHolder factHolder) {
         return super.timerPublishFactBase(factHolder)
                 .doOnError(err -> logger.error("Fail to publish fact from timer", err));
+    }
+
+    /**
+     * ONLY FOR TIMER MANAGER USAGE.
+     * Publish a request message to the current environment, using fields from a message timer.
+     *
+     * @param requestHolder    timerRequestHolder with timer params
+     * @return Try that indicates success or failure of the operation
+     */
+    public Completable timerPublishRequest(TimerRequestHolder requestHolder) {
+        return super.timerPublishRequestBase(requestHolder)
+                .doOnError(err -> logger.error("Fail to publish request from timer", err));
     }
 }

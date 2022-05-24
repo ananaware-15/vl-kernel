@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.parser.Json;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -38,7 +39,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils.generateMPFContextForFact;
 
 
 /**
@@ -124,7 +128,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                     return validateRequestListMessage(
                                             deciderReturn, tlRequestMessage, messageService)
                                             .andThen(Single.defer(() ->
-                                                    createDeciderErrorResponseMessage(mpfIntermediateMessage,
+                                                    createDeciderErrorTimerMessage(mpfIntermediateMessage,
                                                             tlRequestMessage, messageService, finalMessageProcessingId,
                                                             finalMessageProcessingStartedTime,
                                                             deciderReturn, translateClient)));
@@ -140,86 +144,69 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         });
     }
 
-//    /**
-//     * Updates headers for an incoming message.
-//     *
-//     * @param imMessage Incoming message to update
-//     * @return Single of IntermediateMessage with updated headers
-//     */
-//    Single<MPFIntermediateMessageV2> updateHeadersForTimer(MPFIntermediateMessageV2 imMessage,
-//                                                   TLDeciderReturnV2 deciderReturnV2) {
-//        HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
-//        HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
-//
-//        return MPFErrorHandlingUtil
-//                .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute, messageService)
-//                .andThen(MessageTimerUtils.generateMPFHeaderForFact(
-//                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
-//                .map(mpfHeaderInternal -> {
-//                    MessageInternal messageInternal = new MessageInternal();
-//                    messageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
-//                    messageInternal.setDnpMessageHeaderInternal(MessageUtils.createDNPMessageHeader(header));
-//                    messageInternal.setPayload(
-//                            Json.encode(new MessageServiceManagerTimerMessagePayloadV1()
-//                                    .withData(new Data()
-//                                            .withTimerName(timerName)
-//                                            .withMessageType(messageType)
-//                                            .withPayload(Json.encode(payload).get())
-//                                            .withRunAtTime(System.currentTimeMillis() + msUntilExecute)
-//                                            .withIsRecurring(timerRecurInterval > 0)
-//                                            .withTimerRecurringInterval(timerRecurInterval)
-//                                            .withAuthZToken(header.getContext().getAuthzToken())
-//                                            .withLicensePlate(header.getLicensePlate())
-//                                            .withLocalizationCode(header.getLocalizationCode())
-//                                            .withProcessNetworkIdentifier(header.getProcessNetworkId())
-//                                            .withContextualOwner(header.getContextualOwner())
-//                                            .withOwnerIdentifier(header.getContext().getOwnerId())
-//                                            .withStack(Json.encode(header.getStack()).orElse(""))
-//                                    )
-//                            ).orElseThrow(IllegalArgumentException::new));
-//                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-//                    return messageInternal;
-//                });
-//
-//        return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
-//                .withEventName(String.format("%s:%s", messageService, messageType))
-//                .withCorrelationId(StringUtils.EMPTY)
-//                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
-//                .withLocalizationCode(header.getLocalizationCode())
-//                .withDataspace(header.getDataspace())
-//                .withFromMethod(StringUtils.EMPTY)
-//                .withStack(header.getStack())
-//                .withSpanId(header.getSpanId())
-//                .withTraceId(header.getTraceId())
-//                .withContextualOwner(header.getContextualOwner())
-//                .withProcessNetworkId(header.getProcessNetworkId())
-//                .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
-//                .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
-//                .withContext(new HeaderContextV2()
-//                        .withAuthzToken(context.getAuthzToken())
-//                        .withEventId(uuid())
-//                        .withOwnerId(context.getOwnerId())
-//                        .withAppName(moduleContext.getAppName())
-//                        .withPublisher(uuid())
-//                        .withTimestamp(utcNow()))
-//                .withIsMock(false)
-//                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
-//    }
+    /**
+     * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.
+     *
+     * @param mpfIntermediateMessage       Intermediate message
+     * @param tlRequestMessage             Request message to send
+     * @param messageService               Message service to send to
+     * @param messageProcessingId          Message processing ID
+     * @param messageProcessingStartedTime Start time of message processing
+     * @param deciderReturn                Decider return object
+     * @param translateClient              Translate client
+     * @return Single of Message
+     */
+    private Single<Message> createDeciderErrorTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                              TLRequestMessageV2 tlRequestMessage,
+                                                              String messageService,
+                                                              String messageProcessingId,
+                                                              long messageProcessingStartedTime,
+                                                              TLDeciderReturnV2 deciderReturn,
+                                                              TranslateClient translateClient) {
+        String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
+        long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
+        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        if (deciderReturn.isPauseResponse()) {
+            return MPFErrorHandlingUtil
+                    .validateSubmitMessageTimerRequest(messageType,
+                            "timerName", tlRequestMessage.getPayload(),
+                            deciderReturn.getPauseDuration(), messageService)
+                    .andThen(MessageTimerUtils.generateMPFHeaderForFact(
+                            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
+                    .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
+                            this.defaultLogger,
+                            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
+                            new MessageServiceManagerTimerMessagePayloadV1()
+                                    .withData(new Data()
+                                            .withTimerName("pauseDurationTimer")
+                                            .withMessageType(tlRequestMessage.getMessageType())
+                                            .withMessageService(messageService)
+                                            .withPayload(Json.encode(tlRequestMessage.getPayload()).get())
+                                            .withRunAtTime(System.currentTimeMillis()
+                                                    + (deciderReturn.getPauseDuration() * 1000))
+                                            .withIsRecurring(false)
+                                            .withTimerRecurringInterval(0L)
+                                            .withAuthZToken(header.getContext().getAuthzToken())
+                                            .withLicensePlate(header.getLicensePlate())
+                                            .withLocalizationCode(header.getLocalizationCode())
+                                            .withProcessNetworkIdentifier(header.getProcessNetworkId())
+                                            .withContextualOwner(header.getContextualOwner())
+                                            .withOwnerIdentifier(header.getContext().getOwnerId())
+                                            .withStack(Json.encode(header.getStack()).orElse(""))
+                                    ),
+                            mpfIntermediateMessage.getUpdatedHeader(),
+                            disableTranslate ? Optional.empty() : Optional.of(translateClient)));
+        } else {
+            return createDeciderErrorResponseMessage(mpfIntermediateMessage,
+                    tlRequestMessage, messageService, finalMessageProcessingId,
+                    finalMessageProcessingStartedTime,
+                    deciderReturn, translateClient);
+        }
 
-//    Single<TLDeciderReturnV2> createRetryTimer(TLDeciderReturnV2 deciderReturnV2) {
-//        if (deciderReturnV2.getPauseDuration() > 0) {
-//            long timerId = vertx.setTimer(deciderReturnV2.getPauseDuration() * 1000, id -> {
-//                Timer.Sample sample = Timer.start();
-//                defaultLogger.info("Sending message with timer ID: {}", id);
-//                producer.send(producerRecord);
-//                sample.stop(kafkaMetricTimer);
-//            });
-//            defaultLogger.info("Delaying message send for {} seconds with timer ID: {}",
-//                    deciderReturnV2.getPauseDuration(), timerId);
-//
-//        }
-//        return Single.just(deciderReturnV2);
-//    }
+
+
+    }
+
 
     /**
      * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.

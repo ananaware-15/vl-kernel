@@ -250,33 +250,18 @@ public class MPFErrorHandlingUtil {
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
                                                          long msUntilExecute) {
-        return Completable.fromAction(() -> {
-            if (StringUtils.isBlank(timerName)) {
-                throw new MPFBadRequestException("Timer name cannot be empty");
-
-            } else if (!timerName.matches(TIMER_NAME_PATTERN)) {
-                throw new MPFBadRequestException("Timer name has invalid characters, "
-                        + "contains a character other than ASCII alphanumerics, '_' and '-'");
-
-            } else if (msUntilExecute < LONG_ONE) {
-                throw new MPFBadRequestException("msUntilExecute must be greater than 0");
-
-            }
-        }).andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+        return validateTimer(timerName, msUntilExecute)
+                .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
     }
 
     /**
-     * Validate the submit message timer request
+     * Validates timer name and delay values.
      *
-     * @param messageType    Message type
-     * @param timerName      Name of the message timer
-     * @param payload        Payload
-     * @param msUntilExecute Time in milliseconds until timer executes
-     * @param messageService Message Service
+     * @param timerName         name to validate
+     * @param msUntilExecute    time to validate
      * @return Completable
      */
-    public static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
-                                                         long msUntilExecute, String messageService) {
+    public static Completable validateTimer(String timerName, long msUntilExecute) {
         return Completable.fromAction(() -> {
             if (StringUtils.isBlank(timerName)) {
                 throw new MPFBadRequestException("Timer name cannot be empty");
@@ -289,7 +274,7 @@ public class MPFErrorHandlingUtil {
                 throw new MPFBadRequestException("msUntilExecute must be greater than 0");
 
             }
-        }).andThen(Completable.defer(() -> validatePublishSendRequest(messageType, messageService, payload)));
+        });
     }
 
     /**
@@ -304,32 +289,6 @@ public class MPFErrorHandlingUtil {
             String errMsg = String.format("Empty messageType: %s", messageType);
             return Completable.error(new MPFBadRequestException(errMsg));
 
-        } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("Empty payload"));
-
-        }
-        return MPFConfigRetriever.getInstance()
-                .getConfigForMessageType(messageType)
-                .ignoreElement();
-    }
-
-    /**
-     * Validate the publish send request
-     *
-     * @param messageType - message type
-     * @param messageService - message service
-     * @param payload     - payload
-     * @return Completable
-     */
-    public static Completable validatePublishSendRequest(String messageType, String messageService,
-                                                         TLObject payload) {
-        if (StringUtils.isEmpty(messageType)) {
-            String errMsg = String.format("Empty messageType: %s", messageType);
-            return Completable.error(new MPFBadRequestException(errMsg));
-
-        } else if (StringUtils.isEmpty(messageService)) {
-            String errMsg = String.format("Empty messageService: %s", messageService);
-            return Completable.error(new MPFBadRequestException(errMsg));
         } else if (payload == null) {
             return Completable.error(new MPFBadRequestException("Empty payload"));
 

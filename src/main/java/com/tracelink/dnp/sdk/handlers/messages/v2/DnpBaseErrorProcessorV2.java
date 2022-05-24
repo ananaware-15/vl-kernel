@@ -11,15 +11,9 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -29,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.utils.parser.Json;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -39,10 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
-import static com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils.generateMPFContextForFact;
 
 
 /**
@@ -97,7 +87,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      */
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                   TLDeciderReturnV2 deciderReturn) {
-        List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         Single<List<Message>> factList = updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
@@ -163,53 +152,21 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                                               long messageProcessingStartedTime,
                                                               TLDeciderReturnV2 deciderReturn,
                                                               TranslateClient translateClient) {
-        String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         if (deciderReturn.isPauseResponse()) {
-            return MPFErrorHandlingUtil
-                    .validateSubmitMessageTimerRequest(messageType,
-                            "timerName", tlRequestMessage.getPayload(),
-                            deciderReturn.getPauseDuration(), messageService)
-                    .andThen(MessageTimerUtils.generateMPFHeaderForFact(
-                            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                    .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
-                            this.defaultLogger,
-                            MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
-                            new MessageServiceManagerTimerMessagePayloadV1()
-                                    .withData(new Data()
-                                            .withTimerName("pauseDurationTimer")
-                                            .withMessageType(tlRequestMessage.getMessageType())
-                                            .withMessageService(messageService)
-                                            .withPayload(Json.encode(tlRequestMessage.getPayload()).get())
-                                            .withRunAtTime(System.currentTimeMillis()
-                                                    + (deciderReturn.getPauseDuration() * 1000))
-                                            .withIsRecurring(false)
-                                            .withTimerRecurringInterval(0L)
-                                            .withAuthZToken(header.getContext().getAuthzToken())
-                                            .withLicensePlate(header.getLicensePlate())
-                                            .withLocalizationCode(header.getLocalizationCode())
-                                            .withProcessNetworkIdentifier(header.getProcessNetworkId())
-                                            .withContextualOwner(header.getContextualOwner())
-                                            .withOwnerIdentifier(header.getContext().getOwnerId())
-                                            .withStack(Json.encode(header.getStack()).orElse(""))
-                                    ),
-                            mpfIntermediateMessage.getUpdatedHeader(),
-                            disableTranslate ? Optional.empty() : Optional.of(translateClient)));
+            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage, tlRequestMessage,
+                    messageService, messageProcessingId, deciderReturn, translateClient,
+                    disableTranslate, defaultLogger);
         } else {
             return createDeciderErrorResponseMessage(mpfIntermediateMessage,
-                    tlRequestMessage, messageService, finalMessageProcessingId,
-                    finalMessageProcessingStartedTime,
+                    tlRequestMessage, messageService, messageProcessingId,
+                    messageProcessingStartedTime,
                     deciderReturn, translateClient);
         }
-
-
-
     }
 
 
     /**
-     * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.
+     * Creates message that will be republished to kafka.
      *
      * @param mpfIntermediateMessage       Intermediate message
      * @param tlRequestMessage             Request message to send

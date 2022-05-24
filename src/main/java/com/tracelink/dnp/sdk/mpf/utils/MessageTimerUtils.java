@@ -9,12 +9,19 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.parser.Json;
+
+import java.util.Optional;
 
 import io.reactivex.Single;
 
@@ -26,7 +33,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             "message-service-manager:submit-message-timer:v1";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE =
             "message-service-manager:submit-message-timer:v2";
-
+    private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     /**
      * The method to create a MessageInternal instance for message timer
      *
@@ -70,5 +77,54 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });
+    }
+
+    /**
+     * Creates a timer message for a request to be replayed.
+     *
+     * @param mpfIntermediateMessage    -intermediate message
+     * @param tlRequestMessage          -request message
+     * @param messageService            -messageService of request
+     * @param messageProcessingId       -messagesProcessingId of request
+     * @param deciderReturn             -deciderReturn response
+     * @param translateClient           -translateClient
+     * @param disableTranslate          -boolean for disabling translate
+     * @param defaultLogger             -logger to use
+     * @return  New Fact Timer with a request payload.
+     */
+    public static Single<Message> createErrorRetryTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                        TLRequestMessageV2 tlRequestMessage,
+                                                        String messageService, String messageProcessingId,
+                                                        TLDeciderReturnV2 deciderReturn,
+                                                        TranslateClient translateClient,
+                                                        boolean disableTranslate, ContextLogger defaultLogger) {
+        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        return MPFErrorHandlingUtil
+                .validateTimer(PAUSE_TIMER_NAME + messageProcessingId, deciderReturn.getPauseDuration())
+                .andThen(MessageTimerUtils.generateMPFHeaderForFact(
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
+                .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
+                        defaultLogger,
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
+                        new MessageServiceManagerTimerMessagePayloadV1()
+                                .withData(new Data()
+                                        .withTimerName(PAUSE_TIMER_NAME + messageProcessingId)
+                                        .withMessageType(tlRequestMessage.getMessageType())
+                                        .withMessageService(messageService)
+                                        .withPayload(Json.encode(tlRequestMessage.getPayload()).get())
+                                        .withRunAtTime(System.currentTimeMillis()
+                                                + (deciderReturn.getPauseDuration() * 1000))
+                                        .withIsRecurring(false)
+                                        .withTimerRecurringInterval(0L)
+                                        .withAuthZToken(header.getContext().getAuthzToken())
+                                        .withLicensePlate(header.getLicensePlate())
+                                        .withLocalizationCode(header.getLocalizationCode())
+                                        .withProcessNetworkIdentifier(header.getProcessNetworkId())
+                                        .withContextualOwner(header.getContextualOwner())
+                                        .withOwnerIdentifier(header.getContext().getOwnerId())
+                                        .withStack(Json.encode(header.getStack()).orElse(""))
+                                ),
+                        mpfIntermediateMessage.getUpdatedHeader(),
+                        disableTranslate ? Optional.empty() : Optional.of(translateClient)));
     }
 }

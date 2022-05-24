@@ -87,12 +87,12 @@ public class MPFS3Client {
     private S3AsyncClient createS3Client(AwsClientConfiguration awsClientConfiguration) {
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
-                /*.httpClientBuilder(NettyNioAsyncHttpClient.builder()
+                .httpClientBuilder(NettyNioAsyncHttpClient.builder()
                         .connectionTimeout(Duration.ofSeconds(10))
                         .putChannelOption(ChannelOption.SO_KEEPALIVE, true)
                         .maxConcurrency(1024)
                         .connectionAcquisitionTimeout(Duration.ofSeconds(60))
-                        .maxPendingConnectionAcquires(20_000))*/
+                        .maxPendingConnectionAcquires(20_000))
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())
                 .build();

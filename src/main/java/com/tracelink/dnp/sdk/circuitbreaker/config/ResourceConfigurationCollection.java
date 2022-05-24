@@ -46,16 +46,16 @@ public class ResourceConfigurationCollection {
         TLCircuitBreakerConfig tldbConfig = getTldbConfig(config.getTldbCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.TLDB, tldbConfig);
 
-        TLCircuitBreakerConfig opaConfig = getS3Config(config.getOpaCircuitBreaker());
+        TLCircuitBreakerConfig opaConfig = TLCircuitBreakerConfig.fromConfig(config.getOpaCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.OPA, opaConfig);
 
         TLCircuitBreakerConfig redisConfig = getRedisConfig(config.getRedisCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.REDIS, redisConfig);
 
-        TLCircuitBreakerConfig s3Config = TLCircuitBreakerConfig.fromConfig(config.getS3CircuitBreaker());
+        TLCircuitBreakerConfig s3Config = getAwsConfig(config.getS3CircuitBreaker());
         setConfig(ResourceCircuitBreakerType.S3, s3Config);
 
-        TLCircuitBreakerConfig esConfig = TLCircuitBreakerConfig.fromConfig(config.getElasticsearchCircuitBreaker());
+        TLCircuitBreakerConfig esConfig = getAwsConfig(config.getElasticsearchCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.ELASTICSEARCH, esConfig);
 
         TLCircuitBreakerConfig kafkaConfig = TLCircuitBreakerConfig.fromConfig(config.getKafkaCircuitBreaker());
@@ -69,18 +69,18 @@ public class ResourceConfigurationCollection {
                         .withRecordExceptions(recordExceptions(TLDBServerBusyException.class)));
     }
 
-    private TLCircuitBreakerConfig getS3Config(ResourceCircuitBreakerConfigurationTypeDefinition config) {
-        return Optional.ofNullable(config)
-                .map(TLCircuitBreakerConfig::fromConfig)
-                .orElse(new TLCircuitBreakerConfig()
-                        .withRecordExceptions(recordExceptions(ApiCallTimeoutException.class)));
-    }
-
     private TLCircuitBreakerConfig getRedisConfig(ResourceCircuitBreakerConfigurationTypeDefinition config) {
         return Optional.ofNullable(config)
                 .map(TLCircuitBreakerConfig::fromConfig)
                 .orElse(new TLCircuitBreakerConfig()
                         .withRecordExceptions(recordExceptions(RedisTimeoutException.class)));
+    }
+
+    private TLCircuitBreakerConfig getAwsConfig(ResourceCircuitBreakerConfigurationTypeDefinition config) {
+        return Optional.ofNullable(config)
+                .map(TLCircuitBreakerConfig::fromConfig)
+                .orElse(new TLCircuitBreakerConfig()
+                        .withRecordExceptions(recordExceptions(ApiCallTimeoutException.class)));
     }
 
     private void setConfig(ResourceCircuitBreakerType type, TLCircuitBreakerConfig config) {

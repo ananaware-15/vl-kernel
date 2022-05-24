@@ -5,13 +5,12 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollection;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * Circuit Breaker Registry for Resources

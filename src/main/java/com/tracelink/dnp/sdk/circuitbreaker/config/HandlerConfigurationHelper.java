@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.circuitbreaker.config;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -79,8 +78,7 @@ public class HandlerConfigurationHelper {
     }
 
     private static HandlerCircuitBreakerConfigurationTypeDefinition createDefaultHandlerConfig() {
-        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig();
         return new HandlerCircuitBreakerConfigurationTypeDefinition()
-                .withRecordExceptions(defaultConfig.getRecordExceptions());
+                .withRecordExceptions(TLCircuitBreakerConfig.getDefaultRecordExceptions());
     }
 }

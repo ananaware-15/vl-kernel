@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.models;
+package com.tracelink.dnp.sdk.circuitbreaker.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
@@ -275,7 +275,7 @@ public class TLCircuitBreakerConfig {
                 .recordExceptions(this.getErrorClasses());
     }
 
-    private static List<String> getDefaultRecordExceptions() {
+    static List<String> getDefaultRecordExceptions() {
         return Lists.newArrayList(
                 InternalServerErrorException.class.getName(),
                 TimeoutException.class.getName());

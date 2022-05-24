@@ -8,7 +8,6 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import org.apache.commons.collections4.ListUtils;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 

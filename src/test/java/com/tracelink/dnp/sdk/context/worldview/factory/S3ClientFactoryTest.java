@@ -13,10 +13,6 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -35,8 +31,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.S3Client;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -59,12 +53,8 @@ public class S3ClientFactoryTest {
     private static Headers headersMock;
     private static EventHeaders eventHeadersMock;
     private static ContextLogger loggerMock;
-    private static WorldviewMetricRegistry worldviewMetricRegistryMock;
     private static SchemaValidator schemaValidatorMock;
-    private static AwsClientConfiguration awsClientConfigurationMock;
     private static Vertx vertxMock;
-    private static S3Client awsS3ClientMock;
-    private static S3AsyncClient s3AsyncClientMock;
     private static ModuleContext moduleContextMock;
     private static TLAuthzTokenClient tlAuthzTokenClientMock;
     private static AwsHub awsHubMock;
@@ -86,11 +76,8 @@ public class S3ClientFactoryTest {
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);
         loggerMock = mock(ContextLogger.class);
-        worldviewMetricRegistryMock = mock(WorldviewMetricRegistry.class);
         schemaValidatorMock = mock(SchemaValidator.class);
         vertxMock = mock(Vertx.class);
-        awsS3ClientMock = mock(S3Client.class);
-        s3AsyncClientMock = mock(S3AsyncClient.class);
         dnpPolicyClientImplMock = mock(DnpPolicyClientImpl.class);
         dnpPolicyClientRxImplMock = mock(DnpPolicyClientRxImpl.class);
         tlAuthzTokenClientMock = mock(TLAuthzTokenClient.class);
@@ -101,9 +88,6 @@ public class S3ClientFactoryTest {
         when(dnpContextMock.log()).thenReturn(loggerMock);
         when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
         when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
-
-        //create the AwsClientConfiguration mock
-        awsClientConfigurationMock = AwsClientConfigRegistry.getConfig(loggerMock, moduleContextMock);
 
         //mock the hub
         awsHubMock = mock(AwsHub.class);
@@ -132,34 +116,6 @@ public class S3ClientFactoryTest {
         try {
             var s3Client = new S3ClientFactory(bldr).createClient();
             Assert.assertTrue(s3Client != null);
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            Assert.fail("Exception thrown but wasn't expected");
-        }
-    }
-
-    @Test
-    public void testCreateRxClient() {
-        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
-        bldr.withVertx(vertxMock)
-                .withModuleContext(moduleContextMock)
-                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextMock.headers().event()))
-                .withContextLogger(dnpContextMock.log())
-                .withPolicyClientRx(dnpContextRxMock.policy())
-                .withAwsClientConfiguration(awsClientConfigurationMock)
-                .withSchemaValidator(awsHubMock.getSchemaValidator(SchemaType.S3))
-                .withS3Client(awsS3ClientMock)
-                .withS3AsyncClient(s3AsyncClientMock)
-                .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
-                .withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
-                        moduleContextMock.isLinking(),
-                        moduleContextMock.getLinkingOff(),
-                        dnpContextMock.log()));
-
-        try {
-            var s3ClientRx = new S3ClientRxFactory(bldr).createClient();
-            Assert.assertTrue(s3ClientRx != null);
 
         } catch (Exception e) {
             e.printStackTrace();

@@ -188,8 +188,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             requestOptional.ifPresent(messageList::add);
             return messageList;
         }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                    || (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                    && deciderReturn.getFactList().size() > 0))
+                    || deciderReturn.getFactList().size() > 0)
                 ? updateChildListAndHistoryInS3(mpfIntermediateMessage, messages,
                         deciderReturn.getActionType())
                     .toSingleDefault(messages) : Single.just(messages));

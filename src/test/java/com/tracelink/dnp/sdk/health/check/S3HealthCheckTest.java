@@ -41,7 +41,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DefaultMetricRegistry.class})
 public class S3HealthCheckTest {
 
-    private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(RedisHealthCheckTest.class);
+    private static final ContextLogger LOGGER = UnitTestUtils.createUnitTestLogger(S3HealthCheckTest.class);
 
     private S3HealthCheck s3HealthCheck;
 

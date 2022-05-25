@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -6,9 +6,10 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
-import com.tracelink.dnp.sdk.pubsub.messages.ResourceCircuitBreakerStateChangeMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -125,10 +126,10 @@ public class ResourceCircuitBreakerRegistryTest {
         });
 
         // Setup topic subscription
-        AtomicReference<ResourceCircuitBreakerStateChangeMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.RESOURCE_CIRCUIT_BREAKER_EVENT, data -> {
-            ResourceCircuitBreakerStateChangeMessage changeMessage =
-                    ResourceCircuitBreakerStateChangeMessage.fromData(data);
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
             lastMessageData.set(changeMessage);
             return Completable.complete();
@@ -145,11 +146,10 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
-        ResourceCircuitBreakerStateChangeMessage changeMessage = lastMessageData.getAndSet(null);
+        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
         assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
-        assertThat(changeMessage.getCulminationState(), is(CircuitBreaker.State.OPEN));
 
         // Transition S3 breaker to OPEN
         breakers.get(S3ClientRx.class.getName()).transitionToOpenState();
@@ -160,7 +160,6 @@ public class ResourceCircuitBreakerRegistryTest {
         assertThat(changeMessage.getCircuitBreakerName(), is(S3ClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
-        assertThat(changeMessage.getCulminationState(), is(CircuitBreaker.State.OPEN));
 
         // Transition TLDB breaker to HALF_OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToHalfOpenState();
@@ -171,6 +170,5 @@ public class ResourceCircuitBreakerRegistryTest {
         assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
-        assertThat(changeMessage.getCulminationState(), is(CircuitBreaker.State.OPEN));
     }
 }

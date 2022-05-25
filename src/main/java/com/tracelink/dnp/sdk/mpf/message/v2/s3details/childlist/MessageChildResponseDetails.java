@@ -104,4 +104,8 @@ public class MessageChildResponseDetails extends BaseMessageDetail {
         this.errorDetails = errorDetails;
         return this;
     }
+
+    public static MessageChildResponseDetails convertToMessageResponseDetail(BaseMessageDetail message) {
+        return (MessageChildResponseDetails) BaseMessageDetail.clone(message, new MessageChildResponseDetails());
+    }
 }

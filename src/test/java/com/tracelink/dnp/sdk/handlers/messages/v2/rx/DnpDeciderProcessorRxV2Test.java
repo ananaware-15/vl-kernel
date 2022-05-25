@@ -223,8 +223,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Assert.fail("Failed to mock getMessageWithUpdatedHistory. Error: " + e);
         }
         try {
-            doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateChildListInS3",
-                any(MPFIntermediateMessageV2.class), anyList());
+            doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateChildListAndHistoryInS3",
+                any(MPFIntermediateMessageV2.class), anyList(), any());
         } catch (Exception e) {
             Assert.fail("Failed to mock updateChildListInS3. Error: " + e);
         }
@@ -389,7 +389,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         PowerMockito.doReturn(Completable.complete()).when(disableTranslateDnpDeciderProcessorRx,
-                "updateChildListInS3", any(), anyList());
+                "updateChildListAndHistoryInS3", any(MPFIntermediateMessageV2.class), anyList(), any());
         disableTranslateDnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()

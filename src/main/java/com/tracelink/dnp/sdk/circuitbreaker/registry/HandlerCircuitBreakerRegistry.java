@@ -56,16 +56,6 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     }
 
     /**
-     * Remove specific circuit breaker from the registry.
-     *
-     * @param topicName - Topic name
-     */
-    @Override
-    public void removeCircuitBreaker(String topicName) {
-        super.removeCircuitBreaker(topicName);
-    }
-
-    /**
      * Set the config.  Used by unit tests.
      *
      * @param config - New circuit breaker config

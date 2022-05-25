@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class CoreClientsCache implements TLCache, RemovalListener<String, Object> {
+public class CoreClientsCache implements TLCache {
 
     private final Cache<String, Object> cache;
     private final List<Class<?>> supportedClients;
@@ -34,7 +34,7 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
                             TimeUnit timeUnit,
                             List<Class<?>> supportedClients,
                             ContextLogger logger) {
-        this.cache = getCache(size, time, timeUnit, this);
+        this.cache = getCache(size, time, timeUnit);
         this.supportedClients = supportedClients;
         this.logger = logger;
     }
@@ -130,25 +130,6 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
             }
         }
         return evictedKeys;
-    }
-
-    @Override
-    public void onRemoval(RemovalNotification<String, Object> notification) {
-        String key = notification.getKey();
-        logger.debug("CoreClientsCache removing [{}]", key);
-
-        String failMsg = "CoreClientsCache failed to close [" + key + "]";
-        Object client = notification.getValue();
-        if (client instanceof Closeable) {
-            Try.run(((Closeable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
-        } else if (client instanceof AutoCloseable) {
-            Try.run(((AutoCloseable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
-        } else {
-            Try.of(() -> client.getClass().getDeclaredMethod("close"))
-                    .mapTry(method -> method.invoke(client))
-                    .onSuccess(ign -> logger.debug("CoreClientsCache closed [{}]", client.getClass().getName()))
-                    .onFailure(ex -> logger.warn(failMsg, ex));
-        }
     }
 }
 

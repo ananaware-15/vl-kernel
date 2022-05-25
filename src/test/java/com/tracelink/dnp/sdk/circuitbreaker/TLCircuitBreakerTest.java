@@ -39,9 +39,12 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -67,7 +70,7 @@ public class TLCircuitBreakerTest {
     private static final int runCount = 20;
     private static final int minimumNumberOfCalls = 10;
     private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
 
     @BeforeClass
     public static void beforeAll() {
@@ -89,7 +92,7 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -113,7 +116,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(getCircuitBreaker(client));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -249,7 +252,7 @@ public class TLCircuitBreakerTest {
 
         T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(getCircuitBreaker(client));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -291,6 +294,13 @@ public class TLCircuitBreakerTest {
         }
 
         assertFalse(circuitBreakerOpen.get());
+    }
+
+    private static TLCircuitBreaker getCircuitBreaker(Object target) {
+        InvocationHandler handler = Proxy.getInvocationHandler(target);
+        assertThat(handler, is(notNullValue()));
+
+        return Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
     }
 
     private static TLCircuitBreakerConfig createConfig() {

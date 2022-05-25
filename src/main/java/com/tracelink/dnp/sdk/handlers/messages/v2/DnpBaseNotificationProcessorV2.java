@@ -11,12 +11,14 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import io.reactivex.Completable;
@@ -102,6 +104,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                              TLNotificationReturnV2 notificationReturn) {
         List<TLRequestMessageV2> requestMessages = notificationReturn.getRequestList();
         List<TLFactMessageV2> factMessages = notificationReturn.getFactList();
+        List<TLTimerMessageV2> timerMessages = notificationReturn.getTimerList();
 
         Single<List<Message>> startsInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(requestMessages)
@@ -127,6 +130,20 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload())
                                 .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
+
+        Single<List<Message>> timersInternal = getTranslateClient(mpfIntermediateMessage)
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> MessageTimerUtils.createFactMessage(
                                         this.defaultLogger,
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload(),

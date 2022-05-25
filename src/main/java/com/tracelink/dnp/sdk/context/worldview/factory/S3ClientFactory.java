@@ -1,27 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.wv.utils.schema.SchemaType;
-import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-
-import java.time.Duration;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * Factory class for creating non-rx S3Client
  */
-public class S3ClientFactory extends ClientFactory {
+public class S3ClientFactory extends ClientFactory implements S3CoreClientFactory {
     S3ClientBuilder s3ClientBuilder;
-    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
-            Maps.newConcurrentMap();
-    private static final ConcurrentMap<AwsClientConfiguration, software.amazon.awssdk.services.s3.S3Client>
-            SYNC_CLIENT_MAP = Maps.newConcurrentMap();
 
     /**
      * An S3ClientBuilder instance
@@ -57,21 +47,4 @@ public class S3ClientFactory extends ClientFactory {
                 .build();
     }
 
-    private software.amazon.awssdk.services.s3.S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
-        return software.amazon.awssdk.services.s3.S3Client.builder()
-                .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
-                .overrideConfiguration(awsClientConfiguration.getClientOverrides())
-                .region(awsClientConfiguration.getRegion())
-                .build();
-    }
-
-    private S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
-        return S3AsyncClient.builder()
-                .httpClientBuilder(NettyNioAsyncHttpClient.builder()
-                        .connectionAcquisitionTimeout(Duration.ofSeconds(60)))
-                .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
-                .overrideConfiguration(awsClientConfiguration.getClientOverrides())
-                .region(awsClientConfiguration.getRegion())
-                .build();
-    }
 }

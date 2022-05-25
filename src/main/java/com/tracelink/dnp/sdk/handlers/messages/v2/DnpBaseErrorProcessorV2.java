@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.parser.Json;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -96,13 +98,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                         .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload())
-                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
-                                        this.defaultLogger,
-                                        tlFactMessage.getMessageType(),
-                                        tlFactMessage.getPayload(),
-                                        mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                ))).toList());
+                                .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
+                                        tlFactMessage, finalMessageProcessingId,
+                                        deciderReturn, translateClient))).toList());
 
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
@@ -153,7 +151,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                                               TLDeciderReturnV2 deciderReturn,
                                                               TranslateClient translateClient) {
         if (deciderReturn.isPauseResponse()) {
-            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage, tlRequestMessage,
+            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage,
+                    Json.encode(tlRequestMessage.getPayload()).get(), tlRequestMessage.getMessageType(),
                     messageService, messageProcessingId, deciderReturn, translateClient,
                     disableTranslate, defaultLogger);
         } else {
@@ -161,6 +160,34 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     tlRequestMessage, messageService, messageProcessingId,
                     messageProcessingStartedTime,
                     deciderReturn, translateClient);
+        }
+    }
+
+    /**
+     * Creates message that will be republished to kafka.
+     *
+     * @param mpfIntermediateMessage       Intermediate message
+     * @param tlFactMessageV2              Fact to create a timer for
+     * @param messageProcessingId          Message processing ID
+     * @param deciderReturn                Decider return object
+     * @param translateClient              Translate client
+     * @return Single of Message
+     */
+    private Single<Message> createFactErrorTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                           TLFactMessageV2 tlFactMessageV2,
+                                                           String messageProcessingId,
+                                                           TLDeciderReturnV2 deciderReturn,
+                                                           TranslateClient translateClient) {
+        if (deciderReturn.isPauseResponse()) {
+            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage,
+                    Json.encode(tlFactMessageV2.getPayload()).get(), tlFactMessageV2.getMessageType(),
+                    null, messageProcessingId, deciderReturn, translateClient,
+                    disableTranslate, defaultLogger);
+        } else {
+            return NotificationMessageUtils.createFactMessage(this.defaultLogger,
+                    tlFactMessageV2.getMessageType(), tlFactMessageV2.getPayload(),
+                    mpfIntermediateMessage.getUpdatedHeader(),
+                    disableTranslate ? Optional.empty() : Optional.of(translateClient));
         }
     }
 

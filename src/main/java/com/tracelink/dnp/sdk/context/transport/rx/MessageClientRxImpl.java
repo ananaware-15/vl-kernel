@@ -229,7 +229,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * Publish a request message to the current environment, using fields from a message timer.
      *
      * @param requestHolder    timerRequestHolder with timer params
-     * @return Try that indicates success or failure of the operation
+     * @return Completable that indicates success or failure of the operation
      */
     public Completable timerPublishRequest(TimerRequestHolder requestHolder) {
         return super.timerPublishRequestBase(requestHolder)

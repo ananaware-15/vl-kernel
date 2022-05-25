@@ -34,6 +34,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE =
             "message-service-manager:submit-message-timer:v2";
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
+
     /**
      * The method to create a MessageInternal instance for message timer
      *
@@ -80,11 +81,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
-     * Creates a timer message for a request to be replayed.
+     * Creates a timer message for a request or fact to be replayed.
      *
      * @param mpfIntermediateMessage    -intermediate message
-     * @param tlRequestMessage          -request message
-     * @param messageService            -messageService of request
+     * @param payload                   -payload of message
+     * @param messageType               -messageType of message
+     * @param messageService            -messageService of message
      * @param messageProcessingId       -messagesProcessingId of request
      * @param deciderReturn             -deciderReturn response
      * @param translateClient           -translateClient
@@ -93,7 +95,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return  New Fact Timer with a request payload.
      */
     public static Single<Message> createErrorRetryTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        TLRequestMessageV2 tlRequestMessage,
+                                                        String payload, String messageType,
                                                         String messageService, String messageProcessingId,
                                                         TLDeciderReturnV2 deciderReturn,
                                                         TranslateClient translateClient,
@@ -109,9 +111,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()
                                         .withTimerName(PAUSE_TIMER_NAME + messageProcessingId)
-                                        .withMessageType(tlRequestMessage.getMessageType())
+                                        .withMessageType(messageType)
                                         .withMessageService(messageService)
-                                        .withPayload(Json.encode(tlRequestMessage.getPayload()).get())
+                                        .withPayload(payload)
                                         .withRunAtTime(System.currentTimeMillis()
                                                 + (deciderReturn.getPauseDuration() * 1000))
                                         .withIsRecurring(false)

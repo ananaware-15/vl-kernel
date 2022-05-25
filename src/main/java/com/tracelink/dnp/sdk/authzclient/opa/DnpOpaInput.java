@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole;
 import com.tracelink.dnp.pojos.authorization.tokenv2.Permission;
 import com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership;
-import com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership;
 import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -219,26 +218,6 @@ public class DnpOpaInput {
         policyPayload.put("principal", authzToken);
         policyPayload.put("origin", generateOriginInformation(headers));
         policyPayload.put("stack", generateStackInfo(headers.getStack()));
-        //TODO remove this if statement before merging to mainline!!!
-        if ("tlqe-secure-runtime".equals(headers.getContext().getAppName())) {
-            var pnms = authzToken.get("ProcessNetworkMemberships", ProcessNetworkMembership[].class);
-            if (pnms != null && pnms.length > 0) {
-                int index = pnms.length;
-                var pnm = pnms[pnms.length - 1];
-                while (pnm.getProcessNetworkId() == null && --index > 0) {
-                    pnm = pnms[index];
-                }
-                policyPayload.getJsonObject("environment").put("processNetworkId", pnm.getProcessNetworkId());
-                if (!pnm.getRoles().isEmpty()) {
-                    var roleId = pnm.getRoles().get(pnm.getRoles().size() - 1);
-                    var roles = authzToken.get("Roles", Roles.class);
-                    if (!roles.isEmpty() && roles.get(roleId) != null) {
-                        var role = roles.get(roleId);
-                        role.getApplicationActions().add(headers.getEventName().replaceAll(":v1", ""));
-                    }
-                }
-            }
-        }
         return policyPayload;
     }
 

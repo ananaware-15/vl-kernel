@@ -36,6 +36,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -252,59 +253,112 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                          long messageProcessingStartedTime,
                                                          TLDeciderReturnV2 deciderReturn,
                                                          TranslateClient translateClient) {
-        Single<Message> outgoingMessage;
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0 && processedMessage.getMessageService()
                     .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
-                stack.add(new MessageStackEntry()
-                        .withMessageProcessingId(processedMessage.getMessageProcessingId())
-                        .withMessageType(processedMessage.getMessageType())
-                        .withMessageService(processedMessage.getMessageService())
-                        .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
-                        .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
-                        .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
-                                .getAppName()));
+                addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type
                 stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
             }
-            outgoingMessage = deciderReturn.getRetrialConfiguration() != null
-                    ? RequestMessageUtils.createRequestMessage(this.defaultLogger,
-                    tlRequestMessage.getMessageType(), messageService,
-                    tlRequestMessage.getPayload(),
-                    mpfIntermediateMessage.getUpdatedHeader(),
-                    disableTranslate
-                            ? Optional.empty()
-                            : Optional.of(translateClient),
-                    stack, new MessageOptions().withRetrialConfiguration(deciderReturn.getRetrialConfiguration()))
-                    : RequestMessageUtils.createRequestMessage(this.defaultLogger,
-                    tlRequestMessage.getMessageType(), messageService,
-                    tlRequestMessage.getPayload(),
-                    mpfIntermediateMessage.getUpdatedHeader(),
-                    disableTranslate
-                            ? Optional.empty()
-                            : Optional.of(translateClient),
-                    stack);
-            return outgoingMessage;
+            return getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage, messageService, deciderReturn,
+                    translateClient, stack);
         } else {
-            outgoingMessage = RequestMessageUtils.createResponseMessage(this.defaultLogger,
-                    tlRequestMessage.getMessageType(),
-                    messageService,
-                    tlRequestMessage.getPayload(),
-                    messageProcessingId,
-                    messageProcessingStartedTime,
-                    mpfIntermediateMessage.getUpdatedHeader(),
-                    disableTranslate
-                            ? Optional.empty()
-                            : Optional.of(translateClient),
-                    stack);
-            return outgoingMessage.flatMap(message ->
-                updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
-                        mpfIntermediateMessage, message));
+            return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage, messageService,
+                    messageProcessingId, messageProcessingStartedTime, translateClient, stack)
+                    .flatMap(message -> updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
+                            mpfIntermediateMessage, message));
         }
+    }
+
+    /**
+     * Get outgoing message for sending a response.
+     *
+     * @param mpfIntermediateMessage
+     * @param tlRequestMessage
+     * @param messageService
+     * @param messageProcessingId
+     * @param messageProcessingStartedTime
+     * @param translateClient
+     * @param stack
+     * @return Single of Message object
+     */
+    private Single<Message> getOutgoingResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                       TLRequestMessageV2 tlRequestMessage,
+                                                       String messageService,
+                                                       String messageProcessingId,
+                                                       long messageProcessingStartedTime,
+                                                       TranslateClient translateClient,
+                                                       List<MessageStackEntry> stack) {
+        return RequestMessageUtils.createResponseMessage(this.defaultLogger,
+                tlRequestMessage.getMessageType(),
+                messageService,
+                tlRequestMessage.getPayload(),
+                messageProcessingId,
+                messageProcessingStartedTime,
+                mpfIntermediateMessage.getUpdatedHeader(),
+                disableTranslate
+                        ? Optional.empty()
+                        : Optional.of(translateClient),
+                stack);
+    }
+
+    /**
+     * Get outgoing message for sending a request.
+     *
+     * @param mpfIntermediateMessage
+     * @param tlRequestMessage
+     * @param messageService
+     * @param deciderReturn
+     * @param translateClient
+     * @param stack
+     * @return Single of Message
+     */
+    private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                      TLRequestMessageV2 tlRequestMessage,
+                                                      String messageService,
+                                                      TLDeciderReturnV2 deciderReturn,
+                                                      TranslateClient translateClient,
+                                                      List<MessageStackEntry> stack) {
+        return deciderReturn.getRetrialConfiguration() != null
+                ? RequestMessageUtils.createRequestMessage(this.defaultLogger,
+                tlRequestMessage.getMessageType(), messageService,
+                tlRequestMessage.getPayload(),
+                mpfIntermediateMessage.getUpdatedHeader(),
+                disableTranslate
+                        ? Optional.empty()
+                        : Optional.of(translateClient),
+                stack, new MessageOptions().withRetrialConfiguration(deciderReturn.getRetrialConfiguration()))
+                : RequestMessageUtils.createRequestMessage(this.defaultLogger,
+                tlRequestMessage.getMessageType(), messageService,
+                tlRequestMessage.getPayload(),
+                mpfIntermediateMessage.getUpdatedHeader(),
+                disableTranslate
+                        ? Optional.empty()
+                        : Optional.of(translateClient),
+                stack);
+    }
+
+    /**
+     * Add entry to stack based on the processed message.
+     *
+     * @param mpfIntermediateMessage Intermediate
+     * @param processedMessage
+     * @param stack
+     */
+    private void addMessageStackEntry(MPFIntermediateMessageV2 mpfIntermediateMessage, Message processedMessage,
+                                      List<MessageStackEntry> stack) {
+        stack.add(new MessageStackEntry()
+                .withMessageProcessingId(processedMessage.getMessageProcessingId())
+                .withMessageType(processedMessage.getMessageType())
+                .withMessageService(processedMessage.getMessageService())
+                .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
+                .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
+                .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
+                        .getAppName()));
     }
 
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,
@@ -343,41 +397,53 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(), dnpMessageHeaderInternal);
         return parentS3Message.zipWith(childS3Message, (parentS3, childS3) -> {
-            //Add request message from childList to history
-            List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream()
-                    .filter(childListEntry -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
-                        .equals(childListEntry.getMessageProcessingId()))
-                    .collect(Collectors.toList());
-            if (childList.isEmpty()) {
-                defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId());
-                return parentS3;
-            } else if (childList.size() > 1) {
-                defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}."
-                        + " Picking the first one for history updation",
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId());
-            }
-
-            //DECIDER_REQUEST history is populated with its child history
-            List<MessageHistoryEntry> parentHistory = parentS3.getS3Details().getHistory();
-            if (parentHistory == null) {
-                parentHistory = new ArrayList<>();
-            }
-            MessageHistoryEntry requestHistoryEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
-            requestHistoryEntry.setResponse(MessageChildResponseDetails
-                    .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
-            requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
-            parentHistory.add(requestHistoryEntry);
-            parentS3.getS3Details().setHistory(parentHistory);
-            parentS3.getS3Details().getChildList().removeIf(childEntry -> childEntry.getMessageProcessingId()
-                    .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
-            return parentS3;
+            return updateParentS3Object(mpfIntermediateMessage, parentS3, childS3);
 
         }).flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                 parentMessageProcessingId, parentMessageProcessingStartedTime, mpfS3Client)
             .ignoreElement().toSingleDefault(mpfIntermediateMessage));
     }
 
+
+    /**
+     * Update the parent message s3 object.
+     *
+     * @param mpfIntermediateMessage Intermediate message
+     * @param parentS3 Parent message s3 entry
+     * @param childS3 Child message s3 entry
+     * @return Updated parent s3 object
+     */
+    private Message updateParentS3Object(MPFIntermediateMessageV2 mpfIntermediateMessage, Message parentS3, Message childS3) {
+        //Add request message from childList to history
+        List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream()
+                .filter(childListEntry -> mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                    .equals(childListEntry.getMessageProcessingId()))
+                .collect(Collectors.toList());
+        if (childList.isEmpty()) {
+            defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
+                    mpfIntermediateMessage.getMessage().getMessageProcessingId());
+            return parentS3;
+        } else if (childList.size() > 1) {
+            defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}."
+                    + " Picking the first one for history updation",
+                    mpfIntermediateMessage.getMessage().getMessageProcessingId());
+        }
+
+        //DECIDER_REQUEST history is populated with its child history
+        List<MessageHistoryEntry> parentHistory = parentS3.getS3Details().getHistory();
+        if (parentHistory == null) {
+            parentHistory = new ArrayList<>();
+        }
+        MessageHistoryEntry requestHistoryEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
+        requestHistoryEntry.setResponse(MessageChildResponseDetails
+                .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
+        requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
+        parentHistory.add(requestHistoryEntry);
+        parentS3.getS3Details().setHistory(parentHistory);
+        parentS3.getS3Details().getChildList().removeIf(childEntry -> childEntry.getMessageProcessingId()
+                .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
+        return parentS3;
+    }
 
 
     /**

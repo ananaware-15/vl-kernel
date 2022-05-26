@@ -963,16 +963,16 @@ public class TLDBWorkflowHelper {
     private static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
-        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState);
+        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
                 .flatMap(workflow -> WorkflowUtils.getNextStates(
-                        context, workflow, currentState, context.headers().event().contextualOwner())
+                                context, workflow, currentState, context.headers().event().contextualOwner())
                         .flatMap(nextStates -> nextStates.isEmpty()
                                 && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
                                 && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
                                 context.headers().event().contextualOwner())
                                 ? WorkflowUtils.getNextStates(
-                                        context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
                                 : Single.just(nextStates)));
     }
 

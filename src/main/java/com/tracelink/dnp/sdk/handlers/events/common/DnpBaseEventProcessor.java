@@ -49,7 +49,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -83,6 +82,7 @@ import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
+@SuppressWarnings("deprecation")
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject>
         extends DnpBaseProcessor
         implements TLEventProcessor {
@@ -106,13 +106,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
     protected PolicyVerifier policyVerifier;
-    protected TLCircuitBreaker circuitBreaker;
 
     private final String className;
     private String eventTopic;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
+    private HandlerCircuitBreakerRegistry circuitBreakerRegistry;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -195,13 +195,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseUnregister() {
-        return Completable.fromAction(() -> Optional.ofNullable(circuitBreaker).ifPresent(TLCircuitBreaker::close))
+        return Completable.fromAction(this::closeCircuitBreaker)
                 .andThen(Maybe.fromAction(() -> this.consumerDisposable.dispose()))
                 .doOnError(err -> defaultLogger.error("Error while disposing event consumer:", err))
                 .flatMapCompletable(ign -> messageConsumer.rxUnregister())
                 .doOnError(err -> defaultLogger.error("Error while unregistering event consumer:", err))
                 .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully :{}",
                         this.messageConsumer.address()));
+    }
+
+    private void closeCircuitBreaker() {
+        Optional.ofNullable(circuitBreakerRegistry)
+                .ifPresent(registry -> registry.getCircuitBreaker(eventTopic).close());
     }
 
     protected abstract String getLoggerName();
@@ -309,21 +314,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = eventTopic;
                     }
 
-                    HandlerCircuitBreakerRegistry registry =
+                    circuitBreakerRegistry =
                             ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
-
-                    circuitBreaker = registry.getCircuitBreaker(eventTopic);
-                    circuitBreaker.getEventPublisher()
-                            .onError(event -> defaultLogger.error("Circuit Breaker Error", event.getThrowable()))
-                            .onStateTransition(event -> {
-                                if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
-                                    defaultLogger.info("Circuit Breaker Event for [{}]: {}, transition {} -> {}",
-                                            eventTopic,
-                                            event.getEventType().name(),
-                                            event.getStateTransition().getFromState().name(),
-                                            event.getStateTransition().getToState().name());
-                                }
-                            });
 
                     messageConsumer = eventBus.consumer(address);
                     consumerDisposable = messageConsumer
@@ -372,6 +364,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+        TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -394,8 +387,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
                         ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
                         String msg = ex instanceof CallNotPermittedException
-                                ? res4jCallNotPermittedMessage()
-                                : res4jRequestNotPermittedMessage();
+                                ? res4jCallNotPermittedMessage(circuitBreaker)
+                                : res4jRequestNotPermittedMessage(circuitBreaker);
                         replyEx = errorHandlingUtils.createDnpError(
                                 new ServiceTemporaryUnavailableException(msg, ex),
                                 request,
@@ -559,7 +552,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                 Throwable err,
                                                                 String topic) {
         long diff = System.currentTimeMillis() - input.createTime();
-        circuitBreaker.onError(diff, TimeUnit.MILLISECONDS, err);
+        circuitBreakerRegistry.getCircuitBreaker(topic).onError(diff, TimeUnit.MILLISECONDS, err);
 
         if (err instanceof TLDBServerBusyException) {
             DnpException dnpEx = new ServiceTemporaryUnavailableException("TLDB Server unavailable", err.getCause());
@@ -686,13 +679,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Pair.of(options, Json.encode(input.payload()));
     }
 
-    private String res4jCallNotPermittedMessage() {
+    private String res4jCallNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Open circuit breakers %s",
                 moduleContext.getAppName(), circuitBreaker.getFailureReasons());
     }
 
-    private String res4jRequestNotPermittedMessage() {
+    private String res4jRequestNotPermittedMessage(TLCircuitBreaker circuitBreaker) {
         return String.format("The %s service is unavailable at this time. "
                         + "Please try again later. Rate limiters are in effect %s",
                 moduleContext.getAppName(), circuitBreaker.getFailureReasons());

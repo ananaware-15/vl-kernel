@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -29,7 +30,6 @@ import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -37,11 +37,11 @@ import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
-import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -56,7 +56,6 @@ import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
@@ -133,7 +132,8 @@ public class TLEventBusClientTest {
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
-                .map((java.util.function.Function<String, JsonObject>) JsonObject::new).get();
+                .flatMap(JsonObject::fromJson)
+                .get();
         deployConfig.put("deployedAt", "src/test/java/com/tracelink/dnp/sdk/eventClient/testClasses");
 
         moduleContext = ModuleContext.builder()
@@ -147,7 +147,8 @@ public class TLEventBusClientTest {
                 .withDeployedAt(deployConfig.getString("deployedAt"))
                 .build();
 
-        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap());
+        tlCircuitBreakerConfig =
+                deployConfig.at("moduleConfigMap.circuitbreakers.default", TLCircuitBreakerConfig.class);
 
         ApplicationContext.init(moduleContext);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
@@ -203,7 +204,7 @@ public class TLEventBusClientTest {
         Thread.currentThread().setContextClassLoader(classLoader);
 
         DeploymentOptions options = new DeploymentOptions();
-        options.setConfig(deployConfig);
+        options.setConfig(new io.vertx.core.json.JsonObject(deployConfig.getMap()));
 
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
@@ -269,7 +270,6 @@ public class TLEventBusClientTest {
     }
 
     @Test
-    @Ignore // Enable with https://tracelink.jira.com/browse/TLNK-51638
     public void testCircuitBreakerSlowHandler() {
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
@@ -302,7 +302,6 @@ public class TLEventBusClientTest {
     }
 
     @Test
-    @Ignore // Enable with https://tracelink.jira.com/browse/TLNK-51638
     public void testCircuitBreakerHandlerErrors() {
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
@@ -389,7 +388,7 @@ public class TLEventBusClientTest {
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withPrefixLookupManager(prefixLookupManager)
-                .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())
+                .withConfig(new JsonObject())
                 .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
                 .withPolicyVerifier(mock(PolicyVerifier.class))
                 .buildRx()

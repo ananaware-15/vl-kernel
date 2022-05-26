@@ -198,7 +198,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                createContextReqsCarrier());
+                this::createContextReqsCarrier);
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 

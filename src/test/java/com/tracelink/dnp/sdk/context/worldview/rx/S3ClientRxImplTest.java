@@ -90,7 +90,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 @PrepareForTest({DefaultMetricRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
@@ -898,7 +898,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    @Ignore
     public void testCopyObject_betweenPath() throws Exception {
 
         // get previous metrics
@@ -1423,7 +1422,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    @Ignore
     public void testPutAndGetModeledData() throws Exception {
 
         String testKey = "testPutAndGetModeledData";

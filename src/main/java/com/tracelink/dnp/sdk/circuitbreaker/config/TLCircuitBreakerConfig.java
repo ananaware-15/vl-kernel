@@ -30,7 +30,7 @@ public class TLCircuitBreakerConfig {
     private float failureRateThreshold = 30.0F;
     private float slowCallRateThreshold = 30.0F;
     private int minimumNumberOfCalls = 50;
-    private long slowCallDurationThresholdMs = 30000;
+    private long slowCallDurationThresholdMs = 60000;
     private int permittedNumberOfCallsInHalfOpenState = 10;
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;

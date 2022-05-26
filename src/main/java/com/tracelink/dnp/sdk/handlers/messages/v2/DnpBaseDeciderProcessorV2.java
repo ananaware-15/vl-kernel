@@ -396,12 +396,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Message> childS3Message = getAndDecodeS3File(
                 mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(), dnpMessageHeaderInternal);
-        return parentS3Message.zipWith(childS3Message, (parentS3, childS3) -> {
-            return updateParentS3Object(mpfIntermediateMessage, parentS3, childS3);
-
-        }).flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                parentMessageProcessingId, parentMessageProcessingStartedTime, mpfS3Client)
-            .ignoreElement().toSingleDefault(mpfIntermediateMessage));
+        return parentS3Message.zipWith(childS3Message, (parentS3, childS3) ->
+                        updateParentS3Object(mpfIntermediateMessage, parentS3, childS3))
+                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
+                                parentMessageProcessingId, parentMessageProcessingStartedTime, mpfS3Client)
+                        .ignoreElement().toSingleDefault(mpfIntermediateMessage));
     }
 
 

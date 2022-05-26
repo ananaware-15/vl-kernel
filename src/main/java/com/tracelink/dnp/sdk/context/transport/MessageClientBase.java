@@ -43,6 +43,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -103,12 +104,13 @@ public class MessageClientBase {
      */
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
-                                                                     Vertx vertx, MPFContextReqsCarrier contextReqs) {
+                                                                     Vertx vertx,
+                                                                     Supplier<MPFContextReqsCarrier> contextReqs) {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
@@ -134,7 +136,7 @@ public class MessageClientBase {
                     .build();
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
     }

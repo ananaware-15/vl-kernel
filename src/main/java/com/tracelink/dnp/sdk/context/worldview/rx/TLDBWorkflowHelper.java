@@ -284,9 +284,9 @@ public class TLDBWorkflowHelper {
      * @return boolean
      */
     private static boolean isSubStateChanged(String newSubState, String existingSubState) {
-        return StringUtils.isEmpty(existingSubState)
-                ? StringUtils.isNotEmpty(newSubState)
-                : StringUtils.isEmpty(newSubState) || !StringUtils.equals(newSubState, existingSubState);
+        return Objects.isNull(existingSubState)
+                ? Objects.nonNull(newSubState)
+                : Objects.isNull(newSubState) || !StringUtils.equals(newSubState, existingSubState);
     }
 
     /**

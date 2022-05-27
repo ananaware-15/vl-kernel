@@ -400,7 +400,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         updateParentS3Object(mpfIntermediateMessage, parentS3, childS3))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                                 parentMessageProcessingId, parentMessageProcessingStartedTime, mpfS3Client)
-                        .ignoreElement().toSingleDefault(mpfIntermediateMessage));
+                        .ignoreElement().toSingleDefault(mpfIntermediateMessage)).onErrorReturn(err -> {
+                            defaultLogger.error("Error getting message with updated history", err);
+                            return mpfIntermediateMessage;
+                        });
     }
 
 
@@ -554,9 +557,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     .doOnError(err -> defaultLogger.warn("Failed to write history. Error: ", err))
                     .onErrorComplete()
                     .toSingleDefault(mpfIntermediateMessage);
+        }).onErrorReturn(err -> {
+            defaultLogger.error("Error moving activity from child list to history", err);
+            return mpfIntermediateMessage;
         });
     }
 
+    /**
+     * Update the S3 Details on the outgoing message
+     *
+     * @param messageProcessingId Message Processing ID
+     * @param messageProcessingStartedTime Start time of processing
+     * @param mpfIntermediateMessage Intermediate message
+     * @param outgoingResponse Outgoing response message
+     * @return Single Message
+     */
     private Single<Message> updateLatestChildAndHistory(String messageProcessingId, long messageProcessingStartedTime,
                                                                     MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                Message outgoingResponse) {
@@ -570,7 +585,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .onErrorReturnItem(outgoingResponse);
     }
 
-    private Single<Message> getAndDecodeS3File(String messageProcessingId, long messageProcessingStartedTime,
+    /**
+     * Get a message file from S3 and decode it into a Message object.
+     *
+     * @param messageProcessingId Message Processing ID
+     * @param messageProcessingStartedTime Start time of processing
+     * @param dnpMessageHeaderInternal DNP Internal Msg Header
+     * @return Single Message
+     */
+    protected Single<Message> getAndDecodeS3File(String messageProcessingId, long messageProcessingStartedTime,
                                                DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         return mpfS3Helper.getMPFMessageFromS3(messageProcessingId, dnpMessageHeaderInternal,
             messageProcessingStartedTime, mpfS3Client)

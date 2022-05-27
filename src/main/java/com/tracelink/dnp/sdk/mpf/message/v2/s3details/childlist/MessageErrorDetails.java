@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist;
 
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+
 import java.util.Map;
 
 /**
@@ -18,6 +20,24 @@ public class MessageErrorDetails {
     private String errorMessage;
     private String errorLocalizationKey;
     private Map<String, String> errorArgs;
+
+    /**
+     * Default constructor
+     */
+    public MessageErrorDetails() {}
+
+    /**
+     * Get new MessageErrorDetails from MessageError.
+     *
+     * @param messageError obj to build from.
+     */
+    public MessageErrorDetails(MessageError messageError) {
+        time = messageError.getTime();
+        errorCode = messageError.getErrorCode();
+        errorMessage = messageError.getErrorMessage();
+        errorLocalizationKey = messageError.getErrorLocalizationKey();
+        errorArgs = messageError.getErrorArgs();
+    }
 
     /**
      * Gets time.

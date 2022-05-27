@@ -395,7 +395,8 @@ public class MPFErrorHandlingUtil {
                         .withInitiatingStepName(messageV2.getMessage().getStepName())
                         .withFailedAtTime(MessageUtils.getTimeNow())
                         .withCurrentRetryCount(currentRetryCount)
-                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId()));
+                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId())
+                        .withMessageProcessingStartedTime(messageV2.getMessage().getMessageProcessingStartedTime()));
         return errorPayload;
     }
 

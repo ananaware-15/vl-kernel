@@ -1041,12 +1041,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
-        int maxBufferSize = 16 * 1024 * 1024; // 16MB
+        int maxBufferSize = 64 * 1024 * 1024; // 16MB
         int defaultBufferSize = 16 * 1024; // 16KB
-        double bufferToSizeRatio = 0.2;
+        double bufferToSizeRatio = 0.5;
 
         Single<byte[]> action = Single.fromCallable(() -> {
-            final long start = System.currentTimeMillis();
             URL obj = new URL(presignedUrl);
 
             HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();

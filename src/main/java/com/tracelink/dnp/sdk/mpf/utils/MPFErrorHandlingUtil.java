@@ -399,6 +399,7 @@ public class MPFErrorHandlingUtil {
                         //.withContextVariables(messageInError.getContextVariables())
                         .withErrorCode("")
                         .withErrorLocalizationKey("")
+                        .withMessageProcessingStartedTime(messageV2.getMessage().getMessageProcessingStartedTime())
                         .withInitiatingStepName(messageV2.getMessage().getStepName())
                         .withFailedAtTime(MessageUtils.getTimeNow())
                         .withCurrentRetryCount(currentRetryCount)

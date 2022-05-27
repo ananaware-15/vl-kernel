@@ -15,7 +15,6 @@
     <version>3.19.0-SNAPSHOT</version>
 
     <properties>
-        <compiler.dir>${project.build.directory}/compiler</compiler.dir>
         <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
@@ -29,7 +28,6 @@
         <docker.cmd>
             JVM_MAX_HEAP="${JVM_MAX_HEAP:=2g}"; \
             java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
-            --module-path=$COMPILER_HOME -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI --upgrade-module-path=$COMPILER_HOME/compiler.jar \
             -XX:+UseG1GC -Xms512m -Xmx$JVM_MAX_HEAP -XX:-UseAdaptiveSizePolicy -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
             -DIGNITE_QUIET=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
@@ -157,22 +155,6 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
-                                            <file>
-                                                <source>${compiler.dir}/compiler.jar</source>
-                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
-                                            </file>
-                                            <file>
-                                                <source>${compiler.dir}/compiler-management.jar</source>
-                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
-                                            </file>
-                                            <file>
-                                                <source>${compiler.dir}/truffle-api.jar</source>
-                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
-                                            </file>
-                                            <file>
-                                                <source>${compiler.dir}/graal-sdk.jar</source>
-                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
-                                            </file>
                                         </files>
                                     </inline>
                                 </assembly>
@@ -183,7 +165,6 @@
                                     <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
                                     <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
-                                    <COMPILER_HOME>${docker.compiler.home}</COMPILER_HOME>
                                     <AWS_CREDENTIAL_PROFILES_FILE>/home/root/.aws/credentials</AWS_CREDENTIAL_PROFILES_FILE>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
@@ -277,57 +258,6 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>${checkstyle.maven.version}</version>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <version>2.10</version>
-                <executions>
-                    <execution>
-                        <id>copy</id>
-                        <phase>process-test-classes</phase>
-                        <goals>
-                            <goal>copy</goal>
-                        </goals>
-                        <configuration>
-                            <artifactItems>
-                                <artifactItem>
-                                    <groupId>org.graalvm.compiler</groupId>
-                                    <artifactId>compiler</artifactId>
-                                    <version>${graalvm.version}</version>
-                                    <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>compiler.jar</destFileName>
-                                </artifactItem>
-                                <artifactItem>
-                                    <groupId>org.graalvm.compiler</groupId>
-                                    <artifactId>compiler-management</artifactId>
-                                    <version>${graalvm.version}</version>
-                                    <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>compiler-management.jar</destFileName>
-                                </artifactItem>
-                                <artifactItem>
-                                    <groupId>org.graalvm.truffle</groupId>
-                                    <artifactId>truffle-api</artifactId>
-                                    <version>${graalvm.version}</version>
-                                    <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>truffle-api.jar</destFileName>
-                                </artifactItem>
-                                <artifactItem>
-                                    <groupId>org.graalvm.sdk</groupId>
-                                    <artifactId>graal-sdk</artifactId>
-                                    <version>${graalvm.version}</version>
-                                    <type>jar</type>
-                                    <overWrite>true</overWrite>
-                                    <destFileName>graal-sdk.jar</destFileName>
-                                </artifactItem>
-                            </artifactItems>
-                            <outputDirectory>${compiler.dir}</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
         </plugins>
 

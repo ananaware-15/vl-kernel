@@ -255,8 +255,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
-        //Assert.assertNotNull(out1[0].serverSideEncryption());
-        //Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
+        Assert.assertNotNull(out1[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
         Assert.assertNull(err1[0]);
 
         // verify metrics
@@ -281,8 +281,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
-//        Assert.assertNotNull(out2[0].serverSideEncryption());
-//        Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
+        Assert.assertNotNull(out2[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out2[0].serverSideEncryption());
         Assert.assertNull(err2[0]);
 
         // verify metrics

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -35,6 +36,7 @@ public class ModuleContext {
     private final ModuleHealthCheckConfig moduleHealthcheck;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+    private final KernelConfigurationSettingsTypeDefinition kernelConfiguration;
 
     @JsonIgnore
     private final ClassLoader moduleClassLoader;
@@ -79,6 +81,7 @@ public class ModuleContext {
                 .getOrElseGet(ex -> new ModuleHealthCheckConfig());
 
         this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
+        this.kernelConfiguration = moduleContextBuilder.kernelConfiguration;
     }
 
     /**
@@ -140,7 +143,8 @@ public class ModuleContext {
                 .withAws(context.aws)
                 .withConfigs(context.configs)
                 .withConfigMap(context.configMap)
-                .withModuleClassLoader(context.moduleClassLoader);
+                .withModuleClassLoader(context.moduleClassLoader)
+                .withKernelConfiguration(context.kernelConfiguration);
     }
 
     public String getDeploymentName() {
@@ -224,6 +228,10 @@ public class ModuleContext {
         return moduleClassLoader;
     }
 
+    public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
+        return kernelConfiguration;
+    }
+
     public boolean isLinking() {
         return linking;
     }
@@ -291,6 +299,7 @@ public class ModuleContext {
         private List<ModuleVerticleConfig> configs;
         private Map<String, Object> configMap;
         private ClassLoader moduleClassLoader;
+        private KernelConfigurationSettingsTypeDefinition kernelConfiguration;
 
         public ModuleContextBuilder() {
         }
@@ -375,6 +384,12 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withKernelConfiguration(
+                KernelConfigurationSettingsTypeDefinition kernelConfiguration) {
+            this.kernelConfiguration = kernelConfiguration;
+            return this;
+        }
+
         public ModuleContext build() {
             return new ModuleContext(this);
         }
@@ -433,6 +448,10 @@ public class ModuleContext {
 
         public ClassLoader getModuleClassLoader() {
             return moduleClassLoader;
+        }
+
+        public KernelConfigurationSettingsTypeDefinition getKernelConfiguration() {
+            return kernelConfiguration;
         }
     }
 

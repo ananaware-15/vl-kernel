@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 
 import java.util.Arrays;
 import java.util.Set;
@@ -27,5 +28,18 @@ public enum ResourceCircuitBreakerType {
 
     public Set<String> getInterfaceTypeNames() {
         return interfaceTypeNames;
+    }
+
+    /**
+     * Convert from OptOutResourceBreaker type to ResourceCircuitBreakerType type.
+     *
+     * @param optOutResourceBreaker - OptOutResourceBreaker
+     * @return ResourceCircuitBreakerType, or null if not found
+     */
+    public static ResourceCircuitBreakerType fromOptOutResourceBreaker(OptOutResourceBreaker optOutResourceBreaker) {
+        return Arrays.stream(ResourceCircuitBreakerType.values())
+                .filter(type -> type.name().equalsIgnoreCase(optOutResourceBreaker.value()))
+                .findFirst()
+                .orElse(null);
     }
 }

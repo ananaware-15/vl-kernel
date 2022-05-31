@@ -113,7 +113,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             timerName = DnpUtils.uuid();
         }
         return MPFErrorHandlingUtil
-                .validateTimer(timerName, deciderReturn.getPauseDuration())
+                .validateTimer(PAUSE_TIMER_NAME + timerName, deciderReturn.getPauseDuration())
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
                 .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
@@ -121,7 +121,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()
-                                        .withTimerName(timerName)
+                                        .withTimerName(PAUSE_TIMER_NAME + timerName)
                                         .withMessageType(messageType)
                                         .withMessageService(messageService)
                                         .withPayload(payload)

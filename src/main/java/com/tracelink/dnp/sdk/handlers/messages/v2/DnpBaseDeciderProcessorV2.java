@@ -482,8 +482,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             .flatMap(message ->  updateChildListAndHistory(message, childRequests, actionType))
             .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     finalMessageProcessingId, finalMessageProcessingStartedTime, mpfS3Client))
-                .doOnError(err -> defaultLogger.warn("Failed to update childList to S3 for id {}. Error: ",
-                        finalMessageProcessingId, err))
+                .doOnError(err -> defaultLogger.error("Failed to update childList to S3 for id "
+                        + finalMessageProcessingId, err))
                 .ignoreElement().onErrorComplete();
     }
 
@@ -533,7 +533,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
                 mpfIntermediateMessage.setMessage(parentS3);
-                return Single.just(mpfIntermediateMessage);
             } else if (childList.size() > 1) {
                 defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
                         mpfIntermediateMessage.getMessage().getMessageProcessingId());
@@ -579,8 +578,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime, dnpMessageHeaderInternal).map(
             message -> {
-                    outgoingResponse.setS3Details(message.getS3Details());
-                    return outgoingResponse;
+                    return outgoingResponse.withS3Details(message.getS3Details());
             }).doOnError(err -> defaultLogger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
     }

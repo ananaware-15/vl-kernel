@@ -92,7 +92,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      * @return Single err of encountered exception
      */
     private Single<TLDeciderReturnV2> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
-        defaultLogger.error("Error thrown from Decider error handler. Updating caller s3 history");
+        defaultLogger.info("Error thrown from Decider error handler. Updating caller s3 history");
         EnvironmentManagerMpfErrorPayloadV1 payload =
                 (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
         DNPMessageHeaderInternal header = MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader());
@@ -100,7 +100,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 payload.getData().getMessageProcessingStartedTime(), header)
                 .flatMap(messageInError -> {
                     defaultLogger.debug(() ->
-                            "Found parent messageInError with messageProcessingId "
+                            "Found messageInError with messageProcessingId "
                                     + payload.getData().getMessageProcessingId());
                     if (messageInError.getStack().size() < 1) {
                         defaultLogger.warn("Message with messageProcessingID {} does not have a "
@@ -110,6 +110,11 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     } else {
                         return getAndUpdateParentMessage(messageV2, err, header, messageInError);
                     }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
+                            + "initial error with messageProcessingId: " + payload.getData().getMessageProcessingId(),
+                            s3Err);
+                    return Single.error(err);
                 });
     }
 
@@ -143,6 +148,10 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 parentMessage.getMessageProcessingId());
                         return Single.error(err);
                     }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered getting and updating the parent of the message in error "
+                                    + "with messageProcessingId: " + messageInError.getMessageProcessingId(), s3Err);
+                    return Single.error(err);
                 });
     }
 

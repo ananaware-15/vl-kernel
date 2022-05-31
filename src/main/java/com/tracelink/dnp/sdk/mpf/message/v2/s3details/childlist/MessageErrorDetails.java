@@ -19,6 +19,7 @@ public class MessageErrorDetails {
     private String errorCode;
     private String errorMessage;
     private String errorLocalizationKey;
+    private String exceptionClass;
     private Map<String, String> errorArgs;
 
     /**
@@ -37,6 +38,7 @@ public class MessageErrorDetails {
         errorMessage = messageError.getErrorMessage();
         errorLocalizationKey = messageError.getErrorLocalizationKey();
         errorArgs = messageError.getErrorArgs();
+        exceptionClass = messageError.getExceptionClass();
     }
 
     /**
@@ -181,6 +183,35 @@ public class MessageErrorDetails {
      */
     public MessageErrorDetails withErrorArgs(Map<String, String> errorArgs) {
         this.errorArgs = errorArgs;
+        return this;
+    }
+
+    /**
+     * Gets the exception class.
+     *
+     * @return the exception class
+     */
+    public String getExceptionClass() {
+        return exceptionClass;
+    }
+
+    /**
+     * Set the exception class.
+     *
+     * @param exceptionClass the exception class
+     */
+    public void setExceptionClass(String exceptionClass) {
+        this.exceptionClass = exceptionClass;
+    }
+
+    /**
+     * Set exception class and return Message Error Details.
+     *
+     * @param exceptionClass the exception class
+     * @return the message error details
+     */
+    public MessageErrorDetails withExceptionClass(String exceptionClass) {
+        this.exceptionClass = exceptionClass;
         return this;
     }
 }

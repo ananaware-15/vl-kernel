@@ -523,43 +523,75 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
-        Single<Message> parentMessage = getAndDecodeS3File(messageProcessingId,
-                messageProcessingStartedTime, dnpMessageHeaderInternal);
-        return parentMessage.flatMap(parentS3 -> {
-            List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream().filter(child ->
-                    mpfIntermediateMessage.getMessage().getMessageProcessingId().equals(child.getMessageProcessingId()))
+        return getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime, dnpMessageHeaderInternal)
+                .flatMap(parentS3 -> {
+                    List<MessageChildListEntry> childList = parentS3.getS3Details().getChildList().stream()
+                            .filter(child ->
+                                    mpfIntermediateMessage.getMessage().getMessageProcessingId()
+                                            .equals(child.getMessageProcessingId()))
                             .collect(Collectors.toList());
-            if (childList.isEmpty()) {
-                defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId());
-                mpfIntermediateMessage.setMessage(parentS3);
-            } else if (childList.size() > 1) {
-                defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: {}",
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId());
-            }
-            List<MessageHistoryEntry> currentHistory = parentS3.getS3Details().getHistory();
-            if (currentHistory == null) {
-                currentHistory = new ArrayList<>();
-            }
-            MessageChildListEntry activityResponse = MessageChildListEntry.convertToChildListEntry(
-                    mpfIntermediateMessage.getMessage());
-            MessageHistoryEntry requestEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
-            requestEntry.setResponse(MessageChildResponseDetails.convertToMessageResponseDetail(activityResponse));
-            currentHistory.add(requestEntry);
-            parentS3.getS3Details().withHistory(currentHistory);
-            parentS3.getS3Details().getChildList().removeIf(child -> child.getMessageProcessingId()
-                    .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
-            return mpfS3Helper.saveMPFMessageToS3(
-                Json.encode(parentS3).get(), dnpMessageHeaderInternal,
-                parentS3.getMessageProcessingId(), parentS3.getMessageProcessingStartedTime(), mpfS3Client)
-                    .ignoreElement()
-                    .doOnError(err -> defaultLogger.warn("Failed to write history. Error: ", err))
-                    .onErrorComplete()
-                    .toSingleDefault(mpfIntermediateMessage);
-        }).onErrorReturn(err -> {
-            defaultLogger.error("Error moving activity from child list to history", err);
-            return mpfIntermediateMessage;
-        });
+                    if (childList.isEmpty()) {
+                        defaultLogger.warn("No matching child found in child list with messageProcessingId: {}",
+                                mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                        mpfIntermediateMessage.setMessage(parentS3);
+                        return Single.just(mpfIntermediateMessage);
+                    } else if (childList.size() > 1) {
+                        defaultLogger.warn("Duplicate child entries found in child list with messageProcessingId: "
+                                        + "{}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                        return Single.just(mpfIntermediateMessage);
+                    }
+                    return updateAndSaveParentS3Obj(mpfIntermediateMessage, dnpMessageHeaderInternal, parentS3,
+                            childList);
+                }).onErrorReturn(err -> {
+                    defaultLogger.error("Error moving activity from child list to history", err);
+                    return mpfIntermediateMessage;
+                });
+    }
+
+    /**
+     * Update and save the parent s3 obj.
+     *
+     * @param mpfIntermediateMessage Intermediate message
+     * @param dnpMessageHeaderInternal DNP Msg Header Internal
+     * @param parentS3 Parent S3 object
+     * @param childList Child List
+     * @return Single of intermediate message
+     */
+    private Single<MPFIntermediateMessageV2> updateAndSaveParentS3Obj(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                                      DNPMessageHeaderInternal dnpMessageHeaderInternal,
+                                                                      Message parentS3,
+                                                                      List<MessageChildListEntry> childList) {
+        updateParentS3Obj(mpfIntermediateMessage, parentS3, childList);
+        return mpfS3Helper.saveMPFMessageToS3(
+                        Json.encode(parentS3).get(), dnpMessageHeaderInternal,
+                        parentS3.getMessageProcessingId(), parentS3.getMessageProcessingStartedTime(), mpfS3Client)
+                .ignoreElement()
+                .doOnError(err -> defaultLogger.warn("Failed to write history. Error: ", err))
+                .onErrorComplete()
+                .toSingleDefault(mpfIntermediateMessage);
+    }
+
+    /**
+     * Update the parent s3 object history and child list.
+     *
+     * @param mpfIntermediateMessage Intermediate message
+     * @param parentS3 Parent s3 object
+     * @param childList Child List
+     */
+    private void updateParentS3Obj(MPFIntermediateMessageV2 mpfIntermediateMessage, Message parentS3,
+                                   List<MessageChildListEntry> childList) {
+        List<MessageHistoryEntry> currentHistory = parentS3.getS3Details().getHistory();
+        if (currentHistory == null) {
+            currentHistory = new ArrayList<>();
+        }
+        MessageChildListEntry activityResponse = MessageChildListEntry.convertToChildListEntry(
+                mpfIntermediateMessage.getMessage());
+        MessageHistoryEntry requestEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
+        requestEntry.setResponse(MessageChildResponseDetails.convertToMessageResponseDetail(activityResponse));
+        currentHistory.add(requestEntry);
+        parentS3.getS3Details().withHistory(currentHistory);
+        parentS3.getS3Details().getChildList().removeIf(child -> child.getMessageProcessingId()
+                .equals(mpfIntermediateMessage.getMessage().getMessageProcessingId()));
     }
 
     /**
@@ -577,9 +609,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime, dnpMessageHeaderInternal).map(
-            message -> {
-                    return outgoingResponse.withS3Details(message.getS3Details());
-            }).doOnError(err -> defaultLogger.warn("Failed to update latest S3 details. Error: ", err))
+            message -> outgoingResponse.withS3Details(message.getS3Details()))
+                .doOnError(err -> defaultLogger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
     }
 

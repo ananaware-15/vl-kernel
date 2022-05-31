@@ -1,9 +1,12 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -20,6 +23,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.hamcrest.Matchers.is;
@@ -52,7 +56,7 @@ public class CircuitBreakerFactoryTest {
     }
 
     @Test
-    public void testCreateCircuitBreakerKnownType() {
+    public void testCreateCircuitBreakerTLDBClient() {
         Class<?> targetInterface = TLDBClientRx.class;
         String breakerName = targetInterface.getName();
 
@@ -92,10 +96,41 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
+    }
+
+    @Test
+    public void testCreateCircuitBreakerS3Client() {
+        Class<?> targetInterface = S3ClientRx.class;
+        String breakerName = targetInterface.getName();
+
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createStartUpLogger(anyString(), any())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, startsWith(getClass().getPackageName()));
+
+            name = name.replace(getClass().getPackageName(), "");
+            assertThat(name, is("." + targetInterface.getSimpleName()));
+
+            return UnitTestUtils.createUnitTestLogger(getClass());
+        });
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, is(breakerName));
+
+            return inv.callRealMethod();
+        });
+
+        TLCircuitBreakerConfig breakerConfig = new TLCircuitBreakerConfig();
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(AWSCircuitBreaker.class));
     }
 
     @Test
@@ -122,14 +157,14 @@ public class CircuitBreakerFactoryTest {
             CircuitBreakerConfig cfg = inv.getArgument(1);
             Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
             assertThat(exceptionPredicate.test(new InternalServerErrorException("")), is(true));
-            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(false));
+            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(true));
             assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
 
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE, Set.of());
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
     }

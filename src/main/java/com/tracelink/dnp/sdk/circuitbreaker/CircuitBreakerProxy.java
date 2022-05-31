@@ -1,9 +1,8 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
@@ -15,15 +14,10 @@ import io.vavr.CheckedFunction0;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class CircuitBreakerProxy implements InvocationHandler {
 
-    private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
     private final Object target;
-    private final ContextLogger logger;
-    private final String displayName;
     private final TLCircuitBreaker circuitBreaker;
 
     /**
@@ -50,11 +44,6 @@ public class CircuitBreakerProxy implements InvocationHandler {
      */
     CircuitBreakerProxy(Object target, Class<?> targetInterface) {
         this.target = target;
-        this.logger = Utils.createStartUpLogger(getClass(), null);
-
-        String name = targetInterface.getSimpleName();
-        Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-        this.displayName = matcher.find() ? matcher.group(1) : name;
 
         var registry = ResourceCircuitBreakerRegistry.getInstance();
         this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
@@ -62,7 +51,8 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        logger.trace("Invoking {} proxy for method {}", displayName, method.getName());
+        circuitBreaker.getLogger().trace("Invoking {} proxy for method {}",
+                circuitBreaker.getDisplayName(), method.getName());
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
@@ -117,12 +107,12 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private DnpException res4jExceptionToDnpException(CallNotPermittedException ex) {
-        String msg = "Circuit breaker open for resource [" + displayName + "]";
+        String msg = "Circuit breaker open for resource " + circuitBreaker.getFailureReasons();
         return new ServiceTemporaryUnavailableException(msg, ex);
     }
 
     private DnpException res4jExceptionToDnpException(RequestNotPermitted ex) {
-        String msg = "Rate limiter in effect for resource [" + displayName + "]";
+        String msg = "Rate limiter in effect for resource " + circuitBreaker.getFailureReasons();
         return new ServiceTemporaryUnavailableException(msg, ex);
     }
 }

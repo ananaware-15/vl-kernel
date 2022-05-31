@@ -1,25 +1,46 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.vavr.CheckedFunction0;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
 public class TLCircuitBreaker {
+
+    private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
+    private static final List<CircuitBreaker.State> STATES = List.of(
+            CircuitBreaker.State.CLOSED, CircuitBreaker.State.HALF_OPEN, CircuitBreaker.State.OPEN);
 
     protected final CircuitBreaker circuitBreaker;
     private final TLCircuitBreakerType type;
+    private final ContextLogger logger;
+    private final Set<String> dependsOn;
+    private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
 
     /**
      * Construct a TLCircuitBreaker.
      *
-     * @param name                 - The name of the CircuitBreaker
-     * @param circuitBreakerConfig - A custom CircuitBreaker configuration
-     * @param type                 - Circuit breaker type
+     * @param builder - Circuit breaker builder
      */
-    public TLCircuitBreaker(String name, CircuitBreakerConfig circuitBreakerConfig, TLCircuitBreakerType type) {
-        this.circuitBreaker = CircuitBreaker.of(name, circuitBreakerConfig);
-        this.type = type;
+    public TLCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
+        this.circuitBreaker = createCircuitBreaker(builder.getName(), builder.getConfigBuilder());
+        this.type = builder.getType();
+        this.logger = builder.getLogger();
+        this.dependsOn = builder.getDependsOn();
     }
 
     /**
@@ -32,6 +53,15 @@ public class TLCircuitBreaker {
     }
 
     /**
+     * Returns the display name of this CircuitBreaker.
+     *
+     * @return CircuitBreaker display name
+     */
+    public String getDisplayName() {
+        return getDisplayNameInternal(circuitBreaker.getName());
+    }
+
+    /**
      * Returns the type of this CircuitBreaker.
      *
      * @return CircuitBreaker type
@@ -41,12 +71,63 @@ public class TLCircuitBreaker {
     }
 
     /**
+     * Returns the logger of this CircuitBreaker.
+     *
+     * @return ContextLogger
+     */
+    public ContextLogger getLogger() {
+        return logger;
+    }
+
+    /**
      * Returns the state of this CircuitBreaker.
      *
      * @return CircuitBreaker state
      */
     public CircuitBreaker.State getState() {
         return circuitBreaker.getState();
+    }
+
+    /**
+     * Notify the CircuitBreaker of a transition event.
+     *
+     * @param message - Transition message
+     */
+    public void notifyStateChange(CircuitBreakerTransitionMessage message) {
+        String name = message.getCircuitBreakerName();
+        if (dependsOn.contains(name)) {
+            dependencyStates.put(name, message.getCurrentState());
+
+            int maxDependencyStateIndex = Lists.newArrayList(dependencyStates.values()).stream()
+                    .map(STATES::indexOf)
+                    .mapToInt(Integer::intValue)
+                    .max()
+                    .orElse(0);
+
+            int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
+            if (maxDependencyStateIndex > currentStateIndex) {
+                setStateSafe(STATES.get(maxDependencyStateIndex), name);
+            }
+        }
+    }
+
+    /**
+     * Get the reasons why this CircuitBreaker is OPEN.
+     *
+     * @return Failure reasons
+     */
+    public List<String> getFailureReasons() {
+        List<String> failures = Lists.newArrayList(dependencyStates.entrySet()).stream()
+                .filter(entry -> entry.getValue() == CircuitBreaker.State.OPEN)
+                .map(Map.Entry::getKey)
+                .map(TLCircuitBreaker::getDisplayNameInternal)
+                .collect(Collectors.toList());
+
+        if (failures.isEmpty() && (getState() == CircuitBreaker.State.OPEN)) {
+            failures.add(this.getDisplayName());
+        }
+
+        return failures;
     }
 
     /**
@@ -77,5 +158,72 @@ public class TLCircuitBreaker {
      */
     public <T> CheckedFunction0<T> decorateCheckedSupplier(CheckedFunction0<T> supplier) {
         return CircuitBreaker.decorateCheckedSupplier(circuitBreaker, supplier);
+    }
+
+    /**
+     * Create the underlying CircuitBreaker.
+     *
+     * @param name          - The name of the CircuitBreaker
+     * @param configBuilder - A custom CircuitBreaker configuration builder
+     * @return a CircuitBreaker with a custom CircuitBreaker configuration
+     */
+    protected CircuitBreaker createCircuitBreaker(String name, CircuitBreakerConfig.Builder configBuilder) {
+        return CircuitBreaker.of(name, configBuilder.build());
+    }
+
+    /**
+     * Safely change the state of the circuit breaker.
+     *
+     * @param state          - New circuit breaker state
+     * @param dependencyName - The name of the dependency that caused the state transition
+     */
+    private void setStateSafe(CircuitBreaker.State state, String dependencyName) {
+        Try.run(() -> {
+            switch (state) {
+                case DISABLED:
+                    circuitBreaker.transitionToDisabledState();
+                    break;
+
+                case METRICS_ONLY:
+                    circuitBreaker.transitionToMetricsOnlyState();
+                    break;
+
+                case CLOSED:
+                    circuitBreaker.transitionToClosedState();
+                    break;
+
+                case OPEN:
+                    circuitBreaker.transitionToOpenState();
+                    break;
+
+                case FORCED_OPEN:
+                    circuitBreaker.transitionToForcedOpenState();
+                    break;
+
+                case HALF_OPEN:
+                    circuitBreaker.transitionToHalfOpenState();
+                    break;
+
+                default:
+                    // Do nothing (checkstyle)
+                    break;
+            }
+
+            logger.info("Circuit Breaker [{}] explicit state transition due to [{}] transitioning to [{}]",
+                    getName(), dependencyName, state);
+        }).onFailure(ex -> logger.warn("Failed to change state of circuit breaker: " + getName(), ex));
+    }
+
+    public static TLCircuitBreakerBuilder<?> builder() {
+        return new TLCircuitBreakerBuilder<>();
+    }
+
+    private static String getDisplayNameInternal(String name) {
+        if (name.contains(".")) {
+            Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
+            return matcher.find() ? matcher.group(1) : name;
+        } else {
+            return name;
+        }
     }
 }

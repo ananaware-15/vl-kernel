@@ -84,6 +84,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message responseMessage;
+    private MPFIntermediateMessageV2 responseMpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private Headers headers;
     private EventHeaders eventHeaders;

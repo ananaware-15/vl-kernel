@@ -31,12 +31,12 @@ public class MemCachedClientDelegateCache {
             if (isNull(memcachedClientDelegateMap)) {
                 throw new IllegalArgumentException("memcachedClientDelegateMap is null");
             }
-            memcachedClientDelegateMap.putIfAbsent(wvCacheConfigurationSettings,
-                    MemcachedClientDelegate.builder()
-                        .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
-                        .withVertx(vertx)
-                        .withMetricClient(metricClient)
-                        .build());
+            memcachedClientDelegateMap.computeIfAbsent(wvCacheConfigurationSettings,
+                    key -> MemcachedClientDelegate.builder()
+                            .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
+                            .withVertx(vertx)
+                            .withMetricClient(metricClient)
+                            .build());
             return memcachedClientDelegateMap.get(wvCacheConfigurationSettings);
         }).subscribeOn(Schedulers.io());
     }

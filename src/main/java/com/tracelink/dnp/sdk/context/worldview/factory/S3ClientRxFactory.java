@@ -47,5 +47,4 @@ public class S3ClientRxFactory extends ClientFactory implements S3CoreClientFact
                                 .withS3AsyncClient(awsS3AsyncClient)
                                 .build();
     }
-
 }

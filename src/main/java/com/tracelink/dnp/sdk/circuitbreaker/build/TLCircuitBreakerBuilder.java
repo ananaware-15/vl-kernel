@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 
 import java.util.Set;
+import java.util.function.Consumer;
 
 public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
 
@@ -14,6 +15,7 @@ public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
     private TLCircuitBreakerType type;
     private Set<String> dependsOn;
     private ContextLogger logger;
+    private Consumer<TLCircuitBreaker> closeCallback;
 
     public TLCircuitBreakerBuilder() {
     }
@@ -60,6 +62,15 @@ public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
 
     public B withLogger(ContextLogger logger) {
         this.logger = logger;
+        return self();
+    }
+
+    public Consumer<TLCircuitBreaker> getCloseCallback() {
+        return closeCallback;
+    }
+
+    public B withCloseCallback(Consumer<TLCircuitBreaker> closeCallback) {
+        this.closeCallback = closeCallback;
         return self();
     }
 

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
+import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
 import java.util.List;
@@ -53,24 +54,12 @@ public class MessageHistoryEntry extends MessageChildListEntry {
      * @return new instance of MessageHistoryEntry
      */
     public static MessageHistoryEntry convertToHistoryEntry(MessageChildListEntry childListEntry) {
-        MessageHistoryEntry messageHistoryEntry =  new MessageHistoryEntry();
+        MessageHistoryEntry messageHistoryEntry = (MessageHistoryEntry) BaseMessageDetail.clone(childListEntry,
+                new MessageHistoryEntry());
         messageHistoryEntry.setResponseReceivedTime(System.currentTimeMillis());
         messageHistoryEntry.setRequestTimedOutTime(childListEntry.getRequestTimedOutTime());
         messageHistoryEntry.setTimeoutDetails(childListEntry.getTimeoutDetails());
         messageHistoryEntry.setResponse(childListEntry.getResponse());
-        messageHistoryEntry.setMessageProcessingId(childListEntry.getMessageProcessingId());
-        messageHistoryEntry.setMessageType(childListEntry.getMessageType());
-        messageHistoryEntry.setMessageService(childListEntry.getMessageService());
-        messageHistoryEntry.setMessagePublishedTime(childListEntry.getMessagePublishedTime());
-        messageHistoryEntry.setMessageProcessingStartedTime(childListEntry.getMessageProcessingStartedTime());
-        messageHistoryEntry.setPaused(childListEntry.isPaused());
-        messageHistoryEntry.setDestinationTLRegion(childListEntry.getDestinationTLRegion());
-        messageHistoryEntry.setOriginatingTLRegion(childListEntry.getOriginatingTLRegion());
-        messageHistoryEntry.setContextVariables(childListEntry.getContextVariables());
-        messageHistoryEntry.setMessageClass(childListEntry.getMessageClass());
-        messageHistoryEntry.setPayloadSchemaName(childListEntry.getPayloadSchemaName());
-        messageHistoryEntry.setPayloadFile(childListEntry.getPayloadFile());
-        messageHistoryEntry.setPayload(childListEntry.getPayload());
         return messageHistoryEntry;
     }
 }

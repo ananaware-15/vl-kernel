@@ -98,13 +98,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.valueOf;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
     private static final String HEADER_RESP_CONTENT_LENGTH = "content-length";
+    private final int MAX_BUFFER_SIZE_IN_MB = 64;
+    private final int DEFAULT_BUFFER_SIZE_IN_KB = 16;
+    private final double BUFFER_TO_SIZE_RATIO = 0.5;
     private final PolicyClientRx policyClientRx;
     private final SolutionClient solutionClient;
     private final EventClientRx eventClientRx;
@@ -1041,9 +1043,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
-        int maxBufferSize = 64 * 1024 * 1024; // 16MB
-        int defaultBufferSize = 16 * 1024; // 16KB
-        double bufferToSizeRatio = 0.5;
+        int maxBufferSize = MAX_BUFFER_SIZE_IN_MB * 1024 * 1024;
+        int defaultBufferSize = DEFAULT_BUFFER_SIZE_IN_KB * 1024;
+        double bufferToSizeRatio = BUFFER_TO_SIZE_RATIO;
 
         Single<byte[]> action = Single.fromCallable(() -> {
             URL obj = new URL(presignedUrl);

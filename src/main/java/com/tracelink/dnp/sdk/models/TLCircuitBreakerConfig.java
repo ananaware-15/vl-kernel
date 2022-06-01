@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -28,7 +30,9 @@ public class TLCircuitBreakerConfig {
     private long waitDurationInOpenStateMs = 5000;
     private List<String> recordExceptions = Lists.newArrayList(
             InternalServerErrorException.class.getName(),
-            TimeoutException.class.getName());
+            TimeoutException.class.getName(),
+            TLDBServerBusyException.class.getName(),
+            RedisTimeoutException.class.getName());
 
     /**
      * Converts a JsonObject to a TLCircuitBreakerConfig.

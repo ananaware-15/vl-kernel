@@ -12,12 +12,18 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResponseDetails;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -76,8 +82,123 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 .flatMap(message -> wrapMetricInSingle(decodeAndValidatePayload(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                .onErrorResumeNext(err -> handleError(messageV2, err))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(handleErrorDeciderReturn(messageV2,
                         deciderMessageReturn), postProcessingTimer));
+    }
+
+    /**
+     * Handle Error from Error handler. Retrieves the original message that ended in error from s3 and its parent
+     * message, so that the history for the parent message can be updated to indicate the request ended in error.
+     *
+     * @param messageV2 Message processed by error handler
+     * @param err Encountered error
+     * @return Single err of encountered exception
+     */
+    private Single<TLDeciderReturnV2> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
+        defaultLogger.info("Error thrown from Decider error handler. Updating caller s3 history");
+        EnvironmentManagerMpfErrorPayloadV1 payload =
+                (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
+        DNPMessageHeaderInternal header = MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader());
+        return getAndDecodeS3File(payload.getData().getMessageProcessingId(),
+                payload.getData().getMessageProcessingStartedTime(), header)
+                .flatMap(messageInError -> {
+                    defaultLogger.debug(() ->
+                            "Found messageInError with messageProcessingId "
+                                    + payload.getData().getMessageProcessingId());
+                    if (messageInError.getStack().size() < 1) {
+                        defaultLogger.warn("Message with messageProcessingID {} does not have a "
+                                        + "stack. Something must have gone wrong",
+                                payload.getData().getMessageProcessingId());
+                        return Single.error(err);
+                    } else {
+                        return getAndUpdateParentMessage(messageV2, err, header, messageInError);
+                    }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
+                            + "initial error with messageProcessingId: " + payload.getData().getMessageProcessingId(),
+                            s3Err);
+                    return Single.error(err);
+                });
+    }
+
+    /**
+     * Get the parent message from s3 and update its history and childList.
+     *
+     * @param messageV2 Intermediate message
+     * @param err Encountered error
+     * @param header Message Header
+     * @param messageInError Original message request that ended in error
+     * @return Single err of encountered exception
+     */
+    private Single<TLDeciderReturnV2> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
+                                                                Throwable err,
+                                                                DNPMessageHeaderInternal header,
+                                                                Message messageInError) {
+        MessageStackEntry parentMessageEntry =
+                messageInError.getStack().get(messageInError.getStack().size() - 1);
+        return getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
+                parentMessageEntry.getMessageProcessingStartedTime(), header)
+                .flatMap(parentMessage -> {
+                    defaultLogger.debug(() ->
+                            "Found parent message with messageProcessingId "
+                                    + parentMessageEntry.getMessageProcessingId());
+                    if (!parentMessage.getS3Details().getChildList().isEmpty()) {
+                        updateHistoryAndChildList(messageV2, parentMessage);
+                        return saveParentToS3(err, header, parentMessage);
+                    } else {
+                        defaultLogger.warn("No childList entry found for parent with "
+                                        + "messageProcessingId {}",
+                                parentMessage.getMessageProcessingId());
+                        return Single.error(err);
+                    }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered getting and updating the parent of the message in error "
+                                    + "with messageProcessingId: " + messageInError.getMessageProcessingId(), s3Err);
+                    return Single.error(err);
+                });
+    }
+
+    /**
+     * Save the updated parent message in s3.
+     *
+     * @param err Encountered error
+     * @param header Message Header
+     * @param parentMessage Parent message obj
+     * @return Single error of encountered exception
+     */
+    private Single<TLDeciderReturnV2> saveParentToS3(Throwable err, DNPMessageHeaderInternal header,
+                                                     Message parentMessage) {
+        return mpfS3Helper
+                .saveMPFMessageToS3(Json.encode(parentMessage).get(),
+                        header, parentMessage.getMessageProcessingId(),
+                        parentMessage.getMessageProcessingStartedTime(),
+                        mpfS3Client)
+                .onErrorResumeNext(s3err -> {
+                    defaultLogger.error("Error updating parent message "
+                                    + "history with messageProcessingId "
+                                    + parentMessage.getMessageProcessingId(), s3err);
+                    return Single.error(err);
+                }).flatMap(id -> Single.error(err));
+    }
+
+    /**
+     * Remove entry from childList, update its response information, and add entry to history.
+     *
+     * @param messageV2 Intermediate message
+     * @param parentMessage Parent Message obj
+     */
+    private void updateHistoryAndChildList(MPFIntermediateMessageV2 messageV2, Message parentMessage) {
+        //TODO TLNK-35975 Update for Scatter/Gather
+        MessageHistoryEntry historyEntry =
+                MessageHistoryEntry.convertToHistoryEntry(
+                        parentMessage.getS3Details().getChildList().get(0));
+        historyEntry.setResponse(MessageChildResponseDetails
+                .convertToMessageResponseDetail(messageV2.getMessage()));
+        historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(
+                messageV2.getMessage().getMessageError()));
+        parentMessage.getS3Details().getHistory().add(historyEntry);
+        parentMessage.getS3Details().getChildList().remove(0);
     }
 
     /**

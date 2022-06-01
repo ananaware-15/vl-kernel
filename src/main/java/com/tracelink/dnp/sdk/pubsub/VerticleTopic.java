@@ -23,12 +23,7 @@ public enum VerticleTopic {
     REMOTE_DEBUG_TOGGLE,
 
     /**
-     * Handler circuit breaker state change event
+     * Circuit breaker transition event
      */
-    HANDLER_CIRCUIT_BREAKER_EVENT,
-
-    /**
-     * Resource circuit breaker state change event
-     */
-    RESOURCE_CIRCUIT_BREAKER_EVENT
+    CIRCUIT_BREAKER_TRANSITION_EVENT
 }

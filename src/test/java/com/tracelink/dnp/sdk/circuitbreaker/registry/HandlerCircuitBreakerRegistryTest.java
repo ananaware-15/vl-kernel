@@ -4,19 +4,23 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -30,9 +34,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
@@ -48,7 +54,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({CircuitBreaker.class, Schedulers.class})
 public class HandlerCircuitBreakerRegistryTest {
 
-    private static final int WAIT_OPEN_DURATION_MS = 200;
+    private static final String CFG_KEY = "circuitbreakers";
+    private static final long WAIT_OPEN_DURATION_MS = 200;
 
     private VerticleMessenger verticleMessenger;
     private ModuleContext moduleContext;
@@ -75,17 +82,20 @@ public class HandlerCircuitBreakerRegistryTest {
         TestUtils.setupThreading();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
+        Map<String, Object> configMap = Maps.newHashMap();
+        configMap.put(CFG_KEY, Maps.newHashMap());
+
         moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
                 .withAppName(getClass().getName())
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
+                .withConfigMap(configMap)
                 .build();
 
         verticleMessenger = new VerticleMessenger();
         registry = new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger);
-        registry.setConfig(createConfig());
         ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
     }
 
@@ -98,6 +108,7 @@ public class HandlerCircuitBreakerRegistryTest {
     @Test
     public void testGetCircuitBreaker() {
         String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
         assertThat(circuitBreaker, is(notNullValue()));
@@ -110,12 +121,13 @@ public class HandlerCircuitBreakerRegistryTest {
     @Test
     public void testRemoveCircuitBreaker() {
         String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
         assertThat(circuitBreaker, is(notNullValue()));
 
         // Remove the breaker
-        registry.removeCircuitBreaker(topic);
+        circuitBreaker.close();
 
         // Get again, should be a new instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
@@ -148,6 +160,8 @@ public class HandlerCircuitBreakerRegistryTest {
         // Register some circuit breakers
         String topic1 = "module-qe:get-foo:v1";
         String topic2 = "module-qe:get-foo:v2";
+        updateConfigForTopics(topic1, topic2);
+
         TLCircuitBreaker breaker1 = registry.getCircuitBreaker(topic1);
         registry.getCircuitBreaker(topic2);
 
@@ -207,8 +221,9 @@ public class HandlerCircuitBreakerRegistryTest {
         String resourceBreakerName = TLDBClientRx.class.getName();
         resourceRegistry.getCircuitBreaker(TLDBClientRx.class);
 
-        String handlerBreakerName = "module-qe:get-foo:v1";
-        TLCircuitBreaker handlerBreaker = registry.getCircuitBreaker(handlerBreakerName);
+        String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
+        TLCircuitBreaker handlerBreaker = registry.getCircuitBreaker(topic);
 
         // Transition TLDB breaker to OPEN
         breakers.get(resourceBreakerName).transitionToOpenState();
@@ -247,11 +262,26 @@ public class HandlerCircuitBreakerRegistryTest {
         assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.HALF_OPEN));
     }
 
-    private static TLCircuitBreakerConfig createConfig() {
-        return new TLCircuitBreakerConfig()
-                .withFailureRateThreshold(10.0F)
-                .withMinimumNumberOfCalls(1)
-                .withSlidingWindowSize(5)
-                .withWaitDurationInOpenStateMs(WAIT_OPEN_DURATION_MS);
+    private void updateConfigForTopics(String... topicNames) {
+
+        var cbConfigMap = Arrays.stream(topicNames).map(topic -> {
+            HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig =
+                    new HandlerCircuitBreakerConfigurationTypeDefinition()
+                            .withFailureRateThreshold(10.0F)
+                            .withMinimumNumberOfCalls(1)
+                            .withSlidingWindowSize(5)
+                            .withWaitDurationInOpenStateMs(WAIT_OPEN_DURATION_MS);
+
+            Map<String, Object> handlerConfigMap =
+                    Json.convertValue(handlerConfig, TypeReferences.MAP_STRING_OBJECT).get();
+
+            return Pair.of(topic, handlerConfigMap);
+        }).collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+
+        Map<String, Object> configMap = Maps.newHashMap();
+        configMap.put(CFG_KEY, cbConfigMap);
+
+        JsonObject configChangeData = JsonObject.of(configMap);
+        verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE, configChangeData);
     }
 }

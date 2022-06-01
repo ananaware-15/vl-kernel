@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.ElasticsearchHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
-import com.tracelink.dnp.sdk.health.check.RedisHealthCheck;
 import com.tracelink.dnp.sdk.health.check.S3HealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -199,7 +198,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                createContextReqsCarrier());
+                this::createContextReqsCarrier);
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
@@ -393,9 +392,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
-        }
-        if (PropertiesUtils.enableRedisHealthCheck()) {
-            ApplicationHealthCheck.register(new RedisHealthCheck(vertx, baseLogger));
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableS3HealthCheck", false)) {
             ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxRef.get()));

@@ -1,6 +1,10 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -11,14 +15,16 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.reactivex.Single;
@@ -34,9 +40,12 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -62,7 +71,7 @@ public class TLCircuitBreakerTest {
     private static final int runCount = 20;
     private static final int minimumNumberOfCalls = 10;
     private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
 
     @BeforeClass
     public static void beforeAll() {
@@ -72,7 +81,7 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
 
         registry = ResourceCircuitBreakerRegistry.getInstance();
-        registry.setConfig(createConfig());
+        registry.updateConfiguration(createKernelConfig());
     }
 
     @AfterClass
@@ -84,7 +93,7 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -108,7 +117,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(getCircuitBreaker(client));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -216,6 +225,26 @@ public class TLCircuitBreakerTest {
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
+    @Test
+    public void tlRedisIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        RedisTimeoutException rtException = new RedisTimeoutException("Expected");
+
+        TLRedisClientNoOpImpl clientImpl = PowerMockito.mock(TLRedisClientNoOpImpl.class);
+        PowerMockito.when(clientImpl.rxPing(any(ContextLogger.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(rtException);
+            } else {
+                return Single.just("PONG");
+            }
+        });
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        rxClientTest(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
+                client -> client.rxPing(logger));
+    }
+
     private <T> void rxClientTest(T clientImpl,
                                   Class<T> targetInterface,
                                   AtomicInteger readCount,
@@ -224,7 +253,7 @@ public class TLCircuitBreakerTest {
 
         T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(getCircuitBreaker(client));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -268,11 +297,28 @@ public class TLCircuitBreakerTest {
         assertFalse(circuitBreakerOpen.get());
     }
 
-    private static TLCircuitBreakerConfig createConfig() {
-        return new TLCircuitBreakerConfig()
+    private static TLCircuitBreaker getCircuitBreaker(Object target) {
+        InvocationHandler handler = Proxy.getInvocationHandler(target);
+        assertThat(handler, is(notNullValue()));
+
+        return Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
+    }
+
+    private static KernelConfigurationSettingsTypeDefinition createKernelConfig() {
+        return new KernelConfigurationSettingsTypeDefinition()
+                .withTldbCircuitBreaker(createResourceConfig())
+                .withOpaCircuitBreaker(createResourceConfig())
+                .withRedisCircuitBreaker(createResourceConfig())
+                .withS3CircuitBreaker(createResourceConfig())
+                .withElasticsearchCircuitBreaker(createResourceConfig())
+                .withKafkaCircuitBreaker(createResourceConfig());
+    }
+
+    private static ResourceCircuitBreakerConfigurationTypeDefinition createResourceConfig() {
+        return new ResourceCircuitBreakerConfigurationTypeDefinition()
                 .withFailureRateThreshold(10.0F)
                 .withMinimumNumberOfCalls(minimumNumberOfCalls)
                 .withSlidingWindowSize(minimumNumberOfCalls)
-                .withWaitDurationInOpenStateMs(250);
+                .withWaitDurationInOpenStateMs(250L);
     }
 }

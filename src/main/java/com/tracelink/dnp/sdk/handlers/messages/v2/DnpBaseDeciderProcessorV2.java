@@ -583,10 +583,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (currentHistory == null) {
             currentHistory = new ArrayList<>();
         }
-        MessageChildListEntry activityResponse = MessageChildListEntry.convertToChildListEntry(
-                mpfIntermediateMessage.getMessage());
         MessageHistoryEntry requestEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
-        requestEntry.setResponse(MessageChildResponseDetails.convertToMessageResponseDetail(activityResponse));
+        requestEntry.setResponse(MessageChildResponseDetails
+                .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
         currentHistory.add(requestEntry);
         parentS3.getS3Details().withHistory(currentHistory);
         parentS3.getS3Details().getChildList().removeIf(child -> child.getMessageProcessingId()

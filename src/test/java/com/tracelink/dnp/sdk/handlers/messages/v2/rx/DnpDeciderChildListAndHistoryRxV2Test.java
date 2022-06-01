@@ -437,34 +437,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderErrorInS3SaveTest() throws Exception {
-        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.contains(message.getMessageProcessingId()),
-                any(DNPMessageHeaderInternal.class),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.error(new Exception("Failed to save message to S3")));
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
-                .test()
-                .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateChildListAndHistoryInS3", any(MPFIntermediateMessageV2.class), anyList(), any());
-    }
-
-    @Test
     public void deciderErrorInS3ReadTest() throws Exception {
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.error(new Exception("Failed yo read message from s3")));
+                .thenReturn(Single.error(new Exception("Failed to read message from s3")));
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();

@@ -190,8 +190,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 MessageHistoryEntry.convertToHistoryEntry(
                         parentMessage.getS3Details().getChildList().get(0));
         historyEntry.setResponse(MessageChildResponseDetails
-                .convertToMessageResponseDetail(MessageChildListEntry
-                .convertToChildListEntry(messageV2.getMessage())));
+                .convertToMessageResponseDetail(messageV2.getMessage()));
         historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(
                 messageV2.getMessage().getMessageError()));
         parentMessage.getS3Details().getHistory().add(historyEntry);

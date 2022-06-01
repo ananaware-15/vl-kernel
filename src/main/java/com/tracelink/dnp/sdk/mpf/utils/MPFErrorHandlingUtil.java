@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -42,7 +44,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -333,6 +337,7 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err) {
         messageV2.getContext().log().info("Handling error response from request with messageId: {}",
                 messageV2.getMessage().getMessageProcessingId());
+
         if (messageV2.getMessage().getMessageClass().isRequest
                 && !messageV2.getMessage().getStack().isEmpty()) {
             Message messageInError = messageV2.getMessage();
@@ -347,9 +352,10 @@ public class MPFErrorHandlingUtil {
                     entry.getMessageService(),
                     currentRetryCount,
                     err);
+            MessageError messageError = getMessageError(err);
             return createMpfErrorMessage(messageV2.getContext().log(),
                     entry.getMessageService(),
-                    getMPFErrorPayloadV2(messageV2, err, currentRetryCount),
+                    getMPFErrorPayloadV2(messageV2, messageError, currentRetryCount),
                     messageInError.getMessageProcessingId(),
                     messageInError.getMessageProcessingStartedTime(),
                     messageInError.getContext().getHeaders(),
@@ -358,7 +364,7 @@ public class MPFErrorHandlingUtil {
                     messageInError.getRetrialConfiguration(),
                     currentRetryCount,
                     messageInError.getStepName(),
-                    err)
+                    messageError)
                     .map(message -> (MPFPayloadBase) message)
                     .map(List::of);
         } else {
@@ -370,28 +376,52 @@ public class MPFErrorHandlingUtil {
      * Get the payload for the system defined error message.
      *
      * @param messageV2 Message that caused error
-     * @param err encountered Throwable
+     * @param messageError Object containing error info
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
     private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(
-            MPFIntermediateMessageV2 messageV2, Throwable err, int currentRetryCount) {
+            MPFIntermediateMessageV2 messageV2, MessageError messageError, int currentRetryCount) {
         EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
                         .withInitiatingMessageService(messageV2.getMessage().getMessageService())
                         .withInitiatingPayload(messageV2.getMessage().getPayload())
-                        .withErrorMessage(err.getMessage())
-                        .withExceptionClass(err.getClass().getCanonicalName())
-                        //TODO: https://tracelink.jira.com/browse/TLNK-50674 update error params
-                        //.withErrorArgs()
-                        //.withContextVariables(messageInError.getContextVariables())
-                        .withErrorCode("")
-                        .withErrorLocalizationKey("")
+                        .withErrorMessage(messageError.getErrorMessage())
+                        .withExceptionClass(messageError.getExceptionClass())
+                        .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
+                        .withContextVariables(getContextVariablesList(messageV2.getMessage().getContextVariables()))
+                        .withErrorCode(messageError.getErrorCode())
+                        .withErrorLocalizationKey(messageError.getErrorLocalizationKey())
                         .withInitiatingStepName(messageV2.getMessage().getStepName())
                         .withFailedAtTime(MessageUtils.getTimeNow())
                         .withCurrentRetryCount(currentRetryCount)
-                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId()));
+                        .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId())
+                        .withMessageProcessingStartedTime(messageV2.getMessage().getMessageProcessingStartedTime()));
         return errorPayload;
+    }
+
+    /**
+     * Get a list of ErrorArguments objects from the Error Arguments map.
+     *
+     * @param errorArgs Map to convert to list of objects
+     * @return List of ErrorArguments
+     */
+    private static List<ErrorArguments> getArgumentsList(Map<String, String> errorArgs) {
+        return errorArgs.entrySet().stream()
+                .map(entry -> new ErrorArguments().withKey(entry.getKey()).withValue(entry.getValue()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get a list of Comma separated key,value pairs.
+     *
+     * @param contextVariables Map of context variables
+     * @return List of comma separated key, value pairs. e.g. ["key1,val1", "key2,val2"]
+     */
+    private static List<String> getContextVariablesList(Map<String, String> contextVariables) {
+        return contextVariables.entrySet().stream()
+                .map(entry -> StringUtils.joinWith(",", entry.getKey(), entry.getValue()))
+                .collect(Collectors.toList());
     }
 
     /**
@@ -427,7 +457,7 @@ public class MPFErrorHandlingUtil {
      * @param retrialConfiguration Retrial Config Object
      * @param currentRetryCount    Current retry iteration to publish error message for
      * @param stepName             Current step name
-     * @param err                  Throwable that caused error
+     * @param messageError         Object holding info about the exception
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
@@ -437,7 +467,8 @@ public class MPFErrorHandlingUtil {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
-                                                        int currentRetryCount, String stepName, Throwable err) {
+                                                        int currentRetryCount, String stepName,
+                                                        MessageError messageError) {
         return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
@@ -445,12 +476,34 @@ public class MPFErrorHandlingUtil {
                                     messageProcessingStartedTime, translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)
                             .withCurrentRetryCount(currentRetryCount)
-                            .withMessageError(new MessageError()
-                                    .withExceptionClass(err.getClass().getCanonicalName())
-                                    .withErrorMessage(err.getMessage())
-                                    .withIsRetryableError(!MPFErrorHandlingUtil.shouldFailImmediately(err)));
+                            .withMessageError(messageError);
                     message.setStepName(stepName);
                     return message;
                 });
+    }
+
+    /**
+     * Get MessageError object from Throwable.
+     *
+     * @param err Throwable to build from
+     * @return MessageError obj
+     */
+    private static MessageError getMessageError(Throwable err) {
+        MessageError messageError = new MessageError()
+                .withErrorMessage(err.getMessage())
+                .withIsRetryableError(!shouldFailImmediately(err))
+                .withExceptionClass(err.getClass().getCanonicalName());
+        messageError.setTime(Instant.now().toEpochMilli());
+
+        if (err instanceof DnpException) {
+            DnpException dnpException = (DnpException) err;
+            messageError.withErrorArgs(dnpException.getErrorArgs())
+                    .withErrorLocalizationKey(dnpException.getResourceKey());
+            if (err instanceof MPFException) {
+                MPFException mpfException = (MPFException) err;
+                messageError.setErrorCode(Integer.toString(mpfException.getErrorCode()));
+            }
+        }
+        return messageError;
     }
 }

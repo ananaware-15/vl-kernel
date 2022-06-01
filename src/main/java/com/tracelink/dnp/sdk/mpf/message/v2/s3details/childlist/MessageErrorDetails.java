@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist;
 
+import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+
 import java.util.Map;
 
 /**
@@ -17,7 +19,27 @@ public class MessageErrorDetails {
     private String errorCode;
     private String errorMessage;
     private String errorLocalizationKey;
+    private String exceptionClass;
     private Map<String, String> errorArgs;
+
+    /**
+     * Default constructor
+     */
+    public MessageErrorDetails() {}
+
+    /**
+     * Get new MessageErrorDetails from MessageError.
+     *
+     * @param messageError obj to build from.
+     */
+    public MessageErrorDetails(MessageError messageError) {
+        time = messageError.getTime();
+        errorCode = messageError.getErrorCode();
+        errorMessage = messageError.getErrorMessage();
+        errorLocalizationKey = messageError.getErrorLocalizationKey();
+        errorArgs = messageError.getErrorArgs();
+        exceptionClass = messageError.getExceptionClass();
+    }
 
     /**
      * Gets time.
@@ -161,6 +183,35 @@ public class MessageErrorDetails {
      */
     public MessageErrorDetails withErrorArgs(Map<String, String> errorArgs) {
         this.errorArgs = errorArgs;
+        return this;
+    }
+
+    /**
+     * Gets the exception class.
+     *
+     * @return the exception class
+     */
+    public String getExceptionClass() {
+        return exceptionClass;
+    }
+
+    /**
+     * Set the exception class.
+     *
+     * @param exceptionClass the exception class
+     */
+    public void setExceptionClass(String exceptionClass) {
+        this.exceptionClass = exceptionClass;
+    }
+
+    /**
+     * Set exception class and return Message Error Details.
+     *
+     * @param exceptionClass the exception class
+     * @return the message error details
+     */
+    public MessageErrorDetails withExceptionClass(String exceptionClass) {
+        this.exceptionClass = exceptionClass;
         return this;
     }
 }

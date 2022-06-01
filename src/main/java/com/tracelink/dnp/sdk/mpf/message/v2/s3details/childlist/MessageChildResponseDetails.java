@@ -105,6 +105,12 @@ public class MessageChildResponseDetails extends BaseMessageDetail {
         return this;
     }
 
+    /**
+     * Create a MessageChildResponseDetails obj from an existing message.
+     *
+     * @param message Message to clone
+     * @return MessageChildResponseDetails
+     */
     public static MessageChildResponseDetails convertToMessageResponseDetail(BaseMessageDetail message) {
         return (MessageChildResponseDetails) BaseMessageDetail.clone(message, new MessageChildResponseDetails());
     }

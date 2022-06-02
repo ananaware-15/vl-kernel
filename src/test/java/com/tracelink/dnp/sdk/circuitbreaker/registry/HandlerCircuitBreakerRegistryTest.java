@@ -1,0 +1,287 @@
+package com.tracelink.dnp.sdk.circuitbreaker.registry;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({CircuitBreaker.class, Schedulers.class})
+public class HandlerCircuitBreakerRegistryTest {
+
+    private static final String CFG_KEY = "circuitbreakers";
+    private static final long WAIT_OPEN_DURATION_MS = 200;
+
+    private VerticleMessenger verticleMessenger;
+    private ModuleContext moduleContext;
+    private HandlerCircuitBreakerRegistry registry;
+    private ContextLogger logger;
+
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        TestUtils.setupThreading();
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
+
+        Map<String, Object> configMap = Maps.newHashMap();
+        configMap.put(CFG_KEY, Maps.newHashMap());
+
+        moduleContext = ModuleContext.builder()
+                .withModuleName(getClass().getSimpleName())
+                .withModuleType(ModuleType.JAVA.name())
+                .withAppName(getClass().getName())
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withConfigMap(configMap)
+                .build();
+
+        verticleMessenger = new VerticleMessenger();
+        registry = new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger);
+        ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
+    }
+
+    @After
+    public void afterEach() {
+        ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger);
+        ModuleCollection.removeAll(moduleContext);
+    }
+
+    @Test
+    public void testGetCircuitBreaker() {
+        String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
+
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
+        assertThat(circuitBreaker, is(notNullValue()));
+
+        // Call get again, should return the same CB instance
+        TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
+        assertThat(cb, is(circuitBreaker));
+    }
+
+    @Test
+    public void testRemoveCircuitBreaker() {
+        String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
+
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
+        assertThat(circuitBreaker, is(notNullValue()));
+
+        // Remove the breaker
+        circuitBreaker.close();
+
+        // Get again, should be a new instance
+        TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
+        assertThat(cb, is(not(circuitBreaker)));
+    }
+
+    @Test
+    public void testHandleStateTransition() {
+        // Configure mocking
+        Map<String, CircuitBreaker> breakers = Maps.newHashMap();
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            CircuitBreaker breaker = (CircuitBreaker) inv.callRealMethod();
+            breakers.put(name, breaker);
+            return breaker;
+        });
+
+        // Setup topic subscription
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
+            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            lastMessageData.set(changeMessage);
+            return Completable.complete();
+        });
+
+        // Register some circuit breakers
+        String topic1 = "module-qe:get-foo:v1";
+        String topic2 = "module-qe:get-foo:v2";
+        updateConfigForTopics(topic1, topic2);
+
+        TLCircuitBreaker breaker1 = registry.getCircuitBreaker(topic1);
+        registry.getCircuitBreaker(topic2);
+
+        // Transition topic1 breaker to OPEN
+        breakers.get(topic1).transitionToOpenState();
+
+        List<String> failureReasons = breaker1.getFailureReasons();
+        assertThat(failureReasons.size(), is(1));
+        assertThat(failureReasons.get(0), is(topic1));
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(topic1));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
+
+        // Transition topic1 breaker to HALF_OPEN
+        breakers.get(topic1).transitionToHalfOpenState();
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(topic1));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
+    }
+
+    @Test
+    public void testHandleDependencyTransition() {
+        // Configure mocking
+        Map<String, CircuitBreaker> breakers = Maps.newHashMap();
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            CircuitBreaker breaker = (CircuitBreaker) inv.callRealMethod();
+            breakers.put(name, breaker);
+            return breaker;
+        });
+
+        // Setup topic subscription
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
+            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            lastMessageData.set(changeMessage);
+            return Completable.complete();
+        });
+
+        // Setup Resource Registry
+        var resourceRegistry = ResourceCircuitBreakerRegistry.getInstance();
+        resourceRegistry.registerMessenger(verticleMessenger);
+
+        // Register some circuit breakers, both resource and handler
+        String resourceBreakerName = TLDBClientRx.class.getName();
+        resourceRegistry.getCircuitBreaker(TLDBClientRx.class);
+
+        String topic = "module-qe:get-foo:v1";
+        updateConfigForTopics(topic);
+        TLCircuitBreaker handlerBreaker = registry.getCircuitBreaker(topic);
+
+        // Transition TLDB breaker to OPEN
+        breakers.get(resourceBreakerName).transitionToOpenState();
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
+
+        // Check handler breaker state
+        assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.OPEN));
+
+        List<String> failureReasons = handlerBreaker.getFailureReasons();
+        assertThat(failureReasons.size(), is(1));
+        assertThat(failureReasons.get(0), is("TLDB"));
+
+        // Transition TLDB breaker to HALF_OPEN
+        breakers.get(resourceBreakerName).transitionToHalfOpenState();
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
+
+        // Check handler breaker state, should still be open
+        assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.OPEN));
+
+        // Pause and let the circuit breaker time out
+        TestUtils.sleep(WAIT_OPEN_DURATION_MS + 50);
+
+        // Check handler breaker state again
+        assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.HALF_OPEN));
+    }
+
+    private void updateConfigForTopics(String... topicNames) {
+
+        var cbConfigMap = Arrays.stream(topicNames).map(topic -> {
+            HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig =
+                    new HandlerCircuitBreakerConfigurationTypeDefinition()
+                            .withFailureRateThreshold(10.0F)
+                            .withMinimumNumberOfCalls(1)
+                            .withSlidingWindowSize(5)
+                            .withWaitDurationInOpenStateMs(WAIT_OPEN_DURATION_MS);
+
+            Map<String, Object> handlerConfigMap =
+                    Json.convertValue(handlerConfig, TypeReferences.MAP_STRING_OBJECT).get();
+
+            return Pair.of(topic, handlerConfigMap);
+        }).collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+
+        Map<String, Object> configMap = Maps.newHashMap();
+        configMap.put(CFG_KEY, cbConfigMap);
+
+        JsonObject configChangeData = JsonObject.of(configMap);
+        verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE, configChangeData);
+    }
+}

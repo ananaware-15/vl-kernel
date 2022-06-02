@@ -50,8 +50,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({Utils.class, CircuitBreaker.class})
 public class CircuitBreakerProxyTest {
 
-    private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private ContextLogger logger;
 
     @BeforeClass
@@ -61,7 +60,6 @@ public class CircuitBreakerProxyTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        registry = ResourceCircuitBreakerRegistry.getInstance();
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
     }
@@ -84,7 +82,7 @@ public class CircuitBreakerProxyTest {
 
     @After
     public void afterEach() {
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -95,6 +93,7 @@ public class CircuitBreakerProxyTest {
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class);
         assertThat(client, is(notNullValue()));
         assertThat(client, is(instanceOf(TLDBClient.class)));
+        breakersToRemove.add(getCircuitBreaker(client));
 
         checkDisplayName(client);
     }
@@ -114,6 +113,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(getCircuitBreaker(client));
 
         checkDisplayName(client);
 
@@ -148,6 +148,7 @@ public class CircuitBreakerProxyTest {
 
         TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
         assertThat(client, is(notNullValue()));
+        breakersToRemove.add(getCircuitBreaker(client));
 
         checkDisplayName(client);
 
@@ -165,11 +166,15 @@ public class CircuitBreakerProxyTest {
         assertThat(arg1Captor.getValue(), is("getOneLatest"));
     }
 
-    private void checkDisplayName(Object target) {
+    private static TLCircuitBreaker getCircuitBreaker(Object target) {
         InvocationHandler handler = Proxy.getInvocationHandler(target);
         assertThat(handler, is(notNullValue()));
 
-        String displayName = Whitebox.getInternalState(handler, "displayName", CircuitBreakerProxy.class);
-        assertThat(displayName, is("TLDB"));
+        return Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
+    }
+
+    private static void checkDisplayName(Object target) {
+        TLCircuitBreaker circuitBreaker = getCircuitBreaker(target);
+        assertThat(circuitBreaker.getDisplayName(), is("TLDB"));
     }
 }

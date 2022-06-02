@@ -1,14 +1,15 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
-import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerStateChangeMessage;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -27,10 +28,10 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
@@ -42,25 +43,27 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({CircuitBreaker.class, Schedulers.class})
-public class HandlerCircuitBreakerRegistryTest {
+public class ResourceCircuitBreakerRegistryTest {
 
+    private static ResourceCircuitBreakerRegistry registry;
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private VerticleMessenger verticleMessenger;
-    private ModuleContext moduleContext;
-    private HandlerCircuitBreakerRegistry registry;
     private ContextLogger logger;
 
     @BeforeClass
     public static void beforeAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("**** Begin Test " + ResourceCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        registry = ResourceCircuitBreakerRegistry.getInstance();
     }
 
     @AfterClass
     public static void afterAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("**** End Test " + ResourceCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -69,48 +72,43 @@ public class HandlerCircuitBreakerRegistryTest {
         TestUtils.setupThreading();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
-        moduleContext = ModuleContext.builder()
-                .withModuleName(getClass().getSimpleName())
-                .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getName())
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .build();
-
         verticleMessenger = new VerticleMessenger();
-        registry = new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger);
-        ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
+        registry.registerMessenger(verticleMessenger);
     }
 
     @After
     public void afterEach() {
-        ModuleCollection.removeAll(moduleContext);
+        registry.unregisterMessenger(verticleMessenger);
+        breakersToRemove.forEach(TLCircuitBreaker::close);
+        breakersToRemove.clear();
     }
 
     @Test
     public void testGetCircuitBreaker() {
-        String topic = "module-qe:get-foo:v1";
+        Class<?> targetInterface = TLDBClientRx.class;
 
-        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
+        breakersToRemove.add(circuitBreaker);
 
         // Call get again, should return the same CB instance
-        TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
+        TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
         assertThat(cb, is(circuitBreaker));
     }
 
     @Test
     public void testRemoveCircuitBreaker() {
-        String topic = "module-qe:get-foo:v1";
+        Class<?> targetInterface = TLDBClientRx.class;
 
-        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(topic);
+        TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
+        breakersToRemove.add(circuitBreaker);
 
         // Remove the breaker
-        registry.removeCircuitBreaker(topic);
+        circuitBreaker.close();
 
         // Get again, should be a new instance
-        TLCircuitBreaker cb = registry.getCircuitBreaker(topic);
+        TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
         assertThat(cb, is(not(circuitBreaker)));
     }
 
@@ -128,38 +126,48 @@ public class HandlerCircuitBreakerRegistryTest {
         });
 
         // Setup topic subscription
-        AtomicReference<CircuitBreakerStateChangeMessage> lastMessageData = new AtomicReference<>();
-        verticleMessenger.subscribe(VerticleTopic.HANDLER_CIRCUIT_BREAKER_EVENT, data -> {
-            CircuitBreakerStateChangeMessage changeMessage =
-                    CircuitBreakerStateChangeMessage.fromData(data);
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
             logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
             lastMessageData.set(changeMessage);
             return Completable.complete();
         });
 
         // Register some circuit breakers
-        String topic1 = "module-qe:get-foo:v1";
-        String topic2 = "module-qe:get-foo:v2";
-        registry.getCircuitBreaker(topic1);
-        registry.getCircuitBreaker(topic2);
+        TLCircuitBreaker tldbBreaker = registry.getCircuitBreaker(TLDBClientRx.class);
+        TLCircuitBreaker s3Breaker = registry.getCircuitBreaker(S3ClientRx.class);
+        breakersToRemove.add(tldbBreaker);
+        breakersToRemove.add(s3Breaker);
 
-        // Transition topic1 breaker to OPEN
-        breakers.get(topic1).transitionToOpenState();
+        // Transition TLDB breaker to OPEN
+        breakers.get(TLDBClientRx.class.getName()).transitionToOpenState();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
-        CircuitBreakerStateChangeMessage changeMessage = lastMessageData.getAndSet(null);
-        assertThat(changeMessage.getCircuitBreakerName(), is(topic1));
+        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
 
-        // Transition topic1 breaker to HALF_OPEN
-        breakers.get(topic1).transitionToHalfOpenState();
+        // Transition S3 breaker to OPEN
+        breakers.get(S3ClientRx.class.getName()).transitionToOpenState();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
         changeMessage = lastMessageData.getAndSet(null);
-        assertThat(changeMessage.getCircuitBreakerName(), is(topic1));
+        assertThat(changeMessage.getCircuitBreakerName(), is(S3ClientRx.class.getName()));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
+
+        // Transition TLDB breaker to HALF_OPEN
+        breakers.get(TLDBClientRx.class.getName()).transitionToHalfOpenState();
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
     }

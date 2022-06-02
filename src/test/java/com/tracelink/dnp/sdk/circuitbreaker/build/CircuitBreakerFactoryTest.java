@@ -1,11 +1,14 @@
-package com.tracelink.dnp.sdk.circuitbreaker;
+package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -52,7 +55,7 @@ public class CircuitBreakerFactoryTest {
     }
 
     @Test
-    public void testCreateCircuitBreakerKnownType() {
+    public void testCreateCircuitBreakerTLDBClient() {
         Class<?> targetInterface = TLDBClientRx.class;
         String breakerName = targetInterface.getName();
 
@@ -92,10 +95,39 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
+    }
+
+    @Test
+    public void testCreateCircuitBreakerS3Client() {
+        Class<?> targetInterface = S3ClientRx.class;
+        String breakerName = targetInterface.getName();
+
+        PowerMockito.mockStatic(Utils.class);
+        PowerMockito.when(Utils.createStartUpLogger(anyString(), any())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, startsWith(getClass().getPackageName()));
+
+            name = name.replace(getClass().getPackageName(), "");
+            assertThat(name, is("." + targetInterface.getSimpleName()));
+
+            return UnitTestUtils.createUnitTestLogger(getClass());
+        });
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).then(inv -> {
+            String name = inv.getArgument(0);
+            assertThat(name, is(breakerName));
+
+            return inv.callRealMethod();
+        });
+
+        TLCircuitBreakerConfig breakerConfig = new TLCircuitBreakerConfig();
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
+        assertThat(breaker, is(notNullValue()));
+        assertThat(breaker.getClass(), is(AWSCircuitBreaker.class));
     }
 
     @Test
@@ -128,9 +160,17 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory
-                .createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE);
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface) {
+        return createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig());
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
+        return CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, null);
     }
 }

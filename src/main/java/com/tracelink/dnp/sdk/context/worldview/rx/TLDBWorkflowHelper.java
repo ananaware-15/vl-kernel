@@ -338,9 +338,9 @@ public class TLDBWorkflowHelper {
      * @return boolean
      */
     private static boolean isSubStateChanged(String newSubState, String existingSubState) {
-        return StringUtils.isEmpty(existingSubState)
-                ? StringUtils.isNotEmpty(newSubState)
-                : StringUtils.isEmpty(newSubState) || !StringUtils.equals(newSubState, existingSubState);
+        return Objects.isNull(existingSubState)
+                ? Objects.nonNull(newSubState)
+                : Objects.isNull(newSubState) || !StringUtils.equals(newSubState, existingSubState);
     }
 
     /**
@@ -958,8 +958,12 @@ public class TLDBWorkflowHelper {
                                                          JsonObject newObject) {
         String subKey = context.solution().id() + ":" + newObject.getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, List.of(subKey, REDIS_REBUILD_FLAG))
-                .flatMap(workflowDirectoryRedisMap -> checkRebuildFlagForMap(context, workflowDirectoryRedisMap,
-                        WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, subKey))
+                .flatMap(workflowDirectoryRedisMap -> {
+                    context.log().debug("Checking rebuild flag for subkey {} in redis table {}", subKey,
+                            REDIS_WORKFLOW_DIRECTORY_HASH);
+                    return checkRebuildFlagForMap(context, workflowDirectoryRedisMap,
+                            WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, subKey);
+                })
                 .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
@@ -1018,16 +1022,16 @@ public class TLDBWorkflowHelper {
     private static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
-        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState);
+        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
                 .flatMap(workflow -> WorkflowUtils.getNextStates(
-                        context, workflow, currentState, context.headers().event().contextualOwner())
+                                context, workflow, currentState, context.headers().event().contextualOwner())
                         .flatMap(nextStates -> nextStates.isEmpty()
                                 && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
                                 && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
                                 context.headers().event().contextualOwner())
                                 ? WorkflowUtils.getNextStates(
-                                        context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
                                 : Single.just(nextStates)));
     }
 
@@ -1046,7 +1050,9 @@ public class TLDBWorkflowHelper {
         return getBaseWorkflowData(context, workflowVersionId, redisClient)
                 .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
                 .flatMap(workflowData -> StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
-                        ? getSubWorkflowData(context, workflowType, redisClient, workflowData)
+                        ? getSubWorkflowData(context, workflowType, redisClient)
+                            .flatMap(subWorkflowBlob -> Single.just(workflowData.withSubWorkflow(Json
+                                    .decodeValue(subWorkflowBlob, SubWorkflowData.class))))
                         : Single.just(workflowData));
     }
 
@@ -1063,12 +1069,20 @@ public class TLDBWorkflowHelper {
                                                       RedisClient redisClient) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,
                         List.of(workflowVersionId, REDIS_REBUILD_FLAG))
-                .flatMap(workflowDirectoryRedisMap -> checkRebuildFlagForMap(context,
-                        workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowVersionId))
+                .flatMap(workflowDirectoryRedisMap -> {
+                    context.log().debug("Checking rebuild flag for workflow version {} in redis table {}",
+                            workflowVersionId, REDIS_BASE_WORKFLOW_DATA_HASH);
+                    return checkRebuildFlagForMap(context,
+                            workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowVersionId);
+                })
                 .onErrorResumeNext(e -> {
-                    context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
-                            workflowVersionId, e);
-                    return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                    if (e instanceof WorkflowProcessingException) {
+                        return Single.error(e);
+                    } else {
+                        context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
+                                workflowVersionId, e);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                    }
                 });
     }
 
@@ -1078,19 +1092,26 @@ public class TLDBWorkflowHelper {
      * @param context - dnp context
      * @param workflowType - type of workflow and id
      * @param redisClient - redis client
-     * @param workflowData - base workflow data
-     * @return workflow data
+     * @return sub-workflow data blob
      */
-    private static Single<WorkflowData> getSubWorkflowData(DnpContextRx context, String workflowType,
-                                                           RedisClient redisClient, WorkflowData workflowData) {
-        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH, workflowType.split(":")[1])
-                .flatMap(subWorkflowBlob -> Single.just(workflowData
-                            .withSubWorkflow(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class))))
+    private static Single<String> getSubWorkflowData(DnpContextRx context, String workflowType,
+                                                     RedisClient redisClient) {
+        return redisClient.rxGetMultiHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH,
+                        List.of(workflowType.split(":")[1], REDIS_REBUILD_FLAG))
+                .flatMap(subWorkflowDataMap -> {
+                    context.log().debug("Checking rebuild flag for sub-workflow id {} in redis table {}",
+                            workflowType.split(":")[1], REDIS_SUB_WORKFLOW_DATA_HASH);
+                    return checkRebuildFlagForMap(context, subWorkflowDataMap,
+                            WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowType.split(":")[1]);
+                })
                 .onErrorResumeNext(e -> {
-                    //TODO TLNK-51240 rebuild subworkflow redis
-                    context.log().error("Error Accessing Sub Workflow Data for id: {}",
-                            workflowType.split(":")[1], e);
-                    return Single.error(e);
+                    if (e instanceof WorkflowProcessingException) {
+                        return Single.error(e);
+                    } else {
+                        context.log().error("Error Accessing Sub Workflow Data for id: {}",
+                                workflowType.split(":")[1], e);
+                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                    }
                 });
     }
 

@@ -132,7 +132,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 messageInError.getStack().get(messageInError.getStack().size() - 1);
         return getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
                 parentMessageEntry.getMessageProcessingStartedTime(), header)
-                .flatMap(parentMessage -> updateParent(messageV2, header, parentMessageEntry, parentMessage)
+                .flatMap(parentMessage -> updateParent(messageV2, header, parentMessage)
                         .andThen(Single.defer(() -> Single.just(parentMessage))))
                 .flatMap(parentMessage -> {
                     if (!parentMessage.getStack().isEmpty()) {

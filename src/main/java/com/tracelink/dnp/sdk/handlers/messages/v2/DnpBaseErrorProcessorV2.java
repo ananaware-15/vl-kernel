@@ -109,13 +109,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 payload.getData().getMessageProcessingId());
                         return Single.error(err);
                     } else {
+                        defaultLogger.info("Getting and updating parent");
                         return getAndUpdateParentMessage(messageV2, err, header, messageInError);
                     }
-                }).onErrorResumeNext(s3Err -> {
-                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
-                            + "initial error with messageProcessingId: " + payload.getData().getMessageProcessingId(),
-                            s3Err);
-                    return Single.error(err);
                 });
     }
 
@@ -140,9 +136,11 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                         .andThen(Single.defer(() -> Single.just(parentMessage))))
                 .flatMap(parentMessage -> {
                     if (!parentMessage.getStack().isEmpty()) {
+                        MessageStackEntry stackEntry = parentMessage.getStack()
+                                .get(parentMessage.getStack().size() - 1);
                         defaultLogger.info("Message with messageProcessingId: {} encountered errors with downstream "
                                 + "requests. Notifying parent messageService: {}",
-                                parentMessage.getMessageProcessingId());
+                                parentMessage.getMessageProcessingId(), stackEntry.getMessageService());
 
                         Single<Optional<TranslateClient>> translateClientSingle = disableTranslate
                                 ? Single.just(Optional.empty())
@@ -159,9 +157,12 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 parentMessage.getRetrialConfiguration(),
                                 0,
                                         parentMessage.getStepName(),
-                                        err)
+                                        err,
+                                        parentMessage.getS3Details())
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
+                        defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
+                                parentMessage.getMessageProcessingId());
                         return Single.error(err);
                     }
                 });
@@ -169,7 +170,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
 
     private Completable updateParent(MPFIntermediateMessageV2 messageV2, DNPMessageHeaderInternal header,
                                      MessageStackEntry parentMessageEntry, Message parentMessage) {
-        defaultLogger.debug(() ->
+        defaultLogger.info(() ->
                 "Found parent message with messageProcessingId "
                         + parentMessageEntry.getMessageProcessingId());
         if (!parentMessage.getS3Details().getChildList().isEmpty()) {
@@ -216,7 +217,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 MessageHistoryEntry.convertToHistoryEntry(
                         parentMessage.getS3Details().getChildList().get(0));
         historyEntry.setResponse(MessageChildResponseDetails
-                .convertToMessageResponseDetail(messageV2.getMessage()));
+                .convertToMessageResponseDetail(parentMessage));
         historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(
                 messageV2.getMessage().getMessageError()));
         parentMessage.getS3Details().getHistory().add(historyEntry);

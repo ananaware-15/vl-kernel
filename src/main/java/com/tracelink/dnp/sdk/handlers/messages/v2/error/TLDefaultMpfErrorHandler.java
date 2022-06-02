@@ -78,15 +78,25 @@ public class TLDefaultMpfErrorHandler implements
                                 + "maxRetryCount: {} for messageProcessingId: {}",
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
-                //TODO update exceptions
-                return Single.error(new MPFException(message.getPayload().getData().getErrorArgs().stream()
-                        .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), 500));
+
+                return Single.error(getMPFException(message.getPayload()));
             }
         } else {
             dnpContextRx.log().error("Default Error Message Handler. Error is not retry-able for "
                             + "messageProcessingId: {}", message.getMessageProcessingId());
-            return Single.error(new MPFException(message.getPayload().getData().getErrorArgs().stream()
-                    .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), 500));
+            return Single.error(getMPFException(message.getPayload()));
         }
+    }
+
+    /**
+     * Build MPFException from error payload.
+     *
+     * @param errorPayload Error Payload
+     * @return MPF Exception
+     */
+    private MPFException getMPFException(EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
+       return new MPFException(errorPayload.getData().getErrorArgs().stream()
+                .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)),
+                Integer.parseInt(errorPayload.getData().getErrorCode()));
     }
 }

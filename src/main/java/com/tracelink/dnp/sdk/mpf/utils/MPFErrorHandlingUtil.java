@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -167,9 +168,27 @@ public class MPFErrorHandlingUtil {
      * @param throwable Encountered Exception
      * @return True if the message should NOT be retried, else false
      */
-    //TODO update to check subclass
     public static boolean shouldFailImmediately(Throwable throwable) {
-        return !(throwable instanceof MPFRetryableException || RETRYABLE_EXCEPTIONS.contains(throwable.getClass()));
+        return !(throwable instanceof MPFRetryableException || isExceptionInRetryList(throwable));
+    }
+
+    /**
+     * Compare exception against configured list of exceptions that should be retried.
+     *
+     * @param throwable Encountered Exception
+     * @return true if exception is in the retry list, else false
+     */
+    private static boolean isExceptionInRetryList(Throwable throwable) {
+        var exceptionFound = false;
+        Class clazz = throwable.getClass();
+        while (clazz != null) {
+            if (RETRYABLE_EXCEPTIONS.contains(clazz)) {
+                exceptionFound = true;
+                break;
+            }
+            clazz = clazz.getSuperclass();
+        }
+        return exceptionFound;
     }
 
     /**
@@ -364,7 +383,8 @@ public class MPFErrorHandlingUtil {
                     messageInError.getRetrialConfiguration(),
                     currentRetryCount,
                     messageInError.getStepName(),
-                    err)
+                    err,
+                    messageInError.getS3Details())
                     .map(message -> (MPFPayloadBase) message)
                     .map(List::of);
         } else {
@@ -468,7 +488,8 @@ public class MPFErrorHandlingUtil {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRetrialConfiguration retrialConfiguration,
-                                                        int currentRetryCount, String stepName, Throwable error) {
+                                                        int currentRetryCount, String stepName, Throwable error,
+                                                        MessageS3Detail s3Detail) {
         MessageError messageError = getMessageError(error);
         return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
                 .map(redisMessageType -> {
@@ -479,7 +500,8 @@ public class MPFErrorHandlingUtil {
                                     translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)
                             .withCurrentRetryCount(currentRetryCount)
-                            .withMessageError(messageError);
+                            .withMessageError(messageError)
+                            .withS3Details(s3Detail);
                     message.setStepName(stepName);
                     return message;
                 });
@@ -491,7 +513,7 @@ public class MPFErrorHandlingUtil {
      * @param err Throwable to build from
      * @return MessageError obj
      */
-    private static MessageError getMessageError(Throwable err) {
+    public static MessageError getMessageError(Throwable err) {
         MessageError messageError = new MessageError()
                 .withErrorMessage(err.getMessage())
                 .withIsRetryableError(!shouldFailImmediately(err))

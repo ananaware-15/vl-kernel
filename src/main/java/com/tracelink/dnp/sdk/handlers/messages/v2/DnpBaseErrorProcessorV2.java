@@ -168,11 +168,19 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 });
     }
 
+    /**
+     * Update the parent message to indicate a child request failed.
+     *
+     * @param messageV2 Intermediate message
+     * @param header DNP Msg Header
+     * @param parentMessage Parent Message
+     * @return Completable
+     */
     private Completable updateParent(MPFIntermediateMessageV2 messageV2, DNPMessageHeaderInternal header,
-                                     MessageStackEntry parentMessageEntry, Message parentMessage) {
+                                     Message parentMessage) {
         defaultLogger.info(() ->
                 "Found parent message with messageProcessingId "
-                        + parentMessageEntry.getMessageProcessingId());
+                        + parentMessage.getMessageProcessingId());
         if (!parentMessage.getS3Details().getChildList().isEmpty()) {
             updateHistoryAndChildList(messageV2, parentMessage);
             return saveParentToS3(header, parentMessage);

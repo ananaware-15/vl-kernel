@@ -104,6 +104,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                         TranslateClient translateClient,
                                                         boolean disableTranslate, ContextLogger defaultLogger) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        // This regex will get all the characters after the first colon
+        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
+        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
         Pattern pattern = Pattern.compile("^.*:(.*)");
         Matcher matcher = pattern.matcher(messageProcessingId);
         String timerName;

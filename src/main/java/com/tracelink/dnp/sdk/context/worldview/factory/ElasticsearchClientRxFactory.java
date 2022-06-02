@@ -56,6 +56,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient, solutionClient);
     }
 
+    /**
+     * Get Elasticsearch rx client
+     *
+     * @return RestHighLevelClient
+     */
     public RestHighLevelClient getElasticsearchRxClient() {
         var coreClients = loadClients(this,
                 awsHub,
@@ -66,6 +71,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }
 
+    /**
+     * Get Elasticsearch non-rx client
+     *
+     * @return org.elasticsearch.client.RestHighLevelClient
+     */
     public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient() {
         var coreClients = loadClients(this,
                 awsHub,

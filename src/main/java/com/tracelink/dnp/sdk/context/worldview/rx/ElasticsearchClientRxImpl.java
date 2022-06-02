@@ -73,6 +73,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
      * @param solutionClient          solutionClient instance
+     * @param factory                 elasticsearchClientRxFactory instance
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,

@@ -98,7 +98,13 @@ public class NotificationMessageUtils {
         return String.format("%s-%s-%s", messageType, "FACT", guid);
     }
 
-    static MPFContextInternal generateMPFContextForFact(String messageType) {
+    /**
+     * Creates an MPFContextInternal for a fact.
+     *
+     * @param messageType   type of the fact
+     * @return              context for a fact
+     */
+    public static MPFContextInternal generateMPFContextForFact(String messageType) {
 
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
         mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType, Guid.type1()));
@@ -107,8 +113,13 @@ public class NotificationMessageUtils {
         return mpfContextInternal;
     }
 
-    static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
-
+    /**
+     * Creates an MPFHeaderInternal for a fact.
+     *
+     * @param messageType   type of the fact
+     * @return              header for a fact
+     */
+    public static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
         return Single.just(messageType)
                 .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)
                 .map(payloadSchemaName -> {

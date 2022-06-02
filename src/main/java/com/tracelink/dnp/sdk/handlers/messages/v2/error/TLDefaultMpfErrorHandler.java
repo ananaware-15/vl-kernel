@@ -78,6 +78,7 @@ public class TLDefaultMpfErrorHandler implements
                                 + "maxRetryCount: {} for messageProcessingId: {}",
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
+                //TODO update exceptions
                 return Single.error(new MPFException(message.getPayload().getData().getErrorArgs().stream()
                         .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), 500));
             }

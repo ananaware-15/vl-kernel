@@ -241,11 +241,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(String.format("Error when calling headObject for key relative %s",
                             keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException
-                            || ex.getMessage().contains("NoSuchKeyException")
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
                             || ex.getMessage().contains("The specified version does not exist")
                             || ex.getMessage().contains("Invalid version id specified")
-                            || ex.getMessage().contains("null")
+                            || ex.getMessage().contains("null")))
                     ) {
                         return Maybe.empty();
                     } else {

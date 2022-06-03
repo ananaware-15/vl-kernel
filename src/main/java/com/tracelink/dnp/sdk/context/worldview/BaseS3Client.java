@@ -1754,13 +1754,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe
      */
     protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
-        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("The specified version does not exist")
-                || ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1777,13 +1778,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Single
      */
     protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
-        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(keyRelativeNotFoundException(keyRelative));
         }
-        if (ex.getMessage().contains("The specified version does not exist")
-                || ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(versionIdNotFoundException(keyRelative, versionId));

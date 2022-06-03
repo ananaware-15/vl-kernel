@@ -39,8 +39,13 @@ public class AccessRoleImpl implements AccessRole {
                 .map(name -> createPermission(name, "EXPERIENCE_TASK"))
                 .collect(Collectors.toList());
 
+        var custom = authzAccessRole.getCustom().stream()
+                .map(name -> createPermission(name, "CUSTOM"))
+                .collect(Collectors.toList());
+
         var allPermissions = Lists.newArrayList(appAction);
         allPermissions.addAll(expTask);
+        allPermissions.addAll(custom);
 
 
         return new AccessRoleImpl()

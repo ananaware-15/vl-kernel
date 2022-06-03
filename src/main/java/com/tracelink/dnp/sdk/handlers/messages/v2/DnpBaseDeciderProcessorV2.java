@@ -34,6 +34,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -457,6 +458,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         MessageHistoryEntry requestHistoryEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
         requestHistoryEntry.setResponse(MessageChildResponseDetails
                 .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
+        removeDownstreamContextVariablesFromHistory(childS3.getS3Details().getHistory());
         requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
         parentHistory.add(requestHistoryEntry);
         parentS3.getS3Details().setHistory(parentHistory);
@@ -465,6 +467,24 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return parentS3;
     }
 
+    /**
+     * Remove all references to downstream context variables when populating the child history list.
+     *
+     * @param childHistory Child history entries to remove context variables from.
+     */
+    private void removeDownstreamContextVariablesFromHistory(List<MessageHistoryEntry> childHistory) {
+        if (CollectionUtils.isNotEmpty(childHistory)) {
+            childHistory.forEach(childHistoryEntry -> {
+                if (childHistoryEntry.getContextVariables() != null) {
+                    childHistoryEntry.getContextVariables().clear();
+                }
+                if (childHistoryEntry.getResponse() != null
+                        && childHistoryEntry.getResponse().getContextVariables() != null) {
+                    childHistoryEntry.getResponse().getContextVariables().clear();
+                }
+            });
+        }
+    }
 
     /**
      * Fetches s3 file for message supplied and updates the context variables, outgoing child requests to history, and
@@ -503,7 +523,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         finalMessageProcessingId, finalMessageProcessingStartedTime, mpfS3Client))
                 .doOnError(err -> defaultLogger.error("Failed to update childList and context variables to S3 for id "
                         + finalMessageProcessingId, err))
-                .ignoreElement().onErrorComplete();
+                .ignoreElement();
     }
 
     /**
@@ -623,7 +643,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return mpfS3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
                         dnpMessageHeaderInternal, mpfS3Client).map(
-                                message -> outgoingResponse.withS3Details(message.getS3Details()))
+                        message -> outgoingResponse.withS3Details(message.getS3Details()))
                 .doOnError(err -> defaultLogger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
     }

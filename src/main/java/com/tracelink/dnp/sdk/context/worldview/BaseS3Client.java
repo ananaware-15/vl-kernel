@@ -809,10 +809,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                 .flatMap(response -> Single.just(true))
                 .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException
-                            || ex.getMessage().contains("NoSuchKeyException")
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
                             || ex.getMessage().contains("The specified version does not exist")
-                            || ex.getMessage().contains("Invalid version id specified")
+                            || ex.getMessage().contains("Invalid version id specified")))
                     ) {
                         return Single.just(false);
                     } else {

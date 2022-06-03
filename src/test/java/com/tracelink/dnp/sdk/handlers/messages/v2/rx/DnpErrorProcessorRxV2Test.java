@@ -50,7 +50,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.kafka.common.protocol.MessageUtil;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -89,10 +88,10 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
-@PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class
-})
 @RunWith(PowerMockRunner.class)
+@PrepareForTest({
+        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class//, MessageUtils.class
+})
 public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public static final String ERROR_MSG = "ErrorMsg";
     public static final String ERROR_CODE = "500";
@@ -105,6 +104,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message parentMessage;
+    private Message grandParentMessage;
     private MPFIntermediateMessageV2 responseMpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private Headers headers;
@@ -155,29 +155,50 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
-        mockStatic(MessageUtils.class);
-        when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(new MessageType()
-                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)));
-        when(MessageUtils.createMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), any(Optional.class),
-                anyList())).thenCallRealMethod();//thenReturn(new Message());
-        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList())).thenCallRealMethod();//thenReturn(new Message());
-        when(MessageUtils.createNewMessage(anyList(), any(HeadersInternalRequestHeaderV2.class))).thenCallRealMethod();
-        when(MessageUtils.createLoggerForHandler(any(HeadersInternalRequestHeaderV2.class), anyString(),
-                any(ModuleContext.class))).thenReturn(logger);
+//        mockStatic(MessageUtils.class);
+//        when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(new MessageType()
+//                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)
+//                .withPayloadSchemaName(MPF_DECIDER_ERROR_MESSAGE)));
+//        when(MessageUtils.createMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
+//                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), any(Optional.class),
+//                anyList())).thenCallRealMethod();//thenReturn(new Message());
+//        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
+//                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
+//                any(Optional.class), anyList())).thenCallRealMethod();//thenReturn(new Message());
+//        when(MessageUtils.createNewMessage(anyList(), any(HeadersInternalRequestHeaderV2.class))).thenCallRealMethod();
+//        when(MessageUtils.createLoggerForHandler(any(HeadersInternalRequestHeaderV2.class), anyString(),
+//                any(ModuleContext.class))).thenReturn(logger);
+//        when(MessageUtils.createDNPMessageHeader(any(HeadersInternalRequestHeaderV2.class))).thenCallRealMethod();
+//        when(MessageUtils.getPayload(any(ContextLogger.class), any(TLObject.class), anyString(), any(Optional.class)))
+//                .thenCallRealMethod();
+//        mockStatic(RequestMessageUtils.class);
+//        when(RequestMessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
+//                any(MessagePayload.class), anyString(), anyLong(), any(HeadersInternalRequestHeaderV2.class),
+//                any(Optional.class), anyList())).thenCallRealMethod();
+//        when(RequestMessageUtils.createRequestMessage(any(ContextLogger.class), anyString(), anyString(),
+//                any(MessagePayload.class), any(HeadersInternalRequestHeaderV2.class),
+//                any(Optional.class), anyList())).thenCallRealMethod();
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         message.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
                 .withExceptionClass(EXCEPTION_CLASS).withErrorLocalizationKey(ERROR_LOCALIZATION_KEY));
+        message.setPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data().withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                        .withMessageProcessingId(message.getMessageProcessingId()))));
+        message.withPayloadSchemaName(MPF_DECIDER_ERROR_MESSAGE);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         parentMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
+        parentMessage.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
+                .withExceptionClass(EXCEPTION_CLASS).withErrorLocalizationKey(ERROR_LOCALIZATION_KEY));
+        parentMessage.setPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data().withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                        .withMessageProcessingId(message.getMessageProcessingId()))));
         List<MessageChildListEntry> childList = new ArrayList<>();
         childList.add((MessageChildListEntry) new MessageChildListEntry()
                 .withMessageType(MT_1).withMessageService(MS_1));
         parentMessage.getS3Details().setChildList(childList);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(parentMessage, contextReqs);
+
 
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
@@ -194,6 +215,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
@@ -224,11 +246,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(message, context, logger);
-
-        mpfIntermediateMessage.getMessage().setPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
-                .withData(new Data().withMessageProcessingStartedTime(Instant.now().getEpochSecond())
-                        .withMessageProcessingId(message.getMessageProcessingId()))));
-        mpfIntermediateMessage.getMessage().withPayloadSchemaName(MPF_DECIDER_ERROR_MESSAGE);
     }
 
     @After
@@ -361,6 +378,22 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailure(err -> err instanceof MPFBadRequestException);
+    }
+
+    @Test
+    public void noDecisionMessageWithStackTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals("app-name:decider-service:v1"))
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE));
     }
 
     @Test

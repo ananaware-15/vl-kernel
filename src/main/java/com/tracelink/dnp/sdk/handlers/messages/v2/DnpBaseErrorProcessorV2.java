@@ -100,7 +100,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 payload.getData().getMessageProcessingStartedTime(), header)
                 .doOnError(s3Err -> defaultLogger.error("Error encountered getting and decoding payload", s3Err))
                 .flatMap(messageInError -> {
-                    defaultLogger.info(() ->
+                    defaultLogger.debug(() ->
                             "Found messageInError with messageProcessingId "
                                     + payload.getData().getMessageProcessingId());
                     if (messageInError.getStack().size() < 1) {
@@ -109,7 +109,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 payload.getData().getMessageProcessingId());
                         return Single.error(err);
                     } else {
-                        defaultLogger.info("Getting and updating parent");
                         return getAndUpdateParentMessage(messageV2, err, header, messageInError);
                     }
                 });
@@ -178,7 +177,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      */
     private Completable updateParent(MPFIntermediateMessageV2 messageV2, DNPMessageHeaderInternal header,
                                      Message parentMessage) {
-        defaultLogger.info(() ->
+        defaultLogger.debug(() ->
                 "Found parent message with messageProcessingId "
                         + parentMessage.getMessageProcessingId());
         if (!parentMessage.getS3Details().getChildList().isEmpty()) {

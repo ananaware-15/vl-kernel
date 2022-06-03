@@ -66,7 +66,6 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
-    private static final String JAVA_LANG_EXCEPTION = "java.lang.Exception";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
@@ -409,7 +408,6 @@ public class MPFErrorHandlingUtil {
                         .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
-                        .withContextVariables(getContextVariablesList(message.getContextVariables()))
                         .withErrorCode(messageError.getErrorCode())
                         .withErrorLocalizationKey(messageError.getErrorLocalizationKey())
                         .withInitiatingStepName(message.getStepName())

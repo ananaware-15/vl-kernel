@@ -148,9 +148,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
-                any(Throwable.class))).thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
+                any(Throwable.class), any(MPFS3Helper.class), any(MPFS3Client.class)))
+                .thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
             @Override
-            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) throws Throwable {
+            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) {
                 Object[] args = invocationOnMock.getArguments();
                 return Single.error((Throwable) args[2]);
             }

@@ -96,8 +96,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         EnvironmentManagerMpfErrorPayloadV1 payload =
                 (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
         DNPMessageHeaderInternal header = MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader());
-        return getAndDecodeS3File(payload.getData().getMessageProcessingId(),
-                payload.getData().getMessageProcessingStartedTime(), header)
+        return mpfS3Helper.getAndDecodeS3File(payload.getData().getMessageProcessingId(),
+                payload.getData().getMessageProcessingStartedTime(), header, mpfS3Client)
                 .flatMap(messageInError -> {
                     defaultLogger.debug(() ->
                             "Found messageInError with messageProcessingId "
@@ -133,8 +133,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                                                 Message messageInError) {
         MessageStackEntry parentMessageEntry =
                 messageInError.getStack().get(messageInError.getStack().size() - 1);
-        return getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
-                parentMessageEntry.getMessageProcessingStartedTime(), header)
+        return mpfS3Helper.getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
+                parentMessageEntry.getMessageProcessingStartedTime(), header, mpfS3Client)
                 .flatMap(parentMessage -> {
                     defaultLogger.debug(() ->
                             "Found parent message with messageProcessingId "

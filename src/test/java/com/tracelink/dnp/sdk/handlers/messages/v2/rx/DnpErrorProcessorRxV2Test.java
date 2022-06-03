@@ -55,6 +55,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -99,6 +100,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message parentMessage;
     private MPFIntermediateMessageV2 responseMpfIntermediateMessage;
+    private Message errorMessage;
+    private MPFIntermediateMessageV2 errorMpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
     private Headers headers;
     private EventHeaders eventHeaders;
@@ -159,6 +162,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageType(MT_1).withMessageService(MS_1));
         parentMessage.getS3Details().setChildList(childList);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(parentMessage, contextReqs);
+        errorMessage = MPFBaseUtil.createMockErrorResponseMessage(logger);
+        errorMessage.getS3Details().setChildList(childList);
+        errorMpfIntermediateMessage = new MPFIntermediateMessageV2(errorMessage, contextReqs);
 
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
@@ -172,11 +178,14 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(message.getMessageProcessingId()));
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyLong(),
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(parentMessage.getMessageProcessingId()),
+                anyLong(), any(DNPMessageHeaderInternal.class),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(message)))
-                .thenReturn(Single.just(Json.encode(parentMessage)));
+                .thenReturn(Single.just(message));
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(parentMessage.getMessageProcessingId()),
+                anyLong(), any(DNPMessageHeaderInternal.class),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(parentMessage));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

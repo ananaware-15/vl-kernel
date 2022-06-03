@@ -43,6 +43,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -665,5 +667,26 @@ public class MessageUtils {
     public static String getMessageServiceFromStack(Message message) {
         List<MessageStackEntry> stack = message.getStack();
         return stack.get(stack.size() - 1).getMessageService();
+    }
+
+    /**
+     * Get the context variables of the parent of the given message.
+     *
+     * @param childMessageV2    Message to get the parent's context variables.
+     * @param mpfs3Helper       MPF S3 helper
+     * @param mpfs3Client       MPF S3 client
+     * @return The context variables of the given message's caller.
+     */
+    public static Single<Map<String, String>> getContextVariablesFromParent(MPFIntermediateMessageV2 childMessageV2,
+                                                                             MPFS3Helper mpfs3Helper,
+                                                                             MPFS3Client mpfs3Client) {
+        List<MessageStackEntry> stack = childMessageV2.getMessage().getStack();
+        MessageStackEntry parentMessageStackEntry = stack.get(stack.size() - 1);
+        String messageProcessingId = parentMessageStackEntry.getMessageProcessingId();
+        long messageProcessingStartedTime = parentMessageStackEntry.getMessageProcessingStartedTime();
+        return mpfs3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
+                        MessageUtils.createDNPMessageHeader(childMessageV2.getUpdatedHeader()), mpfs3Client)
+                .map(BaseMessageDetail::getContextVariables);
+
     }
 }

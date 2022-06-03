@@ -318,7 +318,7 @@ public class MPFErrorHandlingUtil {
         try {
             clazz = Optional.of(Class.forName(className));
         } catch (ClassNotFoundException  e) {
-            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " 
+            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> "
                     + "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
         }
         return clazz;
@@ -328,13 +328,16 @@ public class MPFErrorHandlingUtil {
      * Handle error caused when a decider or activity is processing a request. Creates an error message to be published
      * back to the calling message service, if one exists, else propagates the error.
      *
-     * @param messageV2 Message that caused the error
-     * @param disableTranslate Disable translate for handler
-     * @param err encountered Throwable
+     * @param messageV2         Message that caused the error
+     * @param disableTranslate  Disable translate for handler
+     * @param err               encountered Throwable
+     * @param mpfs3Helper       MPF S3 Helper
+     * @param mpfs3Client       MPF S3 Client
      * @return Error message to be published or Single error of the passed in Throwable.
      */
     public static Single<List<MPFPayloadBase>> handleRequestError(MPFIntermediateMessageV2 messageV2,
-                                                                  boolean disableTranslate, Throwable err) {
+                                                                  boolean disableTranslate, Throwable err,
+                                                                  MPFS3Helper mpfs3Helper, MPFS3Client mpfs3Client) {
         messageV2.getContext().log().info("Handling error response from request with messageId: {}",
                 messageV2.getMessage().getMessageProcessingId());
 
@@ -353,20 +356,21 @@ public class MPFErrorHandlingUtil {
                     currentRetryCount,
                     err);
             MessageError messageError = getMessageError(err);
-            return createMpfErrorMessage(messageV2.getContext().log(),
-                    entry.getMessageService(),
-                    getMPFErrorPayloadV2(messageV2, messageError, currentRetryCount),
-                    messageInError.getMessageProcessingId(),
-                    messageInError.getMessageProcessingStartedTime(),
-                    messageInError.getContext().getHeaders(),
-                    getTranslateClient(messageV2, disableTranslate),
-                    messageInError.getStack(),
-                    messageInError.getRetrialConfiguration(),
-                    currentRetryCount,
-                    messageInError.getStepName(),
-                    messageError)
-                    .map(message -> (MPFPayloadBase) message)
-                    .map(List::of);
+            return MessageUtils.getContextVariablesFromParent(messageV2, mpfs3Helper, mpfs3Client)
+                    .flatMap(contextVariables -> createMpfErrorMessage(messageV2.getContext().log(),
+                            entry.getMessageService(),
+                            getMPFErrorPayloadV2(messageV2, messageError, currentRetryCount, contextVariables),
+                            messageInError.getMessageProcessingId(),
+                            messageInError.getMessageProcessingStartedTime(),
+                            messageInError.getContext().getHeaders(),
+                            getTranslateClient(messageV2, disableTranslate),
+                            messageInError.getStack(),
+                            messageInError.getRetrialConfiguration(),
+                            currentRetryCount,
+                            messageInError.getStepName(),
+                            messageError)
+                            .map(message -> (MPFPayloadBase) message)
+                            .map(List::of));
         } else {
             return Single.error(err);
         }
@@ -375,21 +379,23 @@ public class MPFErrorHandlingUtil {
     /**
      * Get the payload for the system defined error message.
      *
-     * @param messageV2 Message that caused error
-     * @param messageError Object containing error info
+     * @param messageV2         Message that caused error
+     * @param messageError      Object containing error info
      * @param currentRetryCount Current retry count
+     * @param contextVariables  Context variables of the failed message's caller.
      * @return Error message payload
      */
     private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(
-            MPFIntermediateMessageV2 messageV2, MessageError messageError, int currentRetryCount) {
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
+            MPFIntermediateMessageV2 messageV2, MessageError messageError, int currentRetryCount,
+            Map<String, String> contextVariables) {
+        return new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(messageV2.getMessage().getMessageType())
                         .withInitiatingMessageService(messageV2.getMessage().getMessageService())
                         .withInitiatingPayload(messageV2.getMessage().getPayload())
                         .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
-                        .withContextVariables(getContextVariablesList(messageV2.getMessage().getContextVariables()))
+                        .withContextVariables(getContextVariablesList(contextVariables))
                         .withErrorCode(messageError.getErrorCode())
                         .withErrorLocalizationKey(messageError.getErrorLocalizationKey())
                         .withInitiatingStepName(messageV2.getMessage().getStepName())
@@ -397,7 +403,6 @@ public class MPFErrorHandlingUtil {
                         .withCurrentRetryCount(currentRetryCount)
                         .withMessageProcessingId(messageV2.getMessage().getMessageProcessingId())
                         .withMessageProcessingStartedTime(messageV2.getMessage().getMessageProcessingStartedTime()));
-        return errorPayload;
     }
 
     /**

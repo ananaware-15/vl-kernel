@@ -38,6 +38,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
     public SingleMessageImplJs(MPFIntermediateMessageV2 intermediateMessageV2, TLObject payload) {
         payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
+        contextVariables = intermediateMessageV2.getMessage().getContextVariables();
     }
 
     @JsFunction(description = "Get the message processing ID",

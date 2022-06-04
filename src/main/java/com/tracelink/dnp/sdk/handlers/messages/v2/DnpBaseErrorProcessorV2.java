@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -25,10 +26,12 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResp
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.parser.Json;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -38,6 +41,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
 
 /**
  * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
@@ -206,7 +210,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      */
     private Single<List<MPFPayloadBase>> handleErrorDeciderReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                   TLDeciderReturnV2 deciderReturn) {
-        List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         Single<List<Message>> factList = updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
@@ -216,13 +219,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                         .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload())
-                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
-                                        this.defaultLogger,
-                                        tlFactMessage.getMessageType(),
-                                        tlFactMessage.getPayload(),
-                                        mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                ))).toList());
+                                .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
+                                        tlFactMessage, finalMessageProcessingId,
+                                        deciderReturn, translateClient))).toList());
 
         Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
@@ -237,7 +236,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                     return validateRequestListMessage(
                                             deciderReturn, tlRequestMessage, messageService)
                                             .andThen(Single.defer(() ->
-                                                    createDeciderErrorResponseMessage(mpfIntermediateMessage,
+                                                    createDeciderErrorTimerMessage(mpfIntermediateMessage,
                                                             tlRequestMessage, messageService, finalMessageProcessingId,
                                                             finalMessageProcessingStartedTime,
                                                             deciderReturn, translateClient)));
@@ -255,6 +254,67 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
 
     /**
      * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.
+     *
+     * @param mpfIntermediateMessage       Intermediate message
+     * @param tlRequestMessage             Request message to send
+     * @param messageService               Message service to send to
+     * @param messageProcessingId          Message processing ID
+     * @param messageProcessingStartedTime Start time of message processing
+     * @param deciderReturn                Decider return object
+     * @param translateClient              Translate client
+     * @return Single of Message
+     */
+    private Single<Message> createDeciderErrorTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                              TLRequestMessageV2 tlRequestMessage,
+                                                              String messageService,
+                                                              String messageProcessingId,
+                                                              long messageProcessingStartedTime,
+                                                              TLDeciderReturnV2 deciderReturn,
+                                                              TranslateClient translateClient) {
+        if (deciderReturn.isPauseResponse()) {
+            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage,
+                    Json.encode(tlRequestMessage.getPayload()).get(), tlRequestMessage.getMessageType(),
+                    messageService, messageProcessingId, deciderReturn, translateClient,
+                    disableTranslate, defaultLogger);
+        } else {
+            return createDeciderErrorResponseMessage(mpfIntermediateMessage,
+                    tlRequestMessage, messageService, messageProcessingId,
+                    messageProcessingStartedTime,
+                    deciderReturn, translateClient);
+        }
+    }
+
+    /**
+     * Creates message that will be republished to kafka.
+     *
+     * @param mpfIntermediateMessage       Intermediate message
+     * @param tlFactMessageV2              Fact to create a timer for
+     * @param messageProcessingId          Message processing ID
+     * @param deciderReturn                Decider return object
+     * @param translateClient              Translate client
+     * @return Single of Message
+     */
+    private Single<Message> createFactErrorTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                           TLFactMessageV2 tlFactMessageV2,
+                                                           String messageProcessingId,
+                                                           TLDeciderReturnV2 deciderReturn,
+                                                           TranslateClient translateClient) {
+        if (deciderReturn.isPauseResponse()) {
+            return MessageTimerUtils.createErrorRetryTimer(mpfIntermediateMessage,
+                    Json.encode(tlFactMessageV2.getPayload()).get(), tlFactMessageV2.getMessageType(),
+                    null, messageProcessingId, deciderReturn, translateClient,
+                    disableTranslate, defaultLogger);
+        } else {
+            return NotificationMessageUtils.createFactMessage(this.defaultLogger,
+                    tlFactMessageV2.getMessageType(), tlFactMessageV2.getPayload(),
+                    mpfIntermediateMessage.getUpdatedHeader(),
+                    disableTranslate ? Optional.empty() : Optional.of(translateClient));
+        }
+    }
+
+
+    /**
+     * Creates message that will be republished to kafka.
      *
      * @param mpfIntermediateMessage       Intermediate message
      * @param tlRequestMessage             Request message to send

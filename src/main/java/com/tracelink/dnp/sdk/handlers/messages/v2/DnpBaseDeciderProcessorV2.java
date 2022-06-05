@@ -642,8 +642,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return mpfS3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
-                        dnpMessageHeaderInternal, mpfS3Client).map(
-                        message -> outgoingResponse.withS3Details(message.getS3Details()))
+                        dnpMessageHeaderInternal, mpfS3Client).map(message ->
+                        outgoingResponse.withS3Details(message.getS3Details()))
                 .doOnError(err -> defaultLogger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
     }

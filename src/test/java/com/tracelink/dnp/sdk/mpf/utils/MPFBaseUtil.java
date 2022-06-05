@@ -9,12 +9,14 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -91,7 +93,7 @@ public class MPFBaseUtil {
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
     public static final String PAYLOAD_URI = "payloadUri";
-    public static final long TIMESTAMP = 1000l;
+    public static final long TIMESTAMP = 1000L;
     public static final String EVENT_NAME = "eventName";
     public static final String CORRELATION_ID = "correlationId";
     public static final String FROM_METHOD = "fromMethod";
@@ -243,33 +245,31 @@ public class MPFBaseUtil {
     }
 
     public static MessageService getMockMessageService() {
-        MessageService messageService = new MessageService()
+        return new MessageService()
                 .withMessagePipeLineFqn(MESSAGE_PIPELINE_NAME)
                 .withApplicationName(APP_NAME)
                 .withDefaultTopicFqn(TOPIC)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC)
                 .withIsDeleted(IS_DELETED);
-        return messageService;
     }
 
     public static AppMessageInfo getMockAppMessageInfo() {
         List<MessagePipeline> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline());
 
-        AppMessageInfo appMessageInfo = new AppMessageInfo()
+        return new AppMessageInfo()
                 .withMessagePipelineList(messagePipelines)
                 .withApplicationName(APP_NAME)
                 .withDeadLetterQueue(DEAD_LETTER_QUEUE)
                 .withProvider(PROVIDER)
                 .withApplicationType(APPLICATION_TYPE);
-        return appMessageInfo;
     }
 
     public static MessagePipeline getMockMessagePipeline() {
         List<String> topicsList = new ArrayList<>();
         topicsList.add(TOPIC);
-        MessagePipeline messagePipeline = new MessagePipeline()
+        return new MessagePipeline()
                 .withMessagePipelineName(MESSAGE_PIPELINE_NAME)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
@@ -277,7 +277,6 @@ public class MPFBaseUtil {
                 .withNumberOfConsumers(NUMBER_OF_CONSUMERS)
                 .withTopicsToPoll(topicsList)
                 .withIsDeleted(IS_DELETED);
-        return messagePipeline;
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -371,11 +370,7 @@ public class MPFBaseUtil {
 
     private static String createLargePayload() {
         int size = 1024 * 1024 + 1;
-        StringBuilder o = new StringBuilder(size);
-        for (int i = 0; i < size; i++) {
-            o.append("f");
-        }
-        return o.toString();
+        return "f".repeat(size);
     }
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
@@ -385,7 +380,7 @@ public class MPFBaseUtil {
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(DECIDER_MESSAGE_SERVICE);
         mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setPublishTime(1L);
         mpfHeaderInternal.setNeedSkip(false);
         return mpfHeaderInternal;
     }
@@ -397,7 +392,7 @@ public class MPFBaseUtil {
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);
         mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setPublishTime(1L);
         mpfHeaderInternal.setNeedSkip(false);
         return mpfHeaderInternal;
     }
@@ -409,7 +404,7 @@ public class MPFBaseUtil {
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(FACT_MESSAGE_SERVICE);
         mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setPublishTime(1L);
         mpfHeaderInternal.setNeedSkip(false);
         return mpfHeaderInternal;
     }
@@ -520,6 +515,40 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
+        return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                        messagePayload, messageProcessingId, messageProcessingStartedTime,
+                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack)
+                .blockingGet();
+    }
+
+    public static Message createMockErrorResponseMessage(ContextLogger logger) {
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        stack.add(entry);
+        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
+        String messageProcessingId = "failed-request-id";
+        long messageProcessingStartedTime = MessageUtils.getTimeNow();
+        EnvironmentManagerMpfErrorPayloadV1 messagePayload = new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data()
+                        .withContextVariables(List.of("ErrorKey1,ErrorVal1", "ErrorKey2,ErrorVal2"))
+                        .withMessageProcessingId(messageProcessingId)
+                        .withInitiatingMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withInitiatingMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withErrorMessage("error")
+                        .withCurrentRetryCount(0)
+                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
+                        .withErrorArgs(List.of())
+                        .withInitiatingPayload(MessageUtils.getPayload(logger, new MessagePayload(),
+                                "createMockErrorResponseMessage", Optional.empty()))
+                        .withInitiatingStepName("1")
+                        .withErrorLocalizationKey("")
+                        .withExceptionClass(MPFRetryableException.class.getCanonicalName())
+                        .withErrorCode("400")
+                        .withFailedAtTime(messageProcessingStartedTime + 50)
+                        .withParkBackOffInSeconds(20)
+                );
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack)

@@ -69,6 +69,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDNPMessageHeaderInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
@@ -97,6 +98,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> errorMessageHandlerRx;
     private volatile DnpErrorProcessorRxV2 dnpErrorProcessorRx;
     private Message message;
+    private Message messageInError;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message parentMessage;
     private MPFIntermediateMessageV2 responseMpfIntermediateMessage;
@@ -151,11 +153,13 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
+        messageInError = MPFBaseUtil.createMockActivityMessage(logger);
+        messageInError.setMessageProcessingId("failed-request-id");
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         message.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
                 .withExceptionClass(EXCEPTION_CLASS).withErrorLocalizationKey(ERROR_LOCALIZATION_KEY));
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         parentMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         List<MessageChildListEntry> childList = new ArrayList<>();
         childList.add((MessageChildListEntry) new MessageChildListEntry()
@@ -164,6 +168,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(parentMessage, contextReqs);
         errorMessage = MPFBaseUtil.createMockErrorResponseMessage(logger);
         errorMessage.getS3Details().setChildList(childList);
+        errorMessage.setMessageError(new MessageError().withErrorMessage(ERROR_MSG).withErrorCode(ERROR_CODE)
+                .withExceptionClass(EXCEPTION_CLASS).withErrorLocalizationKey(ERROR_LOCALIZATION_KEY));
         errorMpfIntermediateMessage = new MPFIntermediateMessageV2(errorMessage, contextReqs);
 
         mpfs3Helper = mock(MPFS3Helper.class);
@@ -178,14 +184,21 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(message.getMessageProcessingId()));
-        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(parentMessage.getMessageProcessingId()),
-                anyLong(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(parentMessage.getMessageProcessingId()),
-                anyLong(), any(DNPMessageHeaderInternal.class),
+                .thenReturn(Single.just(Json.encode(message)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(parentMessage));
+                .thenReturn(Single.just(Json.encode(parentMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(messageInError.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(messageInError)));
+        when(mpfs3Helper.getAndDecodeS3File(any(),
+                anyLong(), any(DNPMessageHeaderInternal.class),
+                any(MPFS3Client.class))).thenCallRealMethod();
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -354,6 +367,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void transientExceptionUpdateParentTest() {
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(message)))
+                .thenReturn(Single.just(Json.encode(parentMessage)));
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
@@ -495,6 +513,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void errorS3WriteTest() {
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(messageInError)))
+                .thenReturn(Single.just(Json.encode(parentMessage)));
         when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(),
                 any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class)))
@@ -503,8 +526,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
-
-            dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpErrorProcessorRx.processMessage(errorMpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(errorMessageHandlerRx, times(4))
@@ -523,7 +545,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void permanentExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
-
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(message)))
+                .thenReturn(Single.just(Json.encode(parentMessage)));
         dnpErrorProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
@@ -539,7 +565,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void handlerThrowExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
-
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(message)))
+                .thenReturn(Single.just(Json.encode(parentMessage)));
         dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)

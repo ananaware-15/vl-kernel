@@ -64,11 +64,13 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     private DnpContextRx context = Mockito.mock(DnpContextRx.class);
     private Message message;
     private MPFIntermediateMessageV2 intermediateMessageV2;
+    private MPFS3Helper mpfs3Helper;
+    private MPFS3Client mpfs3Client;
 
     @BeforeClass
     public static void beforeClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** Begin Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -76,7 +78,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** End Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -108,6 +110,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
         initTLBuilderMock(context, intermediateMessageV2);
+
+        mpfs3Helper = mock(MPFS3Helper.class);
+        mpfs3Client = mock(MPFS3Client.class);
     }
 
     @Test
@@ -117,7 +122,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         args.put("key1", "val1");
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                new MPFRetryableException(args, 500))
+                new MPFRetryableException(args, 500), mpfs3Helper, mpfs3Client)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -138,7 +143,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500))
+                        new MPFRetryableException(Maps.newHashMap(), 500), mpfs3Helper, mpfs3Client)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -149,7 +154,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         message.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
         intermediateMessageV2.setMessage(message);
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500))
+                        new MPFRetryableException(Maps.newHashMap(), 500), mpfs3Helper, mpfs3Client)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }

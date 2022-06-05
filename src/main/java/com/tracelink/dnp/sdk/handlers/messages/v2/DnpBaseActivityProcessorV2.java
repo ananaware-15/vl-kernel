@@ -83,8 +83,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err,
-                        mpfS3Helper, mpfS3Client));
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {

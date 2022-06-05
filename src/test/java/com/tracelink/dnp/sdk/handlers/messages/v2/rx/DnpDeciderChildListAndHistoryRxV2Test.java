@@ -56,7 +56,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertEquals;
@@ -69,6 +71,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -137,7 +140,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
-                        any(Throwable.class), any(MPFS3Helper.class), any(MPFS3Client.class)))
+                        any(Throwable.class)))
                 .thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
                     @Override
                     public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) {
@@ -554,6 +557,48 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 MPFMessageClass.DECIDER_RESPONSE);
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
                 deciderRequestMessage.getMessageProcessingId());
+    }
+
+    @Test
+    public void deciderResponseFromDeciderWithChildReadErrorTest() throws Exception {
+        Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger);
+        Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
+        deciderRequestMessage.setMessageProcessingId("child-id");
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
+        Map<String, String> contextVariables = new HashMap<>();
+        contextVariables.put("Key1", "Value1");
+        contextVariables.put("Key2", "Value2");
+        Message parentDeciderMessage = (Message) MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
+                new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
+                        .convertToChildListEntry(deciderRequestMessage)))))
+                .withContextVariables(contextVariables);
+        parentDeciderMessage.setMessageProcessingId("parent-id");
+        TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
+        ArgumentCaptor<SingleMessage<TLObject>> updatedSingleMessage = ArgumentCaptor.forClass(SingleMessage.class);
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(deciderResponseMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.error(new Exception("Failed to read child s3 message from S3.")));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        Mockito.verify(mpfs3Helper, times(0))
+                .saveMPFMessageToS3(anyString(), any(), anyString(), anyLong(), any());
+
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
+                .invoke("getMessageWithUpdatedHistoryAndContextVariables", any());
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(DnpContextRx.class), updatedSingleMessage.capture());
+        assertEquals(updatedSingleMessage.getValue().getContextVariables(), contextVariables);
     }
 
 }

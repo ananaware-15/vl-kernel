@@ -495,11 +495,15 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
+        Map<String, String> contextVariables = new HashMap<>();
+        contextVariables.put("MockKey1", "MockValue1");
+        contextVariables.put("MockKey2", "MockValue2");
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         stack.add(entry);
-        return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
+        return (Message) RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet()
+                .withContextVariables(contextVariables);
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {

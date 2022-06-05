@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -21,7 +20,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -122,7 +120,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         args.put("key1", "val1");
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                new MPFRetryableException(args, 500), mpfs3Helper, mpfs3Client)
+                new MPFRetryableException(args, 500))
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -143,7 +141,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500), mpfs3Helper, mpfs3Client)
+                        new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -154,7 +152,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         message.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
         intermediateMessageV2.setMessage(message);
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500), mpfs3Helper, mpfs3Client)
+                        new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }

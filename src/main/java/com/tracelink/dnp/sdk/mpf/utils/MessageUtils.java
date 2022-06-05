@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,8 +19,6 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.v2.payload.MessageError;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -43,8 +41,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -56,11 +52,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -75,7 +68,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -667,26 +659,5 @@ public class MessageUtils {
     public static String getMessageServiceFromStack(Message message) {
         List<MessageStackEntry> stack = message.getStack();
         return stack.get(stack.size() - 1).getMessageService();
-    }
-
-    /**
-     * Get the context variables of the parent of the given message.
-     *
-     * @param childMessageV2    Message to get the parent's context variables.
-     * @param mpfs3Helper       MPF S3 helper
-     * @param mpfs3Client       MPF S3 client
-     * @return The context variables of the given message's caller.
-     */
-    public static Single<Map<String, String>> getContextVariablesFromParent(MPFIntermediateMessageV2 childMessageV2,
-                                                                             MPFS3Helper mpfs3Helper,
-                                                                             MPFS3Client mpfs3Client) {
-        List<MessageStackEntry> stack = childMessageV2.getMessage().getStack();
-        MessageStackEntry parentMessageStackEntry = stack.get(stack.size() - 1);
-        String messageProcessingId = parentMessageStackEntry.getMessageProcessingId();
-        long messageProcessingStartedTime = parentMessageStackEntry.getMessageProcessingStartedTime();
-        return mpfs3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
-                        MessageUtils.createDNPMessageHeader(childMessageV2.getUpdatedHeader()), mpfs3Client)
-                .map(BaseMessageDetail::getContextVariables);
-
     }
 }

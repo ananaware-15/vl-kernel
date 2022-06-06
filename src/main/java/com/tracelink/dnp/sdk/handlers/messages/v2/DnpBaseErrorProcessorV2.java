@@ -33,6 +33,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -167,7 +168,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     } else {
                         defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
                                 parentMessage.getMessageProcessingId());
-                        return Single.error(err);
+                        return Single.just(Collections.emptyList());
                     }
                 });
     }

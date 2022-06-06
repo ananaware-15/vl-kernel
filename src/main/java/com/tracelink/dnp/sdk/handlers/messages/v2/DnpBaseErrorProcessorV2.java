@@ -111,6 +111,11 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     } else {
                         return getAndUpdateParentMessage(messageV2, err, header, messageInError);
                     }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
+                                    + "initial error with messageProcessingId: "
+                                    + payload.getData().getMessageProcessingId(), s3Err);
+                    return Single.error(err);
                 });
     }
 

@@ -97,6 +97,7 @@ public class TLDefaultMpfErrorHandler implements
     private MPFException getMPFException(EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
         return new MPFException(errorPayload.getData().getErrorArgs().stream()
                 .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)),
-                Integer.parseInt(errorPayload.getData().getErrorCode()));
+                null != errorPayload.getData().getErrorCode()
+                        ? Integer.parseInt(errorPayload.getData().getErrorCode()) : 500);
     }
 }

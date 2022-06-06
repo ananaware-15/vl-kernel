@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResponseDetails;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -418,7 +419,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                         parentS3.getMessageProcessingId(), parentS3.getMessageProcessingStartedTime(), mpfS3Client)
                 .ignoreElement().toSingleDefault(mpfIntermediateMessage).onErrorReturn(err -> {
-                    defaultLogger.error("Error getting message with updated history.", err);
+                    defaultLogger.error("Error saving message with updated history.", err);
                     return mpfIntermediateMessage;
                 });
     }
@@ -457,6 +458,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         MessageHistoryEntry requestHistoryEntry = MessageHistoryEntry.convertToHistoryEntry(childList.get(0));
         requestHistoryEntry.setResponse(MessageChildResponseDetails
                 .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
+        if (mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE) {
+            requestHistoryEntry.getResponse().setErrorDetails(new MessageErrorDetails(
+                    mpfIntermediateMessage.getMessage().getMessageError()));
+        }
         removeDownstreamContextVariablesFromHistory(childS3.getS3Details().getHistory());
         requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
         parentHistory.add(requestHistoryEntry);
@@ -493,7 +498,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param childRequests          outgoing requests
      * @return Completable
      */
-    private Completable updateS3FileForOutgoingRequests(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    protected Completable updateS3FileForOutgoingRequests(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                         List<MPFPayloadBase> childRequests,
                                                         TLDeciderReturnV2 deciderReturnV2) {
         if (childRequests.isEmpty()) {

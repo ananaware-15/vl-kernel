@@ -272,7 +272,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
-        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+        return initialize()
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
     }
 
     /**
@@ -284,7 +285,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
-        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+        return initialize()
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
     }
 
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,

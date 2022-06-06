@@ -79,25 +79,30 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(), message.getMessageProcessingId());
 
-                return Single.error(getMPFException(message.getPayload()));
+                return Single.error(getMPFException(dnpContextRx, message.getPayload()));
             }
         } else {
             dnpContextRx.log().error("Default Error Message Handler. Error is not retry-able for "
                             + "messageProcessingId: {}", message.getMessageProcessingId());
-            return Single.error(getMPFException(message.getPayload()));
+            return Single.error(getMPFException(dnpContextRx, message.getPayload()));
         }
     }
 
     /**
      * Build MPFException from error payload.
      *
+     * @param context Context
      * @param errorPayload Error Payload
      * @return MPF Exception
      */
-    private MPFException getMPFException(EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
+    private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
+        int errorCode = 500;
+        try {
+            errorCode = Integer.parseInt(errorPayload.getData().getErrorCode());
+        } catch (NumberFormatException nfe) {
+            context.log().error("Error parsing the error code: " + errorPayload.getData().getErrorCode(), nfe);
+        }
         return new MPFException(errorPayload.getData().getErrorArgs().stream()
-                .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)),
-                null != errorPayload.getData().getErrorCode()
-                        ? Integer.parseInt(errorPayload.getData().getErrorCode()) : 500);
+                .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), errorCode);
     }
 }

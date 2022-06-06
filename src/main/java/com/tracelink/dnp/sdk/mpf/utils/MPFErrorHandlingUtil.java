@@ -443,18 +443,6 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Get a list of Comma separated key,value pairs.
-     *
-     * @param contextVariables Map of context variables
-     * @return List of comma separated key, value pairs. e.g. ["key1,val1", "key2,val2"]
-     */
-    private static List<String> getContextVariablesList(Map<String, String> contextVariables) {
-        return contextVariables.entrySet().stream()
-                .map(entry -> StringUtils.joinWith(",", entry.getKey(), entry.getValue()))
-                .collect(Collectors.toList());
-    }
-
-    /**
      * Get the optional translate client based on handlers disableTranslate flag
      *
      * @param messageV2 Intermediate Message V2

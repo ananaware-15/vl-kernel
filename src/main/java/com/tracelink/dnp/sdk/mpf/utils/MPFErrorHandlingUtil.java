@@ -273,6 +273,18 @@ public class MPFErrorHandlingUtil {
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
                                                          long msUntilExecute) {
+        return validateTimer(timerName, msUntilExecute)
+                .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+    }
+
+    /**
+     * Validates timer name and delay values.
+     *
+     * @param timerName         name to validate
+     * @param msUntilExecute    time to validate
+     * @return Completable
+     */
+    public static Completable validateTimer(String timerName, long msUntilExecute) {
         return Completable.fromAction(() -> {
             if (StringUtils.isBlank(timerName)) {
                 throw new MPFBadRequestException("Timer name cannot be empty");
@@ -285,7 +297,7 @@ public class MPFErrorHandlingUtil {
                 throw new MPFBadRequestException("msUntilExecute must be greater than 0");
 
             }
-        }).andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+        });
     }
 
     /**

@@ -76,6 +76,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
@@ -113,9 +114,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("**** Begin Test " + DnpDeciderProcessorRxV2Test.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-        mockStatic(EnvironmentUtils.class);
-        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
-                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
     }
 
@@ -128,6 +126,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
+                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
+
         classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);

@@ -43,6 +43,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -92,7 +93,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, MPFS3Client.class})
+ElasticsearchUtils.class, MPFS3Client.class, ElasticsearchClientRxImpl.class})
 public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
@@ -247,10 +248,11 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient));
+                solutionClient,
+                null));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
-
+        PowerMockito.when(elasticsearchClientRx, "initialize").thenReturn(Completable.complete());
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);

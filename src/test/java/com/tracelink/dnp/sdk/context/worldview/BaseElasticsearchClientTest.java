@@ -29,6 +29,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Completable;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -67,7 +68,7 @@ import static org.junit.Assert.assertTrue;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
 public class BaseElasticsearchClientTest {
 
     @Rule
@@ -167,10 +168,13 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient));
+                solutionClient,
+                null));
+
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
 
+        PowerMockito.when(defaultElasticsearchClientRx, "initialize").thenReturn(Completable.complete());
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));

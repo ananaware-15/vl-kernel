@@ -165,9 +165,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                 parentMessage.getStack(),
                                 parentMessage.getRetrialConfiguration(),
                                 0,
-                                        parentMessage.getStepName(),
-                                        err,
-                                        parentMessage.getS3Details())
+                                parentMessage.getStepName(),
+                                err,
+                                parentMessage.getS3Details())
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
                         defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
@@ -234,9 +234,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 MessageHistoryEntry.convertToHistoryEntry(
                         parentMessage.getS3Details().getChildList().get(0));
         historyEntry.setResponse(MessageChildResponseDetails
-                .convertToMessageResponseDetail(parentMessage));
-        historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(
-                messageV2.getMessage().getMessageError()));
+                .convertToMessageResponseDetail(messageV2.getMessage()));
+        historyEntry.setChildHistoryList(messageV2.getMessage().getS3Details().getHistory());
+        historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(messageV2.getMessage().getMessageError()));
         parentMessage.getS3Details().getHistory().add(historyEntry);
         parentMessage.getS3Details().getChildList().remove(0);
     }

@@ -469,6 +469,10 @@ public abstract class TLDBClientBase {
                                                 + "PayloadFromStore: {} to pipelineRequestContextPack",
                                         pipelineRequestContext.getPayloadFromRequest(),
                                         pipelineRequestContext.getPayloadFromStore());
+                                Boolean isAudited = ProcessChainUtils.isAudited(jsonModel);
+                                contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
+                                        isAudited);
+                                pipelineRequestContext.setIsAudited(isAudited);
                                 pipelineRequestContextPack.getPipelineRequestContextList()
                                         .add(pipelineRequestContext);
                             }

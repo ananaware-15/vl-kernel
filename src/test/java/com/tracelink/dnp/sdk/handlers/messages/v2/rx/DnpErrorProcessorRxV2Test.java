@@ -184,7 +184,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(message)))
+                //.thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         Vertx vertx = mock(Vertx.class);
@@ -394,7 +394,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(mpfs3Helper, times(1))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(2))
+        Mockito.verify(mpfs3Helper, times(1))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -472,7 +472,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(mpfs3Helper, times(0))
                     .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                             any(MPFS3Client.class));
-            Mockito.verify(mpfs3Helper, times(1))
+            Mockito.verify(mpfs3Helper, times(0))
                     .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                             any(MPFS3Client.class));
             Assert.assertTrue(e.getCause() instanceof MPFRetryableException);
@@ -486,7 +486,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
@@ -499,7 +498,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(mpfs3Helper, times(1))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(2))
+        Mockito.verify(mpfs3Helper, times(1))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -511,7 +510,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
@@ -526,7 +524,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(mpfs3Helper, times(0))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(2))
+        Mockito.verify(mpfs3Helper, times(1))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -550,7 +548,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(mpfs3Helper, times(1))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(2))
+        Mockito.verify(mpfs3Helper, times(1))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }

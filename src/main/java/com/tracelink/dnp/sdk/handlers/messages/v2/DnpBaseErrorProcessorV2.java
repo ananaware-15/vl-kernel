@@ -100,28 +100,17 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         defaultLogger.info("Error thrown from Decider error handler. Updating caller s3 history");
         EnvironmentManagerMpfErrorPayloadV1 payload =
                 (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
-        DNPMessageHeaderInternal header = MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader());
-        return getAndDecodeS3File(payload.getData().getMessageProcessingId(),
-                payload.getData().getMessageProcessingStartedTime(), header)
-                .doOnError(s3Err -> defaultLogger.error("Error encountered getting and decoding payload", s3Err))
-                .flatMap(messageInError -> {
-                    defaultLogger.debug(() ->
-                            "Found messageInError with messageProcessingId "
-                                    + payload.getData().getMessageProcessingId());
-                    if (messageInError.getStack().size() < 1) {
-                        defaultLogger.warn("Message with messageProcessingID {} does not have a "
-                                        + "stack. Something must have gone wrong",
-                                payload.getData().getMessageProcessingId());
-                        return Single.error(err);
-                    } else {
-                        return getAndUpdateParentMessage(messageV2, err, header, messageInError);
-                    }
-                }).onErrorResumeNext(s3Err -> {
-                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
-                                    + "initial error with messageProcessingId: "
-                                    + payload.getData().getMessageProcessingId(), s3Err);
-                    return Single.error(err);
-                });
+        defaultLogger.debug(() -> "Found messageInError with messageProcessingId "
+                + payload.getData().getMessageProcessingId());
+        if (messageV2.getMessage().getStack().size() < 1) {
+            defaultLogger.warn("Message with messageProcessingID {} does not have a "
+                            + "stack. Something must have gone wrong",
+                    payload.getData().getMessageProcessingId());
+            return Single.error(err);
+        } else {
+            return getAndUpdateParentMessage(messageV2, err,
+                    MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader()));
+        }
     }
 
     /**
@@ -130,15 +119,13 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      * @param messageV2 Intermediate message
      * @param err Encountered error
      * @param header Message Header
-     * @param messageInError Original message request that ended in error
      * @return Single err of encountered exception
      */
     private Single<List<MPFPayloadBase>> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
                                                                 Throwable err,
-                                                                DNPMessageHeaderInternal header,
-                                                                Message messageInError) {
+                                                                DNPMessageHeaderInternal header) {
         MessageStackEntry parentMessageEntry =
-                messageInError.getStack().get(messageInError.getStack().size() - 1);
+                messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1);
         return getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
                 parentMessageEntry.getMessageProcessingStartedTime(), header)
                 .flatMap(parentMessage -> updateParent(messageV2, header, parentMessage)
@@ -172,8 +159,13 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                     } else {
                         defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
                                 parentMessage.getMessageProcessingId());
-                        return Single.just(Collections.emptyList());
+                        return Single.just(new ArrayList<MPFPayloadBase>());
                     }
+                }).onErrorResumeNext(s3Err -> {
+                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
+                            + "initial error with messageProcessingId: "
+                            + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    return Single.error(err);
                 });
     }
 

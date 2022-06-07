@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -455,8 +456,9 @@ public class MPFErrorHandlingUtil {
         if (disableTranslate) {
             translateClient = Optional.empty();
         } else {
-            DnpContextRx contextRx = (DnpContextRx) messageV2.getContext();
-            translateClient = Optional.of(contextRx.translate());
+            translateClient = Optional.of(messageV2.getContext() instanceof DnpContextRx
+                    ? ((DnpContextRx) messageV2.getContext()).translate()
+                    : ((DnpContextJs) messageV2.getContext()).translate());
         }
         return translateClient;
     }

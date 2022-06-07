@@ -126,8 +126,25 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLDeciderReturnV2 deciderReturn) {
-        return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn));
+        return validateDeciderReturn(deciderReturn)
+                .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
+                        .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn)));
+    }
+
+    /**
+     * Validate the fields set on the decider return.
+     *
+     * @param deciderReturnV2 Decider return to validate.
+     * @return Completable
+     */
+    protected Completable validateDeciderReturn(TLDeciderReturnV2 deciderReturnV2) {
+        Completable response = Completable.complete();
+        if (deciderReturnV2.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                && deciderReturnV2.getContextVariables() != null && !deciderReturnV2.getContextVariables().isEmpty()) {
+            response = Completable.error(new
+                    IllegalArgumentException("Context variables on decider response cannot be non-empty."));
+        }
+        return response;
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -512,7 +529,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
             messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
             messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
-
         }
         String finalMessageProcessingId = messageProcessingId;
         long finalMessageProcessingStartedTime = messageProcessingStartedTime;

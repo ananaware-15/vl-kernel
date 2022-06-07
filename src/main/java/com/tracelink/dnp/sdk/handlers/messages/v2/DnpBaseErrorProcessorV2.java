@@ -81,8 +81,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLDeciderReturnV2 deciderReturn) {
-        return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleErrorDeciderReturn(intermediateMessage, deciderReturn));
+        return validateDeciderReturn(deciderReturn)
+                .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
+                        .flatMap(intermediateMessage -> handleErrorDeciderReturn(intermediateMessage, deciderReturn)));
     }
 
     /**

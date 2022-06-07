@@ -119,7 +119,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      * @param messageV2 Intermediate message
      * @param err Encountered error
      * @param header Message Header
-     * @return Single err of encountered exception
+     * @return Single List of a single error response message
      */
     private Single<List<MPFPayloadBase>> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
                                                                 Throwable err,

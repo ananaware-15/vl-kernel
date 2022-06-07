@@ -184,7 +184,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class)))
-                //.thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         Vertx vertx = mock(Vertx.class);

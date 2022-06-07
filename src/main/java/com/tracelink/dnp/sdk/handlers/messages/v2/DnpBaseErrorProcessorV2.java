@@ -198,7 +198,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      *
      * @param header Message Header
      * @param parentMessage Parent message obj
-     * @return Single error of encountered exception
+     * @return Completable to save message to s3
      */
     private Completable saveParentToS3(DNPMessageHeaderInternal header,
                                                      Message parentMessage) {

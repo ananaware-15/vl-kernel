@@ -94,7 +94,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
      *
      * @param messageV2 Message processed by error handler
      * @param err Encountered error
-     * @return Single err of encountered exception
+     * @return Single List of a single error response message
      */
     private Single<List<MPFPayloadBase>> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
         defaultLogger.info("Error thrown from Decider error handler. Updating caller s3 history");

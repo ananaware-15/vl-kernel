@@ -23,8 +23,11 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResponseDetails;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -46,6 +49,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -95,6 +99,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     private static ClassLoader classLoader;
     private static MPFS3Helper mpfs3Helper;
     ContextLogger logger;
+
+    @Captor
+    ArgumentCaptor<SingleMessage<TLObject>> singleMessage = ArgumentCaptor.forClass(SingleMessage.class);
 
     @BeforeClass
     public static void before() {
@@ -251,6 +258,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("CVKey1", "CVValue1");
+        returnSuccess.withContextVariable("CVKey2", "CVValue2");
 
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(),
@@ -263,10 +272,15 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(messages -> ((Message) messages.get(0)).getContextVariables().isEmpty());
+
+        verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                singleMessage.capture());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        SingleMessage capturedSingleMessage = singleMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
@@ -274,6 +288,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        assertEquals(capturedSingleMessage.getContextVariables(), mpfIntermediateMessage.getMessage().getContextVariables());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 2);
+        assertEquals(capturedMessage.getContextVariables().size(), 2);
+        assertEquals(capturedMessage.getContextVariables().get("CVKey1"), "CVValue1");
+        assertEquals(capturedMessage.getContextVariables().get("CVKey2"), "CVValue2");
     }
 
     @Test
@@ -516,19 +535,39 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseFromDeciderTest() throws Exception {
-        Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger);
+        Message subDeciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger);
+        subDeciderRequestMessage.setMessageProcessingId("grand-child-id");
+        List<MessageStackEntry> subDeciderStack = subDeciderRequestMessage.getStack();
+        subDeciderStack.add(new MessageStackEntry().withMessageType("MT_1")
+                .withMessageProcessingId("child-id").withMessageService("MS_1"));
+        Message subDeciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
+        subDeciderResponseMessage.setMessageProcessingId("grand-child-id");
+        subDeciderResponseMessage.setStack(subDeciderStack);
+
+        Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger)
+                .withS3Details(new MessageS3Detail().withHistory(new ArrayList(List.of(MessageHistoryEntry
+                        .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(subDeciderRequestMessage))
+                        .withResponse(MessageChildResponseDetails
+                                .convertToMessageResponseDetail(subDeciderResponseMessage))))));
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         deciderRequestMessage.setMessageProcessingId("child-id");
         mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
                 new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
-                        .convertToChildListEntry(deciderRequestMessage)))));
+                        .convertToChildListEntry(deciderRequestMessage.withContextVariables(new HashMap<>()))))));
         parentDeciderMessage.setMessageProcessingId("parent-id");
+        parentDeciderMessage.getContextVariables().put("ParentKey", "ParentValue");
         TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(subDeciderRequestMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(subDeciderResponseMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(deciderRequestMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(deciderRequestMessage)));
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(any(),
                 any(DNPMessageHeaderInternal.class),
@@ -557,6 +596,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 MPFMessageClass.DECIDER_RESPONSE);
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
                 deciderRequestMessage.getMessageProcessingId());
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getContextVariables(),
+                parentDeciderMessage.getContextVariables());
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getContextVariables().size(), 0);
+        List<MessageHistoryEntry> childHistory =
+                capturedMessage.getS3Details().getHistory().get(0).getChildHistoryList();
+        assertEquals(childHistory.size(), 1);
+        assertEquals(childHistory.get(0).getContextVariables().size(), 0);
+        assertEquals(childHistory.get(0).getResponse().getContextVariables().size(), 0);
     }
 
     @Test

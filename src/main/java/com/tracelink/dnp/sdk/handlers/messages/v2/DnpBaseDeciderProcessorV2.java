@@ -389,7 +389,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage Input response message
      * @return Single of input response message, updated with its parent's context variables.
      */
-    protected Single<MPFIntermediateMessageV2> getMessageWithUpdatedHistoryAndContextVariables(
+    private Single<MPFIntermediateMessageV2> getMessageWithUpdatedHistoryAndContextVariables(
             MPFIntermediateMessageV2 mpfIntermediateMessage) {
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String parentMessageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
@@ -515,7 +515,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param childRequests          outgoing requests
      * @return Completable
      */
-    protected Completable updateS3FileForOutgoingRequests(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Completable updateS3FileForOutgoingRequests(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                         List<MPFPayloadBase> childRequests,
                                                         TLDeciderReturnV2 deciderReturnV2) {
         if (childRequests.isEmpty()) {

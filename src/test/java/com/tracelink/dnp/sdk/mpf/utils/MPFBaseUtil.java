@@ -523,8 +523,9 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, MessagePayload messagePayload) {
         Map<String, String> contextVariables = new HashMap<>();
-        contextVariables.put("MockKey1", "MockValue1");
-        contextVariables.put("MockKey2", "MockValue2");
+        contextVariables.put("MockResponseKey1", "MockResponseValue1");
+        contextVariables.put("MockResponseKey2", "MockResponseValue2");
+        contextVariables.put("MockResponseKey3", "MockResponseValue3");
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);

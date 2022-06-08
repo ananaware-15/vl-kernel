@@ -540,40 +540,6 @@ public class MPFBaseUtil {
                 .withContextVariables(contextVariables);
     }
 
-    public static Message createMockErrorResponseMessage(ContextLogger logger) {
-        List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
-        stack.add(entry);
-        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
-        String messageProcessingId = "failed-request-id";
-        long messageProcessingStartedTime = MessageUtils.getTimeNow();
-        EnvironmentManagerMpfErrorPayloadV1 messagePayload = new EnvironmentManagerMpfErrorPayloadV1()
-                .withData(new Data()
-                        .withContextVariables(List.of("ErrorKey1,ErrorVal1", "ErrorKey2,ErrorVal2"))
-                        .withMessageProcessingId(messageProcessingId)
-                        .withInitiatingMessageService(ACTIVITY_MESSAGE_SERVICE)
-                        .withInitiatingMessageType(ACTIVITY_MESSAGE_TYPE)
-                        .withErrorMessage("error")
-                        .withCurrentRetryCount(0)
-                        .withMessageProcessingStartedTime(messageProcessingStartedTime)
-                        .withErrorArgs(List.of())
-                        .withInitiatingPayload(MessageUtils.getPayload(logger, new MessagePayload(),
-                                "createMockErrorResponseMessage", Optional.empty()))
-                        .withInitiatingStepName("1")
-                        .withErrorLocalizationKey("")
-                        .withExceptionClass(MPFRetryableException.class.getCanonicalName())
-                        .withErrorCode("400")
-                        .withFailedAtTime(messageProcessingStartedTime + 50)
-                        .withParkBackOffInSeconds(20)
-                );
-        return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                        messagePayload, messageProcessingId, messageProcessingStartedTime,
-                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack)
-                .blockingGet();
-    }
-
     public static Message createMockActivityMessage(ContextLogger logger) {
         return createMockActivityMessage(logger, new MessagePayload());
     }

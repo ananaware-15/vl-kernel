@@ -379,6 +379,12 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseNonEmptyContextVariablesTest() {
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(parentMessage)))
+                .thenReturn(Single.just(Json.encode(errorMessage)));
+
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2());
@@ -388,10 +394,12 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpErrorProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(errorMpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertError(err -> err instanceof IllegalArgumentException);
+                .assertNoErrors()
+                .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()));
     }
 
     @Test
@@ -434,16 +442,21 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailure(err -> err instanceof MPFBadRequestException);
-        ;
     }
 
     @Test
     public void noDecisionMessageWithStackTest() {
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(parentMessage)))
+                .thenReturn(Single.just(Json.encode(errorMessage)));
+
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpErrorProcessorRx.processMessage(errorMpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -465,17 +478,16 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
         dnpErrorProcessorRx.processMessage(errorMpfIntermediateMessage).blockingGet();
-        fail();
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
 
-        try{
+        try {
             PowerMockito.verifyPrivate(dnpErrorProcessorRx, atLeastOnce())
                     .invoke("getMessageWithUpdatedHistory", any(), any(Message.class), any(Message.class),
                             any(DNPMessageHeaderInternal.class));
             PowerMockito.verifyPrivate(dnpErrorProcessorRx, never())
                     .invoke("updateS3FileForOutgoingRequests", any(), any(), any(TLDeciderReturnV2.class));
-        } catch (Exception err){
+        } catch (Exception err) {
             Assert.fail("Failed to verify private method invocations. Error: " + err);
         }
 
@@ -500,16 +512,16 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(mpfs3Helper, times(0))
                     .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                             any(MPFS3Client.class));
-            Mockito.verify(mpfs3Helper, times(1))
+            Mockito.verify(mpfs3Helper, times(2))
                     .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                             any(MPFS3Client.class));
-            try{
+            try {
                 PowerMockito.verifyPrivate(dnpErrorProcessorRx, never())
                         .invoke("getMessageWithUpdatedHistory", any(), any(Message.class), any(Message.class),
                                 any(DNPMessageHeaderInternal.class));
                 PowerMockito.verifyPrivate(dnpErrorProcessorRx, never())
                         .invoke("updateS3FileForOutgoingRequests", any(), any(), any(TLDeciderReturnV2.class));
-            } catch (Exception err){
+            } catch (Exception err) {
                 Assert.fail("Failed to verify private method invocations. Error: " + err);
             }
         }
@@ -531,10 +543,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         } catch (Exception e) {
             Mockito.verify(errorMessageHandlerRx, never())
                     .processMessage(any(), any());
-            Mockito.verify(mpfs3Helper, times(0))
-                    .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
-                            any(MPFS3Client.class));
-            Mockito.verify(mpfs3Helper, times(1))
+            Mockito.verify(mpfs3Helper, times(2))
                     .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                             any(MPFS3Client.class));
             try {
@@ -589,14 +598,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
+        dnpErrorProcessorRx.processMessage(errorMpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> val.size() == 0);
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(1))
-                .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
-                        any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(1))
+        Mockito.verify(mpfs3Helper, times(9))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -628,48 +634,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void errorS3WriteTest() {
-        when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(),
-                any(DNPMessageHeaderInternal.class),
-                anyString(), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.error(new RuntimeException()));
-
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
-
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
-                .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()));
-
-        Mockito.verify(errorMessageHandlerRx, times(4))
-                .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(1))
-                .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
-                        any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(1))
-                .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
-                        any(MPFS3Client.class));
-            dnpErrorProcessorRx.processMessage(errorMpfIntermediateMessage).blockingGet();
-            fail();
-        } catch (Exception e) {
-            Mockito.verify(errorMessageHandlerRx, times(4))
-                    .processMessage(any(), any());
-            Mockito.verify(mpfs3Helper, atLeast(2))
-                    .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
-                            any(MPFS3Client.class));
-            try{
-                PowerMockito.verifyPrivate(dnpErrorProcessorRx, atLeastOnce())
-                        .invoke("getMessageWithUpdatedHistory", any(), any(Message.class), any(Message.class),
-                                any(DNPMessageHeaderInternal.class));
-                PowerMockito.verifyPrivate(dnpErrorProcessorRx, never())
-                        .invoke("updateS3FileForOutgoingRequests", any(), any(), any(TLDeciderReturnV2.class));
-            } catch (Exception err){
-                Assert.fail("Failed to verify private method invocations. Error: " + err);
-            }
-        }
-    }
-
-    @Test
     public void permanentExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
@@ -679,7 +643,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
         dnpErrorProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(errorMpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -707,7 +671,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(message)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
         dnpErrorProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(errorMpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

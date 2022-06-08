@@ -260,7 +260,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         });
     }
 
-    Single<MPFIntermediateMessageV2> decodeAndValidatePayload(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return decodePayload(mpfIntermediateMessage, moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)

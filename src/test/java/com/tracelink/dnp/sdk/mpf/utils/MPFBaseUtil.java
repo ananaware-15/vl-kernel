@@ -43,8 +43,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
-
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
  * <p>
@@ -122,6 +120,7 @@ public class MPFBaseUtil {
     public static final long PUBLISH_TIME = 1L;
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
+    public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
     public static String messageProcessingId = "123456789";
     public static int historySize = 2;
 
@@ -218,6 +217,18 @@ public class MPFBaseUtil {
                 .withIsDeleted(IS_DELETED)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC);
+    }
+
+    public static MessageType getErrorDeciderMessageType() {
+        return new MessageType()
+                .withPayloadSchemaName(ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD)
+                .withDefaultTopicFqn(TOPIC)
+                .withMessageTypeVersion(MESSAGE_TYPE_VERSION)
+                .withObjectTypeId(OBJECT_TYPE_ID)
+                .withIsDeleted(IS_DELETED)
+                .withReadAccess(PUBLIC)
+                .withWriteAccess(PUBLIC)
+                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
     }
 
     public static MessageService getFactMessageService() {

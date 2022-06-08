@@ -8,7 +8,7 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.pojos.kernel.ManifestConfig;
 import com.tracelink.dnp.pojos.kernel.ModuleConfig;
 import com.tracelink.dnp.pojos.kernel.VersionConfig;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.utils.functional.Try;
@@ -101,8 +101,7 @@ public class DeployConfigUtil {
         String kernelCfg = Json.encode(deploymentConfig.getKernelConfig()).getOrElseGet(ex -> "Cannot encode: " + ex);
         TitleBanner.logAlert(logger, "KERNEL CONFIG: " + kernelCfg);
 
-        ResourceCircuitBreakerRegistry.getInstance().updateConfiguration(deploymentConfig.getKernelConfig());
-
+        KernelConfigMonitor.notify(deploymentConfig.getKernelConfig());
         return deploymentConfig;
     }
 

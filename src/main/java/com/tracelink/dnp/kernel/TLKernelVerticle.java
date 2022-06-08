@@ -488,6 +488,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 Optional.ofNullable(config)
                         .map(DeployConfigUtil::parseConfig)
                         .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                        .map(DeployConfigUtil::processKernelConfig)
                         .map(deployConfig -> {
                             deploymentConfig = deployConfig;
                             return deploymentConfig.getAppsConfig().getApps();

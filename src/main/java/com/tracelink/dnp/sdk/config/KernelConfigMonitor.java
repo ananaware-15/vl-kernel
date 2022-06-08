@@ -21,7 +21,16 @@ public class KernelConfigMonitor {
     }
 
     private static final Map<String, OnConfigChange> REGISTRY = Maps.newConcurrentMap();
-    private static KernelConfigurationSettingsTypeDefinition previousConfig = null;
+    private static KernelConfigurationSettingsTypeDefinition currentConfig = null;
+
+    /**
+     * Get the current kernel config.
+     *
+     * @return Current KernelConfigurationSettingsTypeDefinition
+     */
+    public static KernelConfigurationSettingsTypeDefinition getCurrentConfig() {
+        return currentConfig;
+    }
 
     /**
      * Register for kernel configuration changes.
@@ -52,16 +61,16 @@ public class KernelConfigMonitor {
     public static void notify(KernelConfigurationSettingsTypeDefinition config) {
         boolean notify = true;
 
-        if (Objects.nonNull(previousConfig)) {
+        if (Objects.nonNull(currentConfig)) {
             // Only notify if config has changed
-            JsonObject previous = JsonObject.mapFrom(previousConfig).orElse(new JsonObject());
+            JsonObject previous = JsonObject.mapFrom(currentConfig).orElse(new JsonObject());
             JsonObject current = JsonObject.mapFrom(config).orElse(new JsonObject());
 
             notify = !previous.equals(current);
         }
 
         if (notify) {
-            previousConfig = config;
+            currentConfig = config;
             notifyAll(config);
         }
     }

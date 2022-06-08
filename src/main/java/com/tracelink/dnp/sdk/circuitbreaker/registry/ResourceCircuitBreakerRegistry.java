@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Circuit Breaker Registry for Resources
@@ -24,6 +25,10 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
+        // Parse the current config
+        Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);
+
+        // Register for any changes
         KernelConfigMonitor.register(this::updateConfiguration);
     }
 

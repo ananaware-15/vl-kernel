@@ -71,7 +71,7 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
                         dnpContextJs,
                         payloadWrapper))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass))
-                .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
+                .onErrorResumeNext(Single::error);
     }
 
     private Single<T> toMessageReturn(String json, Class<T> returnClass) {

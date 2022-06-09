@@ -259,25 +259,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Stopped app")))
+                        .doOnComplete(() -> baseLogger.info("Stopped app"))
+                        .onErrorComplete())
                 .andThen(Completable.fromAction(() ->
                         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))
                 .andThen(Completable.fromAction(() -> ModuleCollection.removeAll(moduleContext)))
+                .andThen(Completable.fromAction(() -> ModuleConfigMonitor.unregisterAll(moduleContext)))
                 // close instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
     }
 
     /**
-     * Attempting graceful shutdown for member instance from hazelcast network
-     * Since HazelcastClusterManager is not created manually by the sdk or kernel
-     * vertx.close() will internally closeClusterManager
-     * https://github.com/eclipse-vertx/vert.x/blob/71c6cff74ab1bd7eb4641a1f6eb87ca90e199fe6/src/main/java/
-     * io/vertx/core/impl/VertxImpl.java#L499
-     * https://github.com/vert-x3/vertx-hazelcast/issues/38
+     * Attempting graceful shutdown of member instance.
      */
     private Completable shutdownInstance() {
         baseLogger.info("shutdown of base verticle triggered");

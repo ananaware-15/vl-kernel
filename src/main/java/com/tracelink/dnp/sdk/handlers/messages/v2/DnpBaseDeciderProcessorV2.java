@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -23,9 +24,11 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -108,6 +111,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn) {
+        List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
@@ -157,10 +161,27 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
 
+        Single<List<Message>> timersInternal = getTranslateClient(mpfIntermediateMessage)
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(timerMessage -> MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                        Json.encode(timerMessage.getPayload()).get(),
+                                        timerMessage.getMessageType(),
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId(),
+                                        timerMessage.getMsUntilExecute(),
+                                        translateClient, disableTranslate,
+                                        this.defaultLogger
+                                )
+
+                        ).toList());
+
         return requestMessage.zipWith(factList, (requestOptional, facts) -> {
             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
             requestOptional.ifPresent(messageList::add);
             return messageList;
+        }).zipWith(timersInternal, (messageInternals, timers) -> {
+            messageInternals.addAll(timers);
+            return messageInternals;
         });
     }
 

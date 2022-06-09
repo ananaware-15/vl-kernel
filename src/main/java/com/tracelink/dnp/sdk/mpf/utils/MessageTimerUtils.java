@@ -129,4 +129,52 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         mpfIntermediateMessage.getUpdatedHeader(),
                         disableTranslate ? Optional.empty() : Optional.of(translateClient)));
     }
+
+    /**
+     * Creates a timer message for a request or fact to be replayed.
+     *
+     * @param mpfIntermediateMessage    -intermediate message
+     * @param payload                   -payload of message
+     * @param messageType               -messageType of message
+     * @param messageProcessingId       -messagesProcessingId of request
+     * @param translateClient           -translateClient
+     * @param disableTranslate          -boolean for disabling translate
+     * @param defaultLogger             -logger to use
+     * @param msUntilExecute            - time in ms to execute after by timer manager
+     * @return  New Fact Timer with a request payload.
+     */
+    public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                        String payload, String messageType,
+                                                        String messageProcessingId,
+                                                        long msUntilExecute,
+                                                        TranslateClient translateClient,
+                                                        boolean disableTranslate, ContextLogger defaultLogger) {
+        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        return MPFErrorHandlingUtil
+                .validateTimer(PAUSE_TIMER_NAME + messageProcessingId, msUntilExecute / 1000L)
+                .andThen(MessageTimerUtils.generateMPFHeaderForFact(
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
+                .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
+                        defaultLogger,
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
+                        new MessageServiceManagerTimerMessagePayloadV1()
+                                .withData(new Data()
+                                        .withTimerName(PAUSE_TIMER_NAME + messageProcessingId)
+                                        .withMessageType(messageType)
+                                        .withPayload(payload)
+                                        .withRunAtTime(System.currentTimeMillis()
+                                                + (msUntilExecute))
+                                        .withIsRecurring(false)
+                                        .withTimerRecurringInterval(0L)
+                                        .withAuthZToken(header.getContext().getAuthzToken())
+                                        .withLicensePlate(header.getLicensePlate())
+                                        .withLocalizationCode(header.getLocalizationCode())
+                                        .withProcessNetworkIdentifier(header.getProcessNetworkId())
+                                        .withContextualOwner(header.getContextualOwner())
+                                        .withOwnerIdentifier(header.getContext().getOwnerId())
+                                        .withStack(Json.encode(header.getStack()).orElse(""))
+                                ),
+                        mpfIntermediateMessage.getUpdatedHeader(),
+                        disableTranslate ? Optional.empty() : Optional.of(translateClient)));
+    }
 }

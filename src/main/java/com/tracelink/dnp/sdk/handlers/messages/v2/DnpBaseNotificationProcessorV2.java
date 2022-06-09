@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -140,21 +141,24 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         Single<List<Message>> timersInternal = getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> Single.just(timerMessages)
                         .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
-                                        tlFactMessage.getMessageType(),
-                                        tlFactMessage.getPayload())
-                                .flatMap(ign -> MessageTimerUtils.createFactMessage(
-                                        this.defaultLogger,
-                                        tlFactMessage.getMessageType(),
-                                        tlFactMessage.getPayload(),
-                                        mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                ))).toList());
+                        .flatMapSingle(timerMessage -> MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                        Json.encode(timerMessage.getPayload()).get(),
+                                        timerMessage.getMessageType(),
+                                        mpfIntermediateMessage.getMessage().getMessageProcessingId(),
+                                        timerMessage.getMsUntilExecute(),
+                                        translateClient, disableTranslate,
+                                        this.defaultLogger
+                                        )
+
+                                ).toList());
 
         return startsInternal.zipWith(factsInternal, (starts, facts) -> {
             List<MPFPayloadBase> messageInternals = new ArrayList<>();
             messageInternals.addAll(starts);
             messageInternals.addAll(facts);
+            return messageInternals;
+        }).zipWith(timersInternal, (messageInternals, timers) -> {
+            messageInternals.addAll(timers);
             return messageInternals;
         });
     }

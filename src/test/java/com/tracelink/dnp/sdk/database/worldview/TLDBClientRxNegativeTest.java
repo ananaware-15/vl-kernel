@@ -27,6 +27,8 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
@@ -66,6 +68,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -84,6 +87,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORK
 import static com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper.WORKFLOW_DIRECTORY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -557,6 +561,7 @@ public class TLDBClientRxNegativeTest {
         }
 
         verify(internalTLDB, never()).insertMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
         verify(dnpContext.transport().events(), never()).sendTransition(any());
         verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
     }
@@ -995,6 +1000,90 @@ public class TLDBClientRxNegativeTest {
         }
     }
 
+    @Test
+    public void batchWriteInvalidTransitionNegativeTest() {
+        doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        Mockito.when(eventHeaders.contextualOwner())
+                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2",
+                        "mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+                eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "firstStateSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("FirstState", "firstStateSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
+                                "baseDisplayName2", "subDisplayName2"))));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        List<String> createJsons = new ArrayList<>();
+        createJsons.add(TLDBTestUtils.getRegularJson());
+        createJsons.add(TLDBTestUtils.getRegularJson2());
+
+        List<String> updateJsons = new ArrayList<>();
+        updateJsons.add(TLDBTestUtils.jsonWithState3("TestSecondState", "newSub"));
+        updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
+
+        List<String> deleteJsons = new ArrayList<>();
+        deleteJsons.add(TLDBTestUtils.jsonWithId());
+        deleteJsons.add(TLDBTestUtils.jsonWithId2());
+
+        WriteBatch batch = clientRx.createWriteBatch();
+        batch.create(createJsons);
+        batch.update(updateJsons);
+        batch.delete(deleteJsons);
+        try {
+            clientRx.batchWrite(batch, mockWriteContext(), false).blockingGet();
+            fail(FAILURE_MESSAGE);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("Workflow not found in cache for: mockContextualOwnerId2:owner:type:v1,"
+                    + "101:" + TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
+        }
+
+        verify(internalTLDB, never()).saveMany(any(), any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendTransition(any());
+        verify(dnpContext.transport().messages(), never()).publishFact(anyString(), any());
+    }
 
     @Test
     public void testWorkflowSuspended() {

@@ -233,20 +233,14 @@ public class TLMessagePipelineManager {
                         }
                     }
 
-                    Completable deleteCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeDelete)
-                            .map(this::shutdownAndDeleteMessagePipeline)
-                    );
+                    Completable deleteCompletable = Observable.fromIterable(toBeDelete)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
-                    Completable createCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeCreate)
-                            .map(this::startAndStoreMessagePipeline)
-                    );
+                    Completable createCompletable = Observable.fromIterable(toBeCreate)
+                            .flatMapCompletable(this::startAndStoreMessagePipeline);
 
-                    Completable updateCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeUpdate)
-                            .map(this::shutdownAndDeleteMessagePipeline)
-                    );
+                    Completable updateCompletable = Observable.fromIterable(toBeUpdate)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                     return deleteCompletable
                             .andThen(createCompletable)

@@ -6,11 +6,14 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollection;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import io.reactivex.Completable;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Circuit Breaker Registry for Resources
@@ -22,6 +25,11 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
+        // Parse the current config
+        Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);
+
+        // Register for any changes
+        KernelConfigMonitor.register(this::updateConfiguration);
     }
 
     public static ResourceCircuitBreakerRegistry getInstance() {
@@ -65,12 +73,14 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      *
      * @param config - Kernel configuration
      */
-    public void updateConfiguration(KernelConfigurationSettingsTypeDefinition config) {
-        // Update configuration
-        resourceConfigCollection.updateConfig(config);
+    private Completable updateConfiguration(KernelConfigurationSettingsTypeDefinition config) {
+        return Completable.fromAction(() -> {
+            // Update configuration
+            resourceConfigCollection.updateConfig(config);
 
-        // Remove current breakers so they get recreated with the new configuration
-        getAllBreakers().forEach(TLCircuitBreaker::close);
+            // Remove current breakers so they get recreated with the new configuration
+            getAllBreakers().forEach(TLCircuitBreaker::close);
+        });
     }
 
     @Override

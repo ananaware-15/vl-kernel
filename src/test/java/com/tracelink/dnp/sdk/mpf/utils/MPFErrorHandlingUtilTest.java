@@ -57,13 +57,10 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({Utils.class, MessageUtils.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
 
-    private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private DnpContextRx context = Mockito.mock(DnpContextRx.class);
     private Message message;
     private MPFIntermediateMessageV2 intermediateMessageV2;
-    private MPFS3Helper mpfs3Helper;
-    private MPFS3Client mpfs3Client;
 
     @BeforeClass
     public static void beforeClass() {
@@ -104,13 +101,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
 
-        moduleContext = mock(ModuleContext.class);
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
         initTLBuilderMock(context, intermediateMessageV2);
-
-        mpfs3Helper = mock(MPFS3Helper.class);
-        mpfs3Client = mock(MPFS3Client.class);
     }
 
     @Test

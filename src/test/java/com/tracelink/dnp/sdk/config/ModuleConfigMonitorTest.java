@@ -3,10 +3,13 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,6 +31,12 @@ public class ModuleConfigMonitorTest {
         notifyCount = new AtomicInteger(0);
     }
 
+    @After
+    public void afterEach() {
+        ModuleConfigMonitor.unregisterAll(moduleContext1);
+        ModuleConfigMonitor.unregisterAll(moduleContext2);
+    }
+
     @Test
     public void testRegisterAndNotify() {
         // Register 3 times, twice with the first module name
@@ -42,6 +51,22 @@ public class ModuleConfigMonitorTest {
                 .assertNoErrors();
 
         assertThat(notifyCount.get(), is(2));
+    }
+
+    @Test
+    public void testUnregisterAll() {
+        ModuleConfigMonitor.register(moduleContext1, this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext1, this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext1, this::onConfigChange);
+
+        Map<Integer, List<ModuleConfigMonitor.OnConfigChange>> registry =
+                Whitebox.getInternalState(ModuleConfigMonitor.class, "REGISTRY");
+        int key = moduleContext1.moduleHash();
+        assertThat(registry.containsKey(key), is(true));
+        assertThat(registry.get(key).size(), is(3));
+
+        ModuleConfigMonitor.unregisterAll(moduleContext1);
+        assertThat(registry.containsKey(key), is(false));
     }
 
     private Completable onConfigChange(Map<String, Object> configMap) {

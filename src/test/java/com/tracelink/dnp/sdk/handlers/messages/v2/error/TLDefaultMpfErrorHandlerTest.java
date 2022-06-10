@@ -41,7 +41,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -151,6 +150,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data().withCurrentRetryCount(4)
                 .withInitiatingMessageService("app:init-msg-srv:v1")
                 .withInitiatingMessageType("app:init-msg-type:v1")
+                        .withErrorCode("404")
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
@@ -163,11 +163,12 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertError(err -> err instanceof MPFException);
+                .assertError(err -> err instanceof MPFException)
+                .assertError(err -> 404 == ((MPFException) err).getErrorCode());
     }
 
     @Test
-    public void defaultHandlerErrNotRetryable() {
+    public void errorParsingErrorCode() {
         MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
                 .withMaxRetryCount(3)
                 .withParkBackOffInSeconds(200);
@@ -177,7 +178,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data().withCurrentRetryCount(1)
                 .withInitiatingMessageService("app:init-msg-srv:v1")
                 .withInitiatingMessageType("app:init-msg-type:v1")
-                .withInitiatingPayload(Json.encode(genericTLObject)));
+                .withInitiatingPayload(Json.encode(genericTLObject)).withErrorCode("NotANumber"));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(false));
         message.withPayload(Json.encode(payloadV2));
@@ -189,6 +190,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertError(err -> err instanceof MPFException);
+                .assertError(err -> err instanceof MPFException)
+                .assertError(err -> 500 == ((MPFException) err).getErrorCode());
     }
 }

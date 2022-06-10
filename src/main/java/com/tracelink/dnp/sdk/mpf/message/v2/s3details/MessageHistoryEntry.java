@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
+import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
 import java.util.List;
@@ -15,37 +16,7 @@ import java.util.List;
  * Created by alyman on 18Nov2021
  */
 public class MessageHistoryEntry extends MessageChildListEntry {
-    private List<MessageSubscribingAppEntry> subscribingApps;
     private List<MessageHistoryEntry> childHistoryList;
-
-    /**
-     * Gets subscribing apps.
-     *
-     * @return the subscribing apps
-     */
-    public List<MessageSubscribingAppEntry> getSubscribingApps() {
-        return subscribingApps;
-    }
-
-    /**
-     * Sets subscribing apps.
-     *
-     * @param subscribingApps the subscribing apps
-     */
-    public void setSubscribingApps(List<MessageSubscribingAppEntry> subscribingApps) {
-        this.subscribingApps = subscribingApps;
-    }
-
-    /**
-     * With subscribing apps message history entry.
-     *
-     * @param subscribingApps the subscribing apps
-     * @return the message history entry
-     */
-    public MessageHistoryEntry withSubscribingApps(List<MessageSubscribingAppEntry> subscribingApps) {
-        this.subscribingApps = subscribingApps;
-        return this;
-    }
 
     /**
      * Gets child history list.
@@ -74,5 +45,21 @@ public class MessageHistoryEntry extends MessageChildListEntry {
     public MessageHistoryEntry withChildHistoryList(List<MessageHistoryEntry> childHistoryList) {
         this.childHistoryList = childHistoryList;
         return this;
+    }
+
+    /**
+     *
+     * Populates a new instance of MessageHistoryEntry class with the supplied MessageChildList instance
+     * @param childListEntry childListEntry from s3Details
+     * @return new instance of MessageHistoryEntry
+     */
+    public static MessageHistoryEntry convertToHistoryEntry(MessageChildListEntry childListEntry) {
+        MessageHistoryEntry messageHistoryEntry = (MessageHistoryEntry) BaseMessageDetail.clone(childListEntry,
+                new MessageHistoryEntry());
+        messageHistoryEntry.setResponseReceivedTime(System.currentTimeMillis());
+        messageHistoryEntry.setRequestTimedOutTime(childListEntry.getRequestTimedOutTime());
+        messageHistoryEntry.setTimeoutDetails(childListEntry.getTimeoutDetails());
+        messageHistoryEntry.setResponse(childListEntry.getResponse());
+        return messageHistoryEntry;
     }
 }

@@ -141,6 +141,7 @@ public class MessageChildListEntry extends BaseMessageDetail {
      * @return MessageChildListEntry with the same values as the original
      */
     public static MessageChildListEntry convertToChildListEntry(BaseMessageDetail message) {
-        return (MessageChildListEntry) BaseMessageDetail.clone(message, new MessageChildListEntry());
+        return (MessageChildListEntry) BaseMessageDetail.clone(message,
+                new MessageChildListEntry());
     }
 }

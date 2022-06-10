@@ -19,9 +19,12 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Messa
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.reactivex.Single;
 
@@ -101,8 +104,19 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                         TranslateClient translateClient,
                                                         boolean disableTranslate, ContextLogger defaultLogger) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        // This regex will get all the characters after the first colon
+        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
+        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
+        Pattern pattern = Pattern.compile("^.*:(.*)");
+        Matcher matcher = pattern.matcher(messageProcessingId);
+        String timerName;
+        if (matcher.find()) {
+            timerName = matcher.group(1);
+        } else {
+            timerName = DnpUtils.uuid();
+        }
         return MPFErrorHandlingUtil
-                .validateTimer(PAUSE_TIMER_NAME + messageProcessingId, deciderReturn.getPauseDuration())
+                .validateTimer(PAUSE_TIMER_NAME + timerName, deciderReturn.getPauseDuration())
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
                 .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
@@ -110,7 +124,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()
-                                        .withTimerName(PAUSE_TIMER_NAME + messageProcessingId)
+                                        .withTimerName(PAUSE_TIMER_NAME + timerName)
                                         .withMessageType(messageType)
                                         .withMessageService(messageService)
                                         .withPayload(payload)

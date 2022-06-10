@@ -1,14 +1,14 @@
 package com.tracelink.dnp.pojos.kernel;
 
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import io.vertx.core.json.Json;
 
 public class DeploymentConfig {
 
     private String deploymentName;
-
     private String deploymentTag;
-
     private AppsConfig appsConfig;
+    private KernelConfigurationSettingsTypeDefinition kernelConfig;
 
     public String getDeploymentName() {
         return deploymentName;
@@ -16,6 +16,11 @@ public class DeploymentConfig {
 
     public void setDeploymentName(String deploymentName) {
         this.deploymentName = deploymentName;
+    }
+
+    public DeploymentConfig withDeploymentName(String deploymentName) {
+        this.deploymentName = deploymentName;
+        return this;
     }
 
     public String getDeploymentTag() {
@@ -26,12 +31,25 @@ public class DeploymentConfig {
         this.deploymentTag = deploymentTag;
     }
 
+    public DeploymentConfig withDeploymentTag(String deploymentTag) {
+        this.deploymentTag = deploymentTag;
+        return this;
+    }
+
     public AppsConfig getAppsConfig() {
         return appsConfig;
     }
 
     public void setAppsConfig(AppsConfig appsConfig) {
         this.appsConfig = appsConfig;
+    }
+
+    public KernelConfigurationSettingsTypeDefinition getKernelConfig() {
+        return kernelConfig;
+    }
+
+    public void setKernelConfig(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+        this.kernelConfig = kernelConfig;
     }
 
     @Override

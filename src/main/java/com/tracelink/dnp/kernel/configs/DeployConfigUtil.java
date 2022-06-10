@@ -1,13 +1,17 @@
 package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.pojos.kernel.ManifestConfig;
 import com.tracelink.dnp.pojos.kernel.ModuleConfig;
 import com.tracelink.dnp.pojos.kernel.VersionConfig;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
@@ -16,6 +20,7 @@ import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
 public class DeployConfigUtil {
@@ -35,19 +40,32 @@ public class DeployConfigUtil {
 
         String deploymentName = config.getString("deploymentName");
         String deploymentTag = config.getString("deploymentTag");
+
+        DeploymentConfig deploymentConfig = new DeploymentConfig()
+                .withDeploymentName(deploymentName)
+                .withDeploymentTag(deploymentTag);
+
         String apps = config.getString("appsYaml");
-
-
-        DeploymentConfig deploymentConfig = new DeploymentConfig();
-        deploymentConfig.setDeploymentName(deploymentName);
-        deploymentConfig.setDeploymentTag(deploymentTag);
-
         if (StringUtils.isNotEmpty(apps)) {
             AppsConfig appsConfig = Yaml.IMPL.decodeValueRelaxed(apps, AppsConfig.class)
                     .onFailure(err -> logger.error("Failed to decode appConfig", err))
                     .getOrElseGet(ign -> new AppsConfig());
             deploymentConfig.setAppsConfig(appsConfig);
         }
+
+        String kernelYaml = config.getString("kernelYaml");
+        KernelConfigurationSettingsTypeDefinition kernelConfig = Try.success(kernelYaml)
+                .filter(StringUtils::isNotEmpty)
+                .flatMap(yaml -> Yaml.IMPL.decodeValueRelaxed(kernelYaml,
+                        KernelConfigurationSettingsTypeDefinition.class))
+                .onFailure(ex -> {
+                    if (!(ex instanceof NoSuchElementException)) {
+                        logger.error("Failed to decode kernelConfig", ex);
+                    }
+                })
+                .getOrElseGet(ex -> new KernelConfigurationSettingsTypeDefinition());
+        deploymentConfig.setKernelConfig(kernelConfig);
+
         return deploymentConfig;
     }
 
@@ -68,9 +86,23 @@ public class DeployConfigUtil {
                 && deploymentConfig.getAppsConfig() != null
                 && deploymentConfig.getAppsConfig().getApps() != null;
         if (!notNull) {
-            logger.warn(String.format("invalid deployment config, %s", deploymentConfig.toString()));
+            logger.warn("Invalid deployment config: {}", deploymentConfig);
         }
         return notNull;
+    }
+
+    /**
+     * Process the kernel config of the deployment.
+     *
+     * @param deploymentConfig - DeploymentConfig
+     * @return Input DeploymentConfig
+     */
+    public static DeploymentConfig processKernelConfig(DeploymentConfig deploymentConfig) {
+        String kernelCfg = Json.encode(deploymentConfig.getKernelConfig()).getOrElseGet(ex -> "Cannot encode: " + ex);
+        TitleBanner.logAlert(logger, "KERNEL CONFIG: " + kernelCfg);
+
+        KernelConfigMonitor.notify(deploymentConfig.getKernelConfig());
+        return deploymentConfig;
     }
 
     /**

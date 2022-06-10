@@ -68,7 +68,7 @@ public class DnpContextJs implements TLContext {
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
-        this.timerClient = new TimerClientJs(delegate.timer(), this);
+        this.timerClient = new TimerClientJs(delegate.timer(), () -> this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();

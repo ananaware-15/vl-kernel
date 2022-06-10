@@ -9,32 +9,34 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class TimerClientImpl implements TimerClient {
 
-    private final DnpContextBuilder builder;
-    private final DnpContextImpl context;
+    private final Vertx vertx;
+    private final Supplier<DnpContextImpl> contextSupplier;
 
     /**
      * Construct new TimerClientImpl.
      *
-     * @param builder - Context builder
-     * @param context - Owning context
+     * @param vertx           - Vertx instance
+     * @param contextSupplier - Callback to get owning context
      */
-    public TimerClientImpl(DnpContextBuilder builder, DnpContextImpl context) {
-        this.builder = builder;
-        this.context = context;
+    public TimerClientImpl(Vertx vertx, Supplier<DnpContextImpl> contextSupplier) {
+        this.vertx = vertx;
+        this.contextSupplier = contextSupplier;
     }
 
     @Override
     public long schedulePeriodicTask(long delay, Consumer<DnpContext> handler) {
         checkDelay(delay);
 
-        final var child = new ChildRunnable(builder, context, handler);
-        long timerId = builder.getVertx().setPeriodic(delay, child::run);
+        final var child = new ChildRunnable(contextSupplier, handler);
+        long timerId = vertx.setPeriodic(delay, child::run);
         return TimerManager.addTimer(timerId);
     }
 
@@ -42,9 +44,8 @@ public class TimerClientImpl implements TimerClient {
     public AtomicLong schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContext> handler) {
         checkDelay(periodicDelay);
 
-        final var child = new ChildRunnable(builder, context, handler);
+        final var child = new ChildRunnable(contextSupplier, handler);
         var result = new AtomicLong();
-        var vertx = builder.getVertx();
 
         long generatedTimerId;
         if (initialDelay < 1) {
@@ -70,8 +71,7 @@ public class TimerClientImpl implements TimerClient {
 
     @Override
     public long timer(long delay, Consumer<DnpContext> handler) {
-        final var child = new ChildRunnable(builder, context, handler);
-        var vertx = builder.getVertx();
+        final var child = new ChildRunnable(contextSupplier, handler);
         long timerId;
         if (delay < 1) {
             // Run immediately
@@ -86,7 +86,7 @@ public class TimerClientImpl implements TimerClient {
     @Override
     public boolean cancelTimer(long id) {
         return TimerManager.getTimer(id)
-                .map(builder.getVertx()::cancelTimer)
+                .map(vertx::cancelTimer)
                 .peek(ign -> TimerManager.removeTimer(id))
                 .orElse(false);
     }
@@ -99,13 +99,11 @@ public class TimerClientImpl implements TimerClient {
 
     private static class ChildRunnable {
 
-        private final DnpContextBuilder builder;
-        private final DnpContextImpl context;
+        private final Supplier<DnpContextImpl> contextSupplier;
         private final Consumer<DnpContext> handler;
 
-        ChildRunnable(DnpContextBuilder builder, DnpContextImpl context, Consumer<DnpContext> handler) {
-            this.builder = builder;
-            this.context = context;
+        ChildRunnable(Supplier<DnpContextImpl> contextSupplier, Consumer<DnpContext> handler) {
+            this.contextSupplier = contextSupplier;
             this.handler = handler;
         }
 
@@ -115,9 +113,9 @@ public class TimerClientImpl implements TimerClient {
 
         @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
-            ContextLogger childLogger = builder.getLogger().createChildLogger();
-            Maybe.fromCallable(() -> new DnpContextImpl(context, childLogger))
-                    .flatMap(context -> context.initialize(builder))
+            DnpContextImpl contextImpl = contextSupplier.get();
+            ContextLogger childLogger = contextImpl.log().createChildLogger();
+            Maybe.fromCallable(() -> new DnpContextImpl(contextImpl, childLogger))
                     .flatMap(context -> Try.run(() -> handler.accept(context)).toMaybe())
                     .subscribeOn(Schedulers.io())
                     .subscribe(Functions.emptyConsumer(),

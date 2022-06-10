@@ -17,17 +17,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public class TimerClientJs {
 
     private final TimerClientRx delegate;
-    private final DnpContextJs dnpContext;
+    private final Supplier<DnpContextJs> contextSupplier;
     private final List<Long> timerIds = Lists.newArrayList();
     private ReferencedObject<GraalContext> graalContextRef;
 
-    public TimerClientJs(TimerClientRx delegate, DnpContextJs dnpContext) {
+    public TimerClientJs(TimerClientRx delegate, Supplier<DnpContextJs> contextSupplier) {
         this.delegate = delegate;
-        this.dnpContext = dnpContext;
+        this.contextSupplier = contextSupplier;
     }
 
     public void init(ReferencedObject<GraalContext> graalContextRef) {
@@ -188,7 +189,7 @@ public class TimerClientJs {
             context.enter();
             try {
                 logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
-                DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
+                DnpContextJs dnpContextJs = new DnpContextJs(contextSupplier.get(), logger);
                 handler.accept(dnpContextJs);
             } finally {
                 context.leave();

@@ -36,6 +36,7 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     public SingleMessageImpl(MPFIntermediateMessageV2 intermediateMessageV2, T payload) {
         payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
+        contextVariables = intermediateMessageV2.getMessage().getContextVariables();
     }
 
     @Override

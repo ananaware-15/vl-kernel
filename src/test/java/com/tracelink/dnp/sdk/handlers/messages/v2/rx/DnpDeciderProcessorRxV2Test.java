@@ -33,6 +33,8 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -62,6 +64,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -157,9 +160,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
-                any(Throwable.class))).thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
+                any(Throwable.class)))
+                .thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
             @Override
-            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) throws Throwable {
+            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) {
                 Object[] args = invocationOnMock.getArguments();
                 return Single.error((Throwable) args[2]);
             }
@@ -195,6 +199,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(responseMessage)));
 
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+                any(MPFS3Client.class))).thenCallRealMethod();
+
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
@@ -227,12 +234,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         initTranslationMocks(message, context, logger);
         try {
             doReturn(Single.just(mpfIntermediateMessage)).when(dnpDeciderProcessorRx, "getMessageWithUpdatedHistory",
-                    any(MPFIntermediateMessageV2.class));
+                    any(MPFIntermediateMessageV2.class), any(Message.class), any(Message.class),
+                    any(DNPMessageHeaderInternal.class));
         } catch (Exception e) {
             Assert.fail("Failed to mock getMessageWithUpdatedHistory. Error: " + e);
         }
         try {
-            doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateChildListAndHistoryInS3",
+            doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateS3FileForOutgoingRequests",
                 any(MPFIntermediateMessageV2.class), anyList(), any());
         } catch (Exception e) {
             Assert.fail("Failed to mock updateChildListInS3. Error: " + e);
@@ -303,6 +311,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
+        Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(context.log()).withS3Details(
+                new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
+                        .convertToChildListEntry(responseMessage)))));
+
+        parentDeciderMessage.setMessageProcessingId("parent-id");
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
@@ -333,6 +352,23 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
+    public void deciderResponseNonEmptyContextVariablesTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.withRequest(new TLRequestMessageV2());
+        returnSuccess.withContextVariable("Key", "Value");
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertError(err -> err instanceof IllegalArgumentException);
     }
 
     @Test
@@ -398,7 +434,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         PowerMockito.doReturn(Completable.complete()).when(disableTranslateDnpDeciderProcessorRx,
-                "updateChildListAndHistoryInS3", any(MPFIntermediateMessageV2.class), anyList(), any());
+                "updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
         disableTranslateDnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()

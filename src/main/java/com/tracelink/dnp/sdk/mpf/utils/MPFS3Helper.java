@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.utils.exceptions.DecodeException;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -106,6 +107,24 @@ public class MPFS3Helper {
                             .censorAuthZToken(responseString));
                     return responseString;
                 });
+    }
+
+    /**
+     * Retrieves the MPF V2 Message from s3.
+     *
+     * @param s3ObjectId                    s3 id of object to get
+     * @param messageProcessingStartedTime  UTC time that message processing was started
+     * @param dnpHeaders                    dnp headers object
+     * @param mpfS3Client                   the mpf s3 client
+     * @return json string of object retrieved from s3
+     */
+    public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,
+                                              DNPMessageHeaderInternal dnpHeaders, MPFS3Client mpfS3Client) {
+        return getMPFMessageFromS3(s3ObjectId, dnpHeaders,
+                        messageProcessingStartedTime, mpfS3Client)
+                .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
+                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
+                                + s3ObjectId  + " and time: " +  messageProcessingStartedTime)));
     }
 
     /**

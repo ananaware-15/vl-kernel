@@ -43,6 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
+
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
  * <p>
@@ -463,6 +465,7 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE);
         message.withMessageProcessingId(messageProcessingId);
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);
@@ -470,8 +473,12 @@ public class MPFBaseUtil {
                 .withPayload(MessageUtils.getPayload(contextLogger, new EnvironmentManagerMpfErrorPayloadV1(),
                         "Error createStartMessageInternal",
                         Optional.empty()));
-        message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))
+        message.withS3MessageFile(messageProcessingId)
                 .withS3Details(s3Detail);
+        List<MessageStackEntry> stack = new ArrayList<>();
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        stack.add(entry);
+        message.setStack(stack);
         return message;
     }
 

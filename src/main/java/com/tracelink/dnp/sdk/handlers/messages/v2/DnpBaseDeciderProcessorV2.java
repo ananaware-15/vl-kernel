@@ -45,7 +45,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -114,8 +113,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 + mpfIntermediateMessage.getMessage().getS3MessageFile());
         return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
             if (payload.getMessage().getMessageClass().equals(MPFMessageClass.ACTIVITY_RESPONSE)
-                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
-                    || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
+                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE) {
                 return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
             } else {
                 return Single.just(payload);
@@ -520,8 +518,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         if (stack.size() > 0 && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
+                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)) {
             messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
             messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
         }

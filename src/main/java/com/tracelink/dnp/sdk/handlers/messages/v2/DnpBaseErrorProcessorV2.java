@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -39,9 +38,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.createMpfErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -96,19 +92,12 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
                 + mpfIntermediateMessage.getMessage().getS3MessageFile());
         return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
-            if (payload.getMessage().getMessageClass().equals(MPFMessageClass.ACTIVITY_RESPONSE)
-                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
-                    || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
-                if (payload.getMessage().getStack().isEmpty()) {
-                    defaultLogger.warn("Response message with messageProcessingID {} does not have a "
-                                    + "stack. Something must have gone wrong",
-                            payload.getMessage().getMessageProcessingId());
-                    return Single.just(payload);
-                } else {
-                    return getMessageWithUpdatedContextVariables(mpfIntermediateMessage);
-                }
+            if (payload.getMessage().getStack().isEmpty()) {
+                return Single.error(new IllegalStateException("Failed to read context variables for message with id "
+                        + payload.getMessage().getMessageProcessingId() + " because it does not have a stack. "
+                        + "Something must have gone wrong."));
             } else {
-                return Single.just(payload);
+                return getMessageWithUpdatedContextVariables(mpfIntermediateMessage);
             }
         });
     }
@@ -461,17 +450,14 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         if (deciderReturnV2.getContextVariables() == null || deciderReturnV2.getContextVariables().isEmpty()) {
             return Completable.complete();
         }
-        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
-        if (stack.size() > 0 && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
-            messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
-            messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
+        if (stack.isEmpty()) {
+            return Completable.error(new IllegalStateException("Failed to update context variables for message with id "
+                    + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " because it does not have a stack"
+                    + ". Something must have gone wrong."));
         }
-        String finalMessageProcessingId = messageProcessingId;
-        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
+        String messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
+        long messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
         defaultLogger.debug("Writing context variables to messageProcessingId: {}", messageProcessingId);
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
@@ -479,9 +465,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                         dnpMessageHeaderInternal, mpfS3Client)
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                        finalMessageProcessingId, finalMessageProcessingStartedTime, mpfS3Client))
+                        messageProcessingId, messageProcessingStartedTime, mpfS3Client))
                 .doOnError(err -> defaultLogger.error("Failed to update context variables to S3 for id "
-                        + finalMessageProcessingId, err))
+                        + messageProcessingId, err))
                 .ignoreElement();
     }
 

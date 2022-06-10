@@ -141,17 +141,19 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param disableTranslate          -boolean for disabling translate
      * @param defaultLogger             -logger to use
      * @param msUntilExecute            - time in ms to execute after by timer manager
+     * @param timerName                 - Name of the timer
      * @return  New Fact Timer with a request payload.
      */
     public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                         String payload, String messageType,
+                                                        String timerName,
                                                         String messageProcessingId,
                                                         long msUntilExecute,
                                                         TranslateClient translateClient,
                                                         boolean disableTranslate, ContextLogger defaultLogger) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         return MPFErrorHandlingUtil
-                .validateTimer(PAUSE_TIMER_NAME + messageProcessingId, msUntilExecute / 1000L)
+                .validateTimer(timerName, msUntilExecute)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
                 .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
@@ -159,7 +161,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()
-                                        .withTimerName(PAUSE_TIMER_NAME + messageProcessingId)
+                                        .withTimerName(timerName)
                                         .withMessageType(messageType)
                                         .withPayload(payload)
                                         .withRunAtTime(System.currentTimeMillis()

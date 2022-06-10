@@ -166,13 +166,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(timerMessage -> MessageTimerUtils.createTimer(mpfIntermediateMessage,
                                         Json.encode(timerMessage.getPayload()).get(),
-                                        timerMessage.getMessageType(),
+                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
                                         mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                                         timerMessage.getMsUntilExecute(),
                                         translateClient, disableTranslate,
                                         this.defaultLogger
                                 )
-
                         ).toList());
 
         return requestMessage.zipWith(factList, (requestOptional, facts) -> {
@@ -180,6 +179,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             requestOptional.ifPresent(messageList::add);
             return messageList;
         }).zipWith(timersInternal, (messageInternals, timers) -> {
+            this.defaultLogger.info("Indra's code is executing!");
             messageInternals.addAll(timers);
             return messageInternals;
         });

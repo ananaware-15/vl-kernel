@@ -143,7 +143,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(timerMessage -> MessageTimerUtils.createTimer(mpfIntermediateMessage,
                                         Json.encode(timerMessage.getPayload()).get(),
-                                        timerMessage.getMessageType(),
+                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
                                         mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                                         timerMessage.getMsUntilExecute(),
                                         translateClient, disableTranslate,

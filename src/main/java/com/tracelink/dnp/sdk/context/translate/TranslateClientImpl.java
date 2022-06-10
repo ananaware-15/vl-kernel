@@ -377,7 +377,7 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private String logWarningReturnKey(String key) {
-        logger.warn("Resource Key {} not present in the redis table, skipping translation", key);
+        logger.debug("Resource Key {} not present in the redis table, skipping translation", key);
         return key;
     }
 
@@ -400,7 +400,7 @@ public class TranslateClientImpl implements TranslateClient {
 
     private String handleDefaultLangV1(String language, String key,
                                        List<LocalizedValueTypeDefinition> valueList) {
-        logger.warn("language {} not present in the redis table, skipping translation for key {},"
+        logger.debug("language {} not present in the redis table, skipping translation for key {},"
                 + " using default language", language, key);
         return valueList.stream()
                 .filter(valueTypeDef -> Objects.nonNull(valueTypeDef.getAdditionalProperties().get("isDefault"))
@@ -412,7 +412,7 @@ public class TranslateClientImpl implements TranslateClient {
 
     private String handleDefaultLangV2(String language, String defaultLanguage,
                                      String key, List<LocalizedValueTypeDefinition> valueList) {
-        logger.warn("language {} not present in the redis table, skipping translation for key {},"
+        logger.debug("language {} not present in the redis table, skipping translation for key {},"
                 + " using default language {}", language, key, defaultLanguage);
         return valueList.stream()
                 .filter(def -> def.getLanguage().equals(defaultLanguage))

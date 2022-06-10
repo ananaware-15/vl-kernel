@@ -315,6 +315,19 @@ public class TLMessagePipeline {
                 .anyMatch(count -> count > 0);
     }
 
+    /**
+     * Return list of active pauseTypes.
+     *
+     * @return List of active pause types
+     */
+    protected List<PauseType> getActivePauseTypes() {
+        return activePauseTypes.entrySet().stream()
+                .filter(entry -> entry.getValue() > 0)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
+    }
+
+
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,

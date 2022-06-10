@@ -64,6 +64,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NO
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -431,6 +433,15 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
+    public void testClearPauseForStart() {
+        spiedMessagePipeline = spy(new TLMessagePipeline(Vertx.vertx(), moduleContext, getMockMessagePipeline(),
+                DEAD_LETTER_QUEUE, handlerRegistry, contextLogger, contextReqs));
+        assertTrue(spiedMessagePipeline.getActivePauseTypes().contains(TLMessagePipeline.PauseType.START));
+        spiedMessagePipeline.start().subscribe();
+        assertFalse(spiedMessagePipeline.getActivePauseTypes().contains(TLMessagePipeline.PauseType.START));
     }
 }
 

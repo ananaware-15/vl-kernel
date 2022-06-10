@@ -200,7 +200,7 @@ public class TLMessagePipelineManager {
                 .collect(Collectors.toList()));
     }
 
-    private Completable checkAndConfigChange(String appName) {
+    protected Completable checkAndConfigChange(String appName) {
         return getMessagePipelineConfigs(appName)
                 .flatMapCompletable(messagePipeConfigs -> {
 

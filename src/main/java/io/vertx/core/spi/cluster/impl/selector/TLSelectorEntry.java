@@ -22,6 +22,8 @@ import java.util.Map;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 class TLSelectorEntry {
 

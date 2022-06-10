@@ -13,6 +13,8 @@ package io.vertx.core.spi.cluster.impl.selector;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 public interface TLRoundRobinSelector {
 

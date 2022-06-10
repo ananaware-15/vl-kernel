@@ -11,7 +11,6 @@
 
 package io.vertx.core.spi.cluster.impl.selector;
 
-import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Promise;
 import io.vertx.core.eventbus.Message;
 import io.vertx.core.json.Json;
@@ -30,6 +29,8 @@ import java.util.function.BiConsumer;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 public class TLSelectors {
 

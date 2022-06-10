@@ -15,6 +15,8 @@ import java.util.Collections;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 enum TLNullRoundRobinSelector implements TLRoundRobinSelector {
     INSTANCE;

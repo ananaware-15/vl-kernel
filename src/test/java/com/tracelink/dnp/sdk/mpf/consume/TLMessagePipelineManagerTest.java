@@ -143,16 +143,17 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Single.just(emptyAppMsgInfo));
-        MPFConsumer mpfConsumer = mock(MPFConsumer.class);
 
+        MPFConsumer mpfConsumer = mock(MPFConsumer.class);
         PowerMockito.whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
-        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+
         TLMessagePipeline mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
-
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline);
+
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();;
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();

@@ -90,7 +90,7 @@ public class DnpContextImpl implements DnpContext {
     private final ContextLogger logger;
     private PolicyClient policyClient;
     private TLAuthzTokenClient tokenClient;
-    private final TimerClient timerClient;
+    private TimerClient timerClient;
     private final SecretClient secretClient;
     private final TransportClient transportClient;
     private TranslateClient translateClient;
@@ -108,7 +108,6 @@ public class DnpContextImpl implements DnpContext {
     public DnpContextImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientImpl(builder.getVertx(), () -> this);
         this.transportClient = new TransportClientImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = new SecretClientImpl();
@@ -149,6 +148,7 @@ public class DnpContextImpl implements DnpContext {
      * @return The DnpContext
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
+        this.timerClient = new TimerClientImpl(builder.getVertx(), () -> this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;

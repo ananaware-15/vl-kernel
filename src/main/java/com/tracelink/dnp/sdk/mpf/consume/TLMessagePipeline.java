@@ -123,9 +123,9 @@ public class TLMessagePipeline {
             mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
                     consumerConfig, contextReqs, mpfs3Client));
         }
-        clearPauseType(PauseType.START);
         return startHealthCheckTimer()
-                .andThen(startPolls());
+                .andThen(startPolls())
+                .doOnComplete(() -> clearPauseType(PauseType.START));
     }
 
     /**

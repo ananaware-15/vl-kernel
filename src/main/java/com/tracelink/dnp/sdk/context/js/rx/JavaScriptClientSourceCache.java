@@ -47,8 +47,8 @@ public class JavaScriptClientSourceCache {
                     .withInternal(true)
                     .build(existingSource);
 
-            CacheEntry cacheEnty = Optional.ofNullable(existingEntry).orElse(new CacheEntry());
-            return cacheEnty.withFunctionName(functionName).withSource(newSource);
+            CacheEntry cacheEntry = Optional.ofNullable(existingEntry).orElse(new CacheEntry());
+            return cacheEntry.withFunctionName(functionName).withSource(newSource);
         });
 
         return cacheId;
@@ -88,10 +88,6 @@ public class JavaScriptClientSourceCache {
     // For unit test only
     int cacheSize() {
         return sourceCache.size();
-    }
-
-    private void clearCache() {
-        sourceCache.clear();
     }
 
     private static class CacheEntry {

@@ -16,6 +16,8 @@ import java.util.function.IntUnaryOperator;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 class TLIndex implements IntUnaryOperator {
 

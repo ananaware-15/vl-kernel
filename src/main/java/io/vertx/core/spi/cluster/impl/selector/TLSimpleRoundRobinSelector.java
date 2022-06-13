@@ -19,6 +19,8 @@ import java.util.List;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 

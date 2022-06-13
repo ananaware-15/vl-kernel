@@ -19,6 +19,8 @@ import java.util.TreeMap;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 class TLWeightedRoundRobinSelector implements TLRoundRobinSelector {
 

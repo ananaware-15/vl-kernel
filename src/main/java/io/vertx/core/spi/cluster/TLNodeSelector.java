@@ -22,6 +22,8 @@ import io.vertx.core.spi.cluster.impl.selector.TLSelectors;
 
 /**
  * @author Thomas Segismont
+ * @author Chris Driscoll
+ * @author Joe Bremner
  */
 public class TLNodeSelector implements NodeSelector {
 

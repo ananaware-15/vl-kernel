@@ -202,7 +202,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Collectors.toList());
 
         if (applicationIds.isEmpty()) {
-            kernelLogger.info("Empty Application List!! Time to shutdown node hazelcast connection");
+            kernelLogger.info("Empty Application List! Time to shutdown node hazelcast connection");
             // https://github.com/vert-x3/vertx-hazelcast/issues/38
             return vertx.rxClose()
                     .doOnComplete(() -> {

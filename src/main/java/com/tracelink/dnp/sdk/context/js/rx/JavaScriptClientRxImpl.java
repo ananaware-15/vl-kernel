@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -36,7 +37,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         this.contextPoolSupplier = builder.getJsContextPoolSupplier();
         this.moduleContext = builder.getModuleContext();
         this.context = context;
-        this.sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
+        this.sourceCache = ModuleCollection.getItem(moduleContext, JavaScriptClientSourceCache.class);
     }
 
     /**

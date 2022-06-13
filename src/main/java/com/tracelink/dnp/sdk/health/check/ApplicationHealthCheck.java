@@ -28,9 +28,7 @@ public class ApplicationHealthCheck {
     private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
             TldbHealthCheck.NAME.hashCode(),
             OpaHealthCheck.NAME.hashCode(),
-            KafkaHealthCheck.NAME.hashCode(),
-            S3HealthCheck.NAME.hashCode(),
-            ElasticsearchHealthCheck.NAME.hashCode());
+            KafkaHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,
@@ -163,7 +161,7 @@ public class ApplicationHealthCheck {
 
         if (Objects.nonNull(INSTANCE)) {
             INSTANCE.healthChecksMap.values()
-                    .stream().forEach(h -> healthCheckStatuses.put(h.id.toString(), h.getHealthCheckStatus()));
+                    .forEach(h -> healthCheckStatuses.put(h.id.toString(), h.getHealthCheckStatus()));
         }
 
         JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatuses);

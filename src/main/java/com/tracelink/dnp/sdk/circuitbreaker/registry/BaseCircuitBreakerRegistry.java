@@ -6,16 +6,28 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.build.CircuitBreakerFactory;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import io.micrometer.core.instrument.Timer;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 
 abstract class BaseCircuitBreakerRegistry {
 
+    private static final String METRIC_NAME_TRANSITION = "circuitBreaker.%s.stateTransition";
+    private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
+
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
+    private final ConcurrentMap<String, Timer.Sample> timers = Maps.newConcurrentMap();
+    private final MetricRegistry metricRegistry;
+
+    BaseCircuitBreakerRegistry(MetricRegistry metricRegistry) {
+        this.metricRegistry = metricRegistry;
+    }
 
     /**
      * Get the circuit breaker with the given name.  Will create a new circuit breaker if one does not exist.
@@ -54,12 +66,25 @@ abstract class BaseCircuitBreakerRegistry {
     }
 
     private void handleStateTransition(TLCircuitBreaker breaker, CircuitBreakerOnStateTransitionEvent event) {
+        String breakerName = breaker.getName();
         CircuitBreaker.StateTransition transition = event.getStateTransition();
         CircuitBreakerTransitionMessage changeMessage =
-                new CircuitBreakerTransitionMessage(breaker.getName(),
+                new CircuitBreakerTransitionMessage(breakerName,
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());
         publishMessage(changeMessage);
+
+        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, breakerName)).increment();
+        if (transition.getToState() == CircuitBreaker.State.OPEN) {
+            // Transitioned to OPEN state, start a timer
+            timers.put(breakerName, Timer.start());
+        } else if (transition.getFromState() == CircuitBreaker.State.OPEN) {
+            // Left OPEN state, stop the timer and record
+            Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
+                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, breakerName));
+                sample.stop(timer);
+            });
+        }
     }
 }

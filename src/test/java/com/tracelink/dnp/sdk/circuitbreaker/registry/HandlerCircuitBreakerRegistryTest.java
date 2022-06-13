@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -95,7 +96,8 @@ public class HandlerCircuitBreakerRegistryTest {
                 .build();
 
         verticleMessenger = new VerticleMessenger();
-        registry = new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger);
+        var metricRegistry = new MetricRegistry(moduleContext);
+        registry = new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
         ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
     }
 

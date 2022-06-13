@@ -204,7 +204,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             requestOptional.ifPresent(messageList::add);
             return messageList;
         }).zipWith(timersInternal, (messageInternals, timers) -> {
-            this.defaultLogger.info("Indra's code is executing!");
             messageInternals.addAll(timers);
             return messageInternals;
         }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST

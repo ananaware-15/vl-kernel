@@ -372,12 +372,12 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
-        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
-        verify(mpfConsumer, times(numberOfConsumers + 2)).resumeMessageConsumption();
+        verify(mpfConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
 
@@ -433,15 +433,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verify(mpfConsumer, never()).resumeMessageConsumption();
         verify(mpfConsumer, times(numberOfConsumers)).pauseMessageConsumption();
-    }
-
-    @Test
-    public void testClearPauseForStart() {
-        spiedMessagePipeline = spy(new TLMessagePipeline(Vertx.vertx(), moduleContext, getMockMessagePipeline(),
-                DEAD_LETTER_QUEUE, handlerRegistry, contextLogger, contextReqs));
-        assertTrue(spiedMessagePipeline.getActivePauseTypes().contains(TLMessagePipeline.PauseType.START));
-        spiedMessagePipeline.start().subscribe();
-        assertFalse(spiedMessagePipeline.getActivePauseTypes().contains(TLMessagePipeline.PauseType.START));
     }
 }
 

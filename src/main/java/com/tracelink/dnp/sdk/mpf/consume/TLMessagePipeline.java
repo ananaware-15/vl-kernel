@@ -124,8 +124,7 @@ public class TLMessagePipeline {
                     consumerConfig, contextReqs, mpfs3Client));
         }
         return startHealthCheckTimer()
-                .andThen(startPolls())
-                .doOnComplete(() -> clearPauseType(PauseType.START));
+                .andThen(startPolls());
     }
 
     /**
@@ -314,19 +313,6 @@ public class TLMessagePipeline {
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
     }
-
-    /**
-     * Return list of active pauseTypes.
-     *
-     * @return List of active pause types
-     */
-    protected List<PauseType> getActivePauseTypes() {
-        return activePauseTypes.entrySet().stream()
-                .filter(entry -> entry.getValue() > 0)
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toList());
-    }
-
 
     enum PauseType {
         HEALTH_CHECK,

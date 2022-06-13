@@ -84,8 +84,9 @@ public class MPFErrorHandlingUtil {
 
     /**
      * Create the corresponding DnpException according to the TLMessageErrorResponse
-     * @param errorResponse     - TLMessageErrorResponse from the error message return
-     * @return  DnpException
+     *
+     * @param errorResponse - TLMessageErrorResponse from the error message return
+     * @return DnpException
      */
     public static DnpException createDnpExceptionFromTLMessageErrorResponse(TLMessageErrorResponse errorResponse) {
 
@@ -111,24 +112,25 @@ public class MPFErrorHandlingUtil {
 
     /**
      * A retry function to handle the retry logic for all different types of message handlers
-     * @param logger    - context logger
-     * @return  A Publish to control retry or not
+     *
+     * @param logger - context logger
+     * @return A Publish to control retry or not
      * @deprecated This function has been deprecated. Please use the new mpfRetryFunctionV2
      */
     @Deprecated
     public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
         AtomicInteger counter = new AtomicInteger(1);
         return errors -> errors
-                    .flatMap(err -> {
-                        logger.error("Failure response count:{} ex:{}",
-                                counter.get(), err.getClass().getSimpleName());
-                        if (MPFErrorHandlingUtil.shouldRetryMpfException(err, counter)) {
-                            // Below can be easily changed to exponential retry if we want
-                            return Flowable.timer(counter.get(), TimeUnit.MILLISECONDS);
-                        } else {
-                            return Flowable.error(err);
-                        }
-                    });
+                .flatMap(err -> {
+                    logger.error("Failure response count:{} ex:{}",
+                            counter.get(), err.getClass().getSimpleName());
+                    if (MPFErrorHandlingUtil.shouldRetryMpfException(err, counter)) {
+                        // Below can be easily changed to exponential retry if we want
+                        return Flowable.timer(counter.get(), TimeUnit.MILLISECONDS);
+                    } else {
+                        return Flowable.error(err);
+                    }
+                });
     }
 
     @Deprecated
@@ -140,7 +142,7 @@ public class MPFErrorHandlingUtil {
     @Deprecated
     private static boolean isRetryAbleMpfException(Throwable throwable) {
         if (throwable instanceof MessageProcessException) {
-            return ((MessageProcessException)throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
+            return ((MessageProcessException) throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
         }
         return false;
     }
@@ -193,8 +195,9 @@ public class MPFErrorHandlingUtil {
 
     /**
      * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
-     * @param deciderMessage    - deciderMessage from DeciderMessageReturnSuccess
-     * @return  Completable
+     *
+     * @param deciderMessage - deciderMessage from DeciderMessageReturnSuccess
+     * @return Completable
      */
     public static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
         if (deciderMessage == null) {
@@ -232,10 +235,11 @@ public class MPFErrorHandlingUtil {
 
     /**
      * Validate start message processing request
-     * @param messageType       - message type
-     * @param messageService    - destination message service
-     * @param payload           - payload
-     * @return  Completable
+     *
+     * @param messageType    - message type
+     * @param messageService - destination message service
+     * @param payload        - payload
+     * @return Completable
      */
     public static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
                                                                     TLObject payload) {
@@ -281,8 +285,8 @@ public class MPFErrorHandlingUtil {
     /**
      * Validates timer name and delay values.
      *
-     * @param timerName         name to validate
-     * @param msUntilExecute    time to validate
+     * @param timerName      name to validate
+     * @param msUntilExecute time to validate
      * @return Completable
      */
     public static Completable validateTimer(String timerName, long msUntilExecute) {
@@ -349,8 +353,8 @@ public class MPFErrorHandlingUtil {
         Optional<Class> clazz = Optional.empty();
         try {
             clazz = Optional.of(Class.forName(className));
-        } catch (ClassNotFoundException  e) {
-            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> " 
+        } catch (ClassNotFoundException e) {
+            LOGGER.error(String.format("ClassNotFoundException encountered creating class from className: <%s> "
                     + "This class will not be added to the MPF_RETRYABLE_EXCEPTIONS list", className), e);
         }
         return clazz;
@@ -360,9 +364,9 @@ public class MPFErrorHandlingUtil {
      * Handle error caused when a decider or activity is processing a request. Creates an error message to be published
      * back to the calling message service, if one exists, else propagates the error.
      *
-     * @param messageV2 Message that caused the error
+     * @param messageV2        Message that caused the error
      * @param disableTranslate Disable translate for handler
-     * @param err encountered Throwable
+     * @param err              encountered Throwable
      * @return Error message to be published or Single error of the passed in Throwable.
      */
     public static Single<List<MPFPayloadBase>> handleRequestError(MPFIntermediateMessageV2 messageV2,
@@ -407,14 +411,14 @@ public class MPFErrorHandlingUtil {
     /**
      * Get the payload for the system defined error message.
      *
-     * @param message Message that caused error
-     * @param messageError Object containing error info
+     * @param message         Message that caused error
+     * @param messageError      Object containing error info
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
     private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(Message message, MessageError messageError,
                                                                             int currentRetryCount) {
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload = new EnvironmentManagerMpfErrorPayloadV1()
+        return new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
@@ -428,7 +432,6 @@ public class MPFErrorHandlingUtil {
                         .withCurrentRetryCount(currentRetryCount)
                         .withMessageProcessingId(message.getMessageProcessingId())
                         .withMessageProcessingStartedTime(message.getMessageProcessingStartedTime()));
-        return errorPayload;
     }
 
     /**
@@ -446,7 +449,7 @@ public class MPFErrorHandlingUtil {
     /**
      * Get the optional translate client based on handlers disableTranslate flag
      *
-     * @param messageV2 Intermediate Message V2
+     * @param messageV2        Intermediate Message V2
      * @param disableTranslate is translate enabled or disabled
      * @return Optional of translate client
      */
@@ -466,17 +469,17 @@ public class MPFErrorHandlingUtil {
     /**
      * Creates the error message to be published back to the calling message service.
      *
-     * @param logger               ContextLogger
-     * @param messageService       Message Service
-     * @param messageInError       Message that errored
-     * @param messageProcessingId  ID of message processing
-     * @param messageProcessingStartedTime  Timestamp of when processing began
-     * @param header               Header
-     * @param translateClient      Translate Client
-     * @param stack                Message stack
-     * @param retrialConfiguration Retrial Config Object
-     * @param currentRetryCount    Current retry iteration to publish error message for
-     * @param stepName             Current step name
+     * @param logger                       ContextLogger
+     * @param messageService               Message Service
+     * @param messageInError                      Message that errored
+     * @param messageProcessingId          ID of message processing
+     * @param messageProcessingStartedTime Timestamp of when processing began
+     * @param header                       Header
+     * @param translateClient              Translate Client
+     * @param stack                        Message stack
+     * @param retrialConfiguration         Retrial Config Object
+     * @param currentRetryCount            Current retry iteration to publish error message for
+     * @param stepName                     Current step name
      * @param error                Throwable error encountered
      * @param s3Detail             Message S3 Details
      * @return Single Message

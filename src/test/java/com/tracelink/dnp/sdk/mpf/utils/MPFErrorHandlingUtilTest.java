@@ -57,7 +57,6 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({Utils.class, MessageUtils.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
 
-    private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private DnpContextRx context = Mockito.mock(DnpContextRx.class);
     private Message message;
@@ -66,7 +65,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @BeforeClass
     public static void beforeClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** Begin Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -74,7 +73,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** End Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -102,7 +101,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
 
-        moduleContext = mock(ModuleContext.class);
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
         initTLBuilderMock(context, intermediateMessageV2);

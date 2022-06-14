@@ -179,7 +179,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void stopPipelineManagerTest() throws Exception {
         powerMockTlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
-                .invoke("startAndStoreMessagePipelineForStartup", any());
+                .invoke("startAndStoreMessagePipeline", any());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
                 .invoke("startAndStoreMessagePipelineAfterStartup", any());
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);

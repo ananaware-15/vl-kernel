@@ -195,10 +195,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForDeployment() {
-        deploymentInProgress.set(true);
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> deploymentInProgress.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -207,10 +207,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterDeployment() {
-        deploymentInProgress.set(false);
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> deploymentInProgress.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -219,10 +219,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForStartup() {
-        appStartupComplete.set(false);
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> appStartupComplete.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -231,10 +231,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterStartup() {
-        appStartupComplete.set(true);
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> appStartupComplete.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
     }
 
     protected Completable checkAndConfigChange(String appName) {

@@ -13,7 +13,7 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -25,7 +25,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -133,10 +132,10 @@ public class MessageClientBase {
                     .withModifiedData(deltaCalculator.toString())
                     .withUpdatedData(factGeneratorObject.getUpdatedPayload())
                     .withReasonForChange(factGeneratorObject.getReasonForChange())
-                    //ToDo : This flag should be set properly once lib-admin-utils changes are done
-                    .withIsAudited(Boolean.TRUE)
                     .build();
-            DatameshPipelineManagerDataMeshFactV2 dataMeshFactMessage = factGenerator.generateDataMeshFactMessageV2();
+            //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
+            // and set isAudited once lib-admin-utils changes are done
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);

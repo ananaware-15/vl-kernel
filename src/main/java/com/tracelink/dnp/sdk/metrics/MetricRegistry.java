@@ -85,7 +85,9 @@ public class MetricRegistry {
      * @return A new or existing counter
      */
     public Counter counter(String name, Map<String, String> tags) {
-        return registry.counter(name(name), tags(tags));
+        String counterName = name(name);
+        System.out.println("ZIK counterName=" + counterName);
+        return registry.counter(counterName, tags(tags));
     }
 
     /**
@@ -229,7 +231,9 @@ public class MetricRegistry {
      * @return A new or existing timer
      */
     public Timer timer(String name, Map<String, String> tags) {
-        return registry.timer(name(name), tags(tags));
+        String timerName = name(name);
+        System.out.println("ZIK timerName=" + timerName);
+        return registry.timer(timerName, tags(tags));
     }
 
     private String name(String name) {

@@ -46,6 +46,7 @@ public class TLMessagePipelineManager {
     private final AtomicBoolean started = new AtomicBoolean(false);
     private static final long CONFIG_CHECK_INTERVAL = 5000;
     private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -156,6 +157,9 @@ public class TLMessagePipelineManager {
     private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipelineForStartup(tlMessagePipeline)
                 .doOnComplete(() -> {
+                    if (deploymentInProgress.get()) {
+                        tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+                    }
                     if (appStartupComplete.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
                     }
@@ -186,6 +190,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForDeployment() {
+        deploymentInProgress.set(true);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList()));
@@ -197,6 +202,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterDeployment() {
+        deploymentInProgress.set(false);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
                 .collect(Collectors.toList()));

@@ -155,11 +155,11 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+        if (deploymentInProgress.get()) {
+            tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        }
         return startAndStoreMessagePipelineForStartup(tlMessagePipeline)
                 .doOnComplete(() -> {
-                    if (deploymentInProgress.get()) {
-                        tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-                    }
                     if (appStartupComplete.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
                     }

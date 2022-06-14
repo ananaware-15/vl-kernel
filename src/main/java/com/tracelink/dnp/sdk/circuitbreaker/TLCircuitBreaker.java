@@ -11,15 +11,18 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.vavr.CheckedFunction0;
 
+import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class TLCircuitBreaker {
+public class TLCircuitBreaker implements Closeable {
 
     private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
     private static final List<CircuitBreaker.State> STATES = List.of(
@@ -29,6 +32,7 @@ public class TLCircuitBreaker {
     private final TLCircuitBreakerType type;
     private final ContextLogger logger;
     private final Set<String> dependsOn;
+    private final Consumer<TLCircuitBreaker> closeCallback;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
 
     /**
@@ -41,6 +45,15 @@ public class TLCircuitBreaker {
         this.type = builder.getType();
         this.logger = builder.getLogger();
         this.dependsOn = builder.getDependsOn();
+        this.closeCallback = builder.getCloseCallback();
+    }
+
+    /**
+     * Close the circuit breaker.
+     */
+    public void close() {
+        circuitBreaker.reset();
+        closeCallback.accept(this);
     }
 
     /**
@@ -123,11 +136,22 @@ public class TLCircuitBreaker {
                 .map(TLCircuitBreaker::getDisplayNameInternal)
                 .collect(Collectors.toList());
 
-        if (failures.isEmpty() && (getState() == CircuitBreaker.State.OPEN)) {
+        if (failures.isEmpty()) {
             failures.add(this.getDisplayName());
         }
 
         return failures;
+    }
+
+    /**
+     * Records a failed call. This method must be invoked when a call failed.
+     *
+     * @param duration     - The elapsed time duration of the call
+     * @param durationUnit - The duration unit
+     * @param throwable    - The throwable which must be recorded
+     */
+    public void onError(long duration, TimeUnit durationUnit, Throwable throwable) {
+        circuitBreaker.onError(duration, durationUnit, throwable);
     }
 
     /**

@@ -11,11 +11,15 @@ import io.reactivex.Single;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 
 public class ModuleConfigMonitor {
 
-    private static final Map<Integer, List<Function<Map<String, Object>, Completable>>> REGISTRY = Maps.newHashMap();
+    @FunctionalInterface
+    public interface OnConfigChange {
+        Completable apply(Map<String, Object> configMap);
+    }
+
+    private static final Map<Integer, List<OnConfigChange>> REGISTRY = Maps.newConcurrentMap();
 
     /**
      * Register for configuration changes.
@@ -23,14 +27,22 @@ public class ModuleConfigMonitor {
      * @param moduleContext  - Module to monitor for config changes
      * @param onConfigChange - Callback to invoke when a config change occurs
      */
-    public static synchronized void register(ModuleContext moduleContext,
-                                             Function<Map<String, Object>, Completable> onConfigChange) {
+    public static synchronized void register(ModuleContext moduleContext, OnConfigChange onConfigChange) {
         Integer hashCode = moduleContext.moduleHash();
         if (!REGISTRY.containsKey(hashCode)) {
             REGISTRY.put(hashCode, Lists.newArrayList());
         }
 
         REGISTRY.get(hashCode).add(onConfigChange);
+    }
+
+    /**
+     * Unregister all callbacks for the given Module Context.
+     *
+     * @param moduleContext - Module to stop monitoring for config changes
+     */
+    public static void unregisterAll(ModuleContext moduleContext) {
+        REGISTRY.remove(moduleContext.moduleHash());
     }
 
     /**

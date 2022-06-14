@@ -44,7 +44,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -74,8 +73,11 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -101,6 +103,10 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
+    private static final String HEADER_RESP_CONTENT_LENGTH = "content-length";
+    private static final int MAX_BUFFER_SIZE_IN_MB = 64;
+    private static final int DEFAULT_BUFFER_SIZE_IN_KB = 16;
+    private static final double BUFFER_TO_SIZE_RATIO = 0.5;
     private final PolicyClientRx policyClientRx;
     private final SolutionClient solutionClient;
     private final EventClientRx eventClientRx;
@@ -241,11 +247,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(String.format("Error when calling headObject for key relative %s",
                             keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException
-                            || ex.getMessage().contains("NoSuchKeyException")
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
                             || ex.getMessage().contains("The specified version does not exist")
                             || ex.getMessage().contains("Invalid version id specified")
-                            || ex.getMessage().contains("null")
+                            || ex.getMessage().contains("null")))
                     ) {
                         return Maybe.empty();
                     } else {
@@ -1037,16 +1043,37 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
-        Single<byte[]> action =
-                Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(presignedUrl)).GET().build())
-                        .flatMap(request -> {
-                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
-                                    .build()
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-                            return ScheduledRxUtils.singleFromFuture(response);
-                        })
-                        .map(HttpResponse::body)
-                        .map(IOUtils::toByteArray);
+        int maxBufferSize = MAX_BUFFER_SIZE_IN_MB * 1024 * 1024;
+        int defaultBufferSize = DEFAULT_BUFFER_SIZE_IN_KB * 1024;
+        double bufferToSizeRatio = BUFFER_TO_SIZE_RATIO;
+
+        Single<byte[]> action = Single.fromCallable(() -> {
+            URL obj = new URL(presignedUrl);
+
+            HttpURLConnection httpURLConnection = (HttpURLConnection) obj.openConnection();
+            httpURLConnection.setRequestMethod("GET");
+            try (InputStream inputStream = httpURLConnection.getInputStream()) {
+                int size = httpURLConnection.getContentLength();
+
+                var bufferSize = defaultBufferSize;
+                if (size * bufferToSizeRatio > maxBufferSize) {
+                    bufferSize = maxBufferSize;
+                } else if (size * bufferToSizeRatio < defaultBufferSize) {
+                    bufferSize = defaultBufferSize;
+                } else {
+                    bufferSize = (int) Math.round(size * bufferToSizeRatio);
+                }
+                byte[] data = new byte[bufferSize];
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+                int read;
+                while ((read = inputStream.readNBytes(data, 0, data.length)) != 0) {
+                    outputStream.write(data, 0, read);
+                }
+
+                outputStream.flush();
+                return outputStream.toByteArray();
+            }
+        });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
     }

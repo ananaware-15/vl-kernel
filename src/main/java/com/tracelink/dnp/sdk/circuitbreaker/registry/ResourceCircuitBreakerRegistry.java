@@ -1,15 +1,19 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollection;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import io.reactivex.Completable;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 
 /**
  * Circuit Breaker Registry for Resources
@@ -18,10 +22,14 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     private static final ResourceCircuitBreakerRegistry INSTANCE = new ResourceCircuitBreakerRegistry();
     private final List<VerticleMessenger> messengers = Lists.newArrayList();
-    private TLCircuitBreakerConfig defaultConfig;
+    private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
-        defaultConfig = new TLCircuitBreakerConfig();
+        // Parse the current config
+        Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);
+
+        // Register for any changes
+        KernelConfigMonitor.register(this::updateConfiguration);
     }
 
     public static ResourceCircuitBreakerRegistry getInstance() {
@@ -54,30 +62,25 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      */
     public TLCircuitBreaker getCircuitBreaker(Class<?> targetInterface) {
         String breakerName = getBreakerName(targetInterface);
-
-        // TODO: Get resource config as part of https://tracelink.jira.com/browse/TLNK-51638
+        TLCircuitBreakerConfig config = resourceConfigCollection.getConfig(targetInterface);
 
         // Create breaker
-        return getCircuitBreaker(breakerName, targetInterface, defaultConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        return getCircuitBreaker(breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE);
     }
 
     /**
-     * Remove specific circuit breaker from the registry.
+     * Update configuration.
      *
-     * @param targetInterface - Interface of the proxy class which will use the breaker
+     * @param config - Kernel configuration
      */
-    public void removeCircuitBreaker(Class<?> targetInterface) {
-        String breakerName = getBreakerName(targetInterface);
-        super.removeCircuitBreaker(breakerName);
-    }
+    private Completable updateConfiguration(KernelConfigurationSettingsTypeDefinition config) {
+        return Completable.fromAction(() -> {
+            // Update configuration
+            resourceConfigCollection.updateConfig(config);
 
-    /**
-     * Set the config.  Used by unit tests.
-     *
-     * @param config - New circuit breaker config
-     */
-    public void setConfig(TLCircuitBreakerConfig config) {
-        defaultConfig = config;
+            // Remove current breakers so they get recreated with the new configuration
+            getAllBreakers().forEach(TLCircuitBreaker::close);
+        });
     }
 
     @Override

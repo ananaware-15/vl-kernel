@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -107,6 +109,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // Build module Context
         moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
+                // TODO https://tracelink.jira.com/browse/TLNK-53801
+                .withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition())
                 .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
@@ -159,6 +163,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
             moduleContext.setConfigMap(configMap);
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+
+            verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE,
+                    com.tracelink.dnp.utils.parser.JsonObject.of(configMap));
         });
     }
 
@@ -231,46 +238,27 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public Completable rxStop() {
         // NOTE: the use of defer here since we want to chain completables
         // but wait for the previous one to complete
-        //TODO LOOK INTO ->
-        /*
-                public void removeAllForNode(String nodeId) {
-            List<IgniteRegistrationInfo> toRemove = map.query(new ScanQuery<IgniteRegistrationInfo, Boolean>((k, v) ->
-             k.registrationInfo().nodeId().equals(nodeId)))
-              .getAll().stream()
-              .map(Cache.Entry::getKey)
-              .collect(Collectors.toList());
-            for (IgniteRegistrationInfo info : toRemove) {
-              try {
-                map.remove(info);
-              } catch (IllegalStateException | CacheException t) {
-                //ignore
-              }
-            }
-          }
-         */
+
         baseLogger.info("Shutting down verticle");
         return onStop()
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
-                        .doOnComplete(() -> baseLogger.info("Stopped app")))
+                        .doOnComplete(() -> baseLogger.info("Stopped app"))
+                        .onErrorComplete())
                 .andThen(Completable.fromAction(() ->
                         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger)))
                 .andThen(Completable.fromAction(() -> ModuleCollection.removeAll(moduleContext)))
+                .andThen(Completable.fromAction(() -> ModuleConfigMonitor.unregisterAll(moduleContext)))
                 // close instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
-                .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
+                .doOnComplete(() -> baseLogger.info("Unregistered member from Opus Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
                 .onErrorComplete();
     }
 
     /**
-     * Attempting graceful shutdown for member instance from hazelcast network
-     * Since HazelcastClusterManager is not created manually by the sdk or kernel
-     * vertx.close() will internally closeClusterManager
-     * https://github.com/eclipse-vertx/vert.x/blob/71c6cff74ab1bd7eb4641a1f6eb87ca90e199fe6/src/main/java/
-     * io/vertx/core/impl/VertxImpl.java#L499
-     * https://github.com/vert-x3/vertx-hazelcast/issues/38
+     * Attempting graceful shutdown of member instance.
      */
     private Completable shutdownInstance() {
         baseLogger.info("shutdown of base verticle triggered");

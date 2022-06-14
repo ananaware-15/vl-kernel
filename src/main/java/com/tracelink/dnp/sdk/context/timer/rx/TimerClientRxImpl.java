@@ -10,15 +10,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public class TimerClientRxImpl implements TimerClientRx {
 
-    private final Vertx vertx;
-    private final ContextLogger logger;
+    private final DnpContextBuilder builder;
     private final DnpContextRxImpl context;
 
     /**
@@ -28,8 +26,7 @@ public class TimerClientRxImpl implements TimerClientRx {
      * @param context - Owning context
      */
     public TimerClientRxImpl(DnpContextBuilder builder, DnpContextRxImpl context) {
-        this.vertx = builder.getVertx();
-        this.logger = builder.getLogger();
+        this.builder = builder;
         this.context = context;
     }
 
@@ -37,8 +34,8 @@ public class TimerClientRxImpl implements TimerClientRx {
     public long schedulePeriodicTask(long delay, Consumer<DnpContextRx> handler) {
         checkDelay(delay);
 
-        final var child = new ChildRunnable(logger, context, handler);
-        long timerId = vertx.setPeriodic(delay, child::run);
+        final var child = new ChildRunnable(builder, context, handler);
+        long timerId = builder.getVertx().setPeriodic(delay, child::run);
         return TimerManager.addTimer(timerId);
     }
 
@@ -46,8 +43,9 @@ public class TimerClientRxImpl implements TimerClientRx {
     public AtomicLong schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContextRx> handler) {
         checkDelay(periodicDelay);
 
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(builder, context, handler);
         var result = new AtomicLong();
+        var vertx = builder.getVertx();
 
         long generatedTimerId;
         if (initialDelay < 1) {
@@ -73,7 +71,8 @@ public class TimerClientRxImpl implements TimerClientRx {
 
     @Override
     public long timer(long delay, Consumer<DnpContextRx> handler) {
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(builder, context, handler);
+        var vertx = builder.getVertx();
         long timerId;
         if (delay < 1) {
             // Run immediately
@@ -88,7 +87,7 @@ public class TimerClientRxImpl implements TimerClientRx {
     @Override
     public boolean cancelTimer(long id) {
         return TimerManager.getTimer(id)
-                .map(vertx::cancelTimer)
+                .map(builder.getVertx()::cancelTimer)
                 .peek(ign -> TimerManager.removeTimer(id))
                 .orElse(false);
     }
@@ -101,12 +100,12 @@ public class TimerClientRxImpl implements TimerClientRx {
 
     private static class ChildRunnable {
 
-        private final ContextLogger logger;
+        private final DnpContextBuilder builder;
         private final DnpContextRxImpl context;
         private final Consumer<DnpContextRx> handler;
 
-        ChildRunnable(ContextLogger logger, DnpContextRxImpl context, Consumer<DnpContextRx> handler) {
-            this.logger = logger;
+        ChildRunnable(DnpContextBuilder builder, DnpContextRxImpl context, Consumer<DnpContextRx> handler) {
+            this.builder = builder;
             this.context = context;
             this.handler = handler;
         }
@@ -117,8 +116,9 @@ public class TimerClientRxImpl implements TimerClientRx {
 
         @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
-            ContextLogger childLogger = logger.createChildLogger();
+            ContextLogger childLogger = builder.getLogger().createChildLogger();
             Maybe.fromCallable(() -> new DnpContextRxImpl(context, childLogger))
+                    .flatMap(context -> context.initialize(builder))
                     .flatMap(context -> Try.run(() -> handler.accept(context)).toMaybe())
                     .subscribeOn(Schedulers.io())
                     .subscribe(Functions.emptyConsumer(),

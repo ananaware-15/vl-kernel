@@ -75,14 +75,14 @@ abstract class BaseCircuitBreakerRegistry {
                         transition.getToState());
         publishMessage(changeMessage);
 
-        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, breakerName)).increment();
+        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, breaker.getDisplayName())).increment();
         if (transition.getToState() == CircuitBreaker.State.OPEN) {
             // Transitioned to OPEN state, start a timer
             timers.put(breakerName, Timer.start());
         } else if (transition.getFromState() == CircuitBreaker.State.OPEN) {
             // Left OPEN state, stop the timer and record
             Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
-                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, breakerName));
+                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, breaker.getDisplayName()));
                 sample.stop(timer);
             });
         }

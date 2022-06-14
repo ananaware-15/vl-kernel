@@ -34,7 +34,9 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.time.Instant;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -56,7 +58,6 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({Utils.class, MessageUtils.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
 
-    private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private DnpContextRx context = Mockito.mock(DnpContextRx.class);
     private Message message;
@@ -65,7 +66,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @BeforeClass
     public static void beforeClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** Begin Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -73,7 +74,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFErrorHandlingUtilTest.class));
+        System.out.printf("**** End Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -101,7 +102,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
 
-        moduleContext = mock(ModuleContext.class);
         message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
         initTLBuilderMock(context, intermediateMessageV2);
@@ -109,15 +109,26 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
 
     @Test
     public void testHandleRequestError() {
+        long timeBefore = Instant.now().getEpochSecond();
+        Map<String, String> args = Maps.newHashMap();
+        args.put("key1", "val1");
+        args.put("key2", "val2");
         MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                new MPFRetryableException(Maps.newHashMap(), 500))
+                new MPFRetryableException(args, 500))
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
                         .equals(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
-                .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1);
+                .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorArgs().get("key1").equals("val1"))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorArgs().get("key2").equals("val2"))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"));
     }
 
     @Test

@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -31,6 +33,8 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -60,27 +64,34 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doReturn;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
-@PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class
-})
 @RunWith(PowerMockRunner.class)
+@PrepareForTest({
+        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
+        DnpDeciderProcessorRxV2.class, EnvironmentUtils.class
+})
 public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> deciderMessageHandlerRx;
     private volatile DnpDeciderProcessorRxV2 dnpDeciderProcessorRx;
@@ -118,6 +129,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
+                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
+
         classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -130,7 +145,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     public void init() {
         super.init();
-        deciderMessageHandlerRx = mock(Decider.class);
+        deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
         context = mock(DnpContextRx.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
@@ -145,9 +160,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
-                any(Throwable.class))).thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
+                any(Throwable.class)))
+                .thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
             @Override
-            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) throws Throwable {
+            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) {
                 Object[] args = invocationOnMock.getArguments();
                 return Single.error((Throwable) args[2]);
             }
@@ -183,6 +199,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(responseMessage)));
 
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+                any(MPFS3Client.class))).thenCallRealMethod();
+
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
@@ -194,7 +213,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(deciderMessageHandlerRx));
         dnpDeciderProcessorRx = new DnpDeciderProcessorRxV2(messageProcessorBuilder);
-        dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
+        dnpDeciderProcessorRx = PowerMockito.spy(dnpDeciderProcessorRx);
         disableTranslateDeciderMessageHandlerRx = mock(DisableTranslateDecider.class);
         DnpMessageProcessorV2Builder disableTranslateProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
@@ -205,7 +224,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(disableTranslateDeciderMessageHandlerRx));
         disableTranslateDnpDeciderProcessorRx = new DnpDeciderProcessorRxV2(disableTranslateProcessorBuilder);
-        disableTranslateDnpDeciderProcessorRx = spy(disableTranslateDnpDeciderProcessorRx);
+        disableTranslateDnpDeciderProcessorRx = PowerMockito.spy(disableTranslateDnpDeciderProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -213,6 +232,20 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(message, context, logger);
+        try {
+            doReturn(Single.just(mpfIntermediateMessage)).when(dnpDeciderProcessorRx, "getMessageWithUpdatedHistory",
+                    any(MPFIntermediateMessageV2.class), any(Message.class), any(Message.class),
+                    any(DNPMessageHeaderInternal.class));
+        } catch (Exception e) {
+            Assert.fail("Failed to mock getMessageWithUpdatedHistory. Error: " + e);
+        }
+        try {
+            doReturn(Completable.complete()).when(dnpDeciderProcessorRx, "updateS3FileForOutgoingRequests",
+                any(MPFIntermediateMessageV2.class), anyList(), any());
+        } catch (Exception e) {
+            Assert.fail("Failed to mock updateChildListInS3. Error: " + e);
+        }
+
     }
 
     @After
@@ -278,6 +311,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
 
+        Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(context.log()).withS3Details(
+                new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
+                        .convertToChildListEntry(responseMessage)))));
+
+        parentDeciderMessage.setMessageProcessingId("parent-id");
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
+                any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
@@ -308,6 +352,23 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
+    public void deciderResponseNonEmptyContextVariablesTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.withRequest(new TLRequestMessageV2());
+        returnSuccess.withContextVariable("Key", "Value");
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertError(err -> err instanceof IllegalArgumentException);
     }
 
     @Test
@@ -357,7 +418,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void disableTranslateFlagTest() {
+    public void disableTranslateFlagTest() throws Exception {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
@@ -372,7 +433,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(disableTranslateDeciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
-
+        PowerMockito.doReturn(Completable.complete()).when(disableTranslateDnpDeciderProcessorRx,
+                "updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
         disableTranslateDnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
@@ -405,6 +467,36 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), any());
             Assert.assertTrue(e.getCause() instanceof MPFRetryableException);
+        }
+    }
+
+    @Test
+    public void customRetryableExceptionTest() {
+        try {
+            Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new ServiceTemporaryUnavailableException("en", Maps.newHashMap())));
+
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .processMessage(any(), any());
+            Assert.assertTrue(e.getCause() instanceof ServiceTemporaryUnavailableException);
+        }
+    }
+
+    @Test
+    public void childCustomRetryableExceptionTest() {
+        try {
+            Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new ChildServiceTemporaryUnavailableException("en", Maps.newHashMap())));
+
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .processMessage(any(), any());
+            Assert.assertTrue(e.getCause() instanceof ChildServiceTemporaryUnavailableException);
         }
     }
 
@@ -461,6 +553,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
+        }
+    }
+
+    public class ChildServiceTemporaryUnavailableException extends ServiceTemporaryUnavailableException {
+        ChildServiceTemporaryUnavailableException(String resourceKey, Map<String, String> errorArgs) {
+            super(resourceKey, errorArgs);
         }
     }
 

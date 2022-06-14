@@ -208,8 +208,62 @@ public class DnpOpaInputTest {
         assertEquals("application-manager:create-dataspace:v1", inputJson.at("input.authorization.action.currentMethod", String.class));
         assertEquals("eventgateway:events:v1", inputJson.at("input.authorization.origin.fromMethod", String.class));
         assertEquals("12345", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0]", String.class));
+        assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.principal.ApplicationMemberships[1].applicationOwnerNetworkNodeId", String.class));
         assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));
         assertEquals("application-manager:create-dataspace", inputJson.at("input.authorization.principal.Roles", Roles.class).get("123456").getApplicationActions().get(0));
+        assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
+        assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
+        assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
+    }
+
+    @Test
+    public void testTranslatePrincipalToTokenV2Structure() {
+        String randomKey = RandomStringUtils.randomAlphanumeric(10);
+        String randomVal = RandomStringUtils.randomAlphanumeric(10);
+        String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
+        JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
+        Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
+                "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
+        headers.withDataspace("default")
+                .withFromMethod("olymtest03:eventgateway:eventgateway:events:v1")
+                .withEventName("application-manager:create-dataspace:v1")
+                .withStack(stackInfo)
+                .withContextualOwner("11111111-0000-0000-0000-000000000000")
+                .withProcessNetworkId(processNetworkId);
+        Map<String, Object> configMap = Map.of("appName", "application-manager");
+        DnpOpaInput inputWithoutData = DnpOpaInput.generate(createDefaultTokenClaims(), headers, configMap, logger);
+        DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
+        input.translatePrincipalToTokenV2Structure();
+        //verify the principle section using the claims
+        var principal = input.toJson().getJsonObject("input").getJsonObject("authorization").getJsonObject("principal");
+        var applicationMemberships = principal.at("ApplicationMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership[].class);
+        assertEquals(2, applicationMemberships.length);
+        var companyMemberships = principal.at("CompanyMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class);
+        assertEquals(1, companyMemberships.length);
+        var processNetworkMemberships = principal.at("ProcessNetworkMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership[].class);
+        assertEquals(1, processNetworkMemberships.length);
+        var user = principal.at("User", com.tracelink.dnp.pojos.authorization.tokenv2.User.class);
+        assertEquals("jdoe@tracelink.com", user.getEmail());
+        //encoding the input
+        JsonObject inputJson = Json.encode(input.toJson()).flatMap(JsonObject::fromJson).get();
+        assertNotNull(inputJson.getJsonObject("input"));
+        assertNotNull(inputJson.at("input.authorization", JsonObject.class));
+        assertNotNull(inputJson.at("input.data", JsonObject.class));
+        assertEquals(randomVal, inputJson.at("input.data." + randomKey, String.class));
+        assertEquals("application-manager", inputJson.at("input.authorization.environment.applicationName", String.class));
+        assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.environment.ownerId", String.class));
+        assertEquals("11111111-0000-0000-0000-000000000000", inputJson.at("input.authorization.environment.contextualOwnerId", String.class));
+        assertEquals(processNetworkId, inputJson.at("input.authorization.environment.processNetworkId", String.class));
+        assertEquals("application-manager:create-dataspace:v1", inputJson.at("input.authorization.action.currentMethod", String.class));
+        assertEquals("eventgateway:events:v1", inputJson.at("input.authorization.origin.fromMethod", String.class));
+        assertEquals("12345", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].id", String.class));
+        assertEquals("QA1", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].name", String.class));
+        assertEquals("solution-builder:initiate-solution", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionName", String.class));
+        assertEquals("APPLICATION_ACTION", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionType", String.class));
+        assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.principal.ApplicationMemberships[1].applicationOwnerNetworkNodeId", String.class));
+        assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));

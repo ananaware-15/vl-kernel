@@ -329,6 +329,7 @@ public class DnpOpaInput {
                                 .withId(mem3.getId())
                                 .withServiceId(mem3.getServiceId())
                                 .withNetworkNodeId(mem3.getNetworkNodeId())
+                                .withApplicationOwnerNetworkNodeId(mem3.getApplicationOwnerNetworkNodeId())
                                 .withApplicationName(mem3.getApplicationName())
                                 .withRoles(roles2);
                     })

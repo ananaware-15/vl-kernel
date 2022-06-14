@@ -48,7 +48,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         DnpContextBuilder builder = createBuilder();
-        timerClient = new TimerClientRxImpl(builder.getVertx(), () -> (DnpContextRxImpl) builder.buildRx().blockingGet());
+        timerClient = new TimerClientRxImpl(builder.getVertx(), (DnpContextRxImpl) builder.buildRx().blockingGet());
 
         PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);

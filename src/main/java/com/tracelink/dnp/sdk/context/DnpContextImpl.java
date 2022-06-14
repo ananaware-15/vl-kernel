@@ -148,7 +148,7 @@ public class DnpContextImpl implements DnpContext {
      * @return The DnpContext
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
-        this.timerClient = new TimerClientImpl(builder.getVertx(), () -> this);
+        this.timerClient = new TimerClientImpl(builder.getVertx(), this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;

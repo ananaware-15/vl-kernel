@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
@@ -27,8 +26,6 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
-
-import java.util.Map;
 
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
@@ -107,7 +104,7 @@ public class DnpContextJs implements TLContext {
      * @return The current instance, for chaining
      */
     public DnpContextJs init(ReferencedObject<GraalContext> contextRef) {
-        this.timerClient = new TimerClientJs(dnpContextRx.timer(), () -> this);
+        this.timerClient = new TimerClientJs(dnpContextRx.timer(), this);
         GraalContext context = contextRef.data();
         try {
             context.enter();

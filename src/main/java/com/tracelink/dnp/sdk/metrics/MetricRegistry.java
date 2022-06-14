@@ -259,7 +259,7 @@ public class MetricRegistry {
     private Tags tags(Map<String, String> tags, Tags theTags) {
         for (Map.Entry<String, String> entry : tags.entrySet()) {
             if (StringUtils.isNotEmpty(entry.getKey())) {
-                theTags = theTags.and(entry.getKey(), entry.getValue());
+                theTags = theTags.and(entry.getKey(), StringUtils.defaultString(entry.getValue()));
             }
         }
 

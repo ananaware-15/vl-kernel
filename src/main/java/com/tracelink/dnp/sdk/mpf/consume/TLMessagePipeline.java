@@ -222,6 +222,11 @@ public class TLMessagePipeline {
                 .collect(Collectors.toList()));
     }
 
+    /**
+     * Clears pause of specific type.
+     *
+     * @param pauseType PauseType to clear
+     */
     public void clearPauseType(PauseType pauseType) {
         activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
     }

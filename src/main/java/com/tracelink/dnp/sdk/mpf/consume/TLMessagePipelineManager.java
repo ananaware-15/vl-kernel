@@ -86,7 +86,7 @@ public class TLMessagePipelineManager {
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
                     .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
-                    .flatMapCompletable(this::startAndStoreMessagePipeline)
+                    .flatMapCompletable(this::startAndStoreMessagePipelineForStartup)
                     .doOnError(err -> {
                         started.set(false);
                         contextLogger.error("Fail to init", err);
@@ -133,14 +133,28 @@ public class TLMessagePipelineManager {
                 messageHandlerRegistry, contextLogger, contextReqs);
     }
 
-    private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+    /**
+     * Called to start initial pipeline. Will wait for kernel to call resumePipelinesAfterStartup() to clear the start
+     * pause.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
+    private Completable startAndStoreMessagePipelineForStartup(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
                 .doOnError(err -> contextLogger.error("Fail to start message pipeline {}", tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
 
+    /**
+     * Called to start any additional pipelines after startup. Will check manager's appStartupComplete boolean to
+     * determine whether start pause should be cleared or not and then clears it if needed.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
     private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
-        return startAndStoreMessagePipeline(tlMessagePipeline)
+        return startAndStoreMessagePipelineForStartup(tlMessagePipeline)
                 .doOnComplete(() -> {
                     if (appStartupComplete.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
@@ -259,5 +273,14 @@ public class TLMessagePipelineManager {
                             .andThen(updateCompletable);
 
                 });
+    }
+
+    /**
+     * Indicates whether or not the pipeline manager has received the startup complete signal from the kernel.
+     *
+     * @return true if app startup is complete, else false
+     */
+    protected boolean isPausedForStartup() {
+        return !appStartupComplete.get();
     }
 }

@@ -87,7 +87,7 @@ public class TLMessagePipelineManager {
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
                     .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
-                    .flatMapCompletable(this::startAndStoreMessagePipelineForStartup)
+                    .flatMapCompletable(this::startAndStoreMessagePipeline)
                     .doOnError(err -> {
                         started.set(false);
                         contextLogger.error("Fail to init", err);
@@ -135,30 +135,35 @@ public class TLMessagePipelineManager {
     }
 
     /**
-     * Called to start initial pipeline. Will wait for kernel to call resumePipelinesAfterStartup() to clear the start
-     * pause.
+     * Starts and stores a new message pipeline. DOES NOT clear start pause by default. Initial pipeline startup
+     * should be cleared by the startup complete signal from the kernel. Should only be called directly for the initial
+     * pipeline startup. Additional pipelines should use startAndStoreMessagePipelineAfterStartup() which will check
+     * both deployment and start up statuses and add/clear appropriate pause types.
      *
      * @param tlMessagePipeline Pipeline to start and store
      * @return Completable
      */
-    private Completable startAndStoreMessagePipelineForStartup(TLMessagePipeline tlMessagePipeline) {
+    private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
-                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}", tlMessagePipeline.getName()))
+                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
+                        tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
 
     /**
-     * Called to start any additional pipelines after startup. Will check manager's appStartupComplete boolean to
-     * determine whether start pause should be cleared or not and then clears it if needed.
+     * Called to start any additional pipelines after startup. Will check deploymentInProgress boolean to determine if
+     * the new pipeline should have a deployment pause type added and add, if necessary. Will check manager's
+     * appStartupComplete boolean to determine whether start pause should be cleared or not and then clears it, if
+     * needed.
      *
      * @param tlMessagePipeline Pipeline to start and store
      * @return Completable
      */
     private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
-        if (deploymentInProgress.get()) {
-            tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-        }
-        return startAndStoreMessagePipelineForStartup(tlMessagePipeline)
+        return startAndStoreMessagePipeline(tlMessagePipeline)
+                .andThen(Completable.defer(() -> deploymentInProgress.get()
+                        ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
+                        : Completable.complete()))
                 .doOnComplete(() -> {
                     if (appStartupComplete.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);

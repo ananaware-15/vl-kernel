@@ -222,7 +222,7 @@ public class TLMessagePipeline {
                 .collect(Collectors.toList()));
     }
 
-    private void clearPauseType(PauseType pauseType) {
+    public void clearPauseType(PauseType pauseType) {
         activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
     }
 

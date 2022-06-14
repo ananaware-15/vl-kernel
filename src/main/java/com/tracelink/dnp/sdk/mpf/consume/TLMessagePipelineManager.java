@@ -45,6 +45,7 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     private static final long CONFIG_CHECK_INTERVAL = 5000;
+    private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -138,6 +139,15 @@ public class TLMessagePipelineManager {
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
     }
 
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+        return startAndStoreMessagePipeline(tlMessagePipeline)
+                .doOnComplete(() -> {
+                    if (appStartupComplete.get()) {
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
+                    }
+                });
+    }
+
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
                 .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
@@ -153,7 +163,7 @@ public class TLMessagePipelineManager {
                             tlMessagePipeline.getName(), err);
                     return Completable.complete();
                 })
-                .andThen(startAndStoreMessagePipeline(tlMessagePipeline));
+                .andThen(startAndStoreMessagePipelineAfterStartup(tlMessagePipeline));
     }
 
     /**
@@ -184,6 +194,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForStartup() {
+        appStartupComplete.set(false);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
                 .collect(Collectors.toList()));
@@ -195,6 +206,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterStartup() {
+        appStartupComplete.set(true);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
                 .collect(Collectors.toList()));
@@ -237,7 +249,7 @@ public class TLMessagePipelineManager {
                             .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                     Completable createCompletable = Observable.fromIterable(toBeCreate)
-                            .flatMapCompletable(this::startAndStoreMessagePipeline);
+                            .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
 
                     Completable updateCompletable = Observable.fromIterable(toBeUpdate)
                             .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);

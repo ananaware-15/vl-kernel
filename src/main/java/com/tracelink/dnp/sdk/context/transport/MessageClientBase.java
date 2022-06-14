@@ -136,7 +136,7 @@ public class MessageClientBase {
                     //ToDo : This flag should be set properly once lib-admin-utils changes are done
                     .withIsAudited(Boolean.TRUE)
                     .build();
-            DatameshPipelineManagerDataMeshFactV2 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            DatameshPipelineManagerDataMeshFactV2 dataMeshFactMessage = factGenerator.generateDataMeshFactMessageV2();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);

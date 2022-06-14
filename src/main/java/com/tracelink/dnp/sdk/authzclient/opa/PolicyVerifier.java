@@ -98,7 +98,7 @@ public class PolicyVerifier {
                                         .map(result -> Objects.nonNull(result)
                                                 && !result.isEmpty()
                                                 && result.getBoolean(ALLOW_KEY, false))
-                                        .reduce(true, (bool1, bool2) -> bool1 || bool2);
+                                        .reduce(false, (bool1, bool2) -> bool1 || bool2);
                                 if (!isAllowed) {
                                     return logPolicyVerifyDenied(opaInput, solutionId, policyNames, opaResults)
                                             .toSingleDefault(isAllowed);

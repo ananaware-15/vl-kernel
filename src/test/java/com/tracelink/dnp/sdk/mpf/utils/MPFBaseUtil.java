@@ -6,17 +6,16 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -34,7 +33,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
@@ -463,7 +461,7 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE);
+        message.withMessageType(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
         message.withMessageProcessingId(messageProcessingId);
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);

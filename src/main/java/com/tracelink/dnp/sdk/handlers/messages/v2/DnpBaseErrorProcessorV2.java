@@ -34,7 +34,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -276,10 +275,6 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         historyEntry.getResponse().setErrorDetails(new MessageErrorDetails(messageV2.getMessage().getMessageError()));
         parentMessage.getS3Details().getHistory().add(historyEntry);
         parentMessage.getS3Details().getChildList().remove(0);
-    }
-
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodeAndValidatePayload(mpfIntermediateMessage);
     }
 
     /**

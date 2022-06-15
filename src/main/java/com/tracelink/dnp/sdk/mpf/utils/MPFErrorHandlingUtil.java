@@ -501,7 +501,7 @@ public class MPFErrorHandlingUtil {
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger,
                                     MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                    getMPFErrorPayloadV2(messageInError, messageError, currentRetryCount),
+                                    getMPFErrorPayload(messageInError, messageError, currentRetryCount),
                                     header,
                                     redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                     translateClient, stack)

@@ -1339,6 +1339,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
                             : new JsonObject().toBytes().get();
                     boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
+                    contextLogger.info("Delta calculation needed:" + isDeltaCalculationNeeded);
                     FactGenerator.Action action = FactGenerator.Action.CREATE;
                     // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
                     if (update) {

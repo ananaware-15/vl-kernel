@@ -19,8 +19,12 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -29,6 +33,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -52,23 +58,36 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({CircuitBreaker.class, Schedulers.class})
+@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class})
 public class HandlerCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitbreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
 
-    private VerticleMessenger verticleMessenger;
+    private static MeterRegistry resourceMeterRegistry;
+    private MeterRegistry meterRegistry;
     private ModuleContext moduleContext;
+    private VerticleMessenger verticleMessenger;
     private HandlerCircuitBreakerRegistry registry;
     private ContextLogger logger;
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @BeforeClass
     public static void beforeAll() {
         System.out.println("*************************************************************");
         System.out.println("**** Begin Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        resourceMeterRegistry = PowerMockito.spy(BackendRegistries.getDefaultNow());
+        PowerMockito.mockStatic(BackendRegistries.class);
+        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(resourceMeterRegistry);
+
+        // Force ResourceCircuitBreakerRegistry to be created so it uses resourceMeterRegistry
+        ResourceCircuitBreakerRegistry.getInstance();
     }
 
     @AfterClass
@@ -80,6 +99,10 @@ public class HandlerCircuitBreakerRegistryTest {
 
     @Before
     public void beforeEach() {
+        meterRegistry = PowerMockito.spy(BackendRegistries.getDefaultNow());
+        PowerMockito.mockStatic(BackendRegistries.class);
+        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
+
         TestUtils.setupThreading();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
@@ -89,7 +112,7 @@ public class HandlerCircuitBreakerRegistryTest {
         moduleContext = ModuleContext.builder()
                 .withModuleName(getClass().getSimpleName())
                 .withModuleType(ModuleType.JAVA.name())
-                .withAppName(getClass().getName())
+                .withAppName("unit-test")
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
                 .withConfigMap(configMap)
@@ -136,6 +159,7 @@ public class HandlerCircuitBreakerRegistryTest {
         assertThat(cb, is(not(circuitBreaker)));
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void testHandleStateTransition() {
         // Configure mocking
@@ -190,8 +214,31 @@ public class HandlerCircuitBreakerRegistryTest {
         assertThat(changeMessage.getCircuitBreakerName(), is(topic1));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
+
+        // Check metrics
+        // Should be 2 state transitions counted for the topic breaker
+        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
+        String expected = String.format("%s.%s.circuitBreaker.%s.stateTransition",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic1.replaceAll(":", "_"));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+
+        // Should be 1 timer created for the topic breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        expected = String.format("%s.%s.circuitBreaker.%s.open",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic1.replaceAll(":", "_"));
+        assertThat(nameCaptor.getValue(), is(expected));
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void testHandleDependencyTransition() {
         // Configure mocking
@@ -262,6 +309,45 @@ public class HandlerCircuitBreakerRegistryTest {
 
         // Check handler breaker state again
         assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.HALF_OPEN));
+
+        TestUtils.sleep(100);
+
+        // Check metrics
+        // Should be 2 state transitions counted for the topic breaker
+        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
+        String expected = String.format("%s.%s.circuitBreaker.%s.stateTransition",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic.replaceAll(":", "_"));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+
+        // Should be 2 state transitions counted for the resource breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
+        expected = "opus.runtime.circuitBreaker.TLDB.stateTransition";
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+
+        // Should be 1 timer created for the topic breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        expected = String.format("%s.%s.circuitBreaker.%s.open",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic.replaceAll(":", "_"));
+        assertThat(nameCaptor.getValue(), is(expected));
+
+        // Should be 1 timer created for the resource breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(resourceMeterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        expected = "opus.runtime.circuitBreaker.TLDB.open";
+        assertThat(nameCaptor.getValue(), is(expected));
     }
 
     private void updateConfigForTopics(String... topicNames) {

@@ -28,10 +28,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
      * Map a ProcessNetworkMembership from the format AuthZ uses to build the token into the Opus API format.
      *
      * @param authzPnMembership - Process Network Membership in AuthZ flavor
+     * @param roles             the roles rection of the token
      * @return Process Network Membership in API flavor
      */
     public static ProcessNetworkMembership from(
-            com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership authzPnMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership authzPnMembership,
+            com.tracelink.dnp.pojos.authorization.tokenv3.Roles roles) {
         return new ProcessNetworkMembershipImpl()
                 .withId(authzPnMembership.getId())
                 .withProcessNetworkId(authzPnMembership.getProcessNetworkId())
@@ -39,7 +41,12 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
                 .withNetworkNodeId(authzPnMembership.getNetworkNodeId())
                 .withProcessNetworkOwnerNetworkNodeId(authzPnMembership.getProcessNetworkOwnerNetworkNodeId())
                 .withRoles(authzPnMembership.getRoles()
-                        .stream().map(AccessRoleImpl::from).collect(Collectors.toList()));
+                        .stream()
+                        .map(roleId -> roles.get(roleId).withId(roleId))
+                        .map(AccessRoleImpl::from)
+                        .peek(accessRole -> ((AccessRoleImpl) accessRole)
+                                .setNetworkNodeId(authzPnMembership.getNetworkNodeId()))
+                        .collect(Collectors.toList()));
     }
 
     @Override

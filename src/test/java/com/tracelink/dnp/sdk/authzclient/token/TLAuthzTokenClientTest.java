@@ -34,6 +34,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.security.KeyPair;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +47,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -79,7 +81,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
 
         TLAuthzTokenClient tknClient = createTokenClient();
@@ -89,7 +91,7 @@ public class TLAuthzTokenClientTest {
                 .doOnSuccess(client -> {
                     assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
                     assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-                    assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.TOKEN_V2_NETWORK_NODE_ID)));
+                    assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
                 })
                 .test()
                 .assertNoErrors()
@@ -247,7 +249,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, generateUser())
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
                 .compact();
 
         Single<TLAuthzTokenClient> clientTry = createTokenClient()
@@ -269,7 +271,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, generateUser())
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
                 .compact();
 
         Single<TLAuthzTokenClient> clientTry = createTokenClient()
@@ -294,7 +296,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
 
         Single<TLAuthzTokenClient> clientTry = createTokenClient()
@@ -304,7 +306,7 @@ public class TLAuthzTokenClientTest {
                 .doOnSuccess(client -> {
                     assertThat(client.getUserId(), is(user.get(TLAuthzTokenClient.USER_ID)));
                     assertThat(client.getUserEmail(), is(user.get(TLAuthzTokenClient.USER_EMAIL)));
-                    assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.TOKEN_V2_NETWORK_NODE_ID)));
+                    assertThat(client.getNetworkNodeId(), is(company.get(TLAuthzTokenClient.NETWORK_NODE_ID)));
                 })
                 .test()
                 .assertNoErrors()
@@ -342,20 +344,21 @@ public class TLAuthzTokenClientTest {
         String appName1 = RandomStringUtils.randomAlphabetic(5);
         String appName2 = RandomStringUtils.randomAlphabetic(5);
         String serviceId = uuid();
-        List<Map<String, Object>> roles = generateAccessRoles();
+        List<Map<String, Object>> roles1 = generateAccessRoles(networkNodeId1);
+        List<Map<String, Object>> roles2 = generateAccessRoles(networkNodeId2);
         //Map<String, Object> m1 = generateAppMembership(app1, app1, appName1, serviceId, roles);
         // membership 1 - owner of app 1
-        Map<String, Object> m1 = generateAppMembership(app1, app1, appName1, serviceId, roles);
+        Map<String, Object> m1 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
         // membership 2 - partner of app 1
-        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles);
+        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
         // membership 3 - owner of app 2
-        Map<String, Object> m3 = generateAppMembership(app2, app2, appName2, serviceId, roles);
+        Map<String, Object> m3 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles2);
         // membership 4 - partner 1 of app 2
-        Map<String, Object> m4 = generateAppMembership(app2, networkNodeId1, appName2, serviceId, roles);
+        Map<String, Object> m4 = generateAppMembership(app2, networkNodeId1, appName2, serviceId, roles1);
         // membership 5 - partner 2 of app 2
-        Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles);
+        Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles2);
         // membership 6 - inactive owner for app 2
-        Map<String, Object> m6 = generateAppMembership(app2, app2, appName2, serviceId, roles);
+        Map<String, Object> m6 = generateAppMembership(app2, app2, appName2, serviceId, roles2);
 
         // user 1 - owner of app 1, 2 partner of app 2
         String jwt1 = Jwts.builder()
@@ -363,13 +366,13 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m1, m4, m5))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m1, m4, m5))
                 .compact();
         createTokenClient().initialize(jwt1)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(app1))
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1))
                         && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
@@ -380,8 +383,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m2, m4, m5))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m2, m4, m5))
                 .compact();
         createTokenClient().initialize(jwt2)
                 .test()
@@ -397,8 +400,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m4))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m4))
                 .compact();
         createTokenClient().initialize(jwt3)
                 .test()
@@ -414,7 +417,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .compact();
         createTokenClient().initialize(jwt4)
                 .test()
@@ -430,14 +433,14 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m1, m3))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m1, m3))
                 .compact();
         createTokenClient().initialize(jwt5)
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(app1))
-                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(app2))
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1))
+                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
 
@@ -447,8 +450,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m4, m6))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m4, m6))
                 .compact();
         createTokenClient().initialize(jwt6)
                 .test()
@@ -478,18 +481,19 @@ public class TLAuthzTokenClientTest {
         String appName2 = RandomStringUtils.randomAlphabetic(5);
         String serviceId = uuid();
 
-        List<Map<String, Object>> roles = generateAccessRoles();
+        List<Map<String, Object>> roles1 = generateAccessRoles(networkNodeId1);
+        List<Map<String, Object>> roles2 = generateAccessRoles(networkNodeId2);
 
         // membership 1 - owner of app 1
-        Map<String, Object> m1 = generateAppMembership(app1, app1, appName1, serviceId, roles);
+        Map<String, Object> m1 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
         // membership 2 - partner of app 1
-        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles);
+        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1, serviceId, roles1);
         // membership 3 - owner of app 2
-        Map<String, Object> m3 = generateAppMembership(app2, app2, appName2, serviceId, roles);
+        Map<String, Object> m3 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles2);
         // membership 4 - partner 1 of app 2
-        Map<String, Object> m4 = generateAppMembership(app2, networkNodeId1, appName2, serviceId, roles);
+        Map<String, Object> m4 = generateAppMembership(app2, networkNodeId1, appName2, serviceId, roles1);
         // membership 5 - partner 2 of app 2
-        Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles);
+        Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2, appName2, serviceId, roles2);
 
         // user 1 - owner of app 1, 2 partner of app 2
         List<Map<String, Object>> appMemberships1 = List.of(m1, m4, m5);
@@ -498,8 +502,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(companyMembership))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, appMemberships1)
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships1)
                 .compact();
         createTokenClient().initialize(jwt1)
                 .doOnSuccess(client -> verifyCompanyMemberships(
@@ -507,7 +511,7 @@ public class TLAuthzTokenClientTest {
                 .doOnSuccess(client -> verifyAppMemberships(client, appMemberships1))
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(app1)))
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1)))
                 .assertValue(client -> verifyMembershipIds(
                         client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2)))
                 .awaitDone(10, TimeUnit.SECONDS);
@@ -519,8 +523,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(companyMembership))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, appMemberships2)
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships2)
                 .compact();
         createTokenClient().initialize(jwt2)
                 .doOnSuccess(client -> verifyCompanyMemberships(
@@ -540,8 +544,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(companyMembership))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, appMemberships3)
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships3)
                 .compact();
         createTokenClient().initialize(jwt3)
                 .doOnSuccess(client -> verifyCompanyMemberships(
@@ -559,7 +563,7 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(companyMembership))
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
                 .compact();
         createTokenClient().initialize(jwt4)
                 .doOnSuccess(client -> verifyCompanyMemberships(
@@ -577,8 +581,8 @@ public class TLAuthzTokenClientTest {
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(companyMembership))
-                .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, appMemberships4)
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(companyMembership))
+                .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, appMemberships4)
                 .compact();
         createTokenClient().initialize(jwt5)
                 .doOnSuccess(client -> verifyCompanyMemberships(
@@ -586,8 +590,8 @@ public class TLAuthzTokenClientTest {
                 .doOnSuccess(client -> verifyAppMemberships(client, appMemberships4))
                 .test()
                 .assertNoErrors()
-                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(app1)))
-                .assertValue(client -> verifyMembershipIds(client, app2, appName2, Sets.newHashSet(app2)))
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1)))
+                .assertValue(client -> verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2)))
                 .awaitDone(10, TimeUnit.SECONDS);
     }
 
@@ -603,17 +607,18 @@ public class TLAuthzTokenClientTest {
         String processNetworkName2 = RandomStringUtils.randomAlphabetic(5);
         String processNetworkOwnerNetworkNodeId = uuid();
 
-        List<Map<String, Object>> roles = generateAccessRoles();
+        List<Map<String, Object>> roles1 = generateAccessRoles(networkNodeId1);
+        List<Map<String, Object>> roles2 = generateAccessRoles(networkNodeId2);
 
         // membership 1 - processNetworkId1 &  networkNodeId1
         Map<String, Object> m1 = generateProcessNetworkMembership(
-                processNetworkId1, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles);
+                processNetworkId1, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles1);
         // membership 2 - processNetworkId1 &  networkNodeId2
         Map<String, Object> m2 = generateProcessNetworkMembership(
-                processNetworkId1, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles);
+                processNetworkId1, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2);
         // membership 3 - processNetworkId2 &  networkNodeId2
         Map<String, Object> m3 = generateProcessNetworkMembership(
-                processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles);
+                processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles2);
 
         Map<String, Object> company = generateCompanyMembership(networkNodeId1, RandomStringUtils.randomAlphabetic(10));
 
@@ -621,13 +626,12 @@ public class TLAuthzTokenClientTest {
         // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
         List<Map<String, Object>> processNetworkMemberships = List.of(m1, m2, m3);
         String jwt1 = Jwts.builder()
-                //  .compressWith(CompressionCodecs.DEFLATE)
                 .setExpiration(DateTime.now().plusHours(1).toDate())
                 .setIssuedAt(DateTime.now().toDate())
                 .signWith(defaultKeyPair.getPrivate(), KEYS_AND_SIGNATURE.getValue())
                 .claim(TLAuthzTokenClient.USER, user)
-                .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
-                .claim(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships)
+                .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
+                .claim(TLAuthzTokenClient.PROCESS_NETWORK_MEMBERSHIPS, processNetworkMemberships)
                 .compact();
 
         createTokenClient()
@@ -699,7 +703,7 @@ public class TLAuthzTokenClientTest {
 
         // Verify Application Owners
         List<String> expectedAppOwners = expectedMemberships.stream()
-                .map(membership -> (String) membership.get(TLAuthzTokenClient.TOKEN_V2_APP_OWNER_NETWORK_NODE_ID))
+                .map(membership -> (String) membership.get(TLAuthzTokenClient.APP_OWNER_NETWORK_NODE_ID))
                 .collect(Collectors.toList());
         List<String> actualAppOwners = actualMemberships.stream()
                 .map(ApplicationMembership::applicationOwnerNetworkNodeId)
@@ -707,7 +711,10 @@ public class TLAuthzTokenClientTest {
         assertEquals(expectedAppOwners, actualAppOwners);
 
         // Verify Roles - Note: in this case, each membership contains the same list of roles
-        List<Map<String, Object>> expectedRoles = (List<Map<String, Object>>) expectedMemberships.get(0).get(ROLES);
+        List<Map<String, Object>> expectedRoles = expectedMemberships.stream()
+                .map(mem -> (List<Map<String, Object>>) mem.get(ROLES))
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
         actualMemberships.forEach(membership -> verifyRoles(expectedRoles, membership.roles()));
     }
 
@@ -719,16 +726,16 @@ public class TLAuthzTokenClientTest {
         List<String> actualNames = actualRoles.stream()
                 .map(AccessRole::name)
                 .collect(Collectors.toList());
-        assertEquals(expectedNames, actualNames);
+        assertTrue(expectedNames.containsAll(actualNames));
 
         // Verify Network Node IDs
         List<String> expectedNetworkNodeIds = expectedRoles.stream()
-                .map(membership -> (String) membership.get(TLAuthzTokenClient.TOKEN_V2_NETWORK_NODE_ID))
+                .map(membership -> (String) membership.get(TLAuthzTokenClient.NETWORK_NODE_ID))
                 .collect(Collectors.toList());
         List<String> actualNetworkNodeIds = actualRoles.stream()
                 .map(AccessRole::networkNodeId)
                 .collect(Collectors.toList());
-        assertEquals(expectedNetworkNodeIds, actualNetworkNodeIds);
+        assertTrue(expectedNetworkNodeIds.containsAll(actualNetworkNodeIds));
 
         // Verify Permissions - Note: in this case, each role contains the same list of permissions
         List<Map<String, Object>> expectedPermissions = (List<Map<String, Object>>) expectedRoles.get(0).get(PERMISSIONS);
@@ -737,15 +744,6 @@ public class TLAuthzTokenClientTest {
 
     private static void verifyPermissions(List<Map<String, Object>> expectedPermissions,
                                           TLCollection<Permission> actualPermissions) {
-        // Verify Display Names
-        List<String> expectedDisplayNames = expectedPermissions.stream()
-                .map(membership -> (String) membership.get(DISPLAY_NAME))
-                .collect(Collectors.toList());
-        List<String> actualDisplayNames = actualPermissions.stream()
-                .map(Permission::displayName)
-                .collect(Collectors.toList());
-        assertEquals(expectedDisplayNames, actualDisplayNames);
-
         // Verify Permission Names
         List<String> expectedPermissionNames = expectedPermissions.stream()
                 .map(membership -> (String) membership.get(PERMISSION_NAME))
@@ -754,15 +752,6 @@ public class TLAuthzTokenClientTest {
                 .map(Permission::permissionName)
                 .collect(Collectors.toList());
         assertEquals(expectedPermissionNames, actualPermissionNames);
-
-        // Verify Is Administration Only flags
-        List<Boolean> expectedIsAdministrationOnly = expectedPermissions.stream()
-                .map(membership -> (Boolean) membership.get(IS_ADMINISTRATION_ONLY))
-                .collect(Collectors.toList());
-        List<Boolean> actualIsAdministrationOnly = actualPermissions.stream()
-                .map(Permission::isAdministrationOnly)
-                .collect(Collectors.toList());
-        assertEquals(expectedIsAdministrationOnly, actualIsAdministrationOnly);
 
         // Verify Permission Types
         List<String> expectedPermissionTypes = expectedPermissions.stream()
@@ -786,7 +775,7 @@ public class TLAuthzTokenClientTest {
 
         // Verify Process Network ID
         List<String> expectedProcessNetworkIds = expectedMemberships.stream()
-                .map(membership -> (String) membership.get(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_ID))
+                .map(membership -> (String) membership.get(TLAuthzTokenClient.PROCESS_NETWORK_ID))
                 .collect(Collectors.toList());
         List<String> actualProcessNetworkIds = actualMemberships.stream()
                 .map(ProcessNetworkMembership::processNetworkId)
@@ -821,7 +810,10 @@ public class TLAuthzTokenClientTest {
         assertEquals(expectedProcessNetworkOwnerNodeIds, actualProcessNetworkOwnerNodeIds);
 
         // Verify Roles - Note: in this case, each membership contains the same list of roles
-        List<Map<String, Object>> expectedRoles = (List<Map<String, Object>>) expectedMemberships.get(0).get(ROLES);
+        List<Map<String, Object>> expectedRoles = expectedMemberships.stream()
+                .map(mem -> (List<Map<String, Object>>) mem.get(ROLES))
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
         actualMemberships.forEach(membership -> verifyRoles(expectedRoles, membership.roles()));
     }
 
@@ -835,7 +827,7 @@ public class TLAuthzTokenClientTest {
     }
 
     private static Map<String, Object> generateCompany() {
-        return Map.of(TLAuthzTokenClient.TOKEN_V2_NETWORK_NODE_ID, uuid(),
+        return Map.of(TLAuthzTokenClient.NETWORK_NODE_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_ID, uuid(),
                 TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
@@ -870,7 +862,7 @@ public class TLAuthzTokenClientTest {
                                                              String serviceId,
                                                              List<Map<String, Object>> roles) {
         Map<String, Object> membership = Maps.newHashMap();
-        membership.put(TLAuthzTokenClient.TOKEN_V2_APP_OWNER_NETWORK_NODE_ID, applicationOwner); // TODO confirm if this or applicationOwner
+        membership.put(TLAuthzTokenClient.APP_OWNER_NETWORK_NODE_ID, applicationOwner); // TODO confirm if this or applicationOwner
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_ACTIVE, isActive);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
@@ -885,7 +877,7 @@ public class TLAuthzTokenClientTest {
                                                                         String processNetworkOwnerNetworkNodeId,
                                                                         List<Map<String, Object>> roles) {
         Map<String, Object> membership = Maps.newHashMap();
-        membership.put(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_ID, processNetworkId);
+        membership.put(TLAuthzTokenClient.PROCESS_NETWORK_ID, processNetworkId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
         membership.put(PROCESS_NETWORK_NAME, processNetworkName);
         membership.put(PROCESS_NETWORK_OWNER_NODE_ID, processNetworkOwnerNetworkNodeId);
@@ -893,18 +885,16 @@ public class TLAuthzTokenClientTest {
         return membership;
     }
 
-    private static List<Map<String, Object>> generateAccessRoles() {
+    private static List<Map<String, Object>> generateAccessRoles(String networkNodeId) {
         String permissionDisplayName1 = "permission-1";
         String permissionDisplayName2 = "permission-2";
         String permissionName1 = "permission-1-xyz";
         String permissionName2 = "permission-2-xyz";
-        String permissionType1 = "type-1";
-        String permissionType2 = "type-2";
+        String permissionType1 = "APPLICATION_ACTION";
+        String permissionType2 = "EXPERIENCE_TASK";
 
         String roleName1 = "role-1";
         String roleName2 = "role-2";
-        String roleNetworkNodeId1 = uuid();
-        String roleNetworkNodeId2 = uuid();
 
         // Generate permissions for roles
         Map<String, Object> permission1 = generatePermission(
@@ -916,8 +906,8 @@ public class TLAuthzTokenClientTest {
         permissions.add(permission2);
 
         // Generate roles
-        Map<String, Object> role1 = generateAccessRole(roleName1, roleNetworkNodeId1, permissions);
-        Map<String, Object> role2 = generateAccessRole(roleName2, roleNetworkNodeId2, permissions);
+        Map<String, Object> role1 = generateAccessRole(roleName1, networkNodeId, permissions);
+        Map<String, Object> role2 = generateAccessRole(roleName2, networkNodeId, permissions);
         List<Map<String, Object>> roles = new ArrayList<>();
         roles.add(role1);
         roles.add(role2);
@@ -928,8 +918,9 @@ public class TLAuthzTokenClientTest {
                                                           String networkNodeId,
                                                           List<Map<String, Object>> permissions) {
         Map<String, Object> role = Maps.newHashMap();
+        role.put("id", uuid());
         role.put(TLAuthzTokenClient.COMPANY_NAME, name);
-        role.put(TLAuthzTokenClient.TOKEN_V2_NETWORK_NODE_ID, networkNodeId);
+        role.put(TLAuthzTokenClient.NETWORK_NODE_ID, networkNodeId);
         role.put(PERMISSIONS, permissions);
         return role;
     }

@@ -85,6 +85,7 @@ abstract class BaseCircuitBreakerRegistry {
             Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
                 Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, displayName));
                 sample.stop(timer);
+                timers.remove(breakerName);
             });
         }
     }

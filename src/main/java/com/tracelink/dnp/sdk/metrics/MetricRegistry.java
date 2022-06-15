@@ -16,6 +16,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
@@ -85,9 +86,7 @@ public class MetricRegistry {
      * @return A new or existing counter
      */
     public Counter counter(String name, Map<String, String> tags) {
-        String counterName = name(name);
-        System.out.println("ZIK counterName=" + counterName);
-        return registry.counter(counterName, tags(tags));
+        return registry.counter(makeName(name), makeTags(tags));
     }
 
     /**
@@ -163,7 +162,7 @@ public class MetricRegistry {
                        T obj,
                        ToDoubleFunction<T> valueFunction,
                        Map<String, String> tags) {
-        return registry.gauge(name(name), tags(tags), obj, valueFunction);
+        return registry.gauge(makeName(name), makeTags(tags), obj, valueFunction);
     }
 
     /**
@@ -197,7 +196,7 @@ public class MetricRegistry {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(String name, Map<String, String> tags) {
-        return registry.summary(name(name), tags(tags));
+        return registry.summary(makeName(name), makeTags(tags));
     }
 
     /**
@@ -231,12 +230,10 @@ public class MetricRegistry {
      * @return A new or existing timer
      */
     public Timer timer(String name, Map<String, String> tags) {
-        String timerName = name(name);
-        System.out.println("ZIK timerName=" + timerName);
-        return registry.timer(timerName, tags(tags));
+        return registry.timer(makeName(name), makeTags(tags));
     }
 
-    private String name(String name) {
+    private String makeName(String name) {
         return namePrefix + name;
     }
 
@@ -247,20 +244,21 @@ public class MetricRegistry {
 
     private Map<String, String> toMap(List<Pair<String, String>> list) {
         return list.stream()
+                .filter(Objects::nonNull)
                 .filter(pair -> ObjectUtils.allNotNull(pair.getLeft(), pair.getRight()))
                 .distinct()
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
     }
 
-    private Tags tags(Map<String, String> tags) {
+    private Tags makeTags(Map<String, String> tags) {
         // First add all the default tags
-        Tags theTags = tags(defaultTags, Tags.empty());
+        Tags theTags = makeTags(defaultTags, Tags.empty());
 
         // Then add the user-supplied tags
-        return tags(tags, theTags);
+        return makeTags(tags, theTags);
     }
 
-    private Tags tags(Map<String, String> tags, Tags theTags) {
+    private Tags makeTags(Map<String, String> tags, Tags theTags) {
         for (Map.Entry<String, String> entry : tags.entrySet()) {
             if (StringUtils.isNotEmpty(entry.getKey())) {
                 theTags = theTags.and(entry.getKey(), StringUtils.defaultString(entry.getValue()));

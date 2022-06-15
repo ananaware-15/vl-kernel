@@ -75,16 +75,22 @@ abstract class BaseCircuitBreakerRegistry {
                         transition.getToState());
         publishMessage(changeMessage);
 
-        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, breaker.getDisplayName())).increment();
+        String displayName = formatDisplayName(breaker);
+        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName)).increment();
         if (transition.getToState() == CircuitBreaker.State.OPEN) {
             // Transitioned to OPEN state, start a timer
             timers.put(breakerName, Timer.start());
         } else if (transition.getFromState() == CircuitBreaker.State.OPEN) {
             // Left OPEN state, stop the timer and record
             Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
-                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, breaker.getDisplayName()));
+                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, displayName));
                 sample.stop(timer);
             });
         }
+    }
+
+    private String formatDisplayName(TLCircuitBreaker breaker) {
+        // Display name might be a topic name, so convert all ":" to "_"
+        return breaker.getDisplayName().replaceAll(":", "_");
     }
 }

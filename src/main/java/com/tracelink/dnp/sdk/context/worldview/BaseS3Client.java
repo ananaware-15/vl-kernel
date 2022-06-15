@@ -1515,6 +1515,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 contextLogger.info("objectModel inside customization is empty, hence will skip fact generation");
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
+                contextLogger.info(model.asText());
             }
             return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
         }

@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -49,8 +50,10 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.fail;
@@ -198,6 +201,41 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void timerMessageCreateSuccessTest1() {
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+
+        TLTimerMessageV2 timerMessage2 = new TLTimerMessageV2();
+        timerMessage2.setTimerName("TimerCreateTest");
+        timerMessage2.setMsUntilExecute(2000);
+        timerMessage2.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+
+        timerMessage.setPayload(new MessagePayload());
+        timerMessage2.setPayload(new MessagePayload());
+
+        List<TLTimerMessageV2> timerList  = new ArrayList<>();
+        timerList.add(timerMessage);
+        timerList.add(timerMessage2);
+        returnSuccess.setTimerList(timerList);
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 2))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(),
+                        "message-service-manager:submit-message-timer:v2"));
+    }
+
+    @Test
     public void notificationTranslatePositiveTest() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
 
@@ -259,6 +297,52 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
+    }
+    //refer
+    @Test
+    public void invalidRecurIntervalTypeTimerFailureTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        timerMessage.setRecurIntervalType(TimeUnit.valueOf("MICROSECONDS"));
+        timerMessage.setPayload(new MessagePayload());
+        List<TLTimerMessageV2> timerList  = new ArrayList<>();
+        timerList.add(timerMessage);
+        returnSuccess.setTimerList(timerList);
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertFailure(MPFBadRequestException.class);
+    }
+
+    @Test
+    public void invalidRecurIntervalTimerFailureTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        timerMessage.setRecurIntervalType(TimeUnit.valueOf("DAYS"));
+        timerMessage.setRecurInterval(-1);
+        timerMessage.setPayload(new MessagePayload());
+
+        List<TLTimerMessageV2> timerList  = new ArrayList<>();
+        timerList.add(timerMessage);
+        returnSuccess.setTimerList(timerList);
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertFailure(MPFBadRequestException.class);
     }
 
     @Test

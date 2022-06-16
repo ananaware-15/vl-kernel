@@ -215,6 +215,9 @@ public class HandlerCircuitBreakerRegistryTest {
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
 
+        // Transition topic1 breaker to CLOSED
+        breakers.get(topic1).transitionToClosedState();
+
         // Check metrics
         // Should be 2 state transitions counted for the topic breaker
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -310,6 +313,9 @@ public class HandlerCircuitBreakerRegistryTest {
         // Check handler breaker state again
         assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.HALF_OPEN));
 
+        // Transition breakers to CLOSED
+        breakers.get(resourceBreakerName).transitionToClosedState();
+        breakers.get(topic).transitionToClosedState();
         TestUtils.sleep(100);
 
         // Check metrics

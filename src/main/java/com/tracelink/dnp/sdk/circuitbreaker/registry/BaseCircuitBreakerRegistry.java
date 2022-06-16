@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.micrometer.core.instrument.Timer;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.Optional;
@@ -76,12 +77,15 @@ abstract class BaseCircuitBreakerRegistry {
         publishMessage(changeMessage);
 
         String displayName = formatDisplayName(breaker);
-        metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName)).increment();
-        if (transition.getToState() == CircuitBreaker.State.OPEN) {
-            // Transitioned to OPEN state, start a timer
+        Pair<String, String> tag = Pair.of("toState", transition.getToState().name());
+        if ((transition.getToState() == CircuitBreaker.State.OPEN)
+                && (transition.getFromState() == CircuitBreaker.State.CLOSED)) {
+            // Circuit breaker opened, increment count and start timer
+            metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName), tag).increment();
             timers.put(breakerName, Timer.start());
-        } else if (transition.getFromState() == CircuitBreaker.State.OPEN) {
-            // Left OPEN state, stop the timer and record
+        } else if (transition.getToState() == CircuitBreaker.State.CLOSED) {
+            // Circuit breaker has returned to closed state, increment count and record time
+            metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName), tag).increment();
             Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
                 Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, displayName));
                 sample.stop(timer);

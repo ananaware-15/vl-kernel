@@ -39,7 +39,7 @@ public class DnpContextJs implements TLContext {
     private final MetricClientJs metricClient;
     private final PolicyClientJs policyClient;
     private final SecretClientJs secretClient;
-    private TimerClientJs timerClient;
+    private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
@@ -64,6 +64,7 @@ public class DnpContextJs implements TLContext {
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
+        this.timerClient = new TimerClientJs(delegate.timer());
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
@@ -104,7 +105,6 @@ public class DnpContextJs implements TLContext {
      * @return The current instance, for chaining
      */
     public DnpContextJs init(ReferencedObject<GraalContext> contextRef) {
-        this.timerClient = new TimerClientJs(dnpContextRx.timer(), this);
         GraalContext context = contextRef.data();
         try {
             context.enter();
@@ -123,7 +123,7 @@ public class DnpContextJs implements TLContext {
             context.uncachedEval(timerSource);
 
             this.jsJava.init(context, moduleContext, logger);
-            this.timerClient.init(contextRef);
+            this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             this.context = context;
             return this;

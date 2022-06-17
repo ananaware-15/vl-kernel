@@ -19,8 +19,6 @@ public class GraalContext implements Cancelable {
     private final ReentrantLock contextLock = new ReentrantLock();
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
-    private boolean closed = false;
 
     GraalContext(Context context,
                  ESModuleIO moduleIO,
@@ -67,7 +65,6 @@ public class GraalContext implements Cancelable {
     @Override
     public void close(boolean cancelIfExecuting) {
         context.close(cancelIfExecuting);
-        closed = true;
     }
 
     /**

@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -23,9 +24,13 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      * Construct HandlerCircuitBreakerRegistry.
      *
      * @param moduleContext     - Module context
+     * @param metricRegistry    - Metric registry
      * @param verticleMessenger - Verticle messenger
      */
-    public HandlerCircuitBreakerRegistry(ModuleContext moduleContext, VerticleMessenger verticleMessenger) {
+    public HandlerCircuitBreakerRegistry(ModuleContext moduleContext,
+                                         MetricRegistry metricRegistry,
+                                         VerticleMessenger verticleMessenger) {
+        super(metricRegistry);
         this.verticleMessenger = verticleMessenger;
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
 

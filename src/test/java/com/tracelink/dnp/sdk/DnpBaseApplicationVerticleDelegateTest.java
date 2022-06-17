@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegist
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -67,10 +68,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
         TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        var metricRegistry = new MetricRegistry(moduleContext);
 
         ModuleCollection.addItems(moduleContext,
+                metricRegistry,
                 verticle.getMessenger(),
-                new HandlerCircuitBreakerRegistry(moduleContext, verticle.getMessenger()));
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
 
         DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
         delegateRx.initialize(moduleContext)

@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -187,10 +188,12 @@ public class ContextTestHelper {
         MPFTestBaseHelper.initMocks();
 
         var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
+                metricRegistry,
                 new ContextCacheRepo(),
-                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
     }
 
     @After

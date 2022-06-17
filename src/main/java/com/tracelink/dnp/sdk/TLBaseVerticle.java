@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -118,11 +119,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         // Register items with the module collection
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
+                metricRegistry,
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
-                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger

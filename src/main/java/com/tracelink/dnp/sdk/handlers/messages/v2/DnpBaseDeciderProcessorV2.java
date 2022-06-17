@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResponseDetails;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -45,6 +46,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -112,8 +114,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
                 + mpfIntermediateMessage.getMessage().getS3MessageFile());
         return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
-            if (payload.getMessage().getMessageClass().equals(MPFMessageClass.ACTIVITY_RESPONSE)
-                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE) {
+            if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
+                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
+                    || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
                 return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
             } else {
                 return Single.just(payload);
@@ -121,8 +124,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         });
     }
 
-    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                     TLDeciderReturnV2 deciderReturn) {
+    protected Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                       TLDeciderReturnV2 deciderReturn) {
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn)));
@@ -217,7 +220,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    private  boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+    private boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
         return shouldDeciderResponseBeSent(deciderReturn, response);
     }
@@ -226,7 +229,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * Indicate whether or not the response message should be sent.
      *
      * @param deciderReturn Decider return object
-     * @param request Request message
+     * @param request       Request message
      * @return True if response should be sent, else false
      */
     protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn, TLRequestMessageV2 request) {
@@ -485,6 +488,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .convertToMessageResponseDetail(mpfIntermediateMessage.getMessage()));
         removeDownstreamContextVariablesFromHistory(childS3.getS3Details().getHistory());
         requestHistoryEntry.withChildHistoryList(childS3.getS3Details().getHistory());
+        if (mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE) {
+            requestHistoryEntry.getResponse()
+                    .setErrorDetails(new MessageErrorDetails(mpfIntermediateMessage.getMessage().getMessageError()));
+        }
         parentHistory.add(requestHistoryEntry);
         parentS3.getS3Details().setHistory(parentHistory);
         parentS3.getS3Details().getChildList().removeIf(childEntry -> childEntry.getMessageProcessingId()
@@ -529,7 +536,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         if (stack.size() > 0 && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)) {
+                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
+                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
             messageProcessingId = stack.get(stack.size() - 1).getMessageProcessingId();
             messageProcessingStartedTime = stack.get(stack.size() - 1).getMessageProcessingStartedTime();
         }

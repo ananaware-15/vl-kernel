@@ -178,7 +178,7 @@ public class JsUtils {
             Value mainFile = context.eval(source);
             value = mainFile.getMember("createError").execute();
         } catch (Exception exception) {
-            logger.warn("Failed to create detailed JS Error", exception);
+            logger.debug("Failed to create detailed JS Error", exception);
 
             try {
                 // Most likely failed because '@tracelink/lib-commons/errors' was not found,

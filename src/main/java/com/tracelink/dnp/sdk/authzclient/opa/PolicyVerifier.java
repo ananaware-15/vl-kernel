@@ -81,6 +81,7 @@ public class PolicyVerifier {
 
     private abstract static class InternalVerifier {
         static final String ALLOW_KEY = "allow";
+        static final String TOKEN_VERSION = "token_version";
         protected final List<JsonObject> bootstrapAllowResult = List.of(
                 new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
         protected final PolicyVerifier parent;
@@ -98,7 +99,7 @@ public class PolicyVerifier {
                                         .map(result -> Objects.nonNull(result)
                                                 && !result.isEmpty()
                                                 && result.getBoolean(ALLOW_KEY, false))
-                                        .reduce(true, (bool1, bool2) -> bool1 || bool2);
+                                        .reduce(false, (bool1, bool2) -> bool1 || bool2);
                                 if (!isAllowed) {
                                     return logPolicyVerifyDenied(opaInput, solutionId, policyNames, opaResults)
                                             .toSingleDefault(isAllowed);
@@ -218,6 +219,10 @@ public class PolicyVerifier {
         }
 
         private Single<JsonObject> evaluateSinglePolicy(String policyPackageName, DnpOpaInput opaInput) {
+            return evaluatePolicy(policyPackageName, opaInput, false);
+        }
+
+        private Single<JsonObject> evaluatePolicy(String policyPackageName, DnpOpaInput opaInput, boolean retried) {
             String opaInputString = opaInput.toJson().toString();
             var logger = opaInput.getLogger();
             logger.debug("Evaluating OPA policy {} with input: {}", policyPackageName, opaInputString);
@@ -230,7 +235,29 @@ public class PolicyVerifier {
                             logger.debug("OPA policy {} evaluation result: {}", policyPackageName, response);
                         }
                         return response;
-                    });
+                    })
+                    //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
+                    .flatMap(response ->
+                            retryEvaluateForOldPolicyIfNeeded(policyPackageName, opaInput, response, retried));
+        }
+
+        //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
+        private Single<JsonObject> retryEvaluateForOldPolicyIfNeeded(String policyPackageName,
+                                                                     DnpOpaInput opaInput,
+                                                                     JsonObject opaResponse,
+                                                                     boolean retried) {
+            if (!retried && Objects.nonNull(opaResponse) && !opaResponse.isEmpty()) {
+                var result = opaResponse.getJsonObject(OPA_RESPONSE_KEY);
+                if (Objects.nonNull(result) && !result.getBoolean(ALLOW_KEY, false)) {
+                    if (!result.containsKey(TOKEN_VERSION)) {
+                        opaInput.getLogger().info("Policy {} expects the principal with token v2 format",
+                                policyPackageName);
+                        opaInput.translatePrincipalToTokenV2Structure();
+                        return evaluatePolicy(policyPackageName, opaInput, true);
+                    }
+                }
+            }
+            return Single.just(opaResponse);
         }
     }
 

@@ -334,7 +334,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                       TLDeciderReturnV2 deciderReturn,
                                                       TranslateClient translateClient,
                                                       List<MessageStackEntry> stack) {
-        return deciderReturn.getRetrialConfiguration() != null
+        return tlRequestMessage.getRetrialConfiguration() != null
                 ? RequestMessageUtils.createRequestMessage(this.defaultLogger,
                 tlRequestMessage.getMessageType(), messageService,
                 tlRequestMessage.getPayload(),
@@ -342,7 +342,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 disableTranslate
                         ? Optional.empty()
                         : Optional.of(translateClient),
-                stack, new MessageOptions().withRetrialConfiguration(deciderReturn.getRetrialConfiguration()))
+                stack, new MessageOptions().withRetrialConfiguration(tlRequestMessage.getRetrialConfiguration()))
                 : RequestMessageUtils.createRequestMessage(this.defaultLogger,
                 tlRequestMessage.getMessageType(), messageService,
                 tlRequestMessage.getPayload(),

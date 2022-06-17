@@ -291,7 +291,8 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(mpfIntermediateMessage, deciderReturn,
-                finalMessageProcessingId);
+                finalMessageProcessingId, translatedClient);
+
 
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient,
                 mpfIntermediateMessage, deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime);
@@ -318,8 +319,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                                              TLDeciderReturnV2 deciderReturn,
                                                              String finalMessageProcessingId,
                                                              long finalMessageProcessingStartedTime) {
-        return
-                validateRequestList(deciderReturn.getRequestList())
+
+
+        return validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? translatedClient
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
@@ -344,18 +346,18 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
 
     private Single<List<Message>> getFactListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLDeciderReturnV2 deciderReturn,
-                                                      String finalMessageProcessingId) {
-        return
-                updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                        .flatMap((this::getTranslateClient))
-                        .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
-                                                tlFactMessage.getMessageType(),
-                                                tlFactMessage.getPayload())
-                                        .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
-                                                tlFactMessage, finalMessageProcessingId,
-                                                deciderReturn, translateClient))).toList());
+                                                      String finalMessageProcessingId,
+                                                      Single<TranslateClient> translatedClient) {
+        return translatedClient
+                .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
+                                        tlFactMessage, finalMessageProcessingId,
+                                        deciderReturn, translateClient))).toList());
+
     }
 
 

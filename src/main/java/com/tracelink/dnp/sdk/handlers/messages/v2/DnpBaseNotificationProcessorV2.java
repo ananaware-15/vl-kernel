@@ -128,68 +128,64 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     }
 
     private Single<List<Message>> getStartsListMessages(Single<TranslateClient> translatedClient,
-                                                      MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                        MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                         List<TLRequestMessageV2> requestMessages) {
-        return
-                translatedClient
-                        .flatMap(translateClient -> Single.just(requestMessages)
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(tlRequestMessage -> RequestMessageUtils.validateRequest(
-                                                tlRequestMessage.getMessageType(),
-                                                tlRequestMessage.getMessageService(),
-                                                tlRequestMessage.getPayload())
-                                        .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
-                                                this.defaultLogger,
-                                                tlRequestMessage.getMessageType(),
-                                                tlRequestMessage.getMessageService(),
-                                                tlRequestMessage.getPayload(),
-                                                mpfIntermediateMessage.getUpdatedHeader(),
-                                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                                new ArrayList<>()
-                                        )))).toList());
+        return translatedClient
+                .flatMap(translateClient -> Single.just(requestMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlRequestMessage -> RequestMessageUtils.validateRequest(
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload())
+                                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
+                                        this.defaultLogger,
+                                        tlRequestMessage.getMessageType(),
+                                        tlRequestMessage.getMessageService(),
+                                        tlRequestMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                        new ArrayList<>()
+                                )))).toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       List<TLFactMessageV2> factMessages) {
-        return
-                translatedClient
-                        .flatMap(translateClient -> Single.just(factMessages)
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
-                                                tlFactMessage.getMessageType(),
-                                                tlFactMessage.getPayload())
-                                        .flatMap(ign -> NotificationMessageUtils.createFactMessage(
-                                                this.defaultLogger,
-                                                tlFactMessage.getMessageType(),
-                                                tlFactMessage.getPayload(),
-                                                mpfIntermediateMessage.getUpdatedHeader(),
-                                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                        ))).toList());
+        return translatedClient
+                .flatMap(translateClient -> Single.just(factMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
     }
 
     protected Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
                                                          List<TLTimerMessageV2> timerMessages,
-                                                         MPFIntermediateMessageV2 mpfIntermediateMessage
-    ) {
-        return
-                translatedClient
-                        .flatMap(translateClient -> Single.just(timerMessages)
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(timerMessage ->
-                                        MessageTimerUtils.validateRecurringTimer(
-                                                timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
-                                                timerMessage.getRecurIntervalType() != null
-                                        ).andThen(Single.defer(() ->
-                                                MessageTimerUtils.createTimer(mpfIntermediateMessage,
-                                                        Json.encode(timerMessage.getPayload()).get(),
-                                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
-                                                        timerMessage.getMsUntilExecute(),
-                                                        translateClient, disableTranslate,
-                                                        this.defaultLogger, timerMessage.getRecurInterval(),
-                                                        timerMessage.getRecurIntervalType(),
-                                                        timerMessage.getRecurIntervalType() != null)))
-                                ).toList());
+                                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return translatedClient
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(timerMessage ->
+                                MessageTimerUtils.validateRecurringTimer(
+                                        timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
+                                        timerMessage.getRecurIntervalType() != null
+                                ).andThen(Single.defer(() ->
+                                        MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                                Json.encode(timerMessage.getPayload()).get(),
+                                                timerMessage.getMessageType(), timerMessage.getTimerName(),
+                                                timerMessage.getMsUntilExecute(),
+                                                translateClient, disableTranslate,
+                                                this.defaultLogger, timerMessage.getRecurInterval(),
+                                                timerMessage.getRecurIntervalType(),
+                                                timerMessage.getRecurIntervalType() != null)))
+                        ).toList());
     }
 
 }

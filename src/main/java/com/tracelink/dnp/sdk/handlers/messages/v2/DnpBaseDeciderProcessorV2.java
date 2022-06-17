@@ -183,84 +183,78 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     messageList.addAll(timers);
                     return messageList;
             }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0)
+                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
                 ? updateS3FileForOutgoingRequests(mpfIntermediateMessage, messages, deciderReturn)
                 .toSingleDefault(messages) : Single.just(messages));
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
-                                                        MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        TLDeciderReturnV2 deciderReturn) {
-        return
-                translatedClient
-                        .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
-                                                tlFactMessage.getMessageType(),
-                                                tlFactMessage.getPayload())
-                                        .flatMap(ign -> NotificationMessageUtils.createFactMessage(
-                                                this.defaultLogger,
-                                                tlFactMessage.getMessageType(),
-                                                tlFactMessage.getPayload(),
-                                                mpfIntermediateMessage.getUpdatedHeader(),
-                                                disableTranslate ? Optional.empty() : Optional.of(translateClient)
-                                        ))).toList());
+                                                      MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                      TLDeciderReturnV2 deciderReturn) {
+        return translatedClient
+                .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> NotificationMessageUtils.createFactMessage(
+                                        this.defaultLogger,
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload(),
+                                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                ))).toList());
     }
 
     private Single<Optional<Message>> getRequestListMessages(Single<TranslateClient> translatedClient,
-                                                      MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLDeciderReturnV2 deciderReturn,
-                                                      String finalMessageProcessingId,
-                                                      long finalMessageProcessingStartedTime) {
-        return
-                validateRequestList(deciderReturn.getRequestList())
-                        .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
-                                ? translatedClient
-                                .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                                        //TODO TLNK-35975 Update for Scatter/Gather
-                                        .flatMap(tlRequestMessage -> {
-                                            String messageService = deciderReturn.getActionType()
-                                                    == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                                                    ? tlRequestMessage.getMessageService() : MessageUtils
-                                                    .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
-                                            return validateRequestListMessage(
-                                                    deciderReturn, tlRequestMessage, messageService)
-                                                    .andThen(Single.defer(() ->
-                                                            createOutgoingDeciderMessage(mpfIntermediateMessage,
-                                                                    tlRequestMessage, messageService,
-                                                                    finalMessageProcessingId,
-                                                                    finalMessageProcessingStartedTime,
-                                                                    deciderReturn, translateClient)));
-                                        })
-                                )
-                                .map(Optional::of)
-                                : Single.just(Optional.empty()));
+                                                             MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                             TLDeciderReturnV2 deciderReturn,
+                                                             String finalMessageProcessingId,
+                                                             long finalMessageProcessingStartedTime) {
+        return validateRequestList(deciderReturn.getRequestList())
+                .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
+                        ? translatedClient
+                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
+                                //TODO TLNK-35975 Update for Scatter/Gather
+                                .flatMap(tlRequestMessage -> {
+                                    String messageService = deciderReturn.getActionType()
+                                            == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                                            ? tlRequestMessage.getMessageService() : MessageUtils
+                                            .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
+                                    return validateRequestListMessage(
+                                            deciderReturn, tlRequestMessage, messageService)
+                                            .andThen(Single.defer(() ->
+                                                    createOutgoingDeciderMessage(mpfIntermediateMessage,
+                                                            tlRequestMessage, messageService,
+                                                            finalMessageProcessingId,
+                                                            finalMessageProcessingStartedTime,
+                                                            deciderReturn, translateClient)));
+                                })
+                        )
+                        .map(Optional::of)
+                        : Single.just(Optional.empty()));
     }
 
     protected Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
-                                                       List<TLTimerMessageV2> timerMessages,
+                                                         List<TLTimerMessageV2> timerMessages,
                                                          MPFIntermediateMessageV2 mpfIntermediateMessage) {
-
-        defaultLogger.info(" MIGHTY: " + timerMessages.size());
-        return
-                translatedClient
-                        .flatMap(translateClient -> Single.just(timerMessages)
-                                .flatMapObservable(Observable::fromIterable)
-                                .flatMapSingle(timerMessage ->
-                                        MessageTimerUtils.validateRecurringTimer(
-                                        timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
-                                        timerMessage.getRecurIntervalType() != null)
-                                                .andThen(Single.defer(() ->
-                                        MessageTimerUtils.createTimer(mpfIntermediateMessage,
-                                        Json.encode(timerMessage.getPayload()).get(),
-                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
-                                        timerMessage.getMsUntilExecute(),
-                                        translateClient, false,
-                                        this.defaultLogger, timerMessage.getRecurInterval(),
-                                        timerMessage.getRecurIntervalType(),
-                                        timerMessage.getRecurIntervalType() != null)))
-                                ).toList());
-
+        return translatedClient
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(timerMessage ->
+                                MessageTimerUtils.validateRecurringTimer(
+                                                timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
+                                                timerMessage.getRecurIntervalType() != null)
+                                        .andThen(Single.defer(() ->
+                                                MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                                        Json.encode(timerMessage.getPayload()).get(),
+                                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
+                                                        timerMessage.getMsUntilExecute(),
+                                                        translateClient, false,
+                                                        this.defaultLogger, timerMessage.getRecurInterval(),
+                                                        timerMessage.getRecurIntervalType(),
+                                                        timerMessage.getRecurIntervalType() != null)))
+                        ).toList());
     }
 
     protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {

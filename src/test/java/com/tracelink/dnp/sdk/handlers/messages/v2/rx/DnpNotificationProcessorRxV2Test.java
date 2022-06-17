@@ -298,7 +298,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertFailure(IllegalArgumentException.class);
     }
-    //refer
+
     @Test
     public void invalidRecurIntervalTypeTimerFailureTest() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();

@@ -79,19 +79,13 @@ abstract class BaseCircuitBreakerRegistry {
         publishMessage(changeMessage);
 
         String displayName = formatDisplayName(breaker);
-        AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
-                metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
-                        new AtomicInteger(), AtomicInteger::doubleValue));
-
         if ((transition.getToState() == CircuitBreaker.State.OPEN)
                 && (transition.getFromState() == CircuitBreaker.State.CLOSED)) {
             // Circuit breaker opened
-            state.set(1);
             openStarts.put(breakerName, System.currentTimeMillis());
 
         } else if (transition.getToState() == CircuitBreaker.State.CLOSED) {
             // Circuit breaker has returned to closed state, increment count and record time
-            state.set(0);
             Optional.ofNullable(openStarts.get(breakerName)).ifPresent(startTime -> {
                 long duration = System.currentTimeMillis() - startTime;
                 metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName)).record(duration);
@@ -99,6 +93,23 @@ abstract class BaseCircuitBreakerRegistry {
                         .record(duration, TimeUnit.MILLISECONDS);
                 openStarts.remove(breakerName);
             });
+        }
+
+        AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
+                metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
+                        new AtomicInteger(), AtomicInteger::doubleValue));
+
+        switch (transition.getToState()) {
+            case OPEN:
+            case FORCED_OPEN:
+                state.set(2);
+                break;
+            case HALF_OPEN:
+                state.set(1);
+                break;
+            default:
+                state.set(0);
+                break;
         }
     }
 

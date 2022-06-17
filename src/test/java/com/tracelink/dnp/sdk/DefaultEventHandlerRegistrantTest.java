@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -115,9 +116,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
                 .build();
 
         VerticleMessenger verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
-                new HandlerCircuitBreakerRegistry(moduleContext, verticleMessenger));
+                metricRegistry,
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
     }
 
     @Test

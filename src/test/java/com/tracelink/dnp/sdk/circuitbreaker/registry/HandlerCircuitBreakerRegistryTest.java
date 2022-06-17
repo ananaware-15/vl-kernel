@@ -219,22 +219,33 @@ public class HandlerCircuitBreakerRegistryTest {
         breakers.get(topic1).transitionToClosedState();
 
         // Check metrics
-        // Should be 2 state transitions counted for the topic breaker
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
-        String expected = String.format("%s.%s.circuitBreaker.%s.stateTransition",
+        String expected;
+
+        // Should be 1 gauge for the topic breaker
+        Mockito.verify(meterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        expected = String.format("%s.%s.circuitBreaker.%s.state",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic1.replaceAll(":", "_"));
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        assertThat(nameCaptor.getValue(), is(expected));
+
+        // Should be 1 summary for the topic breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        expected = String.format("%s.%s.circuitBreaker.%s.open",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic1.replaceAll(":", "_"));
+        assertThat(nameCaptor.getValue(), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.open",
+        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic1.replaceAll(":", "_"));
@@ -319,30 +330,47 @@ public class HandlerCircuitBreakerRegistryTest {
         TestUtils.sleep(100);
 
         // Check metrics
-        // Should be 2 state transitions counted for the topic breaker
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
-        String expected = String.format("%s.%s.circuitBreaker.%s.stateTransition",
+        String expected;
+
+        // Should be 1 gauge for the topic breaker
+        Mockito.verify(meterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        expected = String.format("%s.%s.circuitBreaker.%s.state",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"));
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        assertThat(nameCaptor.getValue(), is(expected));
 
-        // Should be 2 state transitions counted for the resource breaker
+        // Should be 1 gauge for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).counter(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.stateTransition";
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        Mockito.verify(resourceMeterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        expected = "opus.runtime.circuitBreaker.TLDB.state";
+        assertThat(nameCaptor.getValue(), is(expected));
+
+        // Should be 1 summary for the topic breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(meterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        expected = String.format("%s.%s.circuitBreaker.%s.open",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic.replaceAll(":", "_"));
+        assertThat(nameCaptor.getValue(), is(expected));
+
+        // Should be 1 summary for the resource breaker
+        nameCaptor = ArgumentCaptor.forClass(String.class);
+        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        Mockito.verify(resourceMeterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        expected = "opus.runtime.circuitBreaker.TLDB.open";
+        assertThat(nameCaptor.getValue(), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.open",
+        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"));
@@ -352,7 +380,7 @@ public class HandlerCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.open";
+        expected = "opus.runtime.circuitBreaker.TLDB.totalOpen";
         assertThat(nameCaptor.getValue(), is(expected));
     }
 

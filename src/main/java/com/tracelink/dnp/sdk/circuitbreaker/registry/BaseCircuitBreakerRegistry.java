@@ -10,20 +10,22 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
-import io.micrometer.core.instrument.Timer;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 abstract class BaseCircuitBreakerRegistry {
 
-    private static final String METRIC_NAME_TRANSITION = "circuitBreaker.%s.stateTransition";
+    private static final String METRIC_NAME_STATE = "circuitBreaker.%s.state";
     private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
+    private static final String METRIC_NAME_TOTAL_OPEN = "circuitBreaker.%s.totalOpen";
 
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
-    private final ConcurrentMap<String, Timer.Sample> timers = Maps.newConcurrentMap();
+    private final ConcurrentMap<String, AtomicInteger> states = Maps.newConcurrentMap();
+    private final ConcurrentMap<String, Long> openStarts = Maps.newConcurrentMap();
     private final MetricRegistry metricRegistry;
 
     BaseCircuitBreakerRegistry(MetricRegistry metricRegistry) {
@@ -77,19 +79,25 @@ abstract class BaseCircuitBreakerRegistry {
         publishMessage(changeMessage);
 
         String displayName = formatDisplayName(breaker);
-        Pair<String, String> tag = Pair.of("toState", transition.getToState().name());
+        AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
+                metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
+                        new AtomicInteger(), AtomicInteger::doubleValue));
+
         if ((transition.getToState() == CircuitBreaker.State.OPEN)
                 && (transition.getFromState() == CircuitBreaker.State.CLOSED)) {
-            // Circuit breaker opened, increment count and start timer
-            metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName), tag).increment();
-            timers.put(breakerName, Timer.start());
+            // Circuit breaker opened
+            state.set(1);
+            openStarts.put(breakerName, System.currentTimeMillis());
+
         } else if (transition.getToState() == CircuitBreaker.State.CLOSED) {
             // Circuit breaker has returned to closed state, increment count and record time
-            metricRegistry.counter(String.format(METRIC_NAME_TRANSITION, displayName), tag).increment();
-            Optional.ofNullable(timers.get(breakerName)).ifPresent(sample -> {
-                Timer timer = metricRegistry.timer(String.format(METRIC_NAME_OPEN, displayName));
-                sample.stop(timer);
-                timers.remove(breakerName);
+            state.set(0);
+            Optional.ofNullable(openStarts.get(breakerName)).ifPresent(startTime -> {
+                long duration = System.currentTimeMillis() - startTime;
+                metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName)).record(duration);
+                metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName))
+                        .record(duration, TimeUnit.MILLISECONDS);
+                openStarts.remove(breakerName);
             });
         }
     }

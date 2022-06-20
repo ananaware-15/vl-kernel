@@ -192,8 +192,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withPayload(payload)
                                         .withRunAtTime(System.currentTimeMillis()
                                                 + (msUntilExecute))
-                                        .withIsRecurring(false)
-                                        .withTimerRecurringInterval(0L)
                                         .withAuthZToken(header.getContext().getAuthzToken())
                                         .withLicensePlate(header.getLicensePlate())
                                         .withLocalizationCode(header.getLocalizationCode())

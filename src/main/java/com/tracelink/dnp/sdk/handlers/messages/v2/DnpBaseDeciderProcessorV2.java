@@ -149,10 +149,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        // If sending a response, pop latest entry if its service matches the incoming message to prevent infinite loops
-        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && stack.size() > 0
-                && mpfIntermediateMessage.getMessage().getMessageService()
-                .equals(MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))) {
+        // If sending a response, pop latest entry if the message class is ACTIVITY_RESPONSE or DECIDER_RESPONSE
+        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
+                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)) {
             MessageStackEntry requestMessage = stack.remove(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();

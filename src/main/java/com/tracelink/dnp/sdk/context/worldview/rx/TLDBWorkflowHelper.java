@@ -12,7 +12,6 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
@@ -36,6 +35,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -51,7 +51,6 @@ import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
-import software.amazon.awssdk.utils.CollectionUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -1564,5 +1563,29 @@ public class TLDBWorkflowHelper {
         public void setJsonMap(Map<FactGenerator.Action, List<String>> jsonMap) {
             this.jsonMap = jsonMap;
         }
+    }
+
+    /**
+     * Populates an updated write batch if workflow processing created one.
+     *
+     * @param workflowProcessedJsonMap - map of jsons for write batch
+     * @return single of write batch
+     */
+    public static Single<WriteBatchImpl> populateUpdatedWriteBatchIfExists(
+            Map<FactGenerator.Action, List<String>> workflowProcessedJsonMap) {
+        WriteBatchImpl updatedBatch = new WriteBatchImpl();
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.CREATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.CREATE).isEmpty()) {
+            updatedBatch.create(workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
+        }
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
+            updatedBatch.update(workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
+        }
+        if (workflowProcessedJsonMap.get(FactGenerator.Action.DELETE) != null
+                && !workflowProcessedJsonMap.get(FactGenerator.Action.DELETE).isEmpty()) {
+            updatedBatch.delete(workflowProcessedJsonMap.get(FactGenerator.Action.DELETE));
+        }
+        return Single.just(updatedBatch);
     }
 }

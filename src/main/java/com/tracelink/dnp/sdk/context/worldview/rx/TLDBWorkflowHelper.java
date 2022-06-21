@@ -156,6 +156,7 @@ public class TLDBWorkflowHelper {
 
     private static Single<BulkOperationHelper> processBatchWriteCreate(DnpContextRx context,
                                                                        BulkOperationHelper helper) {
+        context.log().debug("Processing batch create for jsons: {}", helper.getModifiedJsons());
         return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
                 ? beginMultipleTransitions(context, helper).flatMap(newCreateJsons -> {
                     helper.getJsonMap().replace(FactGenerator.Action.CREATE, newCreateJsons);
@@ -166,6 +167,7 @@ public class TLDBWorkflowHelper {
 
     private static Single<Map<FactGenerator.Action, List<String>>> processBatchWriteUpdate(DnpContextRx context,
                                                                                            BulkOperationHelper helper) {
+        context.log().debug("Processing batch update for jsons: {}", helper.getModifiedJsons());
         return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
                 ? bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                 .map(updatedHelper -> {

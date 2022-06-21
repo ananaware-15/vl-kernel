@@ -298,8 +298,7 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 mpfIntermediateMessage, deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime);
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
-        // In case of need using different logic in getTimerListMessages, declare this method as private in
-        // Superclass and define a private method in this class
+        
         Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
                 mpfIntermediateMessage);
 

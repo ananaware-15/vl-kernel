@@ -609,6 +609,60 @@ public class MessageUtils {
     }
 
     /**
+     * The method to create a Message instance for sending a v2 message
+     *
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Header for the message being sent
+     * @param redisMessageType    - Message type from Redis
+     * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param currentRetryCount   - retry count of the message
+     * @return Message object for sending an MPF request
+     */
+    public static Message createRetryRequestMessage(ContextLogger logger, String messageType,
+                                                    String messageService, TLObject payload,
+                                                    HeadersInternalRequestHeaderV2 header,
+                                                    MessageType redisMessageType,
+                                                    String messageProcessingId,
+                                                    Optional<TranslateClient> translateClient,
+                                                    List<MessageStackEntry> stack,
+                                                    Integer currentRetryCount) {
+        long timeNow = MessageUtils.getTimeNow();
+        if (null == stack) {
+            stack = new ArrayList<>();
+        }
+        return (Message) new Message()
+                .withSchemaVersion("2")
+                .withStack(stack)
+                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
+                .withContext(new MessageContext().withHeaders(header))
+                .withS3Details(new MessageS3Detail()
+                        .withSubscribingApps(new ArrayList<>())
+                        .withChildList(new ArrayList<>())
+                        .withHistory(new ArrayList<>()))
+                .withCurrentRetryCount(currentRetryCount)
+                //All BaseMessageDetail setters below this line
+                .withMessageProcessingId(messageProcessingId)
+                .withMessageType(messageType)
+                .withMessageService(messageService)
+                .withStepName(null)
+                .withMessagePublishedTime(timeNow)
+                .withMessageProcessingStartedTime(timeNow)
+                .withPaused(false)
+                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                .withContextVariables(new HashMap<>())
+                .withMessageClass(redisMessageType.getMessageClass())
+                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                //.withPayloadFile(null) //TODO Update for large payload handling
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+    }
+
+    /**
      * The method to create a Message instance for sending a v2 response message
      *
      * @param logger                        - contextLogger to log errors

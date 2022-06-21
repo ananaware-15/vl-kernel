@@ -9,6 +9,8 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
@@ -27,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -38,6 +41,7 @@ import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -223,12 +227,14 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(requestHolder.getMessageService())) {
             return Completable.error(new IllegalArgumentException("messageService is empty"));
         }
+        ArrayList<MessageStackEntry> listFromGson = new Gson().fromJson(requestHolder.getStack(),
+                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         return RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
-                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger,
+                .andThen(Single.defer(() -> RequestMessageUtils.createRetryRequestMessage(logger,
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty())))
+                        Optional.empty(), listFromGson, requestHolder)))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false));
     }
 

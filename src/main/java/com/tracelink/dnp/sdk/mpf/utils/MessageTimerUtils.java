@@ -112,6 +112,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                         TranslateClient translateClient,
                                                         boolean disableTranslate, ContextLogger defaultLogger) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        Message message = mpfIntermediateMessage.getMessage();
         // This regex will get all the characters after the first colon
         // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
         // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
@@ -146,9 +147,15 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withProcessNetworkIdentifier(header.getProcessNetworkId())
                                         .withContextualOwner(header.getContextualOwner())
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(header.getStack()).orElse(""))
-                                ),
-                        mpfIntermediateMessage.getUpdatedHeader(),
+                                        .withStack(Json.encode(mpfIntermediateMessage.getMessage()
+                                                .getStack()).orElse(""))
+                                        .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                        .withCurrentRetryCount(message.getCurrentRetryCount())
+                                        .withMaxRetryCount(message
+                                                .getRetrialConfiguration().getMaxRetryCount())
+                                        .withParkBackOffInSeconds(message
+                                                .getRetrialConfiguration().getParkBackOffInSeconds())),
+                        header,
                         disableTranslate ? Optional.empty() : Optional.of(translateClient)));
     }
 

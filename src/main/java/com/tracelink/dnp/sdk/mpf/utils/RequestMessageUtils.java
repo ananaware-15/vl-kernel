@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -21,11 +23,14 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.Guid;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -152,6 +157,45 @@ public class RequestMessageUtils {
                 || MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
                 ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))
                 : Completable.complete();
+    }
+
+    /**
+     * The method to create a Message instance for send request message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param stack           - message stack
+     * @param timerHolder     - timer message holder
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRetryRequestMessage(ContextLogger logger, String messageType,
+                                                            String messageService, TLObject payload,
+                                                            HeadersInternalRequestHeaderV2 header,
+                                                            Optional<TranslateClient> translateClient,
+                                                            List<MessageStackEntry> stack,
+                                                            TimerRequestHolder timerHolder) {
+
+        MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
+                .withMaxRetryCount(timerHolder.getMaxRetryCount())
+                .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
+        header.setStack(Json.decodeValue(timerHolder.getHeaderStack(),
+                TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>()));
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateRequestId(messageService, guid);
+                            return MessageUtils.createRetryRequestMessage(logger, messageType,
+                                            messageService, payload, header,
+                                            redisMessageType, messageProcessingId, translateClient,
+                                            stack, timerHolder.getCurrentRetryCount())
+                                    .withS3MessageFile("s3-file-url")
+                                    .withRetrialConfiguration(retrialConfig);
+                        }
+                );
     }
 
     /**

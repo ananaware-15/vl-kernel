@@ -1,11 +1,8 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -33,44 +30,9 @@ public class JavaScriptClientSourceCacheTest {
             Files.readString(Paths.get("src/test/resources/js/entity/asyncExecute.js"))).get();
     private final String functionName = "handleEvent";
 
-    private ModuleContext moduleContext;
-
-    @Before
-    public void beforeEach() {
-        moduleContext = ModuleContext.builder()
-                .withModuleName(getClass().getSimpleName())
-                .withModuleType("java")
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .build();
-    }
-
-    @After
-    public void afterEach() {
-        JavaScriptClientSourceCache.cleanupModule(moduleContext);
-    }
-
-    @Test
-    public void testGetInstance() {
-        JavaScriptClientSourceCache sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
-        assertThat(sourceCache, is(notNullValue()));
-
-        ModuleContext context2 = ModuleContext.builder()
-                .withModuleName(getClass().getName())
-                .withModuleType("java")
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .build();
-
-        JavaScriptClientSourceCache sourceCache2 = JavaScriptClientSourceCache.getInstance(context2);
-        assertThat(sourceCache2, is(notNullValue()));
-        assertThat(sourceCache2, is(not(sourceCache)));
-        JavaScriptClientSourceCache.cleanupModule(context2);
-    }
-
     @Test
     public void testCacheSourceCode() {
-        JavaScriptClientSourceCache sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
+        JavaScriptClientSourceCache sourceCache = new JavaScriptClientSourceCache();
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache
@@ -86,7 +48,7 @@ public class JavaScriptClientSourceCacheTest {
 
     @Test
     public void testGetFromCache() {
-        JavaScriptClientSourceCache sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
+        JavaScriptClientSourceCache sourceCache = new JavaScriptClientSourceCache();
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache
@@ -103,7 +65,7 @@ public class JavaScriptClientSourceCacheTest {
 
     @Test(expected = NoSuchElementException.class)
     public void testGetFromCacheMissing() {
-        JavaScriptClientSourceCache sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
+        JavaScriptClientSourceCache sourceCache = new JavaScriptClientSourceCache();
         assertThat(sourceCache, is(notNullValue()));
 
         sourceCache.getFromCache(uuid());
@@ -111,7 +73,7 @@ public class JavaScriptClientSourceCacheTest {
 
     @Test
     public void testIsCachedAndRemove() {
-        JavaScriptClientSourceCache sourceCache = JavaScriptClientSourceCache.getInstance(moduleContext);
+        JavaScriptClientSourceCache sourceCache = new JavaScriptClientSourceCache();
         assertThat(sourceCache, is(notNullValue()));
 
         // Load source code into cache

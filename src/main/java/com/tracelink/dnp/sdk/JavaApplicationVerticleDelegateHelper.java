@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.exceptions.TlInstantiationException;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.moduledef.HandlerInfo;
@@ -163,7 +164,8 @@ class JavaApplicationVerticleDelegateHelper {
     private static <T> Try<T> createObject(Class<T> clazz) {
         return Try.of(() -> clazz.getDeclaredConstructor().newInstance())
                 .mapException(ex ->
-                        new InstantiationException("Failed to create new instance of class " + clazz.getSimpleName()));
+                        new TlInstantiationException("Failed to create new instance of class " + clazz.getSimpleName(),
+                                ex));
     }
 
     private static <T> Try<T> createObjectAndCast(Class<?> clazz, Class<T> cast) {

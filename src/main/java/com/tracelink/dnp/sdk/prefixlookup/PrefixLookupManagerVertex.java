@@ -463,6 +463,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 List.of(newKey), logger)
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
+                        .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH
+                                        + PROMETHEUS_OWNER_ID, List.of(newKey), logger))
+                        .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
+                        .toSingle()
                         .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey,
                                 EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient
@@ -478,8 +482,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private String convertHeaderToKey(HeadersInternalRequestHeaderV2 headerV2) {
         String appName = headerV2.getContext().getAppName();
-        String owner = StringUtils.isEmpty(headerV2.getContextualOwner()) ? PROMETHEUS_OWNER_ID :
-                headerV2.getContextualOwner();
         String eventName = headerV2.getEventName();
         return StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
     }

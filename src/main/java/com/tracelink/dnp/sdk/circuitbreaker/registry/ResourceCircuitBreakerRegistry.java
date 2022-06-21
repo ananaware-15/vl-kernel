@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollection;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -25,6 +26,8 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
+        super(new MetricRegistry());
+
         // Parse the current config
         Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);
 

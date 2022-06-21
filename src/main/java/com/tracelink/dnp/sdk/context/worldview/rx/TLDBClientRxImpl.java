@@ -304,8 +304,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new TLDBWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         new ArrayList<>(), redisClient).withTldbClient(this);
         return TLDBWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.batchWrite(batch, packContext))
+                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx)
+                        .map(ctx -> Pair.of(ctx, newMap)))
+                .flatMap(pair -> {
+                    WriteBatchImpl updatedBatch = new WriteBatchImpl();
+                    updatedBatch.create(pair.getRight().get(FactGenerator.Action.CREATE));
+                    updatedBatch.update(pair.getRight().get(FactGenerator.Action.UPDATE));
+                    updatedBatch.delete(pair.getRight().get(FactGenerator.Action.DELETE));
+                    return Single.just(updatedBatch);
+                })
+                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))
                 .flatMap(batchWriteResult ->  bulkOperationHelper.getModifiedJsons() != null
                         && !bulkOperationHelper.getModifiedJsons().isEmpty()
                         ? TLDBWorkflowHelper.processMultipleTransitions(dnpContext,

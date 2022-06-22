@@ -49,7 +49,8 @@ public class DnpErrorMessageProcessorJsV2 extends DnpBaseErrorProcessorV2 implem
     }
 
     @Override
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+    protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return makePayloadForJsHandler(mpfIntermediateMessage);
     }
 

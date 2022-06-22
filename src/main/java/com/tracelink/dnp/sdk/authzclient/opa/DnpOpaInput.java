@@ -362,8 +362,15 @@ public class DnpOpaInput {
                                                         .withPermissionType("EXPERIENCE_TASK"))
                                                 .collect(Collectors.toList());
 
+                                        var customPerm = Lists.newArrayList(role3.getCustom())
+                                                .stream()
+                                                .map(pName -> new Permission().withPermissionName(pName)
+                                                        .withPermissionType("CUSTOM"))
+                                                .collect(Collectors.toList());
+
                                         var permissions = Lists.newArrayList(actPerm);
                                         permissions.addAll(expPerm);
+                                        permissions.addAll(customPerm);
 
                                         return new AccessRole()
                                                 .withId(roleId)

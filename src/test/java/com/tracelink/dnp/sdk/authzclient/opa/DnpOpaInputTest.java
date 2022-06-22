@@ -90,9 +90,20 @@ public class DnpOpaInputTest {
                     "          \"name\": \"QA3\",\n" +
                     "          \"permissions\": [\n" +
                     "            {\n" +
-                    "               \"displayName\": \"application-manager:create-dataspace\",\n" +
-                    "               \"permissionName\": \"application-manager:create-dataspace\",\n" +
-                    "               \"permissionType\": \"APPLICATION_ACTION\"\n" +
+                    "               \"displayName\": \"application-manager:read-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:read-dataspace\",\n" +
+                    "               \"permissionType\": \"EXPERIENCE_TASK\"\n" +
+                    "           }" +
+                    "          ]\n" +
+                    "        },\n" +
+                    "        {\n" +
+                    "          \"id\": \"12345678\",\n" +
+                    "          \"name\": \"QA4\",\n" +
+                    "          \"permissions\": [\n" +
+                    "            {\n" +
+                    "               \"displayName\": \"application-manager:delete-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:delete-dataspace\",\n" +
+                    "               \"permissionType\": \"CUSTOM\"\n" +
                     "           }" +
                     "          ]\n" +
                     "        }\n" +
@@ -211,6 +222,8 @@ public class DnpOpaInputTest {
         assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.principal.ApplicationMemberships[1].applicationOwnerNetworkNodeId", String.class));
         assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));
         assertEquals("application-manager:create-dataspace", inputJson.at("input.authorization.principal.Roles", Roles.class).get("123456").getApplicationActions().get(0));
+        assertEquals("application-manager:read-dataspace", inputJson.at("input.authorization.principal.Roles", Roles.class).get("1234567").getExperienceTasks().get(0));
+        assertEquals("application-manager:delete-dataspace", inputJson.at("input.authorization.principal.Roles", Roles.class).get("12345678").getCustom().get(0));
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
@@ -262,6 +275,10 @@ public class DnpOpaInputTest {
         assertEquals("QA1", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].name", String.class));
         assertEquals("solution-builder:initiate-solution", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionName", String.class));
         assertEquals("APPLICATION_ACTION", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionType", String.class));
+        assertEquals("application-manager:read-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[1].permissions[0].permissionName", String.class));
+        assertEquals("EXPERIENCE_TASK", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[1].permissions[0].permissionType", String.class));
+        assertEquals("application-manager:delete-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[2].permissions[0].permissionName", String.class));
+        assertEquals("CUSTOM", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[2].permissions[0].permissionType", String.class));
         assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.principal.ApplicationMemberships[1].applicationOwnerNetworkNodeId", String.class));
         assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));

@@ -248,13 +248,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         .andThen(Single.defer(() ->
                                                 MessageTimerUtils.createTimer(mpfIntermediateMessage,
                                                         Json.encode(timerMessage.getPayload()).get(),
-                                                        timerMessage.getMessageType(), timerMessage.getTimerName(),
+                                                        timerMessage.getMessageType(), timerMessage.getMessageService(),
+                                                        timerMessage.getTimerName(),
                                                         timerMessage.getMsUntilExecute(),
-                                                        translateClient, false,
+                                                        translateClient, disableTranslate,
                                                         this.defaultLogger, timerMessage.getRecurInterval(),
-                                                        timerMessage.getRecurIntervalType(),
-                                                        timerMessage.getRecurIntervalType() != null)))
-                        ).toList());
+                                                        timerMessage.getRecurIntervalType())))).toList());
     }
 
     protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {

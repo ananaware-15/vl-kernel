@@ -179,12 +179,12 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                 ).andThen(Single.defer(() ->
                                         MessageTimerUtils.createTimer(mpfIntermediateMessage,
                                                 Json.encode(timerMessage.getPayload()).get(),
-                                                timerMessage.getMessageType(), timerMessage.getTimerName(),
+                                                timerMessage.getMessageType(),timerMessage.getMessageService(),
+                                                timerMessage.getTimerName(),
                                                 timerMessage.getMsUntilExecute(),
                                                 translateClient, disableTranslate,
                                                 this.defaultLogger, timerMessage.getRecurInterval(),
-                                                timerMessage.getRecurIntervalType(),
-                                                timerMessage.getRecurIntervalType() != null)))
+                                                timerMessage.getRecurIntervalType())))
                         ).toList());
     }
 

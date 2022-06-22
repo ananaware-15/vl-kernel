@@ -98,34 +98,30 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param payload                   -payload of message
      * @param messageType               -messageType of message
      * @param messageService            -messageService of message
-     * @param messageProcessingId       -messagesProcessingId of request
-     * @param deciderReturn             -deciderReturn response
+     * @param timerName                 -name of timer
+     * @param pauseDuration             -deciderReturn pauseDuration
      * @param translateClient           -translateClient
      * @param disableTranslate          -boolean for disabling translate
      * @param defaultLogger             -logger to use
+     * @param recurInterval             -interval for timer to recur
+     * @param recurIntervalType         -type of interval
      * @return  New Fact Timer with a request payload.
      */
-    public static Single<Message> createErrorRetryTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        String payload, String messageType,
-                                                        String messageService, String messageProcessingId,
-                                                        TLDeciderReturnV2 deciderReturn,
-                                                        TranslateClient translateClient,
-                                                        boolean disableTranslate, ContextLogger defaultLogger) {
+    public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                     String payload, String messageType,
+                                                     String messageService, String timerName,
+                                                     long pauseDuration,
+                                                     TranslateClient translateClient,
+                                                     boolean disableTranslate, ContextLogger defaultLogger,
+                                                     int recurInterval, TimeUnit recurIntervalType) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
-        // This regex will get all the characters after the first colon
-        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
-        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
-        Pattern pattern = Pattern.compile("^.*:(.*)");
-        Matcher matcher = pattern.matcher(messageProcessingId);
-        String timerName;
-        if (matcher.find()) {
-            timerName = matcher.group(1);
-        } else {
-            timerName = DnpUtils.uuid();
-        }
+        Integer maxRetryCount = message.getRetrialConfiguration() != null
+                ? message.getRetrialConfiguration().getMaxRetryCount() : 0;
+        Long parkBackOffInSeconds = message.getRetrialConfiguration() != null
+                ? message.getRetrialConfiguration().getParkBackOffInSeconds() : 0L;
         return MessageTimerUtils
-                .validateTimer(PAUSE_TIMER_NAME + timerName, deciderReturn.getPauseDuration())
+                .validateTimer(PAUSE_TIMER_NAME + timerName, pauseDuration)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
                 .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
@@ -138,9 +134,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withMessageService(messageService)
                                         .withPayload(payload)
                                         .withRunAtTime(System.currentTimeMillis()
-                                                + (deciderReturn.getPauseDuration() * 1000))
-                                        .withIsRecurring(false)
-                                        .withTimerRecurringInterval(0L)
+                                                + pauseDuration)
+                                        .withIsRecurring(recurIntervalType != null)
+                                        .withTimerRecurringInterval(recurIntervalType != null
+                                                ? recurIntervalType.toMillis(recurInterval) : 0L)
                                         .withAuthZToken(header.getContext().getAuthzToken())
                                         .withLicensePlate(header.getLicensePlate())
                                         .withLocalizationCode(header.getLocalizationCode())
@@ -151,69 +148,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 .getStack()).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                         .withCurrentRetryCount(message.getCurrentRetryCount())
-                                        .withMaxRetryCount(message
-                                                .getRetrialConfiguration().getMaxRetryCount())
-                                        .withParkBackOffInSeconds(message
-                                                .getRetrialConfiguration().getParkBackOffInSeconds())),
+                                        .withMaxRetryCount(maxRetryCount)
+                                        .withParkBackOffInSeconds(parkBackOffInSeconds)),
                         header,
-                        disableTranslate ? Optional.empty() : Optional.of(translateClient)));
-    }
-
-    /**
-     * Creates a timer message for a request or fact to be replayed.
-     *
-     * @param mpfIntermediateMessage    -intermediate message
-     * @param payload                   -payload of message
-     * @param messageType               -messageType of message
-     * @param translateClient           -translateClient
-     * @param disableTranslate          -boolean for disabling translate
-     * @param defaultLogger             -logger to use
-     * @param msUntilExecute            - time in ms to execute after by timer manager
-     * @param timerName                 - Name of the timer
-     * @param recurInterval             - Scalar time between sensing recurring timers
-     * @param recurIntervalType         - Unit of time for scalar recur time
-     * @param isRecurrent               - if this timer is recurrent one
-     * @return  New Fact Timer with a request payload.
-     */
-    public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                              String payload, String messageType,
-                                              String timerName,
-                                              long msUntilExecute,
-                                              TranslateClient translateClient,
-                                              boolean disableTranslate, ContextLogger defaultLogger,
-                                              int recurInterval, TimeUnit recurIntervalType,
-                                              boolean  isRecurrent) {
-
-        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
-        return MessageTimerUtils
-                .validateTimer(timerName, msUntilExecute)
-                .andThen(MessageTimerUtils.generateMPFHeaderForFact(
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
-                        defaultLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV1()
-                                .withData(new Data()
-                                        .withTimerName(timerName)
-                                        .withMessageType(messageType)
-                                        .withPayload(payload)
-                                        .withRunAtTime(System.currentTimeMillis()
-                                                + (msUntilExecute))
-                                        .withIsRecurring(false)
-                                        .withTimerRecurringInterval(0L)
-                                        .withAuthZToken(header.getContext().getAuthzToken())
-                                        .withLicensePlate(header.getLicensePlate())
-                                        .withLocalizationCode(header.getLocalizationCode())
-                                        .withProcessNetworkIdentifier(header.getProcessNetworkId())
-                                        .withContextualOwner(header.getContextualOwner())
-                                        .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withIsRecurring(isRecurrent)
-                                        .withTimerRecurringInterval(isRecurrent
-                                                ? recurIntervalType.toMillis(recurInterval) : 0L)
-                                        .withStack(Json.encode(header.getStack()).orElse(""))
-
-                                ),
-                        mpfIntermediateMessage.getUpdatedHeader(),
                         disableTranslate ? Optional.empty() : Optional.of(translateClient)));
     }
 

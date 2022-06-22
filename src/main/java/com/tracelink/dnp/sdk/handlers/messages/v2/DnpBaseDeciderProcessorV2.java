@@ -154,8 +154,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
         // If sending a response, pop latest entry if its service matches the incoming message to prevent infinite loops
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && stack.size() > 0
-                && mpfIntermediateMessage.getMessage().getMessageService()
-                .equals(MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))) {
+                && (mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
+                || mpfIntermediateMessage.getMessage().getMessageClass().isResponse)) {
             MessageStackEntry requestMessage = stack.remove(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
@@ -282,8 +282,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             // If sending a request, add the current message to the stack if not already present
-            if (!(stack.size() > 0 && processedMessage.getMessageService()
-                    .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
+            if (!(processedMessage.getMessageClass() == ACTIVITY_RESPONSE
+                    || processedMessage.getMessageClass() == DECIDER_RESPONSE
+                    || processedMessage.getMessageClass() == ERROR_RESPONSE)) {
                 addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type

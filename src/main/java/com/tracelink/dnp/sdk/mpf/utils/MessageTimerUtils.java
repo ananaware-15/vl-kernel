@@ -9,21 +9,27 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -149,8 +155,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                         .withCurrentRetryCount(message.getCurrentRetryCount())
                                         .withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds)),
-                        header,
+                                        .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                ),
+                        mpfIntermediateMessage.getUpdatedHeader(),
                         disableTranslate ? Optional.empty() : Optional.of(translateClient)));
     }
 
@@ -165,10 +172,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     public static Completable validateRecurringTimer(int recurInterval, TimeUnit recurIntervalType ,
                                                      boolean  isRecurring) {
 
-        List<TimeUnit> intervalTypeList = Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS);
-
-
-        if (isRecurring && !(intervalTypeList.contains(recurIntervalType))) {
+        WeakReference<List<TimeUnit>> intervalTypeList = new WeakReference<>(
+                Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS));
+        if (isRecurring && !(intervalTypeList.get().contains(recurIntervalType))) {
             return Completable.error(new MPFBadRequestException("Message Timer recur interval type"
                     + " only supports days, hours and minutes."));
         } else if (isRecurring && recurInterval < 1) {
@@ -202,4 +208,25 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         });
     }
 
+    /**
+     *
+     * @param timerList     - List of Timer messages that needs to check for duplicate timer names
+     * @param logger        - Context logger
+     * @return              - LIst of Timer Messages
+     */
+    public static Single<List<TLTimerMessageV2>> validateTimerListForDuplicateNames(
+            List<TLTimerMessageV2> timerList, ContextLogger logger) {
+
+        HashSet<String> nameHolder = new HashSet<>();
+        for (TLTimerMessageV2 timer : timerList) {
+            String timerName = timer.getTimerName();
+            if (!nameHolder.add(timerName)) {
+                logger.warn(
+                        String.format(timerName + " repeated for timers, timers with"
+                                + " same name will get overridden! \n"
+                                + "Assign different names to timer to avoid this behavior"));
+            }
+        }
+        return Single.just(timerList);
+    }
 }

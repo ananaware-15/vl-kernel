@@ -302,6 +302,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         if (!isEmpty(response.get(newCustKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(newCustKey);
+        } else if (!isEmpty(response.get(PROMETHEUS_OWNER_ID + ":" + newCustKey))) {
+            owner = PROMETHEUS_OWNER_ID;
+            prefix = response.get(newCustKey);
         } else if (!isEmpty(response.get(custKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(custKey);
@@ -467,6 +470,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                         + PROMETHEUS_OWNER_ID, List.of(newKey), logger))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
+                        .map(resp -> resp.entrySet().stream()
+                                .collect(Collectors.toMap(entry -> PROMETHEUS_OWNER_ID + ":" + entry.getKey(),
+                                        Map.Entry::getValue)))
                         .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey,
                                 EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient

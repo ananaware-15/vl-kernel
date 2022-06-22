@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -141,6 +142,17 @@ public class TLCircuitBreaker implements Closeable {
         }
 
         return failures;
+    }
+
+    /**
+     * Execute the given supplier in the context of the circuit breaker.
+     *
+     * @param supplier - Supplier to execute
+     * @param <T>      - Supplier return type
+     * @return Supplier result
+     */
+    public <T> T execute(Supplier<T> supplier) {
+        return circuitBreaker.executeSupplier(supplier);
     }
 
     /**

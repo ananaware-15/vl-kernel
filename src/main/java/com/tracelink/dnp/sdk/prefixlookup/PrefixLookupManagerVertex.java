@@ -299,12 +299,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String newCustKey = convertHeaderToKey(hdr);
         final String prefix;
         final String owner;
-        if (!isEmpty(response.get(hdr.getContextualOwner() + ":" + newCustKey))) {
+        if (!isEmpty(extractPrefixFromResponse(response, newCustKey, hdr.getContextualOwner()))) {
             owner = hdr.getContextualOwner();
-            prefix = response.get(newCustKey);
-        } else if (!isEmpty(response.get(PROMETHEUS_OWNER_ID + ":" + newCustKey))) {
+            prefix = extractPrefixFromResponse(response, newCustKey, hdr.getContextualOwner());
+        } else if (!isEmpty(extractPrefixFromResponse(response, newCustKey, PROMETHEUS_OWNER_ID))) {
             owner = PROMETHEUS_OWNER_ID;
-            prefix = response.get(newCustKey);
+            prefix = extractPrefixFromResponse(response, newCustKey, PROMETHEUS_OWNER_ID);
         } else if (!isEmpty(response.get(custKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(custKey);
@@ -317,6 +317,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         HeaderContextV2 context = hdr.getContext();
         context.setOwnerId(owner);
         return Pair.of(hdr.withContext(context), prefix);
+    }
+
+    private String extractPrefixFromResponse(Map<String, String> response, String newCustKey, String contextualOwner) {
+        return response.get(contextualOwner + ":" + newCustKey);
     }
 
     /**

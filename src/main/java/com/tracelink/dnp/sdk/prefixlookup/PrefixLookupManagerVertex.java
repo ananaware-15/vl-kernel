@@ -299,7 +299,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String newCustKey = convertHeaderToKey(hdr);
         final String prefix;
         final String owner;
-        if (!isEmpty(response.get(newCustKey))) {
+        if (!isEmpty(response.get(hdr.getContextualOwner() + ":" + newCustKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(newCustKey);
         } else if (!isEmpty(response.get(PROMETHEUS_OWNER_ID + ":" + newCustKey))) {
@@ -452,9 +452,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     /**
      * Gets all event routes from the tables.
+     *
      * @param headerV2 - the starting header
-     * @param keys - keys
-     * @param logger - context logger
+     * @param keys     - keys
+     * @param logger   - context logger
      * @return Full list of event routes
      */
     private Single<Map<String, String>> getEventRoutes(HeadersInternalRequestHeaderV2 headerV2,
@@ -464,15 +465,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String newKey = convertHeaderToKey(headerV2);
         return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
                 List.of(newKey), logger)
+                        .map(resp -> setPrefixWithOwner(resp, owner))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
                         .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH
-                                        + PROMETHEUS_OWNER_ID, List.of(newKey), logger))
+                                + PROMETHEUS_OWNER_ID, List.of(newKey), logger)
+                                .map(resp -> setPrefixWithOwner(resp, PROMETHEUS_OWNER_ID)))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
-                        .map(resp -> resp.entrySet().stream()
-                                .collect(Collectors.toMap(entry -> PROMETHEUS_OWNER_ID + ":" + entry.getKey(),
-                                        Map.Entry::getValue)))
                         .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey,
                                 EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient
@@ -484,6 +484,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                         .debug("Event route found in old table: " + response.get(key))))),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);
+    }
+
+    private Map<String, String> setPrefixWithOwner(Map<String, String> resp, String owner) {
+        return resp.entrySet().stream()
+                .filter(entry -> StringUtils.isNotEmpty(entry.getValue()))
+                .collect(Collectors.toMap(entry -> owner + ":" + entry.getKey(), Map.Entry::getValue));
     }
 
     private String convertHeaderToKey(HeadersInternalRequestHeaderV2 headerV2) {

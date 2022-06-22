@@ -488,7 +488,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private Map<String, String> setPrefixWithOwner(Map<String, String> resp, String owner) {
         return resp.entrySet().stream()
-                .filter(entry -> StringUtils.isNotEmpty(entry.getValue()))
                 .collect(Collectors.toMap(entry -> owner + ":" + entry.getKey(), Map.Entry::getValue));
     }
 
